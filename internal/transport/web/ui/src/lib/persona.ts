@@ -59,6 +59,12 @@ export function personaId(label: string, taken: Set<string>): string {
   return id
 }
 
+/** Whether a new persona may not use this ID: a listed persona (built-in, hidden or the operator's own)
+ * or a saved entry the list has not caught up with already has it, and saving would write over it. */
+export function personaIdTaken(id: string, listed: { id: string }[], saved: Record<string, unknown> = {}): boolean {
+  return listed.some((p) => p.id === id) || Object.hasOwn(saved, id)
+}
+
 /** Limits of a persona's own wait lines (the short notes shown while a long search runs). */
 export const WAIT_LINES_MAX = 40
 export const WAIT_LINE_CHARS = 120

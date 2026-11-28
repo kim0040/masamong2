@@ -17,7 +17,7 @@
   import Status from '../components/Status.svelte'
   import Progress from '../components/Progress.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { defaultPersonaId, personaEditOps, personaId, personaTitle, personaValue, restoreOp, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS, type PersonaForm } from '../lib/persona'
+  import { defaultPersonaId, personaEditOps, personaId, personaIdTaken, personaTitle, personaValue, restoreOp, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS, type PersonaForm } from '../lib/persona'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const roomNames = useRooms()
@@ -149,11 +149,21 @@
     if (!edit.style.trim()) return (editErr = t('persona.err.style'))
     if (waitProblem) return
     saving = true
+    // a new persona's ID is checked against the list, so the list has to be there
+    if (edit.isNew && !personas.data) await personas.refresh()
+    if (edit.isNew && !personas.data) {
+      saving = false
+      return (editErr = personas.error?.message ?? t('common.failed'))
+    }
     // the save is checked against the saved document and based on its revision
     if (!cfg.loaded) await loadConfig()
     if (!cfg.loaded) {
       saving = false
       return (editErr = cfg.error || t('common.failed'))
+    }
+    if (edit.isNew && personaIdTaken(edit.id, personas.data.personas ?? [], cfg.doc?.personas)) {
+      saving = false
+      return (editErr = t('persona.err.id_taken', { id: edit.id }))
     }
     // editing single fields of a persona deleted elsewhere would leave a partial one behind
     if (!edit.isNew && !Object.hasOwn(cfg.doc?.personas ?? {}, edit.id)) {

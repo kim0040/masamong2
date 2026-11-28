@@ -102,6 +102,15 @@ test('a new persona is written whole, and wait lines are trimmed and limited', a
   assert.deepEqual(waitLinesProblem(`a\n\n${'가'.repeat(121)}`), { kind: 'long', row: 3, n: 121 })
 })
 
+test('a new persona cannot take the ID of a listed or saved one', async () => {
+  const { personaIdTaken } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
+  const listed = [{ id: 'friendly_ko', builtin: true }, { id: 'quiet_ko', builtin: true, hidden: true }, { id: 'mine', builtin: false }]
+  for (const id of ['friendly_ko', 'quiet_ko', 'mine']) assert.equal(personaIdTaken(id, listed), true, id)
+  assert.equal(personaIdTaken('just_saved', listed, { just_saved: {} }), true, 'saved, not listed yet')
+  assert.equal(personaIdTaken('mine_2', listed, { mine: {} }), false)
+  assert.equal(personaIdTaken('constructor', listed, {}), false, 'an object\'s own keys only')
+})
+
 test('restoring a hidden persona removes a built-in\'s entry, but only the hidden flag of a custom one', async () => {
   const { restoreOp } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
   assert.deepEqual(restoreOp({ id: 'friendly_ko', builtin: true }), { path: ['personas', 'friendly_ko'], op: 'unset' })

@@ -2128,6 +2128,7 @@
   "persona.edit": "编辑人格",
   "persona.err.gone": "此人格已在别处被删除。请关闭此表单并查看列表。",
   "persona.err.id": "ID 为 2–41 个字符，以小写字母开头。",
+  "persona.err.id_taken": "ID“{id}”已被其他人格使用。请在“更多设置”中输入其他 ID。",
   "persona.err.label": "请输入名称。",
   "persona.err.style": "请描述风格。",
   "persona.err.wait_count": "当前有 {n} 条等待提示，请减少到 {max} 条以内。",

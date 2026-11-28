@@ -2524,6 +2524,7 @@
   "persona.edit": "말투 편집",
   "persona.err.gone": "이 말투는 다른 곳에서 삭제되었습니다. 창을 닫고 목록을 확인해 주세요.",
   "persona.err.id": "ID는 영문 소문자로 시작하는 2~41자여야 합니다.",
+  "persona.err.id_taken": "'{id}' ID는 이미 다른 말투가 사용 중입니다. '고급 설정'에서 다른 ID를 입력하세요.",
   "persona.err.label": "이름을 입력하세요.",
   "persona.err.style": "말투 지침을 입력하세요.",
   "persona.err.wait_count": "대기 문구가 {n}줄입니다. {max}줄 이하로 줄여 주세요.",

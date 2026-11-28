@@ -540,6 +540,7 @@ add("persona", {
     "err.gone": ("이 말투는 다른 곳에서 삭제되었습니다. 창을 닫고 목록을 확인해 주세요.", "This persona was deleted elsewhere. Close this form and check the list."),
     "save": ("말투 저장", "Save persona"), "saved": ("말투를 저장했습니다", "Persona saved"), "deleted": ("말투를 삭제했습니다", "Persona deleted"),
     "err.id": ("ID는 영문 소문자로 시작하는 2~41자여야 합니다.", "IDs are 2–41 characters, starting with a lowercase letter."), "err.style": ("말투 지침을 입력하세요.", "Describe the style."),
+    "err.id_taken": ("'{id}' ID는 이미 다른 말투가 사용 중입니다. '고급 설정'에서 다른 ID를 입력하세요.", "The ID {id} already belongs to another persona. Enter a different ID under More settings."),
     "delete_title": ("말투를 삭제할까요?", "Delete this persona?"), "delete_body": ("'{id}' 말투를 삭제합니다. 이 말투를 사용 중인 방이 없을 때만 삭제할 수 있습니다.", "Deletes {id}. Only possible when no room uses it."), "delete_confirm": ("말투 삭제", "Delete persona"),
     "names_title": ("봇 호출 이름", "Bot names"), "names_desc": ("사용자들이 봇을 부를 때 사용할 이름 목록입니다. 첫 번째 이름이 프롬프트에 기본 사용되며, 목록의 어떤 이름으로 불러도 멘션으로 인식합니다.", "Names people call the bot. The first appears in prompts; any of them counts as a mention."),
     "names_saved": ("봇 이름을 저장했습니다", "Bot names saved"),

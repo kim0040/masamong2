@@ -2524,6 +2524,7 @@
   "persona.edit": "Edit persona",
   "persona.err.gone": "This persona was deleted elsewhere. Close this form and check the list.",
   "persona.err.id": "IDs are 2–41 characters, starting with a lowercase letter.",
+  "persona.err.id_taken": "The ID {id} already belongs to another persona. Enter a different ID under More settings.",
   "persona.err.label": "Enter a name.",
   "persona.err.style": "Describe the style.",
   "persona.err.wait_count": "{n} wait lines. Keep it to {max} or fewer.",
