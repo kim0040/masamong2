@@ -126,6 +126,7 @@
   const waitErr = $derived.by(() => {
     if (!waitProblem) return undefined
     if (waitProblem.kind === 'count') return t('persona.err.wait_count', { n: waitProblem.n, max: WAIT_LINES_MAX })
+    if (waitProblem.kind === 'control') return t('persona.err.wait_control', { row: waitProblem.row })
     return t('persona.err.wait_long', { row: waitProblem.row, n: waitProblem.n, max: WAIT_LINE_CHARS })
   })
 

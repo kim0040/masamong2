@@ -69,17 +69,19 @@ export function personaIdTaken(id: string, listed: { id: string }[], saved: Reco
 export const WAIT_LINES_MAX = 40
 export const WAIT_LINE_CHARS = 120
 
-const rows = (text: string) => text.split(/[\r\n\u2028\u2029]/).map((l) => l.trim())
+const rows = (text: string) => text.split(/[\r\n\u0085\u2028\u2029]/).map((l) => l.trim())
 
 /** The wait lines a textarea holds, one per row: trimmed, empty rows dropped. */
 export const waitLines = (text: string): string[] => rows(text).filter(Boolean)
 
-/** The first limit the textarea breaks, if any: too many lines, or a row that is too long (`row` counts
- * every textarea row, empty ones too; characters are code points, so an emoji is not counted twice). */
-export function waitLinesProblem(text: string): { kind: 'count'; n: number } | { kind: 'long'; row: number; n: number } | undefined {
+/** The first rule the textarea breaks, if any: too many lines, or a row that holds a control character
+ * (the server refuses it) or is too long (`row` counts every textarea row, empty ones too; characters
+ * are code points, so an emoji is not counted twice). */
+export function waitLinesProblem(text: string): { kind: 'count'; n: number } | { kind: 'control'; row: number } | { kind: 'long'; row: number; n: number } | undefined {
   const n = waitLines(text).length
   if (n > WAIT_LINES_MAX) return { kind: 'count', n }
   for (const [i, line] of rows(text).entries()) {
+    if (/\p{Cc}/u.test(line)) return { kind: 'control', row: i + 1 }
     const chars = [...line].length
     if (chars > WAIT_LINE_CHARS) return { kind: 'long', row: i + 1, n: chars }
   }

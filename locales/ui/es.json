@@ -2131,6 +2131,7 @@
   "persona.err.id_taken": "El ID {id} ya pertenece a otra persona. Escribe un ID distinto en «Más ajustes».",
   "persona.err.label": "Introduce un nombre.",
   "persona.err.style": "Describe el estilo.",
+  "persona.err.wait_control": "La línea {row} tiene un carácter de control, como una tabulación. Quítalo.",
   "persona.err.wait_count": "Hay {n} mensajes de espera. Deja {max} como máximo.",
   "persona.err.wait_long": "La línea {row} tiene {n} caracteres. El límite es {max}.",
   "persona.hidden_chip": "Oculta",

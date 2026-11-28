@@ -102,6 +102,16 @@ test('a new persona is written whole, and wait lines are trimmed and limited', a
   assert.deepEqual(waitLinesProblem(`a\n\n${'가'.repeat(121)}`), { kind: 'long', row: 3, n: 121 })
 })
 
+test('wait lines split on every line break and refuse other control characters', async () => {
+  const { waitLines, waitLinesProblem } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
+  assert.deepEqual(waitLines('a\u0085b\u2028c\u2029d\r\ne'), ['a', 'b', 'c', 'd', 'e'])
+  assert.equal(waitLinesProblem('a\u0085b'), undefined, 'NEL ends a row')
+  for (const c of ['\u0000', '\t', '\u000b', '\u001f', '\u007f', '\u009f']) {
+    assert.deepEqual(waitLinesProblem(`ok\n\none${c}two`), { kind: 'control', row: 3 }, `U+${c.codePointAt(0).toString(16).padStart(4, '0')}`)
+  }
+  assert.equal(waitLinesProblem('\tindented\t\n 👩\u200d💻 '), undefined, 'trimmed tabs are gone, and a joiner is not a control character')
+})
+
 test('a new persona cannot take the ID of a listed or saved one', async () => {
   const { personaIdTaken } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
   const listed = [{ id: 'friendly_ko', builtin: true }, { id: 'quiet_ko', builtin: true, hidden: true }, { id: 'mine', builtin: false }]

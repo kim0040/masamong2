@@ -2527,6 +2527,7 @@
   "persona.err.id_taken": "The ID {id} already belongs to another persona. Enter a different ID under More settings.",
   "persona.err.label": "Enter a name.",
   "persona.err.style": "Describe the style.",
+  "persona.err.wait_control": "Line {row} has a control character, such as a tab. Remove it.",
   "persona.err.wait_count": "{n} wait lines. Keep it to {max} or fewer.",
   "persona.err.wait_long": "Line {row} has {n} characters. The limit is {max}.",
   "persona.hidden_chip": "Hidden",

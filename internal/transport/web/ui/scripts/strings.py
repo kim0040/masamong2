@@ -538,6 +538,7 @@ add("persona", {
     "err.wait_count": ("대기 문구가 {n}줄입니다. {max}줄 이하로 줄여 주세요.", "{n} wait lines. Keep it to {max} or fewer."),
     "err.wait_long": ("{row}번째 줄이 {n}자입니다. 한 줄은 {max}자까지입니다.", "Line {row} has {n} characters. The limit is {max}."),
     "err.gone": ("이 말투는 다른 곳에서 삭제되었습니다. 창을 닫고 목록을 확인해 주세요.", "This persona was deleted elsewhere. Close this form and check the list."),
+    "err.wait_control": ("{row}번째 줄에 탭 같은 제어 문자가 있습니다. 지워 주세요.", "Line {row} has a control character, such as a tab. Remove it."),
     "save": ("말투 저장", "Save persona"), "saved": ("말투를 저장했습니다", "Persona saved"), "deleted": ("말투를 삭제했습니다", "Persona deleted"),
     "err.id": ("ID는 영문 소문자로 시작하는 2~41자여야 합니다.", "IDs are 2–41 characters, starting with a lowercase letter."), "err.style": ("말투 지침을 입력하세요.", "Describe the style."),
     "err.id_taken": ("'{id}' ID는 이미 다른 말투가 사용 중입니다. '고급 설정'에서 다른 ID를 입력하세요.", "The ID {id} already belongs to another persona. Enter a different ID under More settings."),

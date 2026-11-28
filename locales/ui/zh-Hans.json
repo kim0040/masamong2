@@ -2131,6 +2131,7 @@
   "persona.err.id_taken": "ID“{id}”已被其他人格使用。请在“更多设置”中输入其他 ID。",
   "persona.err.label": "请输入名称。",
   "persona.err.style": "请描述风格。",
+  "persona.err.wait_control": "第 {row} 行包含制表符等控制字符，请删除。",
   "persona.err.wait_count": "当前有 {n} 条等待提示，请减少到 {max} 条以内。",
   "persona.err.wait_long": "第 {row} 行有 {n} 个字符，每行上限为 {max} 个字符。",
   "persona.hidden_chip": "已隐藏",

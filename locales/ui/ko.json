@@ -2527,6 +2527,7 @@
   "persona.err.id_taken": "'{id}' ID는 이미 다른 말투가 사용 중입니다. '고급 설정'에서 다른 ID를 입력하세요.",
   "persona.err.label": "이름을 입력하세요.",
   "persona.err.style": "말투 지침을 입력하세요.",
+  "persona.err.wait_control": "{row}번째 줄에 탭 같은 제어 문자가 있습니다. 지워 주세요.",
   "persona.err.wait_count": "대기 문구가 {n}줄입니다. {max}줄 이하로 줄여 주세요.",
   "persona.err.wait_long": "{row}번째 줄이 {n}자입니다. 한 줄은 {max}자까지입니다.",
   "persona.hidden_chip": "숨김",

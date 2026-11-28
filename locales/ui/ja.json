@@ -2131,6 +2131,7 @@
   "persona.err.id_taken": "ID「{id}」は別のペルソナで使われています。「その他の設定」で別のIDを入力してください。",
   "persona.err.label": "名前を入力してください。",
   "persona.err.style": "スタイルを記述してください。",
+  "persona.err.wait_control": "{row}行目にタブなどの制御文字があります。削除してください。",
   "persona.err.wait_count": "待機メッセージが{n}行あります。{max}行以下にしてください。",
   "persona.err.wait_long": "{row}行目は{n}文字です。1行は{max}文字までです。",
   "persona.hidden_chip": "非表示",
