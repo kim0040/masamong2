@@ -499,6 +499,11 @@ type Persona struct {
 	// default they do not want and restore it later.
 	Hidden bool   `yaml:"hidden,omitempty" json:"hidden,omitempty"`
 	Style  string `yaml:"style,omitempty" json:"style,omitempty"`
+	// Register chooses the tone of the persona's catalog wait lines: empty picks it from the
+	// persona id, "polite" and "casual" choose a pool directly.
+	Register string `yaml:"register,omitempty" json:"register,omitempty"`
+	// WaitLines is the persona's own "still looking" lines; empty uses the catalog pools.
+	WaitLines []string `yaml:"wait_lines,omitempty" json:"wait_lines,omitempty"`
 }
 
 var (
