@@ -57,3 +57,39 @@ export function personaId(label: string, taken: Set<string>): string {
   for (let i = 2; taken.has(id); i++) id = `${base}_${i}`
   return id
 }
+
+/** Limits of a persona's own wait lines (the short notes shown while a long search runs). */
+export const WAIT_LINES_MAX = 40
+export const WAIT_LINE_CHARS = 120
+
+const rows = (text: string) => text.split(/[\r\n\u2028\u2029]/).map((l) => l.trim())
+
+/** The wait lines a textarea holds, one per row: trimmed, empty rows dropped. */
+export const waitLines = (text: string): string[] => rows(text).filter(Boolean)
+
+/** The first limit the textarea breaks, if any: too many lines, or a row that is too long (`row` counts
+ * every textarea row, empty ones too; characters are code points, so an emoji is not counted twice). */
+export function waitLinesProblem(text: string): { kind: 'count'; n: number } | { kind: 'long'; row: number; n: number } | undefined {
+  const n = waitLines(text).length
+  if (n > WAIT_LINES_MAX) return { kind: 'count', n }
+  for (const [i, line] of rows(text).entries()) {
+    const chars = [...line].length
+    if (chars > WAIT_LINE_CHARS) return { kind: 'long', row: i + 1, n: chars }
+  }
+}
+
+/** What saving a persona writes. config.patch replaces the whole object, so every field of the saved
+ * persona that the editor does not show (hidden, …) is carried over; an automatic register and an empty
+ * list of wait lines are left out. */
+export function personaValue(saved: Record<string, unknown> | undefined, edit: { label: string; locale: string; style: string; register: string; waitText: string }) {
+  const { register: _register, wait_lines: _lines, ...kept } = saved ?? {}
+  const lines = waitLines(edit.waitText)
+  return {
+    ...kept,
+    label: edit.label.trim(),
+    locale: edit.locale,
+    style: edit.style.trim(),
+    ...(edit.register ? { register: edit.register } : {}),
+    ...(lines.length ? { wait_lines: lines } : {}),
+  }
+}

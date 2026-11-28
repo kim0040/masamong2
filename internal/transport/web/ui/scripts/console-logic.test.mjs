@@ -72,6 +72,19 @@ test('a persona ID comes from the name; names without Latin letters get a code, 
   assert.match(personaId('a', new Set()), /^persona_a$/)
 })
 
+test('saving a persona keeps the fields the editor does not show, and wait lines are trimmed and limited', async () => {
+  const { personaValue, waitLinesProblem } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
+  const edit = { label: ' Mine ', locale: 'ko', style: ' short ', register: 'casual', waitText: ' one \r\n\n  two  \n   ' }
+  const saved = { label: 'old', locale: 'en', style: 'old', hidden: true, builtin: true, later_field: 1, register: 'polite', wait_lines: ['old'] }
+  assert.deepEqual(personaValue(saved, edit), { hidden: true, builtin: true, later_field: 1, label: 'Mine', locale: 'ko', style: 'short', register: 'casual', wait_lines: ['one', 'two'] })
+  assert.deepEqual(personaValue(saved, { ...edit, register: '', waitText: ' \n ' }), { hidden: true, builtin: true, later_field: 1, label: 'Mine', locale: 'ko', style: 'short' }, 'automatic and empty are removed, not kept from before')
+  assert.deepEqual(personaValue(undefined, { ...edit, register: '', waitText: '' }), { label: 'Mine', locale: 'ko', style: 'short' })
+  assert.equal(waitLinesProblem(Array(40).fill('a').join('\n\n')), undefined, 'empty rows do not count')
+  assert.deepEqual(waitLinesProblem(Array(41).fill('a').join('\n')), { kind: 'count', n: 41 })
+  assert.equal(waitLinesProblem(`  ${'😀'.repeat(120)}  `), undefined, 'characters are code points, after trimming')
+  assert.deepEqual(waitLinesProblem(`a\n\n${'가'.repeat(121)}`), { kind: 'long', row: 3, n: 121 })
+})
+
 test('an empty search names its cause: a room without an attached block, never a raw code', async () => {
   const { emptyScope, stateLabel } = await load('blocks.ts', [
     ["import { t, has } from './i18n.svelte'", 'const { t, has } = globalThis.__i18n'],
