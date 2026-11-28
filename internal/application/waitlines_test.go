@@ -6,6 +6,7 @@ import (
 
 	"masamong/internal/application"
 	"masamong/internal/config"
+	"masamong/locales"
 )
 
 func loadWaitLineCatalog(t *testing.T, svc *application.Service) {
@@ -150,5 +151,33 @@ func TestWaitLineEnglishFallback(t *testing.T) {
 	waitLineRoom(t, svc, "warm_ko")
 	if got := svc.WaitLine("g", "c", "de", false, pickIndex(0, nil)); got != "EN-P1" {
 		t.Fatalf("a loaded locale without lines must use English: %q", got)
+	}
+}
+
+// With the shipped catalogs, each register reaches its whole pool in the room's language.
+func TestWaitLineShippedPools(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	if err := svc.I18n.LoadFS(locales.FS); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		persona string
+		more    bool
+		want    int
+	}{{"friendly_ko", false, 20}, {"friendly_ko", true, 12}, {"warm_ko", false, 20}, {"warm_ko", true, 12}}
+	for _, c := range cases {
+		waitLineRoom(t, svc, c.persona)
+		var n int
+		got := svc.WaitLine("g", "c", "ko", c.more, pickIndex(0, &n))
+		if n != c.want || got == "" {
+			t.Fatalf("%s more=%v: pool of %d, line %q; want %d lines", c.persona, c.more, n, got, c.want)
+		}
+	}
+	waitLineRoom(t, svc, "friendly_ko")
+	casual := svc.WaitLine("g", "c", "ko", false, pickIndex(3, nil))
+	waitLineRoom(t, svc, "warm_ko")
+	if polite := svc.WaitLine("g", "c", "ko", false, pickIndex(3, nil)); casual == polite {
+		t.Fatalf("casual and polite pools give the same line %q", casual)
 	}
 }
