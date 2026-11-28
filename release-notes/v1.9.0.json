@@ -1,0 +1,32 @@
+{
+  "version": "v1.9.0",
+  "date": "2026-11-29",
+  "user": {
+    "en": [
+      "While a long search runs, the bot's \"still looking\" line now comes from a much larger set of playful lines, picked at random.",
+      "The line matches the room's tone: rooms whose persona talks casually get casual lines."
+    ],
+    "ko": [
+      "오래 걸리는 검색 중에 띄우는 \"찾아보는 중\" 멘트가 훨씬 다양해졌습니다. 재미있는 멘트 여러 개 중에서 무작위로 나옵니다.",
+      "멘트 말투가 방의 페르소나를 따라갑니다. 반말 페르소나를 쓰는 방에는 반말 멘트가 나옵니다."
+    ]
+  },
+  "operator": {
+    "en": [
+      "Personas: choose the tone of the wait lines (auto, polite, casual) or write your own lines (up to 40) in the persona editor.",
+      "Auto is casual only for ids that start with friendly_, so a persona of your own that speaks casually needs Casual chosen once.",
+      "Editing a persona saves only the fields you changed, so a save from an older form no longer overwrites newer settings; a new persona cannot take an ID already in use.",
+      "Fixed: Restore on a hidden custom persona deleted it; now it only shows it again.",
+      "Duplicating a built-in persona keeps its wait line tone.",
+      "Going back to a version before v1.9.0 after setting a tone or custom lines: remove register and wait_lines from the personas first, or the older version refuses the settings."
+    ],
+    "ko": [
+      "페르소나: 편집 화면에서 대기 멘트 말투(자동·존댓말·반말)를 고르거나, 직접 쓴 멘트(최대 40개)를 넣을 수 있습니다.",
+      "자동은 ID가 friendly_로 시작할 때만 반말이라, 반말로 말하는 직접 만든 페르소나는 한 번 \"반말\"을 골라 주세요.",
+      "페르소나를 편집하면 바꾼 항목만 저장합니다. 예전에 열어 둔 창에서 저장해도 그사이 바뀐 설정을 덮어쓰지 않고, 새 페르소나는 이미 쓰는 ID를 쓸 수 없습니다.",
+      "고침: 숨긴 직접 만든 페르소나에서 \"복원\"을 누르면 페르소나가 지워졌습니다. 이제 다시 보이게만 합니다.",
+      "기본 페르소나를 복제하면 대기 멘트 말투도 함께 복사됩니다.",
+      "말투나 직접 쓴 멘트를 정한 뒤 v1.9.0 이전 버전으로 되돌리려면, 먼저 페르소나의 register와 wait_lines를 지우세요. 그대로 두면 이전 버전이 설정을 거부합니다."
+    ]
+  }
+}
