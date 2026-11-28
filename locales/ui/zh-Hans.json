@@ -2126,6 +2126,7 @@
   "persona.desc": "创建人格并为每个房间指定。可在“服务器与房间”中更改，或使用卡片上的“应用到房间”。",
   "persona.duplicate": "复制",
   "persona.edit": "编辑人格",
+  "persona.err.gone": "此人格已在别处被删除。请关闭此表单并查看列表。",
   "persona.err.id": "ID 为 2–41 个字符，以小写字母开头。",
   "persona.err.label": "请输入名称。",
   "persona.err.style": "请描述风格。",

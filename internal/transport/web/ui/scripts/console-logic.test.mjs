@@ -72,13 +72,30 @@ test('a persona ID comes from the name; names without Latin letters get a code, 
   assert.match(personaId('a', new Set()), /^persona_a$/)
 })
 
-test('saving a persona keeps the fields the editor does not show, and wait lines are trimmed and limited', async () => {
+test('editing a persona writes only the changed fields', async () => {
+  const { personaEditOps } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
+  const opened = { label: 'Mine', locale: 'ko', style: 'short', register: 'casual', waitText: 'one\ntwo' }
+  const path = (field) => ['personas', 'mine', field]
+  assert.deepEqual(personaEditOps('mine', opened, { ...opened }), [], 'nothing changed')
+  assert.deepEqual(personaEditOps('mine', opened, { ...opened, label: ' Mine ', style: 'short\n', waitText: ' one \n\ntwo\n' }), [], 'spacing that is not saved is no change')
+  assert.deepEqual(personaEditOps('mine', opened, { ...opened, label: ' New ' }), [{ path: path('label'), value: 'New' }], 'a label edit leaves the tone and wait lines saved elsewhere alone')
+  assert.deepEqual(personaEditOps('mine', opened, { ...opened, register: '', waitText: ' \n ' }), [{ path: path('register'), op: 'unset' }, { path: path('wait_lines'), op: 'unset' }])
+  assert.deepEqual(personaEditOps('mine', opened, { label: 'A', locale: 'en', style: 'long', register: 'polite', waitText: 'two\none' }), [
+    { path: path('label'), value: 'A' },
+    { path: path('locale'), value: 'en' },
+    { path: path('style'), value: 'long' },
+    { path: path('register'), value: 'polite' },
+    { path: path('wait_lines'), value: ['two', 'one'] },
+  ])
+  const automatic = { ...opened, register: '', waitText: '' }
+  assert.deepEqual(personaEditOps('mine', automatic, { ...automatic }), [], 'fields left empty are not unset again')
+})
+
+test('a new persona is written whole, and wait lines are trimmed and limited', async () => {
   const { personaValue, waitLinesProblem } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
-  const edit = { label: ' Mine ', locale: 'ko', style: ' short ', register: 'casual', waitText: ' one \r\n\n  two  \n   ' }
-  const saved = { label: 'old', locale: 'en', style: 'old', hidden: true, builtin: true, later_field: 1, register: 'polite', wait_lines: ['old'] }
-  assert.deepEqual(personaValue(saved, edit), { hidden: true, builtin: true, later_field: 1, label: 'Mine', locale: 'ko', style: 'short', register: 'casual', wait_lines: ['one', 'two'] })
-  assert.deepEqual(personaValue(saved, { ...edit, register: '', waitText: ' \n ' }), { hidden: true, builtin: true, later_field: 1, label: 'Mine', locale: 'ko', style: 'short' }, 'automatic and empty are removed, not kept from before')
-  assert.deepEqual(personaValue(undefined, { ...edit, register: '', waitText: '' }), { label: 'Mine', locale: 'ko', style: 'short' })
+  const edit = { label: ' Mine ', locale: 'ko', style: ' short ', register: 'casual', waitText: ' one \n\n\t two \n' }
+  assert.deepEqual(personaValue(edit), { label: 'Mine', locale: 'ko', style: 'short', register: 'casual', wait_lines: ['one', 'two'] })
+  assert.deepEqual(personaValue({ ...edit, register: '', waitText: ' \n ' }), { label: 'Mine', locale: 'ko', style: 'short' }, 'automatic and empty are left out')
   assert.equal(waitLinesProblem(Array(40).fill('a').join('\n\n')), undefined, 'empty rows do not count')
   assert.deepEqual(waitLinesProblem(Array(41).fill('a').join('\n')), { kind: 'count', n: 41 })
   assert.equal(waitLinesProblem(`  ${'😀'.repeat(120)}  `), undefined, 'characters are code points, after trimming')

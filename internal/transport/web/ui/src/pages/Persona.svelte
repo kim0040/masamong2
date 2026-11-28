@@ -17,7 +17,7 @@
   import Status from '../components/Status.svelte'
   import Progress from '../components/Progress.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { defaultPersonaId, personaId, personaTitle, personaValue, restoreOp, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS } from '../lib/persona'
+  import { defaultPersonaId, personaEditOps, personaId, personaTitle, personaValue, restoreOp, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS, type PersonaForm } from '../lib/persona'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const roomNames = useRooms()
@@ -98,6 +98,8 @@
   const templates = ['friend', 'polite', 'brief', 'cheer'] as const
   let editOpen = $state(false)
   let edit = $state({ id: '', label: '', locale: 'ko', style: '', register: '', waitText: '', isNew: true })
+  // what the edit form opened with: only what differs from it is saved
+  let opened: PersonaForm = { label: '', locale: '', style: '', register: '', waitText: '' }
   let editErr = $state('')
   let saving = $state(false)
   let delFor = $state('')
@@ -135,23 +137,30 @@
   }
   function openEdit(p: any) {
     edit = { id: p.id, label: p.label, locale: p.locale, style: p.style, register: p.register ?? '', waitText: (p.wait_lines ?? []).join('\n'), isNew: false }
+    opened = { ...edit }
     editErr = ''
     editOpen = true
   }
   async function saveEdit() {
+    const changes = edit.isNew ? [] : personaEditOps(edit.id, opened, edit)
+    if (!edit.isNew && !changes.length) return (editOpen = false)
     if (!edit.label.trim()) return (editErr = t('persona.err.label'))
     if (!/^[a-z][a-z0-9_]{1,40}$/.test(edit.id)) return (editErr = t('persona.err.id'))
     if (!edit.style.trim()) return (editErr = t('persona.err.style'))
     if (waitProblem) return
     saving = true
-    // an edit keeps the fields this form does not show, so it needs the saved document
+    // the save is checked against the saved document and based on its revision
     if (!cfg.loaded) await loadConfig()
     if (!cfg.loaded) {
       saving = false
       return (editErr = cfg.error || t('common.failed'))
     }
-    const value = personaValue(edit.isNew ? undefined : cfg.doc?.personas?.[edit.id], edit)
-    const r = await patchConfig([{ path: ['personas', edit.id], value }], { success: t('persona.saved') })
+    // editing single fields of a persona deleted elsewhere would leave a partial one behind
+    if (!edit.isNew && !Object.hasOwn(cfg.doc?.personas ?? {}, edit.id)) {
+      saving = false
+      return (editErr = t('persona.err.gone'))
+    }
+    const r = await patchConfig(edit.isNew ? [{ path: ['personas', edit.id], value: personaValue(edit) }] : changes, { success: t('persona.saved') })
     saving = false
     if (r.ok) {
       // keep what was saved: refreshing the list would otherwise re-derive a new ID from the name

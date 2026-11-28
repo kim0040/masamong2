@@ -2522,6 +2522,7 @@
   "persona.desc": "말투를 만들고 방마다 다르게 적용합니다. 방 목록(서버·방)이나 각 말투 카드의 '방에 적용'에서 바꿀 수 있습니다.",
   "persona.duplicate": "복제하여 만들기",
   "persona.edit": "말투 편집",
+  "persona.err.gone": "이 말투는 다른 곳에서 삭제되었습니다. 창을 닫고 목록을 확인해 주세요.",
   "persona.err.id": "ID는 영문 소문자로 시작하는 2~41자여야 합니다.",
   "persona.err.label": "이름을 입력하세요.",
   "persona.err.style": "말투 지침을 입력하세요.",

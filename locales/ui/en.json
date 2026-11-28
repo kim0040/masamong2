@@ -2522,6 +2522,7 @@
   "persona.desc": "Make personas and give each room its own. Change them from Servers & rooms, or with Apply to rooms on a card.",
   "persona.duplicate": "Duplicate",
   "persona.edit": "Edit persona",
+  "persona.err.gone": "This persona was deleted elsewhere. Close this form and check the list.",
   "persona.err.id": "IDs are 2–41 characters, starting with a lowercase letter.",
   "persona.err.label": "Enter a name.",
   "persona.err.style": "Describe the style.",

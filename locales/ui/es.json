@@ -2126,6 +2126,7 @@
   "persona.desc": "Crea personas y asigna una a cada sala. Cámbialas desde Servidores y salas, o con Aplicar a salas en una tarjeta.",
   "persona.duplicate": "Duplicar",
   "persona.edit": "Editar persona",
+  "persona.err.gone": "Esta persona se eliminó desde otro lugar. Cierra este formulario y revisa la lista.",
   "persona.err.id": "Los IDs tienen de 2 a 41 caracteres y empiezan por una letra minúscula.",
   "persona.err.label": "Introduce un nombre.",
   "persona.err.style": "Describe el estilo.",

@@ -1,4 +1,5 @@
 import { t, has, localeName } from './i18n.svelte'
+import type { Op } from './config.svelte'
 
 /** A persona's display name: built-ins are named in the console language, the operator's own as typed. */
 export function personaTitle(p: { id: string; label?: string; builtin?: boolean } | undefined, fallback = ''): string {
@@ -78,20 +79,30 @@ export function waitLinesProblem(text: string): { kind: 'count'; n: number } | {
   }
 }
 
-/** What saving a persona writes. config.patch replaces the whole object, so every field of the saved
- * persona that the editor does not show (hidden, …) is carried over; an automatic register and an empty
- * list of wait lines are left out. */
-export function personaValue(saved: Record<string, unknown> | undefined, edit: { label: string; locale: string; style: string; register: string; waitText: string }) {
-  const { register: _register, wait_lines: _lines, ...kept } = saved ?? {}
-  const lines = waitLines(edit.waitText)
+/** The persona editor's fields, as the form holds them. */
+export type PersonaForm = { label: string; locale: string; style: string; register: string; waitText: string }
+
+/** What creating a persona writes: an automatic register and an empty list of wait lines are left out. */
+export function personaValue(form: PersonaForm) {
+  const lines = waitLines(form.waitText)
   return {
-    ...kept,
-    label: edit.label.trim(),
-    locale: edit.locale,
-    style: edit.style.trim(),
-    ...(edit.register ? { register: edit.register } : {}),
+    label: form.label.trim(),
+    locale: form.locale,
+    style: form.style.trim(),
+    ...(form.register ? { register: form.register } : {}),
     ...(lines.length ? { wait_lines: lines } : {}),
   }
+}
+
+/** What saving an existing persona writes: one edit per field that differs from what the form opened
+ * with, so a field saved elsewhere meanwhile, or one the form does not show, is left as it is. An
+ * emptied field (automatic register, no wait lines) is unset. No edits: nothing was changed. */
+export function personaEditOps(id: string, opened: PersonaForm, edit: PersonaForm): Op[] {
+  const before = personaValue(opened)
+  const after = personaValue(edit)
+  return (['label', 'locale', 'style', 'register', 'wait_lines'] as const)
+    .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]))
+    .map((k) => (after[k] === undefined ? { path: ['personas', id, k], op: 'unset' } : { path: ['personas', id, k], value: after[k] }))
 }
 
 /** The edit that brings a hidden persona back. A built-in's entry only holds the hiding, so it goes
