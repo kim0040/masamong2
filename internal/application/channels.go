@@ -798,7 +798,8 @@ func (s *Service) personaList() []any {
 	for _, id := range config.BuiltinPersonaIDs() {
 		p := builtin[id]
 		seen[id] = true
-		out = append(out, map[string]any{"id": id, "locale": p.Locale, "label": p.Label, "builtin": true, "hidden": hidden(id), "style": p.Style})
+		out = append(out, map[string]any{"id": id, "locale": p.Locale, "label": p.Label, "builtin": true, "hidden": hidden(id), "style": p.Style,
+			"register": effectivePersonaRegister(id, p)})
 	}
 	own := s.Doc().Personas
 	ids := slices.Collect(maps.Keys(own))
@@ -814,7 +815,8 @@ func (s *Service) personaList() []any {
 			continue
 		}
 		p := own[id]
-		out = append(out, map[string]any{"id": id, "locale": p.Locale, "label": label(id), "builtin": p.Builtin, "hidden": p.Hidden, "style": p.Style})
+		out = append(out, map[string]any{"id": id, "locale": p.Locale, "label": label(id), "builtin": p.Builtin, "hidden": p.Hidden, "style": p.Style,
+			"register": p.Register, "wait_lines": nonNil(p.WaitLines)})
 	}
 	return out
 }

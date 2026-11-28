@@ -220,6 +220,46 @@ func TestPersonaListOrderIsStable(t *testing.T) {
 	}
 }
 
+// Custom personas report the stored register and wait lines for the console editor; built-ins have
+// no stored lines, so they report only the register their id implies.
+func TestPersonaListCarriesWaitLineSettings(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	r := exec(svc, "config.patch", map[string]any{"base_revision": svc.Revision(), "ops": []any{
+		map[string]any{"path": []any{"personas", "operator_voice", "register"}, "value": "casual"},
+		map[string]any{"path": []any{"personas", "operator_voice", "wait_lines"}, "value": []any{"one moment", "still at it"}},
+		map[string]any{"path": []any{"personas", "auto_voice", "wait_lines"}, "value": []any{"automatic"}},
+	}})
+	if !r.OK {
+		t.Fatalf("patch: %+v", r.Error)
+	}
+	byID := map[string]map[string]any{}
+	for _, p := range exec(svc, "personas.list", nil).Output["personas"].([]any) {
+		m := p.(map[string]any)
+		byID[m["id"].(string)] = m
+	}
+	custom := byID["operator_voice"]
+	if custom == nil || custom["register"] != "casual" {
+		t.Fatalf("custom register: %#v", custom)
+	}
+	lines, ok := custom["wait_lines"].([]string)
+	if !ok || len(lines) != 2 || lines[0] != "one moment" || lines[1] != "still at it" {
+		t.Fatalf("custom wait lines: %#v", custom["wait_lines"])
+	}
+	if auto := byID["auto_voice"]; auto == nil || auto["register"] != "" {
+		t.Fatalf("an automatic custom register is reported as stored (empty): %#v", auto)
+	}
+	for id, want := range map[string]string{"friendly_ko": "casual", "warm_ko": "polite"} {
+		builtin := byID[id]
+		if builtin == nil || builtin["register"] != want {
+			t.Fatalf("%s effective register: %#v", id, builtin)
+		}
+		if _, present := builtin["wait_lines"]; present {
+			t.Fatalf("a built-in must not report wait lines: %#v", builtin)
+		}
+	}
+}
+
 // An unconfigured room uses the persona of its language: the server locale, then the instance
 // default. A Korean server never hands an English room a Korean persona, and the reverse.
 func TestDefaultPersonaFollowsTheRoomLanguage(t *testing.T) {

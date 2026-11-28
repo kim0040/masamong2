@@ -28,14 +28,7 @@ func (s *Service) WaitLine(guildID, channelID, locale string, more bool, pick fu
 
 	register := "polite"
 	if found {
-		register = persona.Register
-		if register == "" {
-			if strings.HasPrefix(ref, "friendly_") {
-				register = "casual"
-			} else {
-				register = "polite"
-			}
-		}
+		register = effectivePersonaRegister(ref, persona)
 	}
 	prefix := "discord.chat.interim"
 	if more {
@@ -57,6 +50,18 @@ func (s *Service) WaitLine(guildID, channelID, locale string, more bool, pick fu
 		return ""
 	}
 	return waitLineText(s.I18n, resolved, prefix, count, pick)
+}
+
+// effectivePersonaRegister applies the auto rule: friendly personas speak casually, every other
+// persona politely, unless the persona chose a register itself.
+func effectivePersonaRegister(id string, persona config.Persona) string {
+	if persona.Register != "" {
+		return persona.Register
+	}
+	if strings.HasPrefix(id, "friendly_") {
+		return "casual"
+	}
+	return "polite"
 }
 
 // waitLineCount counts the consecutive numbered lines of one pool in exactly one locale. A gap ends
