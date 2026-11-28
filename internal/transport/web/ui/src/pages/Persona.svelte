@@ -261,7 +261,7 @@
           <Button size="sm" variant="ghost" icon={I.SlidersHorizontal} onclick={() => openEdit(p)}>{t('common.edit')}</Button>
           <Button size="sm" variant="danger-ghost" icon={I.Trash2} aria-label={t('common.delete')} title={(usage[p.id] ?? 0) > 0 ? t('persona.delete_in_use') : t('common.delete')} disabled={(usage[p.id] ?? 0) > 0} onclick={() => { delFor = p.id; delOpen = true }}></Button>
         {:else}
-          <Button size="sm" variant="ghost" icon={I.Copy} onclick={() => { openNew(); edit.style = p.style; edit.locale = p.locale; edit.label = t('persona.copy_of', { name: personaTitle(p) }) }}>{t('persona.duplicate')}</Button>
+          <Button size="sm" variant="ghost" icon={I.Copy} onclick={() => { openNew(); edit.style = p.style; edit.locale = p.locale; edit.register = p.register ?? ''; edit.label = t('persona.copy_of', { name: personaTitle(p) }) }}>{t('persona.duplicate')}</Button>
           <Button size="sm" variant="ghost" icon={I.EyeOff} aria-label={t('persona.hide')} title={(usage[p.id] ?? 0) > 0 ? t('persona.hide_in_use') : t('persona.hide_hint')} disabled={(usage[p.id] ?? 0) > 0} onclick={() => hide(p)}></Button>
         {/if}
         {/if}
