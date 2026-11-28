@@ -712,6 +712,9 @@ func (p *parser) personas() error {
 			if strings.IndexFunc(line, waitLineForbidden) >= 0 {
 				return fmt.Errorf("personas.%s.wait_lines[%d]: line breaks and control characters are not allowed", id, i)
 			}
+			if strings.IndexFunc(line, waitLineVisible) < 0 {
+				return fmt.Errorf("personas.%s.wait_lines[%d]: the line has nothing visible", id, i)
+			}
 		}
 		pe.WaitLines = lines
 		if len(lines) == 0 {
@@ -729,5 +732,11 @@ func (p *parser) personas() error {
 // control character. Discord strips or rewrites such characters, and the posted line is recognised by
 // its exact text when its create event comes back.
 func waitLineForbidden(r rune) bool {
-	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\ufeff'
+}
+
+// waitLineVisible is a rune that shows: not a space and not a format character such as a zero-width
+// space (a joiner inside an emoji is fine, the emoji itself is visible).
+func waitLineVisible(r rune) bool {
+	return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
 }

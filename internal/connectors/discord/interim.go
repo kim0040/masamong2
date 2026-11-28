@@ -48,7 +48,8 @@ const (
 	// interimAmbiguousTTL is how long a (channel, text) expectation is kept after a send whose outcome
 	// is unknown: Discord may have created the line.
 	interimAmbiguousTTL = 2 * time.Minute
-	// the number of variants of each line in the catalog (discord.chat.interim.N / interim_more.N)
+	// the fixed pools of a gateway without a service (connector tests); with one, the service counts the
+	// room's pool in the catalog (application.Service.WaitLine)
 	interimVariants, interimMoreVariants = 3, 2
 )
 
