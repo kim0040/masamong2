@@ -154,14 +154,28 @@ func (r *restLog) shape(interimTexts []string) []string {
 	return out
 }
 
-// interimTexts lists every line the bot may post for m's locale.
+// interimTexts lists every catalog line the bot may post for m's locale, with English's fallback lines.
 func interimTexts(g *Gateway, m *discordgo.MessageCreate) []string {
+	locale := g.catalog().Resolve(g.noticeLocale(m))
+	seen := map[string]bool{}
 	var out []string
-	for i := 1; i <= interimVariants; i++ {
-		out = append(out, g.catalog().T(g.noticeLocale(m), fmt.Sprintf("discord.chat.interim.%d", i)))
+	add := func(loc, prefix string) {
+		for n := 1; ; n++ {
+			text, ok := g.catalog().Lookup(loc, fmt.Sprintf("%s.%d", prefix, n))
+			if !ok {
+				return
+			}
+			if !seen[text] {
+				seen[text] = true
+				out = append(out, text)
+			}
+		}
 	}
-	for i := 1; i <= interimMoreVariants; i++ {
-		out = append(out, g.catalog().T(g.noticeLocale(m), fmt.Sprintf("discord.chat.interim_more.%d", i)))
+	for _, prefix := range []string{"discord.chat.interim", "discord.chat.interim_more", "discord.chat.interim_casual", "discord.chat.interim_more_casual"} {
+		add(locale, prefix)
+		if locale != "en" {
+			add("en", prefix)
+		}
 	}
 	return out
 }
@@ -342,6 +356,43 @@ func TestInterimSlowModeWaitsForTheTimer(t *testing.T) {
 	ip3.posts.Wait()
 	if len(log3.list()) != 1 || log3.list()[0].Content != g3.catalog().T(g3.noticeLocale(m), "discord.chat.interim.1") {
 		t.Fatalf("slow mode posted %+v", log3.list())
+	}
+}
+
+// The posted line comes from the room's persona: resolving it needs the guild and channel of the
+// message the turn answers.
+func TestInterimUsesTheRoomsPersonaWaitLine(t *testing.T) {
+	g, log, clock := interimFixture(t, "deep")
+	raw, err := config.Marshal(g.svc.Doc())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Personas == nil {
+		doc.Personas = map[string]config.Persona{}
+	}
+	doc.Personas["waiting_friend"] = config.Persona{WaitLines: []string{"persona is still looking"}}
+	if doc.Guilds == nil {
+		doc.Guilds = map[string]config.GuildSettings{}
+	}
+	guild := doc.Guilds["g"]
+	if guild.Channels == nil {
+		guild.Channels = map[string]config.ChannelPolicy{}
+	}
+	channel := guild.Channels["c"]
+	channel.PersonaRef = "waiting_friend"
+	guild.Channels["c"] = channel
+	doc.Guilds["g"] = guild
+	applyDoc(t, g, doc)
+
+	ip := makeInterim(g, clock, context.Background(), answerMessage("질문"))
+	ip.show(chat.Progress{Stage: chat.ProgressDeep})
+	ip.posts.Wait()
+	if len(log.list()) != 1 || log.list()[0].Content != "persona is still looking" {
+		t.Fatalf("the persona's wait line was not posted: %+v", log.list())
 	}
 }
 
@@ -658,7 +709,8 @@ func TestInterimRegistry(t *testing.T) {
 	})
 }
 
-// The catalogs carry the variants in every language, each different from the others of its set.
+// The catalogs carry at least the original variants in every language, consecutively numbered and
+// each different from the others of its pool. Larger pools are fine: the service counts them at runtime.
 func TestInterimLinesExistInEveryLanguage(t *testing.T) {
 	for _, loc := range []string{"ko", "en", "ja", "es", "zh-Hans"} {
 		raw, err := locales.FS.ReadFile(loc + ".json")
@@ -669,17 +721,35 @@ func TestInterimLinesExistInEveryLanguage(t *testing.T) {
 		if err := json.Unmarshal(raw, &cat); err != nil {
 			t.Fatal(err)
 		}
-		for key, n := range map[string]int{"discord.chat.interim": interimVariants, "discord.chat.interim_more": interimMoreVariants} {
+		for key, minimum := range map[string]int{
+			"discord.chat.interim": 3, "discord.chat.interim_more": 2,
+			"discord.chat.interim_casual": 0, "discord.chat.interim_more_casual": 0,
+		} {
 			seen := map[string]bool{}
-			for i := 1; i <= n; i++ {
-				line := cat[fmt.Sprintf("%s.%d", key, i)]
+			count := 0
+			for i := 1; ; i++ {
+				line, ok := cat[fmt.Sprintf("%s.%d", key, i)]
+				if !ok {
+					break
+				}
 				if strings.TrimSpace(line) == "" || seen[line] || strings.Contains(line, "@") || strings.Contains(line, "{") {
 					t.Errorf("%s %s.%d = %q", loc, key, i, line)
 				}
 				seen[line] = true
+				count = i
 			}
-			if _, extra := cat[fmt.Sprintf("%s.%d", key, n+1)]; extra {
-				t.Errorf("%s has more %s variants than the code picks from", loc, key)
+			if count < minimum {
+				t.Errorf("%s has %d %s variants, want at least %d", loc, count, key, minimum)
+			}
+			for raw := range cat {
+				rest, ok := strings.CutPrefix(raw, key+".")
+				if !ok {
+					continue
+				}
+				n, err := strconv.Atoi(rest)
+				if err != nil || n < 1 || n > count {
+					t.Errorf("%s has %s outside the consecutive 1..%d pool", loc, raw, count)
+				}
 			}
 		}
 	}

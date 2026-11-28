@@ -68,6 +68,7 @@ type interim struct {
 	g         *Gateway
 	s         *discordgo.Session
 	base      context.Context
+	guildID   string
 	channelID string
 	ref       *discordgo.MessageReference
 	locale    string
@@ -91,7 +92,7 @@ type interim struct {
 // newInterim prepares the line of the turn that answers m. base is the daemon run: the post and the delete
 // get their own short contexts, so neither depends on the turn's own.
 func (g *Gateway) newInterim(base context.Context, s *discordgo.Session, m *discordgo.MessageCreate) *interim {
-	i := &interim{g: g, s: s, base: base, channelID: m.ChannelID, ref: m.Reference(), locale: g.noticeLocale(m),
+	i := &interim{g: g, s: s, base: base, guildID: m.GuildID, channelID: m.ChannelID, ref: m.Reference(), locale: g.noticeLocale(m),
 		afterFunc: func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop },
 		pick:      rand.IntN}
 	if g.svc != nil {
@@ -112,15 +113,15 @@ func (i *interim) show(p chat.Progress) {
 	defer crash.Recover(i.g.log, "discord interim")
 	switch p.Stage {
 	case chat.ProgressDeep:
-		i.postAsync(interimVariants, "discord.chat.interim")
+		i.postAsync(false)
 	case chat.ProgressMore:
 		// slow mode never uses the second-round lines: an ordinary search that ran long says the same
 		// thing a deep search says at once.
 		if i.mode == "slow" {
-			i.postAsync(interimVariants, "discord.chat.interim")
+			i.postAsync(false)
 			break
 		}
-		i.postAsync(interimMoreVariants, "discord.chat.interim_more")
+		i.postAsync(true)
 	case chat.ProgressSearch:
 		if i.mode == "slow" {
 			i.startTimer()
@@ -129,12 +130,12 @@ func (i *interim) show(p chat.Progress) {
 }
 
 // postAsync posts on its own goroutine: the chat goroutine that reported the stage goes on searching.
-func (i *interim) postAsync(variants int, key string) {
+func (i *interim) postAsync(more bool) {
 	i.posts.Add(1)
 	go func() {
 		defer i.posts.Done()
 		defer crash.Recover(i.g.log, "discord interim post")
-		i.post(variants, key)
+		i.post(more)
 	}()
 }
 
@@ -147,12 +148,12 @@ func (i *interim) startTimer() {
 	}
 	i.stopTimer = i.afterFunc(interimSlowDelay, func() {
 		defer crash.Recover(i.g.log, "discord interim timer")
-		i.post(interimVariants, "discord.chat.interim")
+		i.post(false)
 	})
 }
 
 // post sends the line once. A line already posting, posted or cleared is not posted again.
-func (i *interim) post(variants int, key string) {
+func (i *interim) post(more bool) {
 	i.mu.Lock()
 	if i.state != interimIdle {
 		i.mu.Unlock()
@@ -167,7 +168,7 @@ func (i *interim) post(variants int, key string) {
 	landed := i.landed
 	i.mu.Unlock()
 
-	text := i.g.catalog().T(i.locale, fmt.Sprintf("%s.%d", key, 1+i.pick(variants)))
+	text := i.waitLine(more)
 	reg := &i.g.interims
 	token := reg.expect(i.channelID, i.refID(), text) // before the send: the create event can arrive before the REST call returns
 	ctx, cancel := context.WithTimeout(i.base, interimPostTimeout)
@@ -217,6 +218,19 @@ func (i *interim) post(variants int, key string) {
 		i.remove(sent.ID)
 	}
 	close(landed)
+}
+
+// waitLine is the persona-aware catalog line through the service. A gateway without a service (tests
+// of the connector alone) keeps the fixed pools the line had before personas carried them.
+func (i *interim) waitLine(more bool) string {
+	if i.g.svc != nil {
+		return i.g.svc.WaitLine(i.guildID, i.channelID, i.locale, more, i.pick)
+	}
+	key, variants := "discord.chat.interim", interimVariants
+	if more {
+		key, variants = "discord.chat.interim_more", interimMoreVariants
+	}
+	return i.g.catalog().T(i.locale, fmt.Sprintf("%s.%d", key, 1+i.pick(variants)))
 }
 
 // refID is the message the line replies to: the turn's triggering message, which is what tells the line
