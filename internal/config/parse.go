@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
@@ -708,8 +709,8 @@ func (p *parser) personas() error {
 			if len([]rune(line)) > 120 {
 				return fmt.Errorf("personas.%s.wait_lines[%d]: at most 120 characters", id, i)
 			}
-			if strings.ContainsAny(line, "\n\r\u2028\u2029") {
-				return fmt.Errorf("personas.%s.wait_lines[%d]: line breaks are not allowed", id, i)
+			if strings.IndexFunc(line, waitLineForbidden) >= 0 {
+				return fmt.Errorf("personas.%s.wait_lines[%d]: line breaks and control characters are not allowed", id, i)
 			}
 		}
 		pe.WaitLines = lines
@@ -722,4 +723,11 @@ func (p *parser) personas() error {
 		d.Personas[id] = pe
 	}
 	return nil
+}
+
+// waitLineForbidden marks what a custom wait line may not hold: a line break of any kind or another
+// control character. Discord strips or rewrites such characters, and the posted line is recognised by
+// its exact text when its create event comes back.
+func waitLineForbidden(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
 }

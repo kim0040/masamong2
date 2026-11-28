@@ -63,7 +63,9 @@ func TestPersonaWaitLineLengthCountsRunes(t *testing.T) {
 }
 
 func TestPersonaWaitLineSeparatorsAreRefused(t *testing.T) {
-	for _, sep := range []string{"\n", "\r", "\u2028", "\u2029"} {
+	// a NEL or a NUL is not visible either, and Discord strips or rewrites it, so the line would not come
+	// back with the text it was posted with
+	for _, sep := range []string{"\n", "\r", "\u2028", "\u2029", "\u0085", "\u0000", "\t"} {
 		_, err := parsePersona(t, Persona{WaitLines: []string{"first" + sep + "second"}})
 		if err == nil || !strings.Contains(err.Error(), "personas.tester.wait_lines[0]") {
 			t.Fatalf("separator %q must name the persona and line: %v", sep, err)
