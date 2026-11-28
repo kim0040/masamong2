@@ -690,10 +690,36 @@ func (p *parser) personas() error {
 		if id == "" {
 			return fmt.Errorf("personas: empty id")
 		}
+		if pe.Register != "" && pe.Register != "polite" && pe.Register != "casual" {
+			return fmt.Errorf("personas.%s.register must be empty, polite or casual", id)
+		}
+		lines := make([]string, 0, len(pe.WaitLines))
+		for _, line := range pe.WaitLines {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			lines = append(lines, line)
+		}
+		if len(lines) > 40 {
+			return fmt.Errorf("personas.%s.wait_lines: at most 40 lines", id)
+		}
+		for i, line := range lines {
+			if len([]rune(line)) > 120 {
+				return fmt.Errorf("personas.%s.wait_lines[%d]: at most 120 characters", id, i)
+			}
+			if strings.ContainsAny(line, "\n\r\u2028\u2029") {
+				return fmt.Errorf("personas.%s.wait_lines[%d]: line breaks are not allowed", id, i)
+			}
+		}
+		pe.WaitLines = lines
+		if len(lines) == 0 {
+			pe.WaitLines = nil
+		}
 		if pe.Label == "" {
 			pe.Label = id
-			d.Personas[id] = pe
 		}
+		d.Personas[id] = pe
 	}
 	return nil
 }
