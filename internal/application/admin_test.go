@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -239,6 +240,51 @@ func TestConsoleReadsAreNotToolUse(t *testing.T) {
 		m := x.(map[string]any)
 		if m["id"] == "polls.result" && m["used_today"].(float64) != 0 {
 			t.Fatalf("console reads counted as tool use: %v", m["used_today"])
+		}
+	}
+}
+
+// config.document hands out one snapshot: the document it returns is the one its revision names, even
+// while other changes commit, so an edit based on that revision never works from a different document.
+func TestConfigDocumentRevisionMatchesItsDocument(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 60; i++ {
+			rev := svc.Revision()
+			// the commit that wins this base becomes rev+1, so the label names its own revision
+			exec(svc, "config.patch", map[string]any{"base_revision": rev, "ops": []any{
+				map[string]any{"path": []any{"personas", "probe", "label"}, "value": fmt.Sprintf("r%d", rev+1)},
+				map[string]any{"path": []any{"personas", "probe", "style"}, "value": "probe"},
+			}})
+		}
+	}()
+	for checks := 0; ; checks++ {
+		select {
+		case <-done:
+			if checks == 0 {
+				t.Fatal("no document was read while changes committed")
+			}
+			return
+		default:
+		}
+		r := exec(svc, "config.document", nil)
+		if !r.OK {
+			t.Fatalf("config.document: %+v", r.Error)
+		}
+		m, err := jsonRoundTrip(r.Output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		personas, _ := m["document"].(map[string]any)["personas"].(map[string]any)
+		probe, _ := personas["probe"].(map[string]any)
+		if probe == nil {
+			continue
+		}
+		if want := fmt.Sprintf("r%d", int(m["revision"].(float64))); probe["label"] != want {
+			t.Fatalf("document holds %v but its revision is %v", probe["label"], m["revision"])
 		}
 	}
 }

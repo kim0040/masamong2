@@ -1630,16 +1630,19 @@ func (s *Service) labReviews(req action.Request) action.Result {
 // ---------------------------------------------------------------------------
 
 func (s *Service) configDocument(req action.Request) action.Result {
-	cur, err := docTree(s.Doc())
+	// the document and its revision come from one snapshot: an edit based on this revision then sees
+	// exactly this document, and a change committed in between is refused by the revision check
+	live := s.snapshot()
+	cur, err := docTree(live.doc)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "config.failed", err, nil)
 	}
-	def, err := docTree(config.Default(s.Doc().Instance.ID, s.Doc().Instance.DataDir))
+	def, err := docTree(config.Default(live.doc.Instance.ID, live.doc.Instance.DataDir))
 	if err != nil {
 		return s.failErr(req, errcode.IO, "config.failed", err, nil)
 	}
-	res := action.OK(req, map[string]any{"revision": s.Revision(), "document": cur, "defaults": def, "schema": config.Schema()})
-	res.Revision = s.Revision()
+	res := action.OK(req, map[string]any{"revision": live.rev, "document": cur, "defaults": def, "schema": config.Schema()})
+	res.Revision = live.rev
 	return res
 }
 
