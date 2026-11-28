@@ -93,3 +93,9 @@ export function personaValue(saved: Record<string, unknown> | undefined, edit: {
     ...(lines.length ? { wait_lines: lines } : {}),
   }
 }
+
+/** The edit that brings a hidden persona back. A built-in's entry only holds the hiding, so it goes
+ * entirely; a custom persona's entry is the persona itself, so only its hidden flag goes. */
+export function restoreOp(p: { id: string; builtin?: boolean }): { path: string[]; op: 'unset' } {
+  return { path: p.builtin ? ['personas', p.id] : ['personas', p.id, 'hidden'], op: 'unset' }
+}

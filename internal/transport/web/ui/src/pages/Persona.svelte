@@ -17,7 +17,7 @@
   import Status from '../components/Status.svelte'
   import Progress from '../components/Progress.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { defaultPersonaId, personaId, personaTitle, personaValue, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS } from '../lib/persona'
+  import { defaultPersonaId, personaId, personaTitle, personaValue, restoreOp, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS } from '../lib/persona'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const roomNames = useRooms()
@@ -173,7 +173,7 @@
     void personas.refresh()
   }
   async function restore(p: any) {
-    await patchConfig([{ path: ['personas', p.id], op: 'unset' }], { success: t('persona.restored') })
+    await patchConfig([restoreOp(p)], { success: t('persona.restored') })
     void personas.refresh()
   }
 

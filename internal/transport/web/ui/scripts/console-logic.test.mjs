@@ -85,6 +85,12 @@ test('saving a persona keeps the fields the editor does not show, and wait lines
   assert.deepEqual(waitLinesProblem(`a\n\n${'가'.repeat(121)}`), { kind: 'long', row: 3, n: 121 })
 })
 
+test('restoring a hidden persona removes a built-in\'s entry, but only the hidden flag of a custom one', async () => {
+  const { restoreOp } = await load('persona.ts', [["import { t, has, localeName } from './i18n.svelte'", 'const { t, has, localeName } = globalThis.__i18n']])
+  assert.deepEqual(restoreOp({ id: 'friendly_ko', builtin: true }), { path: ['personas', 'friendly_ko'], op: 'unset' })
+  assert.deepEqual(restoreOp({ id: 'mine', builtin: false }), { path: ['personas', 'mine', 'hidden'], op: 'unset' }, 'the persona itself stays')
+})
+
 test('an empty search names its cause: a room without an attached block, never a raw code', async () => {
   const { emptyScope, stateLabel } = await load('blocks.ts', [
     ["import { t, has } from './i18n.svelte'", 'const { t, has } = globalThis.__i18n'],
