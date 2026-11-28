@@ -366,6 +366,7 @@ type Service struct
   method (*Service) ToolCommands() []ToolCommand
   method (*Service) TurnStopCue(guildID string, channelID string, text string) bool
   method (*Service) WaitJobs(timeout time.Duration)
+  method (*Service) WaitLine(guildID string, channelID string, locale string, more bool, pick func(n int) int) string
 type ThreadArchiver interface
   method ArchiveThread(ctx context.Context, threadID string) error
 type ThreadOffer struct
