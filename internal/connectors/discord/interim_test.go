@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -180,6 +181,12 @@ func interimTexts(g *Gateway, m *discordgo.MessageCreate) []string {
 	return out
 }
 
+// firstWaitLine is the first-round line m's room gets when the pick is the first of its pool: the
+// room's persona decides the pool, so the tests ask the service as the connector does.
+func firstWaitLine(g *Gateway, m *discordgo.MessageCreate) string {
+	return g.svc.WaitLine(m.GuildID, m.ChannelID, g.noticeLocale(m), false, func(int) int { return 0 })
+}
+
 // fakeClock stands in for time.AfterFunc: the test fires what was scheduled.
 type fakeClock struct {
 	mu      sync.Mutex
@@ -267,7 +274,7 @@ func TestInterimIsDeletedBeforeTheAnswerIsSent(t *testing.T) {
 		t.Fatalf("calls %q, want %q", got, want)
 	}
 	first := log.list()[0]
-	if first.Content != texts[0] || first.Flags&int(discordgo.MessageFlagsSuppressNotifications) == 0 || first.Reply != "m1" || !first.parseSet || len(first.Parse) != 0 {
+	if first.Content != firstWaitLine(g, m) || first.Flags&int(discordgo.MessageFlagsSuppressNotifications) == 0 || first.Reply != "m1" || !first.parseSet || len(first.Parse) != 0 {
 		t.Fatalf("the line is not a silent reply without mentions: %+v", first)
 	}
 	if !g.interims.deleted("i1") {
@@ -331,7 +338,7 @@ func TestInterimSlowModeWaitsForTheTimer(t *testing.T) {
 	}
 	clock.fire()
 	texts := interimTexts(g, m)
-	if got := log.shape(texts); !slices.Equal(got, []string{"POST interim"}) || log.list()[0].Content != g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1") {
+	if got := log.shape(texts); !slices.Equal(got, []string{"POST interim"}) || log.list()[0].Content != firstWaitLine(g, m) {
 		t.Fatalf("the unanswered turn must get a first-round line: %q, text %q", got, log.list()[0].Content)
 	}
 	ip.clear()
@@ -354,7 +361,7 @@ func TestInterimSlowModeWaitsForTheTimer(t *testing.T) {
 	ip3 := makeInterim(g3, &fakeClock{}, context.Background(), m)
 	ip3.show(chat.Progress{Stage: chat.ProgressMore, Round: 2, Searches: 1})
 	ip3.posts.Wait()
-	if len(log3.list()) != 1 || log3.list()[0].Content != g3.catalog().T(g3.noticeLocale(m), "discord.chat.interim.1") {
+	if len(log3.list()) != 1 || log3.list()[0].Content != firstWaitLine(g3, m) {
 		t.Fatalf("slow mode posted %+v", log3.list())
 	}
 }
@@ -799,7 +806,7 @@ func armInterimBot(g *Gateway) {
 // and not observed, whether it arrives while the call is still out or after the error returns.
 func TestInterimAmbiguousSendIsDeletedWhenTheCreateArrives(t *testing.T) {
 	line := func(g *Gateway, m *discordgo.MessageCreate) string {
-		return g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1")
+		return firstWaitLine(g, m)
 	}
 	t.Run("create before the error", func(t *testing.T) {
 		g, log, clock := interimFixture(t, "deep")
@@ -979,7 +986,7 @@ func TestInterimOrdinaryBotReplyWithTheSameTextIsLeftAlone(t *testing.T) {
 	ip := makeInterim(g, clock, context.Background(), m)
 	ip.show(chat.Progress{Stage: chat.ProgressDeep})
 	ip.posts.Wait()
-	line := g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1")
+	line := firstWaitLine(g, m)
 	g.onMessage(g.sess, botReplyTo(m.ChannelID, "another-message", "other", line))
 	g.onMessage(g.sess, botCreate(m.ChannelID, "no-reply", line))
 	// neither was registered for a line, so no drop-delete could have been launched for them: the
@@ -1023,7 +1030,7 @@ func TestInterimServerErrorIsAmbiguous(t *testing.T) {
 			ip := makeInterim(g, clock, context.Background(), m)
 			ip.show(chat.Progress{Stage: chat.ProgressDeep})
 			ip.posts.Wait()
-			g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "made", g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1")))
+			g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "made", firstWaitLine(g, m)))
 			waitForShape(t, g, log, m, []string{"POST interim", "DELETE made"})
 		})
 	}
@@ -1040,7 +1047,7 @@ func TestInterimRefusedSendStillDeletesAnEarlyCreate(t *testing.T) {
 	ip := makeInterim(g, clock, context.Background(), m)
 	ip.show(chat.Progress{Stage: chat.ProgressDeep})
 	<-entered
-	g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "early", g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1")))
+	g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "early", firstWaitLine(g, m)))
 	close(gate)
 	ip.posts.Wait()
 	if got := log.shape(interimTexts(g, m)); !slices.Equal(got, []string{"POST interim", "DELETE early"}) {
@@ -1062,7 +1069,7 @@ func TestInterimSameTextTurnsDeleteTheirOwnLines(t *testing.T) {
 	ip1.posts.Wait()
 	ip2.show(chat.Progress{Stage: chat.ProgressDeep})
 	ip2.posts.Wait()
-	line := g.catalog().T(g.noticeLocale(m1), "discord.chat.interim.1")
+	line := firstWaitLine(g, m1)
 	g.onMessage(g.sess, botReplyTo(m1.ChannelID, m2.ID, "second", line))
 	g.onMessage(g.sess, botReplyTo(m1.ChannelID, m1.ID, "first", line))
 	deletes := func() []string {
@@ -1100,7 +1107,7 @@ func TestInterimBadGatewayRetriesShareOneNonce(t *testing.T) {
 			t.Fatalf("a resend lost the nonce: %+v", posts)
 		}
 	}
-	g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "made", g.catalog().T(g.noticeLocale(m), "discord.chat.interim.1")))
+	g.onMessage(g.sess, botReplyTo(m.ChannelID, m.ID, "made", firstWaitLine(g, m)))
 	testutil.WaitFor(t, 3*time.Second, "the created line to be deleted", func() bool {
 		evs := log.list()
 		return evs[len(evs)-1].Method == http.MethodDelete
@@ -1122,5 +1129,33 @@ func TestInterimSendAmbiguousClassification(t *testing.T) {
 	}
 	if !interimSendAmbiguous(context.DeadlineExceeded) || interimSendAmbiguous(nil) {
 		t.Error("a timeout is ambiguous and no error is not")
+	}
+}
+
+// A room whose catalog line is empty (a local catalog that blanks it) gets no line at all, never an
+// empty message, and the turn answers as without one.
+func TestInterimEmptyLineIsNotPosted(t *testing.T) {
+	g, log, _ := interimFixture(t, "")
+	blank := `{"discord.chat.interim.1":"","discord.chat.interim_casual.1":"","discord.chat.interim_more.1":"","discord.chat.interim_more_casual.1":""}`
+	if err := g.svc.I18n.LoadFS(fstest.MapFS{"en.json": {Data: []byte(blank)}, "ko.json": {Data: []byte(blank)}}); err != nil {
+		t.Fatal(err)
+	}
+	m := answerMessage("@bot 오늘 환율 알려줘")
+	if got := firstWaitLine(g, m); got != "" {
+		t.Fatalf("the blanked catalog still gives %q", got)
+	}
+	g.interimHook = func(ip *interim) {
+		ip.pick = func(int) int { return 0 }
+		ip.show(chat.Progress{Stage: chat.ProgressDeep, Round: 1, Searches: 1})
+		ip.posts.Wait()
+	}
+	g.answer(context.Background(), g.sess, m, "오늘 환율 알려줘", turnCall{addressed: true})
+	for _, c := range log.list() {
+		if c.Method == "POST" && c.Content == "" {
+			t.Fatalf("an empty line was posted: %+v", c)
+		}
+	}
+	if got := log.list(); len(got) != 1 {
+		t.Fatalf("only the answer is sent: %+v", got)
 	}
 }
