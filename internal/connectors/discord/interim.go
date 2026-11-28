@@ -154,6 +154,10 @@ func (i *interim) startTimer() {
 
 // post sends the line once. A line already posting, posted or cleared is not posted again.
 func (i *interim) post(more bool) {
+	text := i.waitLine(more)
+	if text == "" {
+		return // no line in any catalog for this room: nothing is posted, the turn goes on as without one
+	}
 	i.mu.Lock()
 	if i.state != interimIdle {
 		i.mu.Unlock()
@@ -168,7 +172,6 @@ func (i *interim) post(more bool) {
 	landed := i.landed
 	i.mu.Unlock()
 
-	text := i.waitLine(more)
 	reg := &i.g.interims
 	token := reg.expect(i.channelID, i.refID(), text) // before the send: the create event can arrive before the REST call returns
 	ctx, cancel := context.WithTimeout(i.base, interimPostTimeout)
