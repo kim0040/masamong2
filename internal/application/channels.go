@@ -799,7 +799,7 @@ func (s *Service) personaList() []any {
 		p := builtin[id]
 		seen[id] = true
 		out = append(out, map[string]any{"id": id, "locale": p.Locale, "label": p.Label, "builtin": true, "hidden": hidden(id), "style": p.Style,
-			"register": effectivePersonaRegister(id, p)})
+			"register": effectivePersonaRegister(id, config.Persona{Register: s.Doc().Personas[id].Register})})
 	}
 	own := s.Doc().Personas
 	ids := slices.Collect(maps.Keys(own))

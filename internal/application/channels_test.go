@@ -229,6 +229,7 @@ func TestPersonaListCarriesWaitLineSettings(t *testing.T) {
 		map[string]any{"path": []any{"personas", "operator_voice", "register"}, "value": "casual"},
 		map[string]any{"path": []any{"personas", "operator_voice", "wait_lines"}, "value": []any{"one moment", "still at it"}},
 		map[string]any{"path": []any{"personas", "auto_voice", "wait_lines"}, "value": []any{"automatic"}},
+		map[string]any{"path": []any{"personas", "brief_ko", "register"}, "value": "casual"},
 	}})
 	if !r.OK {
 		t.Fatalf("patch: %+v", r.Error)
@@ -249,7 +250,8 @@ func TestPersonaListCarriesWaitLineSettings(t *testing.T) {
 	if auto := byID["auto_voice"]; auto == nil || auto["register"] != "" {
 		t.Fatalf("an automatic custom register is reported as stored (empty): %#v", auto)
 	}
-	for id, want := range map[string]string{"friendly_ko": "casual", "warm_ko": "polite"} {
+	// a tone stored for a built-in (raw settings only) is the one it uses, so the list says so too
+	for id, want := range map[string]string{"friendly_ko": "casual", "warm_ko": "polite", "brief_ko": "casual"} {
 		builtin := byID[id]
 		if builtin == nil || builtin["register"] != want {
 			t.Fatalf("%s effective register: %#v", id, builtin)
