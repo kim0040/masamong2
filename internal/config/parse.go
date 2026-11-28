@@ -735,8 +735,8 @@ func waitLineForbidden(r rune) bool {
 	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || r == '\ufeff'
 }
 
-// waitLineVisible is a rune that shows: not a space and not a format character such as a zero-width
-// space (a joiner inside an emoji is fine, the emoji itself is visible).
+// waitLineVisible is a rune that shows on its own: a letter, number, punctuation mark or symbol (an
+// emoji is a symbol). A space, a zero-width or format character, or a combining mark alone is not.
 func waitLineVisible(r rune) bool {
-	return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
 }

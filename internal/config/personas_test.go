@@ -74,9 +74,11 @@ func TestPersonaWaitLineSeparatorsAreRefused(t *testing.T) {
 }
 
 func TestPersonaWaitLineMustShowSomething(t *testing.T) {
-	_, err := parsePersona(t, Persona{WaitLines: []string{"\u200b"}})
-	if err == nil || !strings.Contains(err.Error(), "personas.tester.wait_lines[0]: the line has nothing visible") {
-		t.Fatalf("a zero-width line must be refused: %v", err)
+	for _, invisible := range []string{"\u200b", "\u034f"} {
+		_, err := parsePersona(t, Persona{WaitLines: []string{invisible}})
+		if err == nil || !strings.Contains(err.Error(), "personas.tester.wait_lines[0]: the line has nothing visible") {
+			t.Fatalf("an invisible line %q must be refused: %v", invisible, err)
+		}
 	}
 	if _, err := parsePersona(t, Persona{WaitLines: []string{"찾는 중 👩\u200d💻"}}); err != nil {
 		t.Fatalf("an emoji with a joiner is a visible line: %v", err)
