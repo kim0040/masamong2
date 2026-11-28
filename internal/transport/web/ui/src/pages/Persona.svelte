@@ -4,7 +4,7 @@
   import { resource } from '../lib/resource.svelte'
   import { call } from '../lib/api.svelte'
   import { usd } from '../lib/format'
-  import { cfg, useConfig, patchConfig } from '../lib/config.svelte'
+  import { cfg, useConfig, loadConfig, patchConfig } from '../lib/config.svelte'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
   import Button from '../components/Button.svelte'
@@ -17,7 +17,7 @@
   import Status from '../components/Status.svelte'
   import Progress from '../components/Progress.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { defaultPersonaId, personaId, personaTitle } from '../lib/persona'
+  import { defaultPersonaId, personaId, personaTitle, personaValue, waitLines, waitLinesProblem, WAIT_LINES_MAX, WAIT_LINE_CHARS } from '../lib/persona'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const roomNames = useRooms()
@@ -97,7 +97,7 @@
   })
   const templates = ['friend', 'polite', 'brief', 'cheer'] as const
   let editOpen = $state(false)
-  let edit = $state({ id: '', label: '', locale: 'ko', style: '', isNew: true })
+  let edit = $state({ id: '', label: '', locale: 'ko', style: '', register: '', waitText: '', isNew: true })
   let editErr = $state('')
   let saving = $state(false)
   let delFor = $state('')
@@ -115,14 +115,26 @@
   })
   const tplText = (k: string) => tplStrings[`persona.tpl.${k}`] ?? t(`persona.tpl.${k}`)
 
+  const registerOptions = $derived([
+    { value: '', label: t('persona.register_auto') },
+    { value: 'polite', label: t('persona.register_polite') },
+    { value: 'casual', label: t('persona.register_casual') },
+  ])
+  const waitProblem = $derived(waitLinesProblem(edit.waitText))
+  const waitErr = $derived.by(() => {
+    if (!waitProblem) return undefined
+    if (waitProblem.kind === 'count') return t('persona.err.wait_count', { n: waitProblem.n, max: WAIT_LINES_MAX })
+    return t('persona.err.wait_long', { row: waitProblem.row, n: waitProblem.n, max: WAIT_LINE_CHARS })
+  })
+
   function openNew() {
     idTouched = false
-    edit = { id: '', label: '', locale: activeLang, style: '', isNew: true }
+    edit = { id: '', label: '', locale: activeLang, style: '', register: '', waitText: '', isNew: true }
     editErr = ''
     editOpen = true
   }
   function openEdit(p: any) {
-    edit = { id: p.id, label: p.label, locale: p.locale, style: p.style, isNew: false }
+    edit = { id: p.id, label: p.label, locale: p.locale, style: p.style, register: p.register ?? '', waitText: (p.wait_lines ?? []).join('\n'), isNew: false }
     editErr = ''
     editOpen = true
   }
@@ -130,8 +142,16 @@
     if (!edit.label.trim()) return (editErr = t('persona.err.label'))
     if (!/^[a-z][a-z0-9_]{1,40}$/.test(edit.id)) return (editErr = t('persona.err.id'))
     if (!edit.style.trim()) return (editErr = t('persona.err.style'))
+    if (waitProblem) return
     saving = true
-    const r = await patchConfig([{ path: ['personas', edit.id], value: { label: edit.label.trim() || edit.id, locale: edit.locale, style: edit.style.trim() } }], { success: t('persona.saved') })
+    // an edit keeps the fields this form does not show, so it needs the saved document
+    if (!cfg.loaded) await loadConfig()
+    if (!cfg.loaded) {
+      saving = false
+      return (editErr = cfg.error || t('common.failed'))
+    }
+    const value = personaValue(edit.isNew ? undefined : cfg.doc?.personas?.[edit.id], edit)
+    const r = await patchConfig([{ path: ['personas', edit.id], value }], { success: t('persona.saved') })
     saving = false
     if (r.ok) {
       // keep what was saved: refreshing the list would otherwise re-derive a new ID from the name
@@ -288,6 +308,8 @@
       </div>
     {/if}
     <Field id="pst" label={t('persona.style')} hint={t('persona.style_hint')}>{#snippet children({ id, describedby })}<TextArea {id} aria-describedby={describedby} bind:value={edit.style} rows={8} />{/snippet}</Field>
+    <Field id="pwr" label={t('persona.register')} hint={t('persona.register_hint')}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={edit.register} options={registerOptions} />{/snippet}</Field>
+    <Field id="pwl" label={t('persona.wait_lines')} hint={t('persona.wait_lines_hint', { n: waitLines(edit.waitText).length, max: WAIT_LINES_MAX, chars: WAIT_LINE_CHARS })} error={waitErr}>{#snippet children({ id, describedby, invalid })}<TextArea {id} aria-describedby={describedby} {invalid} bind:value={edit.waitText} rows={4} />{/snippet}</Field>
     <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('persona.scope_note')}</span></div>
     <details class="try">
       <summary class="small">{t('persona.more')}</summary>
@@ -314,7 +336,7 @@
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>
-    <Button variant="primary" loading={saving} onclick={saveEdit} icon={I.Save}>{t('persona.save')}</Button>
+    <Button variant="primary" loading={saving} disabled={!!waitProblem} onclick={saveEdit} icon={I.Save}>{t('persona.save')}</Button>
   {/snippet}
 </Dialog>
 <Dialog bind:open={applyOpen} title={t('persona.apply_title', { name: applyFor?.label ?? '' })} description={t('persona.apply_desc')} size="md">
