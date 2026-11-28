@@ -329,9 +329,14 @@ personas:
     locale: en
     label: Calm
     style: "Answer briefly and calmly, casually."
+    register: casual          # tone of the "still looking" lines: polite, casual, or empty for auto
+    wait_lines:               # optional: your own lines instead of the built-in ones
+      - "Hang on, still digging."
   friendly_en:
     hidden: true   # hide a built-in; remove the entry to restore it
 ```
+
+`register` picks which built-in set of "still looking" lines a persona's rooms get ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)). Empty means auto: casual for an id that starts with `friendly_`, polite for every other. A persona of your own that speaks casually should set `register: casual`. `wait_lines` (up to 40 lines of up to 120 characters, one line each, no control characters) replaces the built-in sets for that persona, at both stages. Both are set in the console's persona editor. A version before v1.9.0 refuses a config with these two keys, so remove them before going back to one.
 
 ## backup
 
