@@ -161,6 +161,10 @@ func (s *Service) images(ctx context.Context, req action.Request) action.Result 
 		}
 	}
 	if boolVal(in, "dry_run") {
+		if preview, ok := s.imagePreview(ctx, req, in, doc, prompt); ok {
+			preview["model"], preview["aspect_ratio"] = m.Model, ar
+			return action.OK(req, preview)
+		}
 		return action.OK(req, map[string]any{"status": "dry_run", "model": m.Model, "aspect_ratio": ar})
 	}
 	// who is drawn: what they said about themselves goes after the request, as reference, read when the
@@ -192,6 +196,23 @@ func (s *Service) images(ctx context.Context, req action.Request) action.Result 
 		return s.providerFail(req, m.Provider, fail.err)
 	}
 	return s.imageResult(req, m, prompt, ar, saved)
+}
+
+// imagePreview is the operator's dry run of a picture in a channel: the exact text the image model would
+// get (the pack's image prompt with the request and its references), and what the references drew on. It
+// runs the memory search and the brief (a small spend) but draws nothing. Only an operator surface (the
+// CLI, the console's tool test: no invoker) may ask, with guild_id and channel_id (user_id optional: who
+// asks, for the person reference and the requester's checks); a chat or command call never gets one.
+func (s *Service) imagePreview(ctx context.Context, req action.Request, in map[string]any, doc config.Document, prompt string) (map[string]any, bool) {
+	guild, channel := strVal(in, "guild_id", ""), strVal(in, "channel_id", "")
+	if req.Invoker != nil || guild == "" || channel == "" {
+		return nil, false
+	}
+	sub := imageSubjects{asked: imageSubjectsAsked(in), guild: guild, channel: channel, user: strVal(in, "user_id", ""), level: imageLevelOf(in)}
+	text, c := s.imageReferenced(ctx, prompt, sub)
+	pack := lang.For(append(append([]string{}, doc.Memory.Languages...), doc.I18n.DefaultLocale)...)
+	return map[string]any{"status": "dry_run", "memory_detail": sub.levelOf().name, "prompt_preview": lang.Fill(pack.Features.ImagePrompt, "request", text),
+		"people": c.people, "scene_hits": c.sceneHits, "scene_lines": c.sceneLines}, true
 }
 
 // imageResult is the success result of a picture: the output the chat tool and the command card read.
