@@ -180,7 +180,7 @@ add("outcome", {
 add("spend", {"image": ("이미지", "Images"), "chat": ("대화", "Chat"), "embed": ("임베딩", "Embeddings"), "rerank": ("재정렬", "Rerank"), "summary": ("요약", "Summaries"), "planner": ("의도 파악", "Planner")})
 # the memory and feature jobs that spend too (store.AddSpend kinds)
 add("spend", {"episode": ("사건 기억", "Episodes"), "state": ("방 상태", "Room state"), "style": ("방 말투 분석", "Room style"), "card": ("인물 카드 검사", "Person card check"),
-    "fortune": ("운세", "Fortunes"), "participation": ("끼어들기 판단", "Chime-in check")})
+    "fortune": ("운세", "Fortunes"), "participation": ("끼어들기 판단", "Chime-in check"), "image_scene": ("그림 장면 디테일", "Picture scene details")})
 add("role", {
     "response": ("답변", "Response"), "planner": ("의도 파악", "Planner"), "summary": ("요약", "Summary"), "embed": ("임베딩", "Embedding"), "rerank": ("재정렬", "Rerank"),
     "response_hint": ("사용자에게 전달할 답변을 작성합니다", "Writes the reply people see"), "planner_hint": ("어떤 도구와 기억을 활용할지 판단합니다", "Decides which tools and memory to use"),
@@ -193,6 +193,7 @@ add("role", {
     "reference": ("대화 참조 판별", "Reference check"), "name_call": ("이름 부름 판별", "Name-call check"), "follow": ("이어 말하기 판별", "Follow-up check"),
     "thread_summary": ("스레드 요약", "Thread summary"), "memory_summary": ("기억 색인 요약", "Memory index summary"),
     "fortune": ("운세", "Fortune"), "participation": ("먼저 말 걸기 판단", "Chime-in check"), "tool_loop": ("도구 루프", "Tool loop"),
+    "image_scene": ("그림 장면 디테일", "Picture scene details"),
 })
 add("memstate", {"search": ("기억 검색함", "memory searched"), "skip": ("기억 필요 없음", "memory not needed"), "optional_unplanned": ("검색 안 함(선택)", "optional, not searched"),
                  "blocked_disabled": ("이 방은 기억 꺼짐", "memory off here"), "unparsed": ("의도 파악 결과 해석 실패", "plan not parsed"), "unknown": ("알 수 없음", "unknown"),

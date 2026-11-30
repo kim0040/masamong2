@@ -329,7 +329,7 @@ func codeDim() statsDim { return closedDim("code", statsErrCodes, map[string]str
 // statsRoles are the model-call roles of the ledger: the config roles, the tool loop, the memory index's
 // summary and the small planner-route classifiers (withLedgerRole), and the feature kinds of featureText.
 var statsRoles = append(config.AllModelRoles(), ledgerRoleToolLoop, "chat", "memory_summary", "memory_explicit", "reference",
-	"name_call", "follow", "thread_summary", "fortune", "participation", "style", "card")
+	"name_call", "follow", "thread_summary", "fortune", "participation", "style", "card", "image_scene")
 
 // statsProviderFamilies are what a provider is exported as: the host family of an OpenAI-compatible
 // provider, else its kind; an unknown provider is "custom" (review H4: the provider key is a name the
