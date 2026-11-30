@@ -172,9 +172,19 @@ func TestImageSubjectsAppendOnlyDirectAllowedClaims(t *testing.T) {
 	}
 }
 
-// At most 200 characters per person and 400 in all; at most three subjects.
+// At most 200 characters per person and 400 in all at the light and off levels, 300 and 800 at rich (the
+// default); at most three subjects.
 func TestImageSubjectsLimits(t *testing.T) {
 	t.Parallel()
+	for level, limit := range map[string][2]int{"off": {200, 400}, "light": {200, 400}, "rich": {300, 800}, "": {300, 800}} {
+		t.Run("level="+level, func(t *testing.T) {
+			t.Parallel()
+			imageSubjectsLimits(t, level, limit[0], limit[1])
+		})
+	}
+}
+
+func imageSubjectsLimits(t *testing.T, level string, per, all int) {
 	f, host := pictureSvc(t)
 	for _, p := range [][2]string{{"101", "민수"}, {"202", "영희"}, {"303", "지수"}, {"404", "철수"}} {
 		f.source(t, "g", "c", "img-label-"+p[0], p[0], p[1], f.at)
@@ -186,7 +196,11 @@ func TestImageSubjectsLimits(t *testing.T) {
 			n++
 		}
 	}
-	r := draw(f, "303", "g", map[string]any{"prompt": "단체 사진", "subjects": []any{"<@101>", "<@202>", "<@303>", "<@404>"}})
+	in := map[string]any{"prompt": "단체 사진", "subjects": []any{"<@101>", "<@202>", "<@303>", "<@404>"}}
+	if level != "" {
+		in["memory_detail"] = level
+	}
+	r := draw(f, "303", "g", in)
 	if !r.OK {
 		t.Fatalf("draw: %+v", r)
 	}
@@ -200,14 +214,14 @@ func TestImageSubjectsLimits(t *testing.T) {
 	}
 	total := 0
 	for _, l := range lines {
-		if n := len([]rune(l)); n > 200 {
+		if n := len([]rune(l)); n > per {
 			t.Errorf("a person's line is %d runes: %s", n, l)
 		} else {
 			total += n
 		}
 	}
 	t.Logf("%d lines, %d runes", len(lines), total)
-	if len(lines) < 2 || len(lines) > 3 || total > 400 || total < 300 {
+	if len(lines) < 2 || len(lines) > 3 || total > all || total < all*3/4 {
 		t.Fatalf("%d lines, %d runes in total:\n%s", len(lines), total, got)
 	}
 	if strings.Contains(got, "철수") {
@@ -430,7 +444,8 @@ func TestImageSubjectsLimitIncludesLineSeparators(t *testing.T) {
 	f.seed(t, 1, claimSeed{"101", "101", "appearance", "눈", "{@}는 " + body("다"), "", ""})
 	f.seed(t, 2, claimSeed{"202", "202", "appearance", "머리", "{@}는 " + body("나"), "", ""})
 	f.seed(t, 3, claimSeed{"202", "202", "appearance", "눈", "{@}는 " + body("라"), "", ""})
-	if r := draw(f, "303", "g", map[string]any{"prompt": "단체 사진", "subjects": []any{"<@101>", "<@202>"}}); !r.OK {
+	// the light level keeps the 200 and 400 limits (rich raises them, TestImageSubjectsLimits)
+	if r := draw(f, "303", "g", map[string]any{"prompt": "단체 사진", "subjects": []any{"<@101>", "<@202>"}, "memory_detail": "light"}); !r.OK {
 		t.Fatalf("draw: %+v", r)
 	}
 	var req struct {

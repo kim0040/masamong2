@@ -26,7 +26,9 @@ import (
 // kinds that describe how someone looks (appearance, like, trait, nickname), never one tied to the person
 // by a name match (link name), never pending or hidden, and only what the read gate lets a chat turn see.
 // A line that reads like an instruction, or holds a word the picture filter refuses, is left out. At most
-// imageSubjectChars per person and imageSubjectsTotal in all. The turn's log records counts only.
+// imageSubjectChars per person and imageSubjectsTotal in all at the off and light levels, more at rich
+// (imageLevels, image_scene.go). With no subjects named, the light and rich levels look for the people in
+// the request itself with the same resolver. The turn's log records counts only.
 const (
 	imageSubjectsMax   = 3
 	imageSubjectChars  = 200
@@ -60,68 +62,78 @@ func imageSubjectsAsked(in map[string]any) []string {
 type imageSubjects struct {
 	asked                []string
 	guild, channel, user string
+	level                imageLevel // how much of the room's memory the picture draws on (memory_detail, image_scene.go)
 }
 
 // imageSubjectsOf is the subjects of a picture request and who asked where.
 func imageSubjectsOf(req action.Request, in map[string]any) imageSubjects {
-	sub := imageSubjects{asked: imageSubjectsAsked(in)}
+	sub := imageSubjects{asked: imageSubjectsAsked(in), level: imageLevelOf(in)}
 	if inv := req.Invoker; inv != nil {
 		sub.guild, sub.channel, sub.user = inv.GuildID, inv.ChannelID, inv.UserID
 	}
 	return sub
 }
 
-// withImageReference is the request with its subjects' reference text after it, read now under the
-// current settings; the request alone when nothing applies.
+// withImageReference is the request with its subjects' reference text and the room's scene details after
+// it, read now under the current settings; the request alone when nothing applies.
 func (s *Service) withImageReference(ctx context.Context, prompt string, sub imageSubjects) string {
-	if ref := s.imageReference(ctx, sub, s.Doc()); ref != "" {
-		return prompt + "\n\n" + ref
-	}
-	return prompt
+	out, _ := s.imageReferenced(ctx, prompt, sub)
+	return out
 }
 
 // imageReference is the reference text to append after a picture's request ("" when nothing applies):
-// the pack's header with one line per resolved person that has something to say. Nothing is appended for
-// a direct message, with person memory off, or without subjects (the request is then unchanged).
-func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc config.Document) string {
+// the pack's header with one line per resolved person that has something to say; with it the current
+// names of the people drawn on and how many they are. Nothing is appended for a direct message or with
+// person memory off. Without subjects the people are looked for in the request itself at the light and
+// rich levels; at off nothing is (the request is then unchanged).
+func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc config.Document, request string) (string, []string, int) {
+	lv := sub.levelOf()
 	asked := sub.asked
-	if len(asked) == 0 {
-		return ""
+	text := strings.Join(asked, "\n")
+	if len(asked) == 0 && lv.fromRequest {
+		text = request
+	}
+	if strings.TrimSpace(text) == "" {
+		return "", nil, 0
 	}
 	if sub.guild == "" || sub.guild == "0" || sub.user == "" || !doc.Memory.PeopleOn() || s.Store == nil || !s.Store.IsSQLite() {
-		return ""
+		return "", nil, 0
 	}
 	pack := lang.For(append(append([]string{}, doc.Memory.Languages...), doc.I18n.DefaultLocale)...)
 	if pack == nil || pack.Features.ImageReference == "" {
-		return ""
+		return "", nil, 0
 	}
 	tx, err := s.Store.Reader().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return ""
+		return "", nil, 0
 	}
 	defer tx.Rollback()
 	strict := s.guildPrivacy(sub.guild)
 	// the room scope is the first read on tx: the thread deletion boundary relies on it (personRooms)
 	rooms := s.personRooms(tx, sub.guild, sub.channel, strict.CardChannelOnly)
 	if !tableExists(tx, "person_claim") {
-		return ""
+		return "", nil, 0
 	}
-	// the subjects are the only text the resolver reads: no message of the turn, no reply target
-	people, names := s.resolvePeople(tx, ChatInput{GuildID: sub.guild, ChannelID: sub.channel, SpeakerID: sub.user, Message: strings.Join(asked, "\n")}, rooms)
+	// the subjects (or, without them, the request) are the only text the resolver reads: no message of
+	// the turn, no reply target
+	people, names := s.resolvePeople(tx, ChatInput{GuildID: sub.guild, ChannelID: sub.channel, SpeakerID: sub.user, Message: text}, rooms)
 	if len(people) == 0 {
-		s.imageSubjectsNote(ctx, len(asked), 0, 0, 0)
-		return ""
+		if len(asked) > 0 {
+			s.imageSubjectsNote(ctx, len(asked), 0, 0, 0)
+		}
+		return "", nil, 0
 	}
 	rawRooms, _ := json.Marshal(rooms)
-	var lines []string
+	var lines, drawn []string
 	used, chars := 0, 0
 	for _, p := range people[:min(len(people), imageSubjectsMax)] {
 		if names.current[p.ref] == "" || names.denied[p.ref] || strict.OwnCardOnly && !p.caller {
 			continue
 		}
+		drawn = append(drawn, names.current[p.ref])
 		// the body is the lines joined by newlines: a line after the first also costs its separator
 		sep := min(len(lines), 1)
-		left := min(imageSubjectChars, imageSubjectsTotal-chars-sep)
+		left := min(lv.personChars, lv.personTotal-chars-sep)
 		if left <= 0 {
 			break
 		}
@@ -135,9 +147,9 @@ func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc con
 	}
 	s.imageSubjectsNote(ctx, len(asked), len(people), len(lines), used)
 	if len(lines) == 0 {
-		return ""
+		return "", drawn, 0
 	}
-	return lang.Fill(pack.Features.ImageReference, "people", strings.Join(lines, "\n"))
+	return lang.Fill(pack.Features.ImageReference, "people", strings.Join(lines, "\n")), drawn, len(lines)
 }
 
 // imageSubjectLine is "- <name>: fact; fact" of one person within limit runes, and how many facts it holds.
