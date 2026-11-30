@@ -72,6 +72,7 @@ func pictureSvc(t *testing.T) (reviewPerson, *pictureHost) {
 	applyDoc(t, s, func(d *config.Document) {
 		d.Providers["img"] = config.Provider{Kind: config.KindOpenAI, BaseURL: srv.URL, CredentialRef: "env:FAKE_IMG_KEY"}
 		d.Models["image"] = config.Model{Provider: "img", Model: "google/gemini-image"}
+		d.Memory.Retrieve = "auto" // where memory is off, pictures draw on no person memory either
 	})
 	return reviewPerson{s, m, e, time.Now().UTC().Add(-3 * time.Hour)}, host
 }
@@ -315,6 +316,7 @@ func gatedPictureSvc(t *testing.T) (f reviewPerson, host *pictureHost, open func
 		d.Discord.Enabled = true
 		d.Providers["img"] = config.Provider{Kind: config.KindOpenAI, BaseURL: srv.URL, CredentialRef: "env:FAKE_IMG_KEY"}
 		d.Models["image"] = config.Model{Provider: "img", Model: "google/gemini-image"}
+		d.Memory.Retrieve = "auto" // where memory is off, pictures draw on no person memory either
 	})
 	gw = &pictureGateway{guilds: []application.GuildInfo{{ID: "g"}}, perms: attachFiles}
 	s.SetDiscord(memoryPictureGateway{gw})

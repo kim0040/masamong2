@@ -130,9 +130,10 @@ func SetImageConnectWaitForTest(s *Service, wait, poll time.Duration) {
 // pictures wait for their turn's reply. Call it before the jobs are queued.
 func SetImageTurnMarginForTest(s *Service, margin time.Duration) { s.hooks.imageTurnMargin = margin }
 
-// SetImageSceneTimeoutsForTest shortens the time limits of a picture's scene details search and brief.
-func SetImageSceneTimeoutsForTest(s *Service, search, brief time.Duration) {
-	s.hooks.imageSceneSearch, s.hooks.imageSceneBrief = search, brief
+// SetImageSceneTimeoutsForTest shortens the time limits of a picture's scene details search and of its
+// search and brief together.
+func SetImageSceneTimeoutsForTest(s *Service, search, budget time.Duration) {
+	s.hooks.imageSceneSearch, s.hooks.imageSceneBudget = search, budget
 }
 
 // ChatToolInTurnForTest is ChatToolForTest for a call made inside a turn that ends when ended is closed.

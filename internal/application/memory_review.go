@@ -50,9 +50,16 @@ type memoryReview struct {
 }
 
 func (s *Service) memoryReviewList(kind string) []memoryReview {
+	out, _ := s.memoryReviews(kind)
+	return out
+}
+
+// memoryReviews is memoryReviewList with the error of a list that could not be read (a caller that must
+// fail closed, like a picture's scene details).
+func (s *Service) memoryReviews(kind string) ([]memoryReview, error) {
 	db, err := s.adminDB()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	q := `SELECT leaf_id, room, kind, note, excerpt, at, actor FROM memory_reviews`
 	var args []any
@@ -62,17 +69,23 @@ func (s *Service) memoryReviewList(kind string) []memoryReview {
 	}
 	rows, err := db.DB.Query(q+` ORDER BY at DESC`, args...)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer rows.Close()
 	var out []memoryReview
+	var bad error
 	for rows.Next() {
 		var r memoryReview
-		if rows.Scan(&r.LeafID, &r.Room, &r.Kind, &r.Note, &r.Excerpt, &r.At, &r.Actor) == nil {
-			out = append(out, r)
+		if err := rows.Scan(&r.LeafID, &r.Room, &r.Kind, &r.Note, &r.Excerpt, &r.At, &r.Actor); err != nil {
+			bad = err // the list goes on without the row; the error is still the caller's to know
+			continue
 		}
+		out = append(out, r)
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	return out, bad
 }
 
 // reviewedSearch runs a memory search with operator exclusions and corrections applied.

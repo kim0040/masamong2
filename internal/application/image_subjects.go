@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode"
 
 	"masamong/internal/action"
 	"masamong/internal/chat"
@@ -85,18 +86,25 @@ func (s *Service) withImageReference(ctx context.Context, prompt string, sub ima
 // the pack's header with one line per resolved person that has something to say; with it the current
 // names of the people drawn on and how many they are. Nothing is appended for a direct message or with
 // person memory off. Without subjects the people are looked for in the request itself at the light and
-// rich levels; at off nothing is (the request is then unchanged).
-func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc config.Document, request string) (string, []string, int) {
+// rich levels, by a mention or a member's current name only (imageNamedInRequest); at off nothing is (the
+// request is then unchanged). Where a chat turn would show no person memory (imageMemoryGate: practice,
+// the channel's memory use, the retrieve mode, memory.search) nothing is appended either. With namesOnly
+// only the names are read (the scene search's query), and nothing is logged.
+func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc config.Document, request string, namesOnly bool) (string, []string, int) {
 	lv := sub.levelOf()
 	asked := sub.asked
 	text := strings.Join(asked, "\n")
-	if len(asked) == 0 && lv.fromRequest {
+	fromRequest := len(asked) == 0 && lv.fromRequest
+	if fromRequest {
 		text = request
 	}
 	if strings.TrimSpace(text) == "" {
 		return "", nil, 0
 	}
 	if sub.guild == "" || sub.guild == "0" || sub.user == "" || !doc.Memory.PeopleOn() || s.Store == nil || !s.Store.IsSQLite() {
+		return "", nil, 0
+	}
+	if s.imageMemoryGate(sub, doc) != "" {
 		return "", nil, 0
 	}
 	pack := lang.For(append(append([]string{}, doc.Memory.Languages...), doc.I18n.DefaultLocale)...)
@@ -117,8 +125,14 @@ func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc con
 	// the subjects (or, without them, the request) are the only text the resolver reads: no message of
 	// the turn, no reply target
 	people, names := s.resolvePeople(tx, ChatInput{GuildID: sub.guild, ChannelID: sub.channel, SpeakerID: sub.user, Message: text}, rooms)
+	if fromRequest {
+		// an ordinary word never pulls a person in: only a mention, or a member's current name as a whole word
+		people = slices.DeleteFunc(people, func(p turnPerson) bool {
+			return p.link != store.LinkMention && (p.link != store.LinkName || !imageNamedInRequest(request, names.current[p.ref]))
+		})
+	}
 	if len(people) == 0 {
-		if len(asked) > 0 {
+		if len(asked) > 0 && !namesOnly {
 			s.imageSubjectsNote(ctx, len(asked), 0, 0, 0)
 		}
 		return "", nil, 0
@@ -131,6 +145,9 @@ func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc con
 			continue
 		}
 		drawn = append(drawn, names.current[p.ref])
+		if namesOnly {
+			continue
+		}
 		// the body is the lines joined by newlines: a line after the first also costs its separator
 		sep := min(len(lines), 1)
 		left := min(lv.personChars, lv.personTotal-chars-sep)
@@ -145,11 +162,49 @@ func (s *Service) imageReference(ctx context.Context, sub imageSubjects, doc con
 		used += facts
 		chars += sep + len([]rune(line))
 	}
+	if namesOnly {
+		return "", drawn, 0
+	}
 	s.imageSubjectsNote(ctx, len(asked), len(people), len(lines), used)
 	if len(lines) == 0 {
 		return "", drawn, 0
 	}
 	return lang.Fill(pack.Features.ImageReference, "people", strings.Join(lines, "\n")), drawn, len(lines)
+}
+
+// imageNameParticles may follow a name that is a whole word in a request: Korean particles and endings of
+// address ("민수랑", "민수를", "민수씨").
+var imageNameParticles = []string{"이랑", "에게", "한테", "에서", "하고", "처럼", "이가", "이는", "이를", "이의", "이", "가", "은", "는", "을", "를",
+	"의", "께", "랑", "와", "과", "도", "만", "아", "야", "님", "씨", "에"}
+
+// imageNamedInRequest reports whether name appears in request as a whole word: nothing that is a letter or
+// a digit right before it, and right after it the end, a character that is neither, or one particle
+// (imageNameParticles) and then the end or such a character. "하늘" is in "하늘 그려줘" and "하늘이랑", not in
+// "하늘색".
+func imageNamedInRequest(request, name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return false
+	}
+	text := []rune(strings.ToLower(request))
+	want := []rune(name)
+	boundary := func(r []rune, i int) bool { return i >= len(r) || !unicode.IsLetter(r[i]) && !unicode.IsDigit(r[i]) }
+	for i := 0; i+len(want) <= len(text); i++ {
+		if string(text[i:i+len(want)]) != name || i > 0 && !boundary(text, i-1) {
+			continue
+		}
+		after := i + len(want)
+		if boundary(text, after) {
+			return true
+		}
+		for _, p := range imageNameParticles {
+			pr := []rune(p)
+			if after+len(pr) <= len(text) && string(text[after:after+len(pr)]) == p && boundary(text, after+len(pr)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // imageSubjectLine is "- <name>: fact; fact" of one person within limit runes, and how many facts it holds.

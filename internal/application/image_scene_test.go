@@ -47,6 +47,8 @@ type sceneHost struct {
 	embedFail  atomic.Bool
 	embedDelay atomic.Int64
 	gate       chan struct{} // nil: the image model answers at once
+	onBrief    func()        // runs while the brief is being answered (set before the first draw)
+	briefDelay time.Duration // the brief answers after this long (set before the first draw)
 }
 
 func (h *sceneHost) drawn(t *testing.T) string {
@@ -85,6 +87,12 @@ func (h *sceneHost) lastBrief() string {
 // among filler lines, indexed and searchable. With gated, the image model holds its answers until open()
 // and a connected Discord takes the queued pictures of chat turns.
 func sceneSvc(t *testing.T, gated bool) (*application.Service, *sceneHost, *engine.Engine, func(), *pictureGateway) {
+	t.Helper()
+	return sceneSvcWith(t, gated, true)
+}
+
+// sceneSvcWith is sceneSvc; without loaded, the room is indexed on disk but no index is loaded.
+func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *sceneHost, *engine.Engine, func(), *pictureGateway) {
 	t.Helper()
 	h := &sceneHost{}
 	brief := sceneBrief
@@ -159,6 +167,16 @@ func sceneSvc(t *testing.T, gated bool) (*application.Service, *sceneHost, *engi
 				h.briefs = append(h.briefs, last)
 				h.mu.Unlock()
 				answer = *h.answer.Load()
+				if h.onBrief != nil {
+					h.onBrief()
+				}
+				if h.briefDelay > 0 {
+					select {
+					case <-time.After(h.briefDelay):
+					case <-r.Context().Done():
+						return
+					}
+				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": answer}, "finish_reason": "stop"}},
@@ -203,10 +221,28 @@ func sceneSvc(t *testing.T, gated bool) (*application.Service, *sceneHost, *engi
 		}
 	}
 	svc.MemoryPassForTest(context.Background())
+	if loaded {
+		if _, err := eng.Reload(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return svc, h, eng, open, gw
+}
+
+// moreRoom adds n older filler lines to room g/c and indexes them again.
+func moreRoom(t *testing.T, svc *application.Service, eng *engine.Engine, n int) {
+	t.Helper()
+	start := time.Now().Add(-240 * time.Hour)
+	for i := range n {
+		if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: fmt.Sprintf("more%d", i), AuthorID: "u7", AuthorName: "cy",
+			Content: fmt.Sprintf("older chatter about the weekend %d", i), At: start.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc.MemoryPassForTest(context.Background())
 	if _, err := eng.Reload(); err != nil {
 		t.Fatal(err)
 	}
-	return svc, h, eng, open, gw
 }
 
 func drawIn(svc *application.Service, guild, user string, in map[string]any) action.Result {
@@ -259,7 +295,8 @@ func TestImageSceneDetailsComeFromTheRoomsMemory(t *testing.T) {
 // light reads fewer hits and keeps fewer lines than rich; the level comes from the tool's defaults.
 func TestImageSceneLightIsSmallerThanRich(t *testing.T) {
 	t.Parallel()
-	svc, host, _, _, _ := sceneSvc(t, false)
+	svc, host, eng, _, _ := sceneSvc(t, false)
+	moreRoom(t, svc, eng, 90) // more leaves than rich reads
 	var long []string
 	for i := range 30 {
 		long = append(long, fmt.Sprintf("- detail %02d: a striped umbrella next to a wooden bench under warm afternoon light", i))

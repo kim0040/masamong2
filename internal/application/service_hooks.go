@@ -36,9 +36,9 @@ type serviceHooks struct {
 	// imageTurnMargin shortens how long, beyond its turn's time limit, a finished picture waits for its
 	// turn's reply (imagequeue.go).
 	imageTurnMargin time.Duration
-	// imageSceneSearch and imageSceneBrief shorten the time limits of a picture's scene details search and
-	// brief (image_scene.go).
-	imageSceneSearch, imageSceneBrief time.Duration
+	// imageSceneSearch and imageSceneBudget shorten the time limits of a picture's scene details search and
+	// of its search and brief together (image_scene.go).
+	imageSceneSearch, imageSceneBudget time.Duration
 	// chatDeadlines replace chatDeadline's limits for the roles they name (chat_input.go); a test may
 	// change them while the service runs.
 	chatDeadlines atomic.Pointer[map[string]time.Duration]
