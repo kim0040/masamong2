@@ -165,7 +165,7 @@ func TestWaitLineShippedPools(t *testing.T) {
 		persona string
 		more    bool
 		want    int
-	}{{"friendly_ko", false, 20}, {"friendly_ko", true, 12}, {"warm_ko", false, 20}, {"warm_ko", true, 12}}
+	}{{"friendly_ko", false, 60}, {"friendly_ko", true, 30}, {"warm_ko", false, 60}, {"warm_ko", true, 30}}
 	for _, c := range cases {
 		waitLineRoom(t, svc, c.persona)
 		var n int
