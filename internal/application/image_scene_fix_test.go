@@ -332,3 +332,44 @@ func TestOtherToolKeepsItsMemoryDetailInput(t *testing.T) {
 		t.Fatalf("result %+v, request path %q", res, got)
 	}
 }
+
+// An exclusion added while the picture's search runs keeps the leaf away from the brief's provider too,
+// not only out of the picture.
+func TestImageSceneExclusionDuringSearchNeverReachesTheBrief(t *testing.T) {
+	t.Parallel()
+	f, host := sceneRoomWithClaim(t)
+	res := exec(f.Service, "memory.search", map[string]any{"query": "picnic " + sceneMarker, "guild_id": "g", "channel_id": "c", "top_k": 20})
+	hits, _ := res.Output["hits"].([]search.Hit)
+	leaf := ""
+	for _, h := range hits {
+		if strings.Contains(h.Excerpt, sceneMarker) {
+			leaf = h.DocID
+		}
+	}
+	if leaf == "" {
+		t.Fatalf("no leaf: %+v", res)
+	}
+	var once sync.Once
+	exclude := func() {
+		once.Do(func() {
+			if r := exec(f.Service, "memory.review", map[string]any{"leaf_id": leaf, "kind": "exclude"}); !r.OK {
+				t.Error(r.Error)
+			}
+		})
+	}
+	host.onEmbed.Store(&exclude)
+	if r := drawIn(f.Service, "g", "u1", map[string]any{"prompt": "민수 picnic day by the sea"}); !r.OK {
+		t.Fatalf("draw: %+v", r)
+	}
+	var ran bool
+	once.Do(func() { ran = true })
+	if ran {
+		t.Skip("the picture's search sent no embedding request (query cached)")
+	}
+	if b := host.briefsSince(0); strings.Contains(b, sceneMarker) {
+		t.Fatalf("the brief read a leaf excluded during the search:\n%s", b)
+	}
+	if _, briefs := host.counts(); briefs == 0 {
+		t.Log("no brief: every hit was the excluded leaf")
+	}
+}

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -360,6 +361,13 @@ func (s *Service) imageSceneSearch(ctx context.Context, eng *engine.Engine, lv i
 	if err != nil {
 		return nil, nil, cost, err
 	}
+	// exclusions added while the search ran count too: the brief's provider never reads them
+	later, err := s.imageExcluded()
+	if err != nil {
+		return nil, nil, cost, err
+	}
+	excluded = maps.Clone(excluded)
+	maps.Copy(excluded, later)
 	doc := s.Doc()
 	pack := lang.For(append(append([]string{}, doc.Memory.Languages...), doc.I18n.DefaultLocale)...)
 	corrections := map[string]string{}

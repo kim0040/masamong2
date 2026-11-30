@@ -46,9 +46,10 @@ type sceneHost struct {
 	answer     atomic.Pointer[string]
 	embedFail  atomic.Bool
 	embedDelay atomic.Int64
-	gate       chan struct{} // nil: the image model answers at once
-	onBrief    func()        // runs while the brief is being answered (set before the first draw)
-	briefDelay time.Duration // the brief answers after this long (set before the first draw)
+	gate       chan struct{}          // nil: the image model answers at once
+	onBrief    func()                 // runs while the brief is being answered (set before the first draw)
+	briefDelay time.Duration          // the brief answers after this long (set before the first draw)
+	onEmbed    atomic.Pointer[func()] // runs when an embedding request arrives (a search's query)
 }
 
 func (h *sceneHost) drawn(t *testing.T) string {
@@ -112,6 +113,9 @@ func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *scen
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/embeddings":
+			if f := h.onEmbed.Load(); f != nil {
+				(*f)()
+			}
 			if d := time.Duration(h.embedDelay.Load()); d > 0 {
 				select {
 				case <-time.After(d):
