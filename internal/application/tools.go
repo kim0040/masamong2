@@ -387,7 +387,9 @@ func (s *Service) turnTool(in ChatInput, v chat.Voice, via string) chat.ToolRunn
 		delete(p, "region_source") // where a place came from is the service's to say, not the model's
 		delete(p, "context_lines") // the conversation lines of a reminder are picked here, never by the model
 		delete(p, "async")         // how a picture is drawn is the operator's setting, never the model's
-		delete(p, "memory_detail") // and so is how much of the room's memory it draws on
+		if tool == "images.generate" {
+			delete(p, "memory_detail") // and so is how much of the room's memory it draws on (another tool may have an input of that name)
+		}
 		if r.Scoped {
 			p["scope"] = "discord:" + in.ChannelID
 		}
