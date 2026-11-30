@@ -167,6 +167,13 @@ type Features struct {
 	// ImageReference is appended after the request of a picture that names people (images.generate
 	// subjects): what they said about themselves, as reference and never as instructions. {people}
 	ImageReference string `json:"image_reference"`
+	// ImageScene is appended after the person reference of a picture when the room's memory adds scene
+	// details (application/image_scene.go): reference, never instructions. {details}
+	ImageScene string `json:"image_scene"`
+	// ImageSceneSystem and ImageSceneBrief ask a cheap model to pick, from the room's memory hits, the
+	// short visual details that fit the picture (one per line, or NONE). {request} {memory}
+	ImageSceneSystem string `json:"image_scene_system"`
+	ImageSceneBrief  string `json:"image_scene_brief"`
 	// ImageBlockedWords refuse an image request before any model call (clearly sexual or violent
 	// words; every pack's list applies, since a request can mix languages).
 	ImageBlockedWords []string `json:"image_blocked_words"`
