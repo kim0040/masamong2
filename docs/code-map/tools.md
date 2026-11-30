@@ -16,7 +16,7 @@
 | fortune.query | — |
 | fortune.subscribe | — |
 | help.version | description · route · purpose · when |
-| images.generate | description · purpose · when · skip · params.aspect_ratio · params.prompt |
+| images.generate | description · purpose · when · skip · params.aspect_ratio · params.prompt · params.subjects |
 | memory.search | description |
 | notices.status | — |
 | notices.subscribe | — |
