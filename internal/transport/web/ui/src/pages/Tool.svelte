@@ -127,12 +127,22 @@
   let defVals = $state<InputValues>({})
   let defMode = $state<'form' | 'json'>('form')
   let defLoaded = ''
+  const fillDefaults = () => (defVals = toValues(inputs, parseObj(form.defaults) ?? {}))
+  // filled once per saved version and set of inputs: the tool list may answer after the config does,
+  // and a form filled before the inputs are known would show nothing saved and drop it on the next edit
   $effect(() => {
     const b = base
-    if (!b || b === defLoaded) return
-    defLoaded = b
-    untrack(() => (defVals = toValues(inputs, parseObj(form.defaults) ?? {})))
+    const names = inputs.map((i) => i.name).join()
+    const key = `${names}\n${b}`
+    if (!b || key === defLoaded) return
+    defLoaded = key
+    untrack(fillDefaults)
   })
+  function discard() {
+    form = JSON.parse(base)
+    defaultsErr = ''
+    fillDefaults()
+  }
   $effect(() => {
     const v = defVals
     if (defMode !== 'form') return
@@ -579,7 +589,7 @@
       </Card>
     {/if}
   </div>
-  <SaveBar count={changed.length} {saving} onsave={save} onreset={() => (form = JSON.parse(base))} note={t('tool.savebar_note')} />
+  <SaveBar count={changed.length} {saving} onsave={save} onreset={discard} note={t('tool.savebar_note')} />
 {/if}
 
 <Confirm bind:open={delOpen} title={t('tool.delete_title')} body={t('tool.delete_body')} confirmLabel={t('tool.delete_confirm')} danger requireText={id} onconfirm={remove} />
