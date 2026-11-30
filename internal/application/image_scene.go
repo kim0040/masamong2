@@ -139,7 +139,7 @@ func (s *Service) imageScene(ctx context.Context, sub imageSubjects, doc config.
 	lv := sub.levelOf()
 	note := func(skip string, hits, lines, chars int, cost float64) {
 		if s.Log != nil {
-			s.Log.InfoContext(ctx, "image: scene", "level", lv.name, "skip", skip, "hits", hits, "lines", lines, "chars", chars, "cost_usd", cost)
+			s.Log.InfoContext(ctx, "image: scene", "detail_level", lv.name, "skip", skip, "hits", hits, "lines", lines, "chars", chars, "cost_usd", cost)
 		}
 	}
 	if why := s.imageSceneSkip(sub, doc, lv); why != "" {
