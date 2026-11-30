@@ -1,0 +1,34 @@
+{
+  "version": "v1.10.0",
+  "date": "2026-12-01",
+  "user": {
+    "en": [
+      "Pictures now draw on the room's memory: places, objects, events and running jokes from past conversations that fit the request are added as details.",
+      "When a picture names people, more of what they said about their own looks and likes is used.",
+      "The \"still looking\" line during a long search now comes from three times as many lines, picked at random."
+    ],
+    "ko": [
+      "그림에 방의 대화 기억이 반영됩니다. 예전 대화에서 요청에 어울리는 장소, 물건, 있었던 일, 방에서 도는 농담을 찾아 디테일로 넣습니다.",
+      "그림에 나오는 사람이 자기 외모나 좋아하는 것에 대해 한 말도 더 많이 씁니다.",
+      "오래 걸리는 검색 중에 나오는 \"찾아보는 중\" 멘트가 세 배로 늘었습니다. 무작위로 하나씩 나옵니다."
+    ]
+  },
+  "operator": {
+    "en": [
+      "Pictures: Tools, Image generation, Settings has a new Memory detail setting (Off, Light, Rich). Unset means Rich.",
+      "Scene details are left out in direct messages, practice mode, channels with memory use off, servers with no_sensitive or own_card_only, and for blocked or withdrawn requesters.",
+      "Memory is only read: nothing is reprocessed or re-embedded. Details are checked again right before sending, so anything deleted, hidden or excluded meanwhile is not used.",
+      "A picture can cost one extra memory search and one summary model call (image_scene in usage); its search counts toward the memory.search limits.",
+      "A dry run of images.generate with guild_id and channel_id in the console tool test or the CLI shows the exact text that would go to the image model, without drawing.",
+      "Fixed: on the tool settings page, saved default parameters could show as unset and be erased by saving another field."
+    ],
+    "ko": [
+      "그림: 도구 → 이미지 생성 → 설정에 \"기억 반영\"(끄기·조금·많이)이 생겼습니다. 비워 두면 \"많이\"입니다.",
+      "DM, 연습 모드, 기억 사용이 꺼진 채널, no_sensitive나 own_card_only를 켠 서버, 차단되었거나 동의를 철회한 사람의 요청에는 장면 디테일을 넣지 않습니다.",
+      "기억은 읽기만 하고 다시 처리하거나 다시 임베딩하지 않습니다. 보내기 직전에 다시 확인해서, 그사이 지우거나 숨기거나 제외한 내용은 쓰지 않습니다.",
+      "그림 한 장에 기억 검색 한 번과 요약 모델 호출 한 번이 더 들 수 있습니다(사용량에서 image_scene). 이 검색도 memory.search 한도에 셉니다.",
+      "콘솔 도구 테스트나 CLI에서 images.generate를 guild_id, channel_id와 함께 dry run으로 돌리면, 그리지 않고 이미지 모델에 갈 글을 그대로 보여 줍니다.",
+      "고침: 도구 설정 화면에서 저장한 기본 파라미터가 빈 값처럼 보이다가, 다른 항목을 저장하면 지워질 수 있었습니다."
+    ]
+  }
+}
