@@ -175,7 +175,10 @@ func Builtins() []Builtin {
 				// likes, traits and nicknames as reference text (image_subjects.go)
 				{Name: "subjects", Type: "list", Max: 3, Example: "names or <@id> of the people drawn"},
 				// async: a picture asked for in chat is drawn in the background (default on; imagequeue.go)
-				{Name: "async", Type: "bool", Operator: true}}},
+				{Name: "async", Type: "bool", Operator: true},
+				// memory_detail: how much of the room's memory a picture draws on (off, light, rich; unset = rich;
+				// image_scene.go)
+				{Name: "memory_detail", Type: "select", Options: []string{"off", "light", "rich"}, Operator: true}}},
 		{ID: "polls.create", Feature: "polls", Chat: true, Command: true, Implemented: true, Required: []string{"question"}, Scoped: true, Writes: true, Once: true,
 			Inputs: []Input{{Name: "question", Type: "text", Required: true}, {Name: "options_text", Type: "text"},
 				{Name: "options", Type: "list", Max: 10},
