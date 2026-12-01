@@ -182,7 +182,7 @@ Code: [`internal/application/chat_turn_keep.go`](../../internal/application/chat
 
 1. **Leak check** (`safeAnswer`): if the answer contains the bot's internal markers verbatim (delimiters, planner headings, system prompt sentences), it is replaced by a generic line.
 2. **Thread offer**: a long conversation with one person gets a button under the reply offering a thread.
-3. **Send**: short paragraphs go out as separate bubbles. A long reply sends its beginning with a More button (a reply built on a deep search shows more before the cut). While the service is stopping, the remaining parts are not sent.
+3. **Send**: short paragraphs go out as separate bubbles. A long reply goes out whole (in several messages past Discord's limit). Only a room set to `trim` sends a long reply's beginning with a More button (a reply built on a deep search shows more before the cut). While the service is stopping, the remaining parts are not sent.
 4. **Store the conversation context** (`chat_turns`): only what actually reached Discord is kept as conversation. If the original message was edited during the turn, the new words stay in the context and the reply made from the old words is not stored (a reply already posted stays).
 5. **Record**: the turn record (`turn_log`: reasons, cost and time per step), model calls (`llm_calls`), tool calls (`tool_calls`, argument names only), deliveries (`delivery_ledger`), the reply's message IDs (`reply_messages`). With the room's `logging.level` at `off`, no text is kept.
 
@@ -240,4 +240,4 @@ All three are experimental and off by default in every channel. Even when off, t
 
 ---
 
-As of v1.10.0 (2026-12-01). Related decisions: [E-1 keeping other talk out](decisions.en.md#e-1), [E-2 the tool structure](decisions.en.md#e-2), [E-8 the answer prompt cache](decisions.en.md#e-8), [E-10 one turn per room](decisions.en.md#e-10). Setting values are in the wiki's [configuration reference](../wiki/Configuration-Reference.md); the finer behaviour is in [memory operations §10 and §12](../memory-operations.md) (Korean).
+As of v1.10.1 (2026-12-01). Related decisions: [E-1 keeping other talk out](decisions.en.md#e-1), [E-2 the tool structure](decisions.en.md#e-2), [E-8 the answer prompt cache](decisions.en.md#e-8), [E-10 one turn per room](decisions.en.md#e-10). Setting values are in the wiki's [configuration reference](../wiki/Configuration-Reference.md); the finer behaviour is in [memory operations §10 and §12](../memory-operations.md) (Korean).

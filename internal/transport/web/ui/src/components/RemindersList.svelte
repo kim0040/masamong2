@@ -52,7 +52,7 @@
       <li>
         <Status tone={tone(r.status)} label={t(`rem.state.${r.status}`)} size="sm" />
         <div class="ml">
-          <span class="small">{#if r.kind === 'task'}<span class="kind">{t('rem.kind.task')}</span>{/if}{r.content}</span>
+          <span class="small text">{#if r.kind === 'task'}<span class="kind">{t('rem.kind.task')}</span>{/if}{r.content}</span>
           {#if r.kind === 'task' && r.task}<span class="xs muted task" title={r.task}>{t('rem.task_line', { task: r.task })}</span>{/if}
           <span class="xs muted">{detail(r)}</span>
         </div>
@@ -99,6 +99,10 @@
     font-size: 11px;
     line-height: 18px;
     vertical-align: 1px;
+  }
+  /* a long unbroken title (a URL) wraps instead of running across the buttons */
+  .text {
+    overflow-wrap: anywhere;
   }
   .task {
     overflow: hidden;

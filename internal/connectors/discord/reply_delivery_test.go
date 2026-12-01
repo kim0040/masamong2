@@ -102,7 +102,7 @@ func TestSendReplyPartsRetriesWithSameNonce(t *testing.T) {
 			}
 			return &discordgo.Message{ID: "id-" + msg.Content}, nil
 		}, nil)
-	if said != "onetwo" || len(ids) != 2 || rep.Parts != 2 || rep.Sent != 2 || rep.Retries != 2 || rep.Class != errclass.None {
+	if said != "one\ntwo" || len(ids) != 2 || rep.Parts != 2 || rep.Sent != 2 || rep.Retries != 2 || rep.Class != errclass.None {
 		t.Fatalf("said %q ids %v report %+v", said, ids, rep)
 	}
 	if len(calls) != 4 {
@@ -179,7 +179,7 @@ func TestSendReplyPartsDropsReferenceWhenTargetIsGone(t *testing.T) {
 			}
 			return &discordgo.Message{ID: "id-" + msg.Content}, nil
 		}, nil)
-	if said != "xy" || len(ids) != 2 || rep.Sent != 2 || !rep.ReferenceDropped || rep.Retries != 1 || rep.Class != errclass.None {
+	if said != "x\ny" || len(ids) != 2 || rep.Sent != 2 || !rep.ReferenceDropped || rep.Retries != 1 || rep.Class != errclass.None {
 		t.Fatalf("said %q ids %v report %+v", said, ids, rep)
 	}
 	if len(calls) != 3 || !calls[0].ref || calls[1].ref || calls[2].ref {

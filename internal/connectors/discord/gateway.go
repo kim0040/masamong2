@@ -2354,6 +2354,9 @@ func (g *Gateway) sendReplyParts(ctx context.Context, parts []string, ref *disco
 			}
 			break
 		}
+		if said.Len() > 0 {
+			said.WriteString("\n") // the parts read as one reply: the break at a cut is kept (as between bubbles)
+		}
 		said.WriteString(part)
 		rep.PartEnds = append(rep.PartEnds, said.Len())
 		ids = append(ids, sent.ID)
