@@ -54,12 +54,16 @@
         <div class="ml">
           <span class="small text">{#if r.kind === 'task'}<span class="kind">{t('rem.kind.task')}</span>{/if}{r.content}</span>
           {#if r.kind === 'task' && r.task}<span class="xs muted task" title={r.task}>{t('rem.task_line', { task: r.task })}</span>{/if}
-          <span class="xs muted">{detail(r)}</span>
+          <span class="xs muted text">{detail(r)}</span>
         </div>
-        {#if r.repeat && (r.status === 'scheduled' || r.status === 'paused')}
-          <Button size="sm" variant="ghost" onclick={() => pause(r.id, r.status === 'paused')}>{t(r.status === 'paused' ? 'rem.resume' : 'rem.pause')}</Button>
+        {#if upcoming(r)}
+          <div class="acts">
+            {#if r.repeat && (r.status === 'scheduled' || r.status === 'paused')}
+              <Button size="sm" variant="ghost" onclick={() => pause(r.id, r.status === 'paused')}>{t(r.status === 'paused' ? 'rem.resume' : 'rem.pause')}</Button>
+            {/if}
+            <Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => cancel(r.id)}>{t(r.repeat ? 'rem.cancel_series' : 'rem.cancel')}</Button>
+          </div>
         {/if}
-        {#if upcoming(r)}<Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => cancel(r.id)}>{t(r.repeat ? 'rem.cancel_series' : 'rem.cancel')}</Button>{/if}
       </li>
     {/each}
   </ul>
@@ -103,6 +107,11 @@
   /* a long unbroken title (a URL) wraps instead of running across the buttons */
   .text {
     overflow-wrap: anywhere;
+  }
+  /* the row's buttons move together: on a narrow card they drop below the text as one group */
+  .acts {
+    display: flex;
+    gap: var(--s-2);
   }
   .task {
     overflow: hidden;

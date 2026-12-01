@@ -934,7 +934,7 @@
   "conv.outcome_hint": "Lo que pasó después",
   "conv.reply_shape": "Cómo se envían las respuestas",
   "conv.reply_shape.bubbles": "Burbujas cortas (predeterminado)",
-  "conv.reply_shape.hint": "«Burbujas» envía dos o tres párrafos cortos como mensajes separados con una pausa, como si escribiera una persona; una respuesta más larga se envía completa. Solo una sala con «Solo un botón «más» si es larga» oculta el resto tras un botón.",
+  "conv.reply_shape.hint": "«Burbujas» envía dos o tres párrafos cortos como mensajes separados con una pausa, como si escribiera una persona; una respuesta más larga se envía completa. El botón «más» solo aparece en las salas con la opción “Solo un botón «más» si es larga”.",
   "conv.reply_shape.plain": "Tal cual, en un solo mensaje",
   "conv.reply_shape.trim": "Solo un botón «más» si es larga",
   "conv.saved": "Ajustes de conversación guardados",
