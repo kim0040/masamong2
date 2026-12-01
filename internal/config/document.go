@@ -410,8 +410,8 @@ type ChannelConversation struct {
 	// or decision came out of it, default), always or off.
 	ThreadRecap string `yaml:"thread_recap,omitempty" json:"thread_recap,omitempty"`
 	// ReplyShape is how a reply is sent: bubbles (two or three short paragraphs go out as separate
-	// messages a moment apart, like a person typing, and a reply far longer than a chat line shows its
-	// first part with a "more" button; default), trim (only the "more" button) or plain (as written).
+	// messages a moment apart, like a person typing; any other reply goes out whole; default), trim (a
+	// reply far longer than a chat line shows its first part with a "more" button) or plain (as written).
 	ReplyShape string `yaml:"reply_shape,omitempty" json:"reply_shape,omitempty"`
 	// Banter answers someone who talks about the bot in fun ("the bot is broken again lol") with one
 	// light line or an emoji: off (default, an experimental feature), shadow (only record what it would

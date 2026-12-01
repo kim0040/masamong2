@@ -102,3 +102,33 @@ func TestVisionNoticeIsItsOwnFirstBubble(t *testing.T) {
 		t.Fatalf("bubbles = %q", sent)
 	}
 }
+
+// In the default bubbles shape a long answer is sent whole: no "more" button, nothing held back. Only a
+// room set to trim hides the rest (the trim tests above).
+func TestBubblesShapeSendsALongAnswerWhole(t *testing.T) {
+	g, fake := gatewayWithFakeDiscord(t)
+	var paras []string
+	for i := 0; i < 8; i++ {
+		paras = append(paras, strings.Repeat("word ", 30)+fmt.Sprint(i))
+	}
+	answer := strings.Join(paras, "\n\n")
+	said, ids, rep := g.sendShaped(context.Background(), g.sess, shapedReply{guildID: "g1", channelID: "c1", text: answer, lead: "NOTICE-LINE", shape: "bubbles"})
+	if rep.Sent != rep.Parts || len(ids) == 0 {
+		t.Fatalf("delivery: %+v", rep)
+	}
+	if _, ok := g.more.peek(ids[len(ids)-1]); ok {
+		t.Fatal("a bubbles-shape answer was trimmed behind a button")
+	}
+	fake.mu.Lock()
+	for _, c := range fake.calls {
+		if c.method == http.MethodPatch {
+			fake.mu.Unlock()
+			t.Fatalf("a message was edited (a button attached) for a bubbles-shape answer: %s", c.path)
+		}
+	}
+	fake.mu.Unlock()
+	sent := strings.Join(sentContents(t, fake), "\n")
+	if !strings.HasPrefix(sent, "NOTICE-LINE\n\n") || !strings.Contains(sent, paras[len(paras)-1]) || !strings.Contains(said, paras[len(paras)-1]) {
+		t.Fatalf("the whole answer did not go out: %q", sent)
+	}
+}

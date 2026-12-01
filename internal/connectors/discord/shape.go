@@ -17,9 +17,9 @@ import (
 type deliveryReport = application.DeliveryReport
 
 // Reply shape (docs/plan-memory-conversation.md §5.6). A friend does not send one block of text: two or
-// three short thoughts go out as separate messages a moment apart (bubbles), and a reply far longer than a
-// chat line shows its first part with a "more" button instead of a wall (trim). Channel setting
-// conversation.reply_shape: bubbles (default) | trim | plain.
+// three short thoughts go out as separate messages a moment apart (bubbles; anything else goes out whole),
+// and, in a room set to trim, a reply far longer than a chat line shows its first part with a "more"
+// button instead of a wall. Channel setting conversation.reply_shape: bubbles (default) | trim | plain.
 const (
 	bubbleMax      = 3   // messages per reply
 	bubbleMaxRunes = 280 // a bubble reply is short; anything longer is sent as one message
@@ -209,6 +209,8 @@ func (g *Gateway) sendShaped(ctx context.Context, s *discordgo.Session, r shaped
 		if parts, ok := bubbles(withLead(lead, text)); ok {
 			return g.sendBubbles(ctx, s, guildID, channelID, ref, parts)
 		}
+		// a reply that does not split goes out whole: only a room set to trim hides a long reply's rest
+		return g.sendReply(ctx, s, guildID, channelID, ref, withLead(lead, text))
 	}
 	at, shown := trimAt, trimHead
 	if r.deep {

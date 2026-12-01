@@ -934,7 +934,7 @@
   "conv.outcome_hint": "之后发生的事",
   "conv.reply_shape": "回复发送方式",
   "conv.reply_shape.bubbles": "分成短消息（默认）",
-  "conv.reply_shape.hint": "“分条发送”会把两三个短段落像真人打字一样间隔着分开发送。特别长的回复则只显示开头并带“更多”按钮。",
+  "conv.reply_shape.hint": "“分条发送”会把两三个短段落像真人打字一样间隔着分开发送，较长的回复则完整发送。只有选择了“过长时仅用“更多”按钮”的频道才会把后面的内容收进按钮。",
   "conv.reply_shape.plain": "原样一次发送",
   "conv.reply_shape.trim": "过长时仅用“更多”按钮",
   "conv.saved": "已保存对话设置",

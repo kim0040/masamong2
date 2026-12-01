@@ -1053,7 +1053,7 @@
   "conv.outcome_hint": "What happened next",
   "conv.reply_shape": "How replies are sent",
   "conv.reply_shape.bubbles": "Short bubbles (default)",
-  "conv.reply_shape.hint": "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing. A far longer reply shows its first part with a \"more\" button.",
+  "conv.reply_shape.hint": "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing; a longer reply goes out whole. The \"more\" button appears only in rooms set to Only a \"more\" button when long.",
   "conv.reply_shape.plain": "As written, in one message",
   "conv.reply_shape.trim": "Only a \"more\" button when long",
   "conv.saved": "Conversation settings saved",

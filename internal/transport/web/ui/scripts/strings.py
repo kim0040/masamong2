@@ -1271,7 +1271,7 @@ add("", {
     "conv.thread_recap.always": ("항상", "Always"),
     "conv.thread_recap.off": ("남기지 않음", "Never"),
     "conv.reply_shape": ("답 보내는 모양", "How replies are sent"),
-    "conv.reply_shape.hint": ("말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보냅니다. 아주 긴 답은 앞부분과 \"더 보기\" 버튼으로 보여 줍니다.", "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing. A far longer reply shows its first part with a \"more\" button."),
+    "conv.reply_shape.hint": ("말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보내고, 긴 답은 한 번에 다 보냅니다. \"더 보기\" 버튼은 '길면 \"더 보기\" 버튼만'을 고른 방에서만 붙습니다.", "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing; a longer reply goes out whole. The \"more\" button appears only in rooms set to Only a \"more\" button when long."),
     "conv.reply_shape.bubbles": ("짧은 말풍선으로 나눠서 (기본)", "Short bubbles (default)"),
     "conv.reply_shape.trim": ("길면 \"더 보기\" 버튼만", "Only a \"more\" button when long"),
     "conv.reply_shape.plain": ("쓴 그대로 한 번에", "As written, in one message"),

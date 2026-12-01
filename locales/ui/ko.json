@@ -1053,7 +1053,7 @@
   "conv.outcome_hint": "그 뒤 일어난 일",
   "conv.reply_shape": "답 보내는 모양",
   "conv.reply_shape.bubbles": "짧은 말풍선으로 나눠서 (기본)",
-  "conv.reply_shape.hint": "말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보냅니다. 아주 긴 답은 앞부분과 \"더 보기\" 버튼으로 보여 줍니다.",
+  "conv.reply_shape.hint": "말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보내고, 긴 답은 한 번에 다 보냅니다. \"더 보기\" 버튼은 '길면 \"더 보기\" 버튼만'을 고른 방에서만 붙습니다.",
   "conv.reply_shape.plain": "쓴 그대로 한 번에",
   "conv.reply_shape.trim": "길면 \"더 보기\" 버튼만",
   "conv.saved": "대화 설정을 저장했습니다",
