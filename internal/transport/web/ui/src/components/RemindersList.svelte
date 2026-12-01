@@ -71,12 +71,23 @@
     margin: 0;
     padding: 0;
     display: grid;
+    /* the column may be narrower than a long request line: it ellipsizes instead of widening the card */
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
   .rem li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--s-2);
+    gap: 4px var(--s-2);
+    min-width: 0;
+  }
+  .rem li > :global(*) {
+    flex-shrink: 0;
+  }
+  /* the text takes the line; on a narrow card the buttons drop below it instead of leaving the card */
+  .rem li > .ml {
+    flex: 1 1 14rem;
   }
   .kind {
     display: inline-block;
@@ -95,7 +106,6 @@
     white-space: nowrap;
   }
   .ml {
-    flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
