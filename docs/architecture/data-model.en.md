@@ -196,4 +196,4 @@ The procedures are in [STORAGE.md](../STORAGE.md) (Korean) and the wiki's [stora
 
 ---
 
-As of v1.10.0 (2026-12-01). Related decisions: [B-2 SQLite only](decisions.en.md#b-2), [D-3 deletion reach](decisions.en.md#d-3), [G-7 one journal](decisions.en.md#g-7), [G-10 statistics stay local](decisions.en.md#g-10).
+As of v1.10.1 (2026-12-01). Related decisions: [B-2 SQLite only](decisions.en.md#b-2), [D-3 deletion reach](decisions.en.md#d-3), [G-7 one journal](decisions.en.md#g-7), [G-10 statistics stay local](decisions.en.md#g-10).
