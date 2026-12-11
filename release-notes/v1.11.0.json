@@ -1,0 +1,34 @@
+{
+  "version": "v1.11.0",
+  "date": "2026-12-12",
+  "user": {
+    "en": [],
+    "ko": []
+  },
+  "operator": {
+    "en": [
+      "Connections: a provider can hold several accounts, such as two OpenRouter keys under different IDs.",
+      "Each account lists its own models with prices, image input and output, tools and context length.",
+      "Model lists are reused for 10 minutes. An old list is shown only during a temporary provider outage, marked as old.",
+      "A listed model no longer counts as proof that the key works.",
+      "A one-token chat test and the new image-recognition test run only after you confirm the exact model shown. Their cost counts toward the monthly budget.",
+      "Setup: saving a key never changes which model a role uses.",
+      "Setup tells apart a missing, rejected, unverified or unused key, and a check that failed on the provider's side.",
+      "Setup does not save a preset's key to a custom endpoint that uses the same ID.",
+      "Tools shows the account and model the tool loop uses. Usage tells apart a missing key from a rejected one.",
+      "CLI: `providers test` no longer sends a paid one-token request by default. Add `--confirm_chat_model <model>` to send it."
+    ],
+    "ko": [
+      "연결: 한 공급자에 계정을 여러 개 둘 수 있습니다(예: ID를 달리한 OpenRouter 키 두 개).",
+      "계정마다 가격, 이미지 입력·출력, 도구, 문맥 길이를 담은 모델 목록을 따로 보여 줍니다.",
+      "모델 목록은 10분 동안 다시 씁니다. 공급자가 잠시 응답하지 않을 때만 이전 목록을 '오래된 목록'으로 표시해 보여 줍니다.",
+      "모델이 목록에 있다고 해서 키가 확인된 것으로 보지 않습니다.",
+      "1토큰 채팅 시험과 새 이미지 인식 시험은 화면에 나온 모델을 확인한 뒤에만 보냅니다. 그 비용은 월 예산에 들어갑니다.",
+      "첫 설정: 키를 저장해도 역할이 쓰는 모델은 바뀌지 않습니다.",
+      "첫 설정의 키 상태는 없음, 거절됨, 미검증, 미사용, 공급자 쪽 문제로 인한 확인 실패를 구분합니다.",
+      "같은 ID를 쓰는 사용자 지정 주소에는 기본 공급자의 키를 저장하지 않습니다.",
+      "도구 화면은 도구 루프가 쓰는 계정과 모델을 보여 줍니다. 사용량 화면은 키가 없는 것과 거절된 것을 구분합니다.",
+      "CLI: `providers test`는 이제 기본으로 유료 1토큰 요청을 보내지 않습니다. 보내려면 `--confirm_chat_model <모델>`을 붙입니다."
+    ]
+  }
+}
