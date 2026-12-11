@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/application"
@@ -244,5 +245,61 @@ func TestModelProviderDailyLimitHandsOverToTheFallback(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("resp-host used today: %s", raw)
+	}
+}
+
+// Finding 4 round-2 regression: a legacy stored price row {"in":x,"out":0} — written before out_known
+// existed — charges its known input rate exactly like 70eaa789. The list answer carries no usage.cost,
+// so the recorded spend is tokens × the legacy row: input tokens at the row's rate, output at zero.
+func TestLegacyInputOnlyPriceRowChargesLiveChat(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat/completions" {
+			http.NotFound(w, r) // no model list, no other price source
+			return
+		}
+		calls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "응답"}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 100, "completion_tokens": 50}, // no usage.cost
+		})
+	}))
+	defer srv.Close()
+	svc := setupSvc(t)
+	svc.SetEnvForTest(t, "LEGACY_KEY", "k")
+	// The legacy row as a pre-upgrade instance wrote it: in>0, out=0, no out_known anywhere. Seeded
+	// before the provider exists so the first price lookup cannot cache the miss.
+	legacyList := fmt.Sprintf(`{"fetched_at":%q,"models":{"fixture/chat":{"in":0.000001,"out":0}}}`, time.Now().UTC().Format(time.RFC3339))
+	if _, err := svc.Store.DB.Exec(`INSERT INTO admin_state(k,v,updated_at) VALUES(?,?,?)`, "prices:legacy", legacyList, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Providers["legacy"] = config.Provider{Kind: config.KindOpenAI, BaseURL: srv.URL, CredentialRef: "env:LEGACY_KEY"}
+		d.Models["response"] = config.Model{Provider: "legacy", Model: "fixture/chat"}
+		d.Memory.Retrieve = "off"
+		d.Tools = map[string]tools.Settings{"search.web": {Chat: boolp(false)}}
+		d.Chat.ToolMode = "planner"
+		d.Models["planner"] = config.Model{Provider: "legacy", Model: "fixture/chat"}
+	})
+	if _, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: "m1", Message: "안녕", Speaker: "u", SpeakerID: "u1", DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() == 0 {
+		t.Fatal("the fixture was never asked")
+	}
+	eng, err := svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	by, total, err := eng.Store.SpendSince(time.Now().UTC().Format("2006-01") + "-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// every call: 100 in × $1/M + 50 out × 0 = exactly 0.0001 — the input rate is charged, never
+	// swallowed by the unknown output. (Baseline 70eaa789 computed the same value.)
+	want := float64(calls.Load()) * 0.0001
+	if total < want*0.999 || total > want*1.001 {
+		t.Fatalf("legacy input-only rows must charge their input rate: want %v, got total %v by %v", want, total, by)
 	}
 }

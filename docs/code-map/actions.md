@@ -98,6 +98,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | models.list | executable | read | `models list` | `/connections` | [providers_persona.go · providers](../../internal/application/providers_persona.go) |
 | models.recommend | executable | internal_write | `models recommend` | `/connections` | [providers_persona.go · modelsRecommend](../../internal/application/providers_persona.go) |
 | models.select | executable | internal_write | `models select` | `/connections` | [providers_persona.go · providers](../../internal/application/providers_persona.go) |
+| models.test_vision | executable | external_read | `models test-vision` | `/connections` | [model_vision_probe.go · modelVisionProbe](../../internal/application/model_vision_probe.go) |
 | notices.status | executable | read | `notices status` | `/tools` | [notices.go · noticesStatus](../../internal/application/notices.go) |
 | notices.subscribe | executable | internal_write | `notices subscribe` | `/people` | [notices.go · noticesSubscribe](../../internal/application/notices.go) |
 | participation.mode | executable | internal_write | `participation` | `/rooms` | [participation.go · participationMode](../../internal/application/participation.go) |

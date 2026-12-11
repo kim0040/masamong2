@@ -267,7 +267,7 @@ func TestModelReasoningRows(t *testing.T) {
 		t.Fatalf("an unknown model has an empty row: %v", r)
 	}
 	// outside Anthropic the list decides about none too: a model that must think offers no none
-	s.storePrices("host", []openai.Model{{ID: "m-planner", Reasoning: &yes, Efforts: []string{"low", "medium", "high", "xhigh", "max"}}})
+	s.storePrices("host", []openai.Model{{ID: "m-planner", Reasoning: &yes, Efforts: []string{"low", "medium", "high", "xhigh", "max"}, PromptPrice: "0.000001", CompletionPrice: "0.000002"}})
 	forgetCaps(s)
 	got, _ = s.modelReasoning()["host/m-planner"].(map[string]any)
 	if strings.Join(got["efforts"].([]string), ",") != "low,medium,high,xhigh,max" || got["thinking_off"] != nil {
@@ -370,12 +370,17 @@ func TestAnthropicFormatHostWithoutModelList(t *testing.T) {
 		t.Fatalf("models.list: %+v", r)
 	}
 	if r := s.mutateConfig(action.Request{}, func(d *config.Document) error {
-		d.Models["response"] = config.Model{Provider: "vendor", Model: "vendor-chat"}
+		d.Models["response"] = config.Model{Provider: "vendor", Model: "vendor-chat", PriceInPerMTok: 1, PriceOutPerMTok: 2}
 		return nil
 	}); !r.OK {
 		t.Fatal(r.Error)
 	}
+	// the paid one-token proof runs only on explicit informed consent naming the exact role model
 	r = widthExecute(s, "providers.test", map[string]any{"id": "vendor"})
+	if !r.OK || r.Output["key_check"] != "unverified" || chats != 0 {
+		t.Fatalf("the bare test is free and unverified: %+v (%d chats)", r, chats)
+	}
+	r = widthExecute(s, "providers.test", map[string]any{"id": "vendor", "confirm_chat_model": "vendor-chat"})
 	if !r.OK || r.Output["key_check"] != "chat" || chats != 1 {
 		t.Fatalf("the key proven by one answer: %+v (%d chats)", r, chats)
 	}

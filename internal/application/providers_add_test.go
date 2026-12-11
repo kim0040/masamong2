@@ -347,3 +347,38 @@ func TestModelsRecommendEmbeddingDimensionsUseDefaultOrSmallHost(t *testing.T) {
 		}
 	})
 }
+
+func TestProviderAddTwoIDsSameHostUseSeparateCredentialRefs(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	if r := exec(svc, "providers.add", map[string]any{"host": "openrouter", "id": "openrouter-backup"}); !r.OK {
+		t.Fatalf("alternate id on the same host: %+v", r)
+	}
+	doc := out(t, svc, "config.document", nil)["document"].(map[string]any)["providers"].(map[string]any)
+	main := doc["openrouter"].(map[string]any)
+	backup := doc["openrouter-backup"].(map[string]any)
+	if main["credential_ref"] != "env:MASAMONG_OPENROUTER_KEY" {
+		t.Fatalf("default id keeps the preset key reference: %v", main)
+	}
+	if backup["credential_ref"] != nil {
+		t.Fatalf("an alternate account id must not inherit the default account key: %v", backup)
+	}
+	svc.SetEnvForTest(t, "OR_BACKUP", "other-key")
+	out(t, svc, "providers.credentials", map[string]any{"id": "openrouter-backup", "credential_ref": "env:OR_BACKUP"})
+	doc = out(t, svc, "config.document", nil)["document"].(map[string]any)["providers"].(map[string]any)
+	if doc["openrouter"].(map[string]any)["credential_ref"] == doc["openrouter-backup"].(map[string]any)["credential_ref"] {
+		t.Fatalf("the two accounts share one credential reference: %v", doc)
+	}
+}
+
+func TestProviderAddRejectsPresetHostURLOverride(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	r := exec(svc, "providers.add", map[string]any{"host": "openrouter", "id": "or-test", "base_url": "https://api.example.test/v1"})
+	if r.OK {
+		t.Fatalf("an explicit preset must not move to another host while inheriting its key: %+v", r)
+	}
+	if r = exec(svc, "providers.add", map[string]any{"host": "openrouter", "id": "or-test", "base_url": "https://openrouter.ai/api/v1/"}); !r.OK {
+		t.Fatalf("the same preset address with a trailing slash is accepted: %+v", r)
+	}
+}

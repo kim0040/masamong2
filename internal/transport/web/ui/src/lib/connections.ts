@@ -171,6 +171,8 @@ export const roleKind = (role: string): string => (role === 'embed' ? 'embedding
 
 /** The blended price per million tokens the server's budget ranking uses; null when the list has no price. */
 export const blended = (m: any): number | null => (typeof m.in_per_mtok === 'number' ? (3 * m.in_per_mtok + (m.out_per_mtok ?? 0)) / 4 : null)
+// sorting, unlike the budget blend, does not treat an unlisted output price as free
+const sortPrice = (m: any): number | null => (typeof m.in_per_mtok === 'number' && typeof m.out_per_mtok === 'number' ? blended(m) : null)
 
 export type ModelSort = 'list' | 'price_asc' | 'price_desc' | 'ctx'
 export const MODEL_LIST_MAX = 80
@@ -178,18 +180,32 @@ export const MODEL_LIST_MAX = 80
 /** The models the picker shows for a role: of its kind, matching the search, in the chosen order, at most 80. */
 export function filterModels(models: any[], role: string, filter: string, sort: ModelSort): any[] {
   let list = models
-    .filter((m) => m.kind === 'unknown' || m.kind === roleKind(role) || (role === 'image' && m.image_output))
+    .filter((m) => role === 'catalog' || m.kind === 'unknown' || m.kind === roleKind(role) || (role === 'image' && m.image_output))
     .filter((m) => !filter || `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
   // only a model the list says takes no pictures is hidden; one it says nothing about stays, marked
-  if (role === 'vision') list = list.filter((m) => m.image_input !== false && !m.image_output)
+  if (role === 'vision') list = list.filter((m) => m.image_input !== false && m.kind !== 'image')
   if (sort === 'price_asc' || sort === 'price_desc') {
     const dir = sort === 'price_asc' ? 1 : -1
     // models without a price go last either way
     list = [...list].sort((a, b) => {
-      const x = blended(a),
-        y = blended(b)
+      const x = sortPrice(a),
+        y = sortPrice(b)
       return x === null && y === null ? 0 : x === null ? 1 : y === null ? -1 : (x - y) * dir
     })
   } else if (sort === 'ctx') list = [...list].sort((a, b) => (b.context_length ?? 0) - (a.context_length ?? 0))
   return list.slice(0, MODEL_LIST_MAX)
+}
+
+// ---- setup key check ----
+
+export type SetupKeyStatus = 'unknown' | 'ready' | 'invalid' | 'unverified' | 'verified_unassigned' | 'check_failed'
+
+/** The setup wizard's model-key state from one providers.test answer: a replaced key mid-check says
+ * nothing (unknown), an explicit rejection is an invalid key, any other failure is the check itself
+ * (network, format, overloaded) and gets a retry, never the "provider did not accept this key" words. */
+export function setupKeyStatus(r: any, responseUses: boolean): SetupKeyStatus {
+  if (r?.error?.code === 'CONFIG_CONFLICT') return 'unknown'
+  if (!r?.ok) return r?.error?.code === 'PROVIDER_REJECTED' ? 'invalid' : 'check_failed'
+  if (r.output?.key_check === 'unverified') return 'unverified'
+  return responseUses ? 'ready' : 'verified_unassigned'
 }

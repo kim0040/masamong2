@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { brand } from 'virtual:brand'
   import { useTitle } from '../lib/title.svelte'
   import { fly } from 'svelte/transition'
@@ -8,6 +9,8 @@
   import { checkBot as askBot, makeInvite as fetchInvite } from '../lib/discord'
   import { navigate, route } from '../lib/router.svelte'
   import { tp } from '../lib/platform'
+  import { latest } from '../lib/seqload'
+  import { setupKeyStatus } from '../lib/connections'
   import { prefs, setPrefs, loadPrefs, motionAllowed } from '../lib/prefs.svelte'
   import { cfg, loadConfig, patchConfig } from '../lib/config.svelte'
   import { startOverview } from '../lib/overview.svelte'
@@ -53,14 +56,29 @@
   let busy = $state(false)
   let err = $state('')
   // ready only after a real check of the key (a saved but wrong key is 'invalid', not connected)
-  let modelStatus = $state<'unknown' | 'checking' | 'ready' | 'invalid' | 'missing'>('unknown')
+  let modelStatus = $state<'unknown' | 'checking' | 'ready' | 'invalid' | 'missing' | 'unverified' | 'verified_unassigned' | 'check_failed'>('unknown')
   let keyProblem = $state('')
   // which model host the key is for (the server lists them: OpenRouter, Gemini, OpenAI)
   let hosts = $state<any[]>([])
+  let providerRows = $state<any[]>([])
+  let modelProviderCaps = $state<any>({})
   let hostId = $state('openrouter')
   const host = $derived(hosts.find((h) => h.id === hostId) ?? hosts[0])
   // the step is done when the provider the answer model uses has a working key
   const modelProvider = () => cfg.doc?.models?.response?.provider || host?.id || 'openrouter'
+  // A preset (openrouter) and a named account using it (openrouter-backup) are different key targets.
+  // Only the server's own host match ties them: a custom endpoint never inherits a commercial preset's key form.
+  const responseProvider = $derived(cfg.doc?.models?.response?.provider ?? '')
+  const responseHost = $derived(modelProviderCaps[responseProvider]?.host ?? '')
+  const keyTarget = $derived(host?.id === responseHost ? responseProvider : (host?.id ?? ''))
+  let hostTouched = $state(false)
+  const customResponseAccount = $derived(!!responseProvider && !responseHost)
+  const keyChecks = latest()
+  const keySaves = latest()
+  onDestroy(() => {
+    keyChecks.cancel()
+    keySaves.cancel()
+  })
   let discordEnabled = $state(false)
   let answer = $state<{ text: string; cost: number; ms: number } | null>(null)
   let invite = $state('')
@@ -79,13 +97,15 @@
     await loadConfig(true)
     const r = await call('providers.list')
     hosts = r.output?.hosts ?? []
+    providerRows = r.output?.providers ?? []
+    modelProviderCaps = r.output?.model_providers ?? {}
     const pid = modelProvider()
-    const cap = r.output?.model_providers?.[pid]
-    const known = hosts.find((h) => (cap?.host ? h.id === cap.host : h.api === cap?.api && h.api !== 'compatible'))
-    if (known) hostId = known.id
-    const or = r.output?.providers?.find((p: any) => p.id === pid)
-    if (!or?.configured) modelStatus = 'missing'
-    else if (modelStatus !== 'ready' && modelStatus !== 'invalid') void checkKey()
+    const cap = modelProviderCaps[pid]
+    const known = hosts.find((h) => h.id === cap?.host)
+    if (known && !hostTouched) hostId = known.id
+    const id = hostTouched ? keyTarget : pid
+    // A refresh never overwrites an active check or a fresh result; only the blank states retry.
+    if (!busy && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
     discordEnabled = !!cfg.doc?.discord?.enabled
     const ch = await call('channels.list')
     tokenSaved = !!ch.output?.discord_token
@@ -133,35 +153,85 @@
       busy = false
     }
   }
+  const responseUses = (id: string) => cfg.doc?.models?.response?.provider === id && !!cfg.doc?.models?.response?.model
+  function checkConfiguredKey(id: string) {
+    if (providerRows.some((p: any) => p.id === id && p.configured)) void checkKey(id)
+    else modelStatus = 'missing'
+  }
+  function changeHost() {
+    hostTouched = true
+    keyChecks.cancel()
+    keySaves.cancel()
+    apiKey = ''
+    err = ''
+    keyProblem = ''
+    checkConfiguredKey(keyTarget)
+  }
   async function checkKey(id = modelProvider()) {
+    const hostAtStart = hostId
+    const responseAtStart = responseProvider
     modelStatus = 'checking'
-    const r = await call('providers.test', { id })
-    modelStatus = r.ok ? 'ready' : 'invalid'
+    const live = keyChecks.start()
+    const r = await call('providers.test', { id, list_only: true })
+    if (!live()) return
+    if (hostId !== hostAtStart || responseProvider !== responseAtStart) {
+      // the operator moved to another host or the response role moved while the check was away:
+      // this answer says nothing about what is on screen now
+      modelStatus = 'unknown'
+      return
+    }
+    // a replaced key mid-check is not an invalid new key: the proof belonged to the old credential.
+    // Only an explicit rejection is an invalid key; a network/format failure is the check, not the key.
+    modelStatus = setupKeyStatus(r, responseUses(id))
     keyProblem = r.ok ? '' : (r.error?.message ?? '')
   }
   async function saveKey() {
-    if (!apiKey.trim()) return (err = t('setup.model.key_required'))
+    const key = apiKey.trim()
+    if (!key) return (err = t('setup.model.key_required'))
     if (!host) return
+    // Refresh and config reloads can change derived values while the first request is away. The whole
+    // save belongs to the host/account/key the operator saw when they pressed the button.
+    const chosen = host
+    const target = keyTarget
     busy = true
     err = ''
+    const live = keySaves.start()
+    const onTarget = () => live() && keyTarget === target
     try {
-      // a host the instance does not list yet is added first (a new instance lists only OpenRouter)
-      if (!cfg.doc?.providers?.[host.id]) {
-        const a = await call('providers.add', { host: host.id })
-        if (!a.ok) return (err = a.error?.message ?? t('common.failed'))
+      // a preset account the instance does not list yet is added first (a new instance lists only
+      // OpenRouter). A named account must already exist: guessing or creating it here could write the
+      // key to the wrong custom endpoint.
+      if (!cfg.doc?.providers?.[target]) {
+        if (target !== chosen.id) return (err = t('setup.model.account_missing', { account: target }))
+        const a = await call('providers.add', { host: chosen.id })
+        if (!a.ok) {
+          if (onTarget()) err = a.error?.message ?? t('common.failed')
+          return
+        }
       }
-      const r = await saveSecret({ target: 'provider', id: host.id }, apiKey)
+      if (!onTarget()) return
+      // A preset target that already exists must be the preset's own endpoint: an ID collision with a
+      // custom host would bind the key (and the automatic proof) to that other origin. The server
+      // re-checks this with expect_host; the client names the mistake.
+      const expectHost = target === chosen.id ? chosen.id : undefined
+      if (expectHost && cfg.doc?.providers?.[target]) {
+        const actual = modelProviderCaps[target]?.host ?? ''
+        if (actual !== expectHost) {
+          err = t('setup.model.host_collision', { account: target })
+          return
+        }
+      }
+      const r = await saveSecret({ target: 'provider', id: target, ...(expectHost ? { expect_host: expectHost } : {}) }, key)
+      if (!onTarget()) return
       // the typed key stays in the field when saving failed, so it can be sent again
       if (!r.ok) return (err = r.message || t('common.failed'))
       apiKey = ''
-      await checkKey(host.id)
-      // the key works: point the roles this host can serve at its newest models
-      if (modelStatus === 'ready' && modelProvider() !== host.id) {
-        const rec = await call('models.recommend', { provider: host.id, apply: true })
-        if (!rec.ok) err = rec.error?.message ?? ''
-        await loadConfig(true)
-      }
-      if (modelStatus === 'ready') toast('ok', t('setup.model.saved'))
+      await loadConfig(true)
+      if (!onTarget()) return
+      // Saving a key never reroutes a model. Ready means exactly two things: the key is proven and the
+      // response role already names this account; any other verified key is ready to assign on Connections.
+      await checkKey(target)
+      if (onTarget() && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')) toast('ok', t('setup.model.saved'))
     } finally {
       busy = false
     }
@@ -294,16 +364,24 @@
               <li><I.Terminal size={18} aria-hidden="true" /><span>{t('setup.protect.fact_ssh')}</span></li>
             </ul>
           {:else if cur === 'model'}
-            <div class="row"><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'invalid' ? 'danger' : modelStatus === 'checking' ? 'info' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' ? t('setup.model.checking') : t('setup.model.missing')} /></div>
+            <div class="row"><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' ? 'info' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified_unassigned') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
             {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
+            {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><Button size="sm" variant="ghost" onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div>{/if}
+            {#if modelStatus === 'unverified'}<p class="err" role="alert">{t('setup.model.unverified_body')}</p>{/if}
+            {#if modelStatus === 'verified_unassigned'}<div class="callout warn" role="status"><span class="ic"><I.Info size={16} /></span><span class="small">{t('setup.model.verified_unassigned_body')}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>{/if}
             {#if hosts.length > 1}
-              <Segmented label={t('setup.model.host')} bind:value={hostId} options={hosts.map((h) => ({ value: h.id, label: h.name }))} />
+              <Segmented label={t('setup.model.host')} bind:value={hostId} onchange={changeHost} options={hosts.map((h) => ({ value: h.id, label: h.name }))} />
               <p class="xs muted">{t(`setup.model.host_note.${hostId}`)}</p>
             {/if}
-            <Field id="key" label={t('setup.model.key_for', { name: host?.name ?? '' })} hint={t('setup.model.key_hint')}>
-              {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={apiKey} autocomplete="off" aria-describedby={describedby} placeholder={hostId === 'openrouter' ? 'sk-or-…' : hostId === 'anthropic' ? 'sk-ant-…' : hostId === 'openai' || hostId === 'cometapi' ? 'sk-…' : ''} />{/snippet}
-            </Field>
-            <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.KeyRound}>{t('setup.model.save')}</Button>{#if host?.key_url}<Button variant="ghost" href={host.key_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.get_key')}</Button>{/if}</div>
+            {#if customResponseAccount && !hostTouched && modelStatus !== 'ready'}
+              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.model.custom_account_body', { account: responseProvider })}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>
+            {:else}
+              <Field id="key" label={t('setup.model.key_for', { name: keyTarget !== host?.id ? keyTarget : (host?.name ?? '') })} hint={t('setup.model.key_hint')}>
+                {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={apiKey} autocomplete="off" aria-describedby={describedby} placeholder={hostId === 'openrouter' ? 'sk-or-…' : hostId === 'anthropic' ? 'sk-ant-…' : hostId === 'openai' || hostId === 'cometapi' ? 'sk-…' : ''} />{/snippet}
+              </Field>
+              {#if keyTarget !== host?.id}<p class="xs muted">{t('setup.model.account_key', { account: keyTarget })}</p>{/if}
+              <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.KeyRound}>{t('setup.model.save')}</Button>{#if host?.key_url}<Button variant="ghost" href={host.key_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.get_key')}</Button>{/if}</div>
+            {/if}
           {:else if cur === 'discord'}
             <div class="row"><Status tone={discordEnabled && bot ? 'ok' : discordEnabled ? 'warn' : 'neutral'} label={discordEnabled && bot ? t('setup.discord.enabled') : discordEnabled ? t('setup.discord.unverified') : t('setup.discord.not_enabled')} /></div>
             <Field id="dt" label={t('setup.discord.token')} hint={t('setup.discord.token_hint')}>
@@ -344,8 +422,10 @@
             </Field>
             <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Hash}>{t('setup.room.save')}</Button></div>
           {:else if cur === 'test'}
-            {@const noModel = modelStatus === 'missing' || modelStatus === 'invalid'}
-            {#if noModel}
+            {@const noModel = modelStatus !== 'ready'}
+            {#if modelStatus === 'verified_unassigned'}
+              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('setup.test.assign_first')}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>
+            {:else if noModel}
               <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('setup.test.needs_key')}</span><Button size="sm" variant="secondary" onclick={() => go(steps.indexOf('model'))}>{t('setup.test.to_key')}</Button></div>
             {:else}
               <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('setup.test.cost_note')}</span></div>

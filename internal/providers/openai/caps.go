@@ -255,6 +255,37 @@ func (c *CapsCache) Put(model string, caps Caps) {
 	c.mu.Unlock()
 }
 
+// generation is the cache's change counter: it rises when shapes are dropped (ResetShapes — the
+// provider was edited, tested, or its key rotated — and a list that changes what a model can do). A
+// catalog fetch captures it before starting, so a superseded account's late answer is recognized.
+func (c *CapsCache) generation() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
+}
+
+// PutAllIfGeneration records one list's capabilities atomically, only when the cache has not changed
+// since gen was captured: a fetch that started before the key rotated (or the provider was edited or
+// tested) publishes nothing — its answer belongs to an account whose route the operator replaced, and
+// overwriting the current account's capabilities would also drop the shapes learned with them. ok is
+// false when the generation no longer matches and nothing was written.
+func (c *CapsCache) PutAllIfGeneration(entries map[string]Caps, gen uint64) (ok bool) {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen {
+		return false
+	}
+	for model, caps := range entries {
+		if caps.Known() {
+			c.replace(model, caps)
+		}
+	}
+	return true
+}
+
 // replace stores caps for model, dropping the model's learned shapes when they differ from the caps known
 // before (an unchanged list read again keeps them: the route's refusals still hold). c.mu is held.
 func (c *CapsCache) replace(model string, caps Caps) {

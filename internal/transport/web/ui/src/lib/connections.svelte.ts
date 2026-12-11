@@ -54,7 +54,7 @@ export class Connections {
       : this.providers.data?.health?.[p.id]?.rejected
         ? { tone: 'danger', label: t('conn.badge_rejected') }
         : p.configured
-          ? { tone: 'ok', label: this.keyless(p) && !p.key_present ? t('tool.keyless') : t('tools.state.ready') }
+          ? { tone: 'ok', label: this.keyless(p) && !p.key_present ? t('tool.keyless') : this.modelCaps[p.id] ? t('conn.badge_configured') : t('tools.state.ready') }
           : { tone: 'warn', label: t('tools.state.no_key') }
 
   // each group shows working services as cards; optional ones still waiting for a key are one line each below them,
@@ -95,20 +95,25 @@ export class Connections {
   /** the effort choices as a select's options, with the default first */
   effortOptions = (r: Reasoning | undefined, current: string) => [{ value: '', label: t('conn.effort_default'), disabled: false }, ...effortLevels(r, current).map((l) => ({ value: l.value, label: t(`conn.effort.${l.value}`), disabled: l.disabled }))]
 
-  /** Tests a service's key (the provider's cheapest free request) and says what came back. */
-  test = async (id: string): Promise<boolean> => {
+  /** Tests a service; the paid one-token chat proof runs only when confirmModel exactly names the model the operator was shown. */
+  test = async (id: string, listOnly = true, confirmModel = ''): Promise<any> => {
     this.testing[id] = true
-    const r = await call('providers.test', { id })
+    const r = await call('providers.test', { id, list_only: listOnly, ...(confirmModel ? { confirm_chat_model: confirmModel } : {}) })
     this.testing[id] = false
-    // a host whose model list opens without a key (NanoGPT) could not show the key works yet
-    if (r.ok && r.output?.model_list === 'unavailable' && r.output?.key_check !== 'chat') toast('warn', t('conn.no_list_test', { id: this.provName(id) }), t('conn.no_list_test_body'))
-    else if (r.ok && r.output?.key_check === 'unverified') toast('warn', t('conn.key_unverified', { id: this.provName(id) }), t('conn.key_unverified_body'))
+    const keyCheck = r.output?.key_check
+    if (r.ok && r.output?.model_list === 'unavailable' && keyCheck !== 'chat') toast('warn', t('conn.no_list_test', { id: this.provName(id) }), t('conn.no_list_test_body'))
+    else if (r.ok && keyCheck === 'unverified') toast('warn', t('conn.key_unverified', { id: this.provName(id) }), t('conn.key_unverified_body'))
+    else if (r.ok && keyCheck === 'key') toast('ok', t('conn.test_key', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)
+    else if (r.ok && keyCheck === 'list') toast('ok', t('conn.test_key_list', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)
+    else if (r.ok && keyCheck === 'chat') toast('ok', t('conn.test_key_chat', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)
     else if (r.ok) toast('ok', t('conn.test_ok', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)
+    else if (!r.ok && r.error?.code === 'CONFIG_CONFLICT' && r.error?.args?.chat_probe_model) toast('warn', t('conn.chat_model_changed', { id: this.provName(id) }), t('conn.chat_model_changed_body'))
     else toast('error', t('conn.test_fail', { id: this.provName(id) }), r.error?.message)
     void this.providers.refresh()
     // the host is asked about its role models' reasoning after the test answers: read the Models table's source
     // again while that lookup is likely running (it takes up to 20 s)
     if (r.ok && r.output?.caps_pending) for (const at of CAPS_RECHECK_MS) this.#capsTimers.push(setTimeout(() => void this.providers.refresh(), at))
-    return r.ok
+    return r
   }
+
 }

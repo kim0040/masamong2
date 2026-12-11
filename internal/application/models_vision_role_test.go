@@ -183,13 +183,18 @@ func TestModelListAndBudgetUseTheReferenceListWhenTheHostHasNoPrices(t *testing.
 	}
 }
 
-// A listed price with no output price shows its input price and no output price (never $0).
+// A listed price with no output price is not billing evidence: completion tokens would silently
+// account at $0, so the row is treated as absent — no resolved price overlay anywhere — while the
+// host's own strings still show honestly (the input rate as listed, the output rate as "unknown").
 func TestModelListUnknownOutputPriceIsAbsent(t *testing.T) {
 	t.Parallel()
 	svc := listService(t)
 	row := modelByID(t, out(t, svc, "models.list", map[string]any{"provider": "openrouter"}), "vendor/prompt-only")
-	if row["in_per_mtok"] == nil || row["price_source"] != "list" {
-		t.Fatalf("input price from the list: %v", row)
+	if row["prompt_price"] == nil || row["completion_price"] != "unknown" {
+		t.Fatalf("the host's own price strings render honestly: %v", row)
+	}
+	if row["in_per_mtok"] == nil {
+		t.Fatalf("the input rate of an output-unknown row is billing evidence again (input-only rows charge it): %v", row)
 	}
 	if _, ok := row["out_per_mtok"]; ok {
 		t.Fatalf("unknown output price must be absent: %v", row)

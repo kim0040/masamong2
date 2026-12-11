@@ -21,14 +21,22 @@
   let fbErr = $state('')
   let fbBusy = $state(false)
   let fbModels = $state<Record<string, any[]>>({})
+  // suggestions are a convenience only: models.list answers from the server catalog cache, while a
+  // failed or keyless answer is never written down as an empty provider list
+  const FB_SUGGESTIONS_MAX = 100
+  let fbGen = 0
+  let fbInflight = new Set<string>()
   // a fallback's reasoning: what its provider's list says, else what the server knows of a saved one
   const fbReasoning = (r: FB) => {
     const m = (fbModels[r.provider] ?? []).find((x) => x.id === r.model.trim())
     return m && (m.reasoning !== undefined || m.efforts) ? m : conn.reasoningOf(r.provider, r.model.trim())
   }
   export function openFallbacks(role: string) {
+    fbGen += 1
+    fbInflight = new Set()
     fbFor = role
     fbErr = ''
+    fbModels = {}
     fbRows = fallbackRows(cfg.doc?.models?.[role]?.fallbacks)
     for (const r of fbRows) void loadFbModels(r.provider)
   }
@@ -43,10 +51,20 @@
     ;[rows[i], rows[i + d]] = [rows[i + d], rows[i]]
     fbRows = rows
   }
+  function closeFallbacks() {
+    fbGen += 1
+    fbInflight = new Set()
+    fbFor = ''
+  }
   async function loadFbModels(provider: string) {
-    if (!provider || fbModels[provider]) return
+    const gen = fbGen
+    const inflight = fbInflight
+    if (!provider || fbModels[provider] || inflight.has(provider)) return
+    inflight.add(provider)
     const r = await call('models.list', { provider, role: '' })
-    if (r.ok) fbModels = { ...fbModels, [provider]: ((r.output.models ?? []) as any[]).filter((m) => m.id) }
+    inflight.delete(provider)
+    if (gen !== fbGen) return
+    if (r.ok && r.output?.status === 'ok') fbModels = { ...fbModels, [provider]: ((r.output.models ?? []) as any[]).filter((m) => m.id).slice(0, FB_SUGGESTIONS_MAX) }
   }
   async function saveFallbacks() {
     const built = buildFallbacks(fbRows, cfg.doc?.models?.[fbFor])
@@ -55,13 +73,13 @@
     const res = await patchConfig(fallbackOps(fbFor, built.list), { success: t('conn.fb_saved') })
     fbBusy = false
     if (res.ok) {
-      fbFor = ''
+      closeFallbacks()
       void conn.providers.refresh()
     } else fbErr = res.error?.message ?? t('common.failed')
   }
 </script>
 
-<Dialog open={!!fbFor} onclose={() => (fbFor = '')} title={t('conn.fb_title', { role: fbFor ? t(`role.${fbFor}`) : '' })} description={t('conn.fb_desc')} size="md">
+<Dialog open={!!fbFor} onclose={closeFallbacks} title={t('conn.fb_title', { role: fbFor ? t(`role.${fbFor}`) : '' })} description={t('conn.fb_desc')} size="md">
   <div class="stack">
     <p class="small">{t('conn.fb_primary')} <span class="mono">{cfg.doc?.models?.[fbFor]?.model ?? '–'}</span> <span class="muted">· {conn.provName(cfg.doc?.models?.[fbFor]?.provider ?? '')}</span></p>
     {#if !fbRows.length}<p class="small muted">{t('conn.fb_none')}</p>{/if}
@@ -90,7 +108,7 @@
     {#if fbErr}<div class="callout danger tight" role="alert"><span class="ic"><I.CircleAlert size={14} /></span><span class="xs">{fbErr}</span></div>{/if}
   </div>
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (fbFor = '')}>{t('common.cancel')}</Button>
+    <Button variant="ghost" onclick={closeFallbacks}>{t('common.cancel')}</Button>
     <Button variant="primary" loading={fbBusy} onclick={saveFallbacks}>{t('common.save')}</Button>
   {/snippet}
 </Dialog>

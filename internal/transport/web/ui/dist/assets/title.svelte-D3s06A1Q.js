@@ -1,0 +1,1 @@
+import{d as e,xt as t}from"./Button-BbAIuC23.js";function n(n){t(()=>{let t=n()?.trim(),r=e(`app.name`);return document.title=t?`${t} · ${r}`:r,()=>{document.title=r}})}export{n as t};

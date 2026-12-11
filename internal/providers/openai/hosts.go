@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -220,6 +221,13 @@ func HostByID(id string) (Host, bool) {
 // HostByURL is the listed host serving baseURL (the same address, ignoring a trailing slash).
 func HostByURL(baseURL string) (Host, bool) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	// The explicit default port is the same endpoint: https://host:443/... is https://host/...
+	if u, err := url.Parse(baseURL); err == nil {
+		if (u.Scheme == "https" && strings.HasSuffix(u.Host, ":443")) || (u.Scheme == "http" && strings.HasSuffix(u.Host, ":80")) {
+			u.Host = u.Host[:strings.LastIndex(u.Host, ":")]
+			baseURL = strings.TrimRight(u.String(), "/")
+		}
+	}
 	for _, h := range hostsData.Hosts {
 		if strings.EqualFold(strings.TrimRight(h.BaseURL, "/"), baseURL) {
 			return h, true

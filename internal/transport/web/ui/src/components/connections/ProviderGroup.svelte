@@ -12,7 +12,7 @@
   import IconButton from '../IconButton.svelte'
   import * as I from '../../lib/icons'
 
-  let { conn, g, list, waiting, onkey, onrecommend, onremove, onlimit }: {
+  let { conn, g, list, waiting, onkey, onrecommend, onremove, onlimit, oncatalog }: {
     conn: Connections
     g: Group
     list: any[]
@@ -21,6 +21,7 @@
     onrecommend: (id: string) => void
     onremove: (id: string) => void
     onlimit: (p: any) => void
+    oncatalog?: (id: string) => void
   } = $props()
 
   const KEY_OLD_DAYS = 180
@@ -35,6 +36,23 @@
     const path = ['providers', id, 'byok_only', 'anthropic']
     await patchConfig([on ? { path, value: 'anthropic' } : { path, op: 'unset' }], { success: t('conn.byok_saved') })
   }
+
+  // Explicit tests start list-only. Only when that cannot prove the key does the operator get an
+  // inline choice to spend the one-token chat probe, naming the exact model the server would charge;
+  // the confirmation goes back with it so a changed role can never bill a different model silently.
+  let chatProof = $state<{ id: string; model: string } | null>(null)
+  async function testProvider(id: string) {
+    chatProof = null
+    const r = await conn.test(id, true)
+    const model = r.output?.chat_probe_model
+    if (r.ok && r.output?.key_check === 'unverified' && typeof model === 'string' && model) chatProof = { id, model }
+  }
+  async function runChatProof(id: string) {
+    const proof = chatProof
+    if (proof?.id !== id) return
+    chatProof = null
+    await conn.test(id, false, proof.model)
+  }
 </script>
 
 {#if list.length}<div class="providers">
@@ -46,6 +64,7 @@
       <div class="small muted">{isPractice(p) ? t('conn.practice_note') : p.builtin ? t('conn.builtin') : keyless(p) && !p.key_present ? t('conn.keyless_note') : refKind(p.credential_ref)}</div>
       {#if has(`tool.prov_note.${p.kind}`)}<div class="xs muted">{t(`tool.prov_note.${p.kind}`)}</div>{/if}
       {#if conn.modelCaps[p.id] && !conn.modelCaps[p.id].rerank}<div class="xs muted">{t('conn.no_rerank')}</div>{/if}
+      {#if conn.modelCaps[p.id] && usedByRole(p.id).length}<div class="xs muted">{t('conn.used_by_roles', { roles: roleNames(usedByRole(p.id)) })}</div>{/if}
       {#if conn.modelCaps[p.id]?.api === 'openrouter' && !isPractice(p) && cfg.doc}<Switch checked={byokClaude(p.id)} disabled={!can('config.patch')} onchange={(v) => setByokClaude(p.id, v)} label={t('conn.byok_claude')} hint={t('conn.byok_claude_hint')} />{/if}
       {#if !p.builtin && !isPractice(p)}
         <div class="quota xs"><span class="muted num">{p.daily_limit ? t('tool.provider_quota_n', { used: num(p.used_today ?? 0), limit: num(p.daily_limit) }) : t('limit.used_n', { used: num(p.used_today ?? 0) })}</span>
@@ -64,9 +83,19 @@
           {#if h.key_updated_at}<dt>{t('conn.key_age')}</dt><dd title={datetime(h.key_updated_at, true)} class:old={Date.now() - Date.parse(h.key_updated_at) > KEY_OLD_DAYS * DAY_MS}>{relative(h.key_updated_at)}</dd>{/if}
         </dl>
       {/if}
+      {#if chatProof?.id === p.id}
+        <div class="callout warn tight">
+          <span class="ic"><I.TriangleAlert size={14} /></span>
+          <span class="xs">{t('conn.chat_cost_confirm', { model: chatProof?.model ?? '' })}</span>
+          <span class="spacer"></span>
+          <Button size="sm" variant="ghost" onclick={() => (chatProof = null)}>{t('common.cancel')}</Button>
+          <Button size="sm" variant="primary" loading={conn.testing[p.id]} onclick={() => runChatProof(p.id)}>{t('conn.chat_cost_run')}</Button>
+        </div>
+      {/if}
       <div class="row acts">
         {#if !p.builtin && !isPractice(p)}<Button size="sm" variant={!p.configured && !keyless(p) ? 'primary' : 'secondary'} icon={I.KeyRound} disabled={!can('providers.credentials')} onclick={() => onkey(p.id)}>{p.key_present ? t('conn.replace_key') : keyless(p) ? t('conn.add_key_optional') : t('conn.add_key')}</Button>{/if}
-        <Button size="sm" variant="ghost" icon={I.Activity} loading={conn.testing[p.id]} disabled={!p.configured} onclick={() => conn.test(p.id)}>{t('conn.test')}</Button>
+        <Button size="sm" variant="ghost" icon={I.Activity} loading={conn.testing[p.id]} disabled={!p.configured} onclick={() => testProvider(p.id)}>{t('conn.test')}</Button>
+        {#if conn.modelCaps[p.id] && oncatalog}<Button size="sm" variant="ghost" icon={I.Search} onclick={() => oncatalog(p.id)}>{t('conn.browse_models')}</Button>{/if}
         {#if conn.modelCaps[p.id] && p.configured}<Button size="sm" variant="ghost" icon={I.Sparkles} onclick={() => onrecommend(p.id)}>{t('conn.rec_open')}</Button>{/if}
         {#if host?.key_url && !p.key_present && !p.builtin}<a class="xs" href={host.key_url} target="_blank" rel="noopener">{t('conn.get_key')}</a>{/if}
         <span class="spacer"></span>

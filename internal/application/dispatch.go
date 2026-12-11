@@ -72,7 +72,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).placesSearch, "places.search")
 	register(plainHandler((*Service).activityRanking), "activity.ranking")
 	register((*Service).providers, "providers.list", "providers.test", "providers.credentials", "providers.add", "providers.remove",
-		"models.list", "models.select", "models.recommend", "models.embed_width")
+		"models.list", "models.select", "models.recommend", "models.embed_width", "models.test_vision")
 	register((*Service).discordCheck, "discord.check")
 	register(plainHandler((*Service).disasterAlertsStatus), "disasters.alerts")
 	register(plainHandler((*Service).channels), "channels.list", "channels.configure", "channels.invite", "channels.leave",

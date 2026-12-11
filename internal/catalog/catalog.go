@@ -69,6 +69,7 @@ func buildAll() []Descriptor {
 		exec("models.list", "models list", "/connections", "read"),
 		exec("models.select", "models select", "/connections", "internal_write"),
 		exec("models.embed_width", "models embed-width", "/connections", "internal_write"),
+		exec("models.test_vision", "models test-vision", "/connections", "external_read"),
 		exec("providers.add", "providers add", "/connections", "internal_write"),
 		exec("providers.remove", "providers remove", "/connections", "internal_write"),
 		exec("models.recommend", "models recommend", "/connections", "internal_write"),

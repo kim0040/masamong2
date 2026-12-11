@@ -146,6 +146,10 @@ type Service struct {
 	delivering   sync.Map     // active turn ID -> *atomic.Bool: a post registration failed
 	imgq         imageQueue   // pictures asked for in chat, drawn in the background (imagequeue.go)
 	imgDrops     atomic.Int64 // jobs of imgq dropped for policy, deletion or shutdown (tests wait on it)
+	// probeSpendBroken latches the first paid-probe spend write failure: while set, every paid
+	// diagnostic is refused before its POST, because the cap cannot count what the ledger cannot
+	// write. It clears only with the process (the next start either can write again or cannot).
+	probeSpendBroken atomic.Bool
 	// jobCtx bounds background jobs to the daemon run (ResumeJobs sets it); nil = context.Background.
 	jobCtx         context.Context
 	jobsWG         sync.WaitGroup

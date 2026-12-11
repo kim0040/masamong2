@@ -14,7 +14,9 @@ import (
 	"strings"
 
 	"masamong/internal/action"
+	"masamong/internal/config"
 	"masamong/internal/fsutil"
+	"masamong/internal/providers/openai"
 	"masamong/internal/secrets"
 )
 
@@ -187,6 +189,9 @@ func (s *Server) apiSecret(w http.ResponseWriter, r *http.Request) {
 		Target string `json:"target"` // provider | discord | file (returns the reference only)
 		ID     string `json:"id"`
 		Value  string `json:"value"`
+		// expect_host: when set for a provider save, the preset host the operator chose. If the
+		// provider's resolved host differs, the ID belongs to another endpoint and nothing is written.
+		ExpectHost string `json:"expect_host"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&body); err != nil {
 		apiError(w, http.StatusBadRequest, "INVALID_INPUT", "bad request")
@@ -221,6 +226,22 @@ func (s *Server) apiSecret(w http.ResponseWriter, r *http.Request) {
 			apiError(w, http.StatusUnprocessableEntity, "INVALID_INPUT", "unknown provider "+id)
 			return
 		}
+		if body.ExpectHost != "" {
+			// The secret binds by ID alone, so the client says which host it means: a preset ID already
+			// taken by a custom endpoint — or by something that is not a model provider at all — must
+			// reject the save before anything is written or probed. providers.credentials re-checks
+			// this same rule inside the commit lock; this static pass only saves a wasted write.
+			resolved := ""
+			if p.Kind == config.KindOpenAI {
+				if h, ok := openai.HostByURL(p.BaseURL); ok {
+					resolved = h.ID
+				}
+			}
+			if resolved != body.ExpectHost {
+				apiError(w, http.StatusConflict, "CONFIG_CONFLICT", "provider "+id+" is not the "+body.ExpectHost+" endpoint")
+				return
+			}
+		}
 		previous = p.CredentialRef
 	case "discord":
 		previous = s.svc.Doc().Discord.TokenRef
@@ -241,7 +262,10 @@ func (s *Server) apiSecret(w http.ResponseWriter, r *http.Request) {
 	var req action.Request
 	switch body.Target {
 	case "provider":
-		raw, _ := json.Marshal(map[string]any{"id": id, "credential_ref": st.ref})
+		// expect_host rides along to the commit: the action re-validates the host against the same
+		// locked config it binds with, so an endpoint swapped between this handler's check and the
+		// commit cannot receive the preset's key.
+		raw, _ := json.Marshal(map[string]any{"id": id, "credential_ref": st.ref, "expect_host": body.ExpectHost})
 		req = action.Request{Action: "providers.credentials", Input: raw}
 	case "discord":
 		raw, _ := json.Marshal(map[string]any{"ops": []any{map[string]any{"path": []any{"discord", "token_ref"}, "value": st.ref}}})

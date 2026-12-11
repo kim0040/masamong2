@@ -625,8 +625,12 @@ func TestNoneRequestKeepsAllButTheEffortLesson(t *testing.T) {
 func TestHeadroomKeptOnlyWhenItHelps(t *testing.T) {
 	var rec recorded
 	a := testAdapter(t, APICompatible, func(w http.ResponseWriter, r *http.Request) {
-		rec.add(r)
-		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":""}}]}`))
+		body := rec.add(r)
+		content := ""
+		if body["max_tokens"] == float64(1) {
+			content = "x" // the key proof counts only an actual reply; the headroom case above stays empty
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "length", "message": map[string]any{"role": "assistant", "content": content}}}})
 	})
 	req := ChatRequest{Model: "m", Messages: []Message{{Role: "user", Content: "x"}}, MaxTokens: 40, Effort: "none"}
 	if _, err := a.Chat(context.Background(), req); err != nil || len(rec.bodies) != 2 {
@@ -638,7 +642,7 @@ func TestHeadroomKeptOnlyWhenItHelps(t *testing.T) {
 	probe := req
 	probe.MaxTokens, probe.Effort = 1, ""
 	n := len(rec.bodies)
-	if err := a.ProbeChat(context.Background(), "m"); err != nil || len(rec.bodies) != n+1 {
+	if _, err := a.ProbeChat(context.Background(), "m"); err != nil || len(rec.bodies) != n+1 {
 		t.Fatalf("a probe is one call: %v, %d", err, len(rec.bodies)-n)
 	}
 }

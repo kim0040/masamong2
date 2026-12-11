@@ -246,9 +246,10 @@
       <thead><tr><th>{t('usage.provider')}</th><th>{t('usage.key')}</th><th>{isToday ? t('usage.today') : t(`usage.period.${period}`)}</th></tr></thead>
       <tbody>
         {#each providers.data?.providers ?? [] as p (p.id)}
+          {@const rejected = providers.data?.health?.[p.id]?.rejected}
           <tr>
             <td><strong>{has(`conn.provider.${p.id}`) ? t(`conn.provider.${p.id}`) : p.id}</strong> <span class="xs subtle mono">{p.id}</span></td>
-            <td class="nowrap"><Status tone={p.configured ? 'ok' : 'warn'} label={p.configured ? t('tools.state.ready') : t('tools.state.no_key')} size="sm" /></td>
+            <td class="nowrap"><Status tone={p.status === 'disabled' ? 'neutral' : rejected ? 'danger' : p.configured ? 'ok' : 'warn'} label={p.status === 'disabled' ? t('tools.state.off') : rejected ? t('conn.badge_rejected') : !p.configured ? t('tools.state.no_key') : !p.key_present ? t('tool.keyless') : t('conn.badge_configured')} size="sm" /></td>
             <td class="usage-cell"><span class="num small">{num(provCount(p))}{#if isToday && p.daily_limit}<span class="muted">&nbsp;/ {num(p.daily_limit)}</span>{/if}</span>{#if isToday && p.daily_limit}<Progress value={p.used_today} max={p.daily_limit} label={has(`conn.provider.${p.id}`) ? t(`conn.provider.${p.id}`) : p.id} />{/if}</td>
           </tr>
         {/each}

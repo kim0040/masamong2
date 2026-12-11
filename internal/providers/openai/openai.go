@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
@@ -67,6 +69,8 @@ type Adapter struct {
 	// per provider across the adapters it builds; nil makes one for this adapter on first use.
 	Caps     *CapsCache
 	capsOnce sync.Once
+	// catalog is the adapter-owned model discovery cache (catalog.go), dropped with this adapter on reload.
+	catalog modelCatalogCache
 	// RoleEffort is the effort configured for the role this adapter serves (models.<role>.effort, or a
 	// fallback's own effort); "" when none is set. A Quick request (a call the code makes thinking-free on
 	// purpose) asks for "none" unless this is set, and then asks for this level with room for the thinking.
@@ -253,9 +257,26 @@ func (o PricingOverride) Applies(promptTokens int, at time.Time) bool {
 var ErrAuth error = classedError{msg: "openai: unauthorized", class: errclass.Auth}
 
 func (a *Adapter) ListModels(ctx context.Context) ([]Model, error) {
+	models, _, err := a.listModelsRoute(ctx, false)
+	return models, err
+}
+
+// listModelsRoute is ListModels with the scoped catalog route when scoped is true. account reports
+// that OpenRouter's account-scoped list answered (false when the public fallback did).
+func (a *Adapter) listModelsRoute(ctx context.Context, scoped bool) ([]Model, bool, error) {
 	if !a.Configured() {
-		return nil, providers.ErrNoCredential
+		return nil, false, providers.ErrNoCredential
 	}
+	models, account, err := a.fetchModelList(ctx, scoped)
+	if err != nil {
+		return nil, account, err
+	}
+	return a.finishModelList(models), account, nil
+}
+
+// modelListRequest is the exact normalized unscoped model-list request: its query carries the fields
+// each host family needs (OpenRouter modalities, a compatible host's detail flag, Anthropic's page limit).
+func (a *Adapter) modelListRequest() (string, map[string]string) {
 	url, headers := a.BaseURL+"/models", a.headers()
 	switch a.API {
 	case APIOpenRouter:
@@ -265,18 +286,56 @@ func (a *Adapter) ListModels(ctx context.Context) ([]Model, error) {
 	case APIAnthropic:
 		url, headers = a.anthropicBase()+"/models?limit=1000", a.anthropicHeaders() // pages of 20 by default
 	}
+	return url, headers
+}
+
+func (a *Adapter) fetchModelList(ctx context.Context, scoped bool) ([]Model, bool, error) {
+	if !a.Configured() {
+		return nil, false, providers.ErrNoCredential
+	}
+	url, headers := a.modelListRequest()
+	scopedOpenRouter := scoped && a.API == APIOpenRouter && officialOpenRouter(a.BaseURL)
+	if scopedOpenRouter {
+		url = a.BaseURL + "/models/user?output_modalities=all"
+	}
+	account := scopedOpenRouter
 	resp, err := a.Client.Get(ctx, url, headers)
 	if err != nil {
 		err = mapErr(err, resp)
-		if a.API == APIAnthropic && listRouteMissing(err, resp, a.BaseURL) {
-			return nil, fmt.Errorf("%w: %v", ErrNoModelList, err)
+		if scopedOpenRouter && resp != nil && (resp.Status == 404 || resp.Status == 405 || resp.Status == 403) {
+			account = false
+			// A missing or refused scoped route is not evidence the key works: a key that is itself
+			// refused must not silently become the public catalog either.
+			if keyErr := a.CheckKey(ctx); keyErr != nil {
+				return nil, false, keyErr
+			}
+			publicURL, _ := a.modelListRequest()
+			resp, err = a.Client.Get(ctx, publicURL, headers)
+			if err != nil {
+				return nil, false, mapErr(err, resp)
+			}
+		} else {
+			if (a.API == APIAnthropic || scoped && a.API == APICompatible) && listRouteMissing(err, resp, a.BaseURL) {
+				return nil, false, fmt.Errorf("%w: %v", ErrNoModelList, err)
+			}
+			return nil, false, err
 		}
-		return nil, err
 	}
 	models, err := ParseModels(resp.ContentType, resp.Body)
 	if err != nil && a.API == APIAnthropic && noModelList(err) {
-		return nil, fmt.Errorf("%w: %v", ErrNoModelList, err)
+		return nil, false, fmt.Errorf("%w: %v", ErrNoModelList, err)
 	}
+	if err != nil {
+		return nil, false, err
+	}
+	return models, account, nil
+}
+
+// finishModelList applies the adapter family's post-processing to a parsed raw list. It does not
+// publish model capabilities into the shared cache: a fetch answers before the discovery flight's
+// generation check, and a superseded account's list must never overwrite what the current key learned.
+// Caps reach the cache in DiscoverModels, only after that check passes.
+func (a *Adapter) finishModelList(models []Model) []Model {
 	if a.API != APIOpenRouter {
 		for i := range models {
 			if models[i].paramsNoReasoning {
@@ -287,15 +346,14 @@ func (a *Adapter) ListModels(ctx context.Context) ([]Model, error) {
 		}
 	}
 	for _, m := range models {
-		a.caps().Put(a.API.trimModelID(m.ID), m.Caps())
 		for _, k := range m.ignoredPrices {
 			if a.caps().note("price\x00"+m.ID+"\x00"+k) && a.Client != nil && a.Client.Log != nil {
 				a.Client.Log.Warn("model list: an unknown price in a pricing override is ignored", "model", m.ID, "key", k)
 			}
 		}
 	}
-	if err != nil || a.API == APIOpenRouter {
-		return models, err
+	if a.API == APIOpenRouter {
+		return models
 	}
 	// Other hosts list names only: what a model does is read from its name, and Gemini's
 	// "models/" prefix is dropped so the ID is the one config and prices use.
@@ -305,10 +363,22 @@ func (a *Adapter) ListModels(ctx context.Context) ([]Model, error) {
 			m.Name = a.API.trimModelID(m.ID)
 		}
 		m.ID = a.API.trimModelID(m.ID)
-		m.Kind, m.ImageOutput = ModelKind(m.ID)
+		kind, image := ModelKind(m.ID)
+		m.Kind = kind
+		m.ImageOutput = m.ImageOutput || image
 		out = append(out, m)
 	}
-	return out, nil
+	return out
+}
+
+// keyProofDenied reports a plain HTTP 401/403 answer from the key's own proof endpoint, including one
+// whose empty body kept mapErr from classifying it as an auth error.
+func keyProofDenied(err error) bool {
+	var pe *providers.Error
+	if errors.As(err, &pe) {
+		return pe.Status == 401 || pe.Status == 403
+	}
+	return false
 }
 
 // CheckKey proves the credential with a request that needs it and costs nothing. OpenRouter lists its
@@ -324,14 +394,23 @@ func (a *Adapter) CheckKey(ctx context.Context) error {
 	}
 	resp, err := a.Client.Get(ctx, a.BaseURL+"/key", a.headers())
 	if err != nil {
-		return mapErr(err, resp)
+		mapped := mapErr(err, resp)
+		// Any 401/403 invalidates the catalog, even one the body-length guard leaves a plain
+		// providers.Error: the key's own proof denied it, so the account list it read is no longer
+		// evidence — fresh or stale. A scoped-list permission refusal with a passing /key still is.
+		if catalogAuthFailure(mapped) || keyProofDenied(mapped) {
+			a.invalidateCatalog(mapped)
+		}
+		return mapped
 	}
 	obj, err := decode.Object(resp.ContentType, resp.Body)
 	if err != nil {
 		return err
 	}
 	if e, ok := obj["error"]; ok {
-		return &authError{detail: apiError(e, 0).Error()}
+		err := &authError{detail: apiError(e, 0).Error()}
+		a.invalidateCatalog(err)
+		return err
 	}
 	return nil
 }
@@ -384,30 +463,95 @@ func (a *Adapter) Credit(ctx context.Context) (KeyCredit, error) {
 	return c, nil
 }
 
-// ListIsPublic reports whether the host's model list answers without a key (NanoGPT's does). There a
-// listed answer proves nothing about the key; ProbeChat does.
-func (a *Adapter) ListIsPublic(ctx context.Context) bool {
+// ListIsPublic reports whether the host's model list answers without a key (NanoGPT's does). The error
+// result is for an inconclusive check: a network failure, timeout or malformed answer is neither a
+// public list nor proof that the list is key-protected. Only an explicit authentication rejection is
+// proof of key protection.
+func (a *Adapter) ListIsPublic(ctx context.Context) (bool, error) {
+	url, _ := a.modelListRequest()
 	h := map[string]string{}
+	if a.API == APIAnthropic {
+		h["anthropic-version"] = anthropicVersion // the version header is routing metadata, not a credential
+	}
 	for k, v := range a.Headers {
 		h[k] = v
 	}
-	resp, err := a.Client.Get(ctx, a.BaseURL+"/models", h)
+	resp, err := a.Client.Get(ctx, url, h)
 	if err != nil {
-		return false
+		mapped := mapErr(err, resp)
+		if catalogAuthFailure(mapped) {
+			return false, nil
+		}
+		return false, mapped
 	}
-	_, err = ParseModels(resp.ContentType, resp.Body)
-	return err == nil
+	if _, err = ParseModels(resp.ContentType, resp.Body); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
+// ErrKeyNoReply is a key probe whose response was syntactically a chat answer but carried no actual
+// reply (no text, tool call or completion token): it does not prove inference.
+var ErrKeyNoReply = errors.New("openai: key probe returned no reply")
+
+// ErrProbeNotSent wraps a probe failure from before the request reached the wire (a missing
+// credential, a body the shape rules could not build): the host was never asked, so there is
+// nothing to settle. Every other probe failure is ambiguous about whether the request was sent.
+var ErrProbeNotSent = errors.New("openai: probe request never sent")
+
 // ProbeChat proves the key with the smallest request a chat model takes (one token, a fraction of a
-// cent). Only a refused key is an error: a model that wants more tokens or other fields still showed
-// that the key works.
-func (a *Adapter) ProbeChat(ctx context.Context, model string) error {
-	_, err := a.Chat(ctx, ChatRequest{Model: model, Messages: []Message{{Role: "user", Content: "hi"}}, MaxTokens: 1})
-	if errors.Is(err, ErrAuth) || errors.Is(err, providers.ErrNoCredential) {
-		return err
+// cent). It is exactly one isolated POST: no retry, no redirect re-post and no production headroom or
+// fallback behavior. Only a response carrying an actual reply proves chat inference. The result is
+// the raw parse: CostUSD is only a provider-reported usage.cost here, never an estimate, so the
+// caller's settlement can tell reported charges from its own token arithmetic.
+func (a *Adapter) ProbeChat(ctx context.Context, model string) (ChatResult, error) {
+	if !a.Configured() {
+		return ChatResult{}, fmt.Errorf("%w: %v", ErrProbeNotSent, providers.ErrNoCredential)
 	}
-	return nil
+	client := *a.Client
+	client.MaxRetries = 0
+	if client.HTTP != nil {
+		hc := *client.HTTP
+		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client.HTTP = &hc
+	}
+	probe := New(&client, a.BaseURL, a.Cred)
+	probe.API = a.API
+	probe.Headers = maps.Clone(a.Headers)
+	probe.ByokOnly = maps.Clone(a.ByokOnly)
+	probe.Price, probe.CachedPrice, probe.ContextPrice = a.Price, a.CachedPrice, a.ContextPrice
+	probe.Caps = a.Caps
+	req := ChatRequest{Model: model, Messages: []Message{{Role: "user", Content: "hi"}}, MaxTokens: 1, Once: true}
+	body, err := probe.shapedBody(req, shape{}, probe.knownCaps(req.Model))
+	if err != nil {
+		return ChatResult{}, fmt.Errorf("%w: %v", ErrProbeNotSent, err)
+	}
+	addr, headers := probe.BaseURL+"/chat/completions", probe.headers()
+	if probe.API == APIAnthropic {
+		addr, headers = probe.anthropicBase()+"/messages", probe.anthropicHeaders()
+	}
+	resp, err := client.PostJSON(final(ctx), addr, headers, body)
+	if err != nil {
+		failed := ChatResult{}
+		if resp != nil {
+			failed.Elapsed = resp.Elapsed
+		}
+		return failed, mapErr(err, resp)
+	}
+	parse := ParseChat
+	if probe.API == APIAnthropic {
+		parse = ParseAnthropicChat
+	}
+	out, err := parse(resp.ContentType, resp.Body)
+	out.Elapsed = resp.Elapsed
+	if err != nil {
+		// The reply is lost but the request was sent: the tokens the parse did read still settle.
+		return out, err
+	}
+	if strings.TrimSpace(out.Content) == "" && len(out.ToolCalls) == 0 && out.CompletionTokens == 0 {
+		return out, ErrKeyNoReply
+	}
+	return out, nil
 }
 
 // ParseModels accepts {"data":[...]} (OpenAI/OpenRouter) and a bare list. Unknown price stays "".

@@ -158,11 +158,17 @@ test('the picker lists the role\'s kind (and models of unknown kind), narrowed b
   assert.deepEqual(c.filterModels(models, 'image', '', 'list').map((m) => m.id), ['mystery', 'pic'])
 })
 
-test('the vision role hides only models the list says take no pictures, and picture generators', () => {
-  assert.deepEqual(c.filterModels(models, 'vision', '', 'list').map((m) => m.id), ['chat-a', 'chat-b', 'chat-c'])
+test('the vision role hides only models the list says take no pictures; image output does not disprove chat', () => {
+  assert.deepEqual(c.filterModels(models, 'vision', '', 'list').map((m) => m.id), ['chat-a', 'chat-b', 'chat-c', 'pic'])
+})
+
+test('the catalog browser is not narrowed to one role kind', () => {
+  assert.deepEqual(c.filterModels(models, 'catalog', '', 'list').map((m) => m.id), models.map((m) => m.id))
+  assert.deepEqual(c.filterModels(models, 'catalog', 'embed', 'list').map((m) => m.id), ['emb-a'])
 })
 
 test('price order puts models without a price last either way; context order is longest first', () => {
+  assert.deepEqual(c.filterModels([{ id: 'in-only', kind: 'chat', in_per_mtok: 0.01 }, ...models], 'response', '', 'price_asc').slice(-4).map((m) => m.id).includes('in-only'), true, 'unknown output is not sorted as free')
   assert.deepEqual(c.filterModels(models, 'response', '', 'price_asc').map((m) => m.id).slice(0, 2), ['chat-b', 'chat-a'])
   assert.deepEqual(c.filterModels(models, 'response', '', 'price_desc').map((m) => m.id).slice(0, 2), ['chat-a', 'chat-b'])
   assert.deepEqual(c.filterModels(models, 'response', '', 'price_asc').slice(-3).map((m) => m.id).sort(), ['chat-c', 'mystery', 'pic'])
@@ -194,4 +200,17 @@ test('a saved level fits a model when the list does not rule it out', () => {
   assert.equal(c.effortFits({ reasoning: false }, 'none'), true)
   assert.equal(c.effortFits({}, 'xhigh'), true)
   assert.equal(c.effortFits({ reasoning: true, efforts: ['low'] }, ''), true)
+})
+
+test('setupKeyStatus: conflict is unknown, rejection invalid, other failures check_failed, unverified stays unverified, success splits on the response role', () => {
+  assert.equal(c.setupKeyStatus({ error: { code: 'CONFIG_CONFLICT' } }, true), 'unknown')
+  assert.equal(c.setupKeyStatus({ error: { code: 'PROVIDER_REJECTED' } }, true), 'invalid')
+  // a network/format failure is not a rejected key: it is a failed check the operator can retry
+  for (const code of ['PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_FORMAT', 'IO']) {
+    assert.equal(c.setupKeyStatus({ error: { code } }, true), 'check_failed', code)
+  }
+  assert.equal(c.setupKeyStatus({ ok: true, output: { key_check: 'unverified' } }, true), 'unverified')
+  // a proven key is ready only when the response route actually uses the account
+  assert.equal(c.setupKeyStatus({ ok: true, output: { key_check: 'list' } }, true), 'ready')
+  assert.equal(c.setupKeyStatus({ ok: true, output: { key_check: 'list' } }, false), 'verified_unassigned')
 })

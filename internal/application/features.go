@@ -64,6 +64,15 @@ func (s *Service) providerResult(req action.Request, provider string, err error)
 		if ae.Status != 0 {
 			args["status"] = ae.Status
 		}
+		// Only the host's own transient failure (its 5xx, an overload, a timeout) is unavailable-and-
+		// retryable: it says nothing about the key. Every other typed refusal — a bad request, an
+		// unknown model, quota, a rate limit, an auth or permission rejection — keeps the baseline
+		// mapping, so a permanent refusal is never dressed up as a transient outage.
+		if class := errclass.Of(err); class == errclass.Overloaded || class == errclass.Timeout {
+			res := action.Fail(req, errcode.ProviderUnavailable, "generic.error", s.msg(req, "generic.error"), args)
+			res.Error.Retryable = class.Retryable()
+			return res
+		}
 		return action.Fail(req, errcode.ProviderRejected, "generic.error", s.msg(req, "generic.error"), args)
 	case errors.As(err, &pe):
 		res := action.Fail(req, errcode.ProviderUnavailable, "generic.error", s.msg(req, "generic.error"), args)

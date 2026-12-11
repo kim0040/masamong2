@@ -7,7 +7,7 @@
   import Dialog from '../Dialog.svelte'
   import Field from '../Field.svelte'
   import Input from '../Input.svelte'
-  import Segmented from '../Segmented.svelte'
+  import Select from '../Select.svelte'
   import Button from '../Button.svelte'
   import * as I from '../../lib/icons'
 
@@ -19,14 +19,22 @@
   let addId = $state('')
   let addURL = $state('')
   // the request format of a custom address: OpenAI chat completions, or Anthropic's Messages API
-  let addAPI = $state<'compatible' | 'anthropic'>('compatible')
+  let addAPI = $state('compatible')
   let addErr = $state('')
   let addBusy = $state(false)
+  // A model host may have several accounts; only an already-added web service kind is single-instance.
   const present = (sel: string) => {
     const [kind, v] = sel.split(':')
-    // a built-in (keyless Jina) does not count: adding it for real lets it take a key
-    return (conn.providers.data?.providers ?? []).some((p: any) => !p.builtin && (kind === 'host' ? p.id === v : p.kind === v))
+    return kind === 'kind' && (conn.providers.data?.providers ?? []).some((p: any) => !p.builtin && p.kind === v)
   }
+  const hostAccounts = (hostID: string): any[] => (conn.providers.data?.providers ?? []).filter((p: any) => conn.modelCaps[p.id]?.host === hostID)
+  const defaultExists = (hostID: string): boolean => !!(conn.providers.data?.providers ?? []).some((p: any) => p.id === hostID)
+  const customAPIs = $derived.by(() => {
+    const apis = [...new Set(((conn.providers.data?.hosts ?? []) as any[]).map((h) => h.api).filter(Boolean))]
+    if (!apis.includes('compatible')) apis.push('compatible')
+    return apis.map((api) => ({ value: api, label: t(`conn.api.${api}`) }))
+  })
+  const accountIDValid = (id: string) => /^[a-z][a-z0-9_-]{1,31}$/.test(id)
   export function openAdd() {
     addSel = ''
     addId = ''
@@ -39,8 +47,12 @@
     addErr = ''
     const [kind, v] = addSel.split(':')
     let input: Record<string, unknown>
-    if (kind === 'host') input = { host: v }
-    else if (kind === 'kind') input = { kind: v }
+    if (kind === 'host') {
+      const account = addId.trim()
+      if (account && (!accountIDValid(account) || conn.provById[account])) return void (addErr = t('conn.account_id_invalid'))
+      if (!account && defaultExists(v)) return void (addErr = t('conn.account_id_required', { example: `${v}-backup` }))
+      input = account ? { host: v, id: account } : { host: v }
+    } else if (kind === 'kind') input = { kind: v }
     else {
       if (!addId.trim() || !/^https:\/\//.test(addURL.trim())) return void (addErr = t('conn.add_custom_invalid'))
       input = { api: addAPI, id: addId.trim(), base_url: addURL.trim() }
@@ -67,7 +79,7 @@
           {@const sel = g === 'model' ? `host:${h.id}` : `kind:${h.kind}`}
           <label class="host" class:on={addSel === sel} class:dim={present(sel)}>
             <input type="radio" name="host" value={sel} bind:group={addSel} disabled={present(sel)} />
-            <span><strong class="small">{h.name}</strong>{#if present(sel)}<span class="xs muted"> · {t('conn.added_already')}</span>{/if}<br /><span class="xs muted">{g === 'model' ? t(has(`conn.host_note.${h.id}`) ? `conn.host_note.${h.id}` : `conn.host_note.${h.api}`) : t(`tool.prov_note.${h.kind}`)}</span></span>
+            <span><strong class="small">{h.name}</strong>{#if present(sel)}<span class="xs muted"> · {t('conn.added_already')}</span>{:else if g === 'model' && hostAccounts(h.id).length}<span class="xs muted"> · {t('conn.accounts_exist', { n: hostAccounts(h.id).length, default: defaultExists(h.id) ? t('conn.account_default_exists') : t('conn.account_default_absent') })}</span>{/if}<br /><span class="xs muted">{g === 'model' ? t(has(`conn.host_note.${h.id}`) ? `conn.host_note.${h.id}` : `conn.host_note.${h.api}`) : t(`tool.prov_note.${h.kind}`)}</span></span>
           </label>
         {/each}
         {#if g === 'model'}
@@ -78,9 +90,12 @@
         {/if}
       </div>
     {/each}
+    {#if addSel.startsWith('host:')}
+      {@const hostID = addSel.slice(5)}
+      <Field id="aid" label={t('conn.account_id')} hint={defaultExists(hostID) ? t('conn.account_id_hint_required', { default: hostID, example: `${hostID}-backup` }) : t('conn.account_id_hint_optional', { default: hostID })}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={addId} placeholder={defaultExists(hostID) ? `${hostID}-backup` : hostID} mono autocomplete="off" />{/snippet}</Field>
+    {/if}
     {#if addSel === 'custom'}
-      <Segmented label={t('conn.custom_api')} bind:value={addAPI} options={[{ value: 'compatible', label: t('conn.api.compatible') }, { value: 'anthropic', label: t('conn.api.anthropic') }]} />
-      <p class="xs muted">{t(`conn.custom_api_hint.${addAPI}`)}</p>
+      <Field id="aapi" label={t('conn.custom_api')} hint={t(`conn.custom_api_hint.${addAPI}`)}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={addAPI} options={customAPIs} />{/snippet}</Field>
       <div class="form-grid">
         <Field id="aid" label={t('conn.custom_id')} hint={t('conn.custom_id_hint')}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={addId} placeholder="deepseek" mono />{/snippet}</Field>
         <Field id="aurl" label={t('conn.custom_url')} hint={t(addAPI === 'anthropic' ? 'conn.custom_url_hint_anthropic' : 'conn.custom_url_hint')}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={addURL} placeholder={addAPI === 'anthropic' ? 'https://api.example.com/anthropic' : 'https://api.deepseek.com/v1'} mono type="url" />{/snippet}</Field>

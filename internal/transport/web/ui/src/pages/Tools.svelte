@@ -140,10 +140,14 @@
     <Segmented label={t('tools.mode.title')} value={toolMode} onchange={setMode} size="sm" options={[
       { value: 'loop', label: t('tools.mode.v.loop') }, { value: 'planner', label: t('tools.mode.v.planner') }, { value: 'shadow', label: t('tools.mode.v.shadow') }]} />
     {#if toolMode === 'loop'}
+      {@const target = cfg.doc?.models?.[toolModel]}
       <div class="model">
         <div class="mode-text">
           <h3 id="tool-model-title" class="gt">{t('tools.model.title')}</h3>
           <p class="xs muted">{t(`tools.model.hint.${toolModel}`)}</p>
+          {#if target?.provider && target?.model}
+            <p class="xs muted break"><a href="/connections">{t('nav.connections')}</a> · <span class="mono">{target.provider} / {target.model}</span></p>
+          {/if}
         </div>
         <div class="model-select"><Select aria-label={t('tools.model.title')} value={toolModel} onchange={(e) => setModel(e.currentTarget.value as LoopModel)} options={[
           { value: 'planner', label: t('tools.model.v.planner') }, { value: 'response', label: t('tools.model.v.response') }]} /></div>

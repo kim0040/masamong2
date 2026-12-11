@@ -4,7 +4,11 @@
 // wizard twice, the new-tool wizard) and read it differently.
 import { postJSON } from './api.svelte'
 
-export type SecretTarget = { target: 'discord' } | { target: 'provider'; id: string } | { target: 'file'; id: string }
+export type SecretTarget =
+  | { target: 'discord' }
+  // expect_host: the preset host the operator chose; the server refuses the write when the ID is a different endpoint
+  | { target: 'provider'; id: string; expect_host?: string }
+  | { target: 'file'; id: string }
 
 export type SecretSaved = {
   ok: boolean

@@ -4,6 +4,7 @@
   import { t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { useConfig } from '../lib/config.svelte'
+  import { onMount, onDestroy } from 'svelte'
   import { toast } from '../lib/toast.svelte'
   import { Connections } from '../lib/connections.svelte'
   import PageHeader from '../components/PageHeader.svelte'
@@ -27,6 +28,9 @@
   import * as I from '../lib/icons'
 
   useConfig()
+  let mounted = false
+  onMount(() => (mounted = true))
+  onDestroy(() => (mounted = false))
   const conn = new Connections()
   const { providers, channels, provName } = conn
 
@@ -40,14 +44,11 @@
   let discord = $state<DiscordCard>()
 
   const openKey = (id: string) => keyDialog.openKey(id)
-  // a saved key is not yet a working one: try it right away (the provider's cheapest free request)
+  // A saved key is checked list-only. Opening a catalog is the operator's own Browse models action:
+  // a slow save must not later steal focus from whatever task they moved to.
   async function keySaved(id: string) {
     if (id === 'discord') void discord?.checkBot()
-    else {
-      const ok = await conn.test(id)
-      // a new model provider no role uses yet: offer to fill the roles it can serve
-      if (ok && conn.modelCaps[id] && !conn.usedByRole(id).length) void recommend.openRecommend(id)
-    }
+    else await conn.test(id, true)
     void providers.refresh()
   }
 
@@ -82,7 +83,7 @@
 
   <section class="block" id="models" aria-labelledby="models-h">
     <div class="sec-head"><h2 id="models-h" class="sec-title">{t('conn.group.model')}</h2><span class="xs muted">{t('conn.group.model_hint')}</span></div>
-    <ProviderGroup {conn} g="model" list={conn.groups.model.cards} waiting={conn.groups.model.waiting} onkey={openKey} onrecommend={(id) => recommend.openRecommend(id)} onremove={(id) => ((removeFor = id), (removeOpen = true))} onlimit={(p) => ((limitP = p), (limitOpen = true))} />
+    <ProviderGroup {conn} g="model" list={conn.groups.model.cards} waiting={conn.groups.model.waiting} onkey={openKey} onrecommend={(id) => recommend.openRecommend(id)} oncatalog={(id) => picker.browse('catalog', id)} onremove={(id) => ((removeFor = id), (removeOpen = true))} onlimit={(p) => ((limitP = p), (limitOpen = true))} />
     <ModelRoles {conn} onbrowse={(role) => picker.browse(role)} onprice={(role) => priceDialog.openPrice(role)} onfallbacks={(role) => fallbackDialog.openFallbacks(role)} onwidth={() => widthDialog.openWidth()} />
   </section>
 
@@ -93,7 +94,7 @@
       <div class="sec-head"><h2 id="services-h" class="sec-title">{t('conn.services')}</h2></div>
       {#each conn.serviceGroups as [g, { cards: list, waiting }] (g)}
         <h3 class="group-title">{t(`conn.group.${g}`)}<span class="xs muted"> · {t(`conn.group.${g}_hint`)}</span></h3>
-        <ProviderGroup {conn} {g} {list} {waiting} onkey={openKey} onrecommend={(id) => recommend.openRecommend(id)} onremove={(id) => ((removeFor = id), (removeOpen = true))} onlimit={(p) => ((limitP = p), (limitOpen = true))} />
+        <ProviderGroup {conn} {g} {list} {waiting} onkey={openKey} onrecommend={(id) => recommend.openRecommend(id)} oncatalog={(id) => picker.browse('catalog', id)} onremove={(id) => ((removeFor = id), (removeOpen = true))} onlimit={(p) => ((limitP = p), (limitOpen = true))} />
       {/each}
     </section>
   {/if}

@@ -340,6 +340,11 @@ const probeTimeout = 15 * time.Second
 
 // Probe makes the cheapest real request for provider id so 'providers test' proves the credential works.
 func (r *Registry) Probe(ctx context.Context, id string) (map[string]any, error) {
+	return r.probe(ctx, id, nil)
+}
+
+// probe is Probe with the catalog its forced discovery warmed, for a caller that persists raw prices.
+func (r *Registry) probe(ctx context.Context, id string, fetched *openai.Catalog) (map[string]any, error) {
 	st, ok := r.byID[id]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q", id)
@@ -380,15 +385,20 @@ func (r *Registry) Probe(ctx context.Context, id string) (map[string]any, error)
 		out["sample_page"] = p.Title
 	case config.KindOpenAI, config.KindPractice:
 		// OpenRouter lists models without a key, so its key is checked on its own first; elsewhere the
-		// list itself needs the key and one request proves both
+		// list itself needs the key and one request proves both. The forced discovery warms the same
+		// adapter-owned catalog the model browser reads; this probe's quota unit was reserved above.
 		a := r.LLM[id]
 		if a.API == openai.APIOpenRouter {
 			err = a.CheckKey(ctx)
 		}
 		if err == nil {
-			var ms []openai.Model
-			ms, err = a.ListModels(ctx)
-			out["models"] = len(ms)
+			var cat openai.Catalog
+			cat, err = a.DiscoverModels(ctx, true, false, nil)
+			out["models"] = len(cat.Models)
+			out["catalog_source"] = cat.Source
+			if err == nil && fetched != nil {
+				*fetched = cat
+			}
 			if errors.Is(err, openai.ErrNoModelList) {
 				// an Anthropic-format host without a model list: not a failure, the operator types the model
 				// ID; the key is proven by the first answer instead

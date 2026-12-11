@@ -295,6 +295,12 @@ func TestSupportedParametersSayNoReasoningOnOpenRouterOnly(t *testing.T) {
 		if r := by["vendor/r"].Reasoning; r == nil || !*r {
 			t.Fatalf("%s: a listed reasoning parameter still says yes: %v", api, r)
 		}
+		// Caps are shared account evidence: they publish only through a discovery fetch that passed the
+		// invalidation check, never through a bare list (a superseded account's answer must not overwrite
+		// what the current key learned).
+		if _, err := a.DiscoverModels(context.Background(), true, true, nil); err != nil {
+			t.Fatalf("%s: discovery %v", api, err)
+		}
 		if c, _ := a.caps().Get("vendor/m"); c.NoReasoning() != wantNo {
 			t.Fatalf("%s: cached %+v", api, c)
 		}

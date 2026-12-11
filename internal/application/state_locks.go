@@ -9,4 +9,5 @@ type stateLocks struct {
 	deliveryAlerted sync.Mutex // delivery:alerted (NoteDeliveryProblem, delivery.go)
 	providerHealth  sync.Mutex // provider:<id> (noteProvider, ops_extra.go)
 	statsInstall    sync.Mutex // the statistics install id (statsExportInstall, stats_export.go)
+	paidProbe       sync.Mutex // one paid diagnostic (image probe, confirmed key proof) at a time, from the budget check through the spend write (model_vision_probe.go, providers_persona.go)
 }

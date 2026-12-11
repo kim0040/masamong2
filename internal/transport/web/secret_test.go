@@ -191,3 +191,52 @@ func TestSecretSaveReadsThePreviousReferenceUnderTheLock(t *testing.T) {
 		t.Fatalf("the key file the first save left is still there: %v", err)
 	}
 }
+
+// Finding 3 regression: a preset ID already taken by a custom endpoint must reject the key save
+// before anything is written or probed. The client says which host it means (expect_host); the
+// server resolves the provider's own host and refuses the write when they differ.
+func TestSecretSaveExpectHostMismatchWritesNothing(t *testing.T) {
+	s, ts := testServer(t)
+	c := client()
+	csrf := signIn(t, s, ts, c)
+	// a compatible provider squatting on the preset's ID, pointing at a loopback endpoint
+	raw, _ := json.Marshal(map[string]any{"api": "compatible", "id": "openai", "base_url": "http://127.0.0.1:1/v1"})
+	if res := s.svc.Execute(context.Background(), action.Request{Action: "providers.add", Input: raw}); !res.OK {
+		t.Fatalf("add provider: %+v", res)
+	}
+	code, out, _ := do(t, c, "POST", ts.URL+"/api/secret", map[string]any{"target": "provider", "id": "openai", "value": "synthetic-marker", "expect_host": "openai"},
+		map[string]string{"X-CSRF-Token": csrf})
+	errRow, _ := out["error"].(map[string]any)
+	if code != 409 || errRow["code"] != "CONFIG_CONFLICT" {
+		t.Fatalf("the wrong-endpoint save must conflict before writing: %d %+v", code, out)
+	}
+	if ref := s.svc.Doc().Providers["openai"].CredentialRef; ref != "" {
+		t.Fatalf("nothing may be bound to the wrong endpoint, got ref %q", ref)
+	}
+	dir := filepath.Join(s.svc.DataRoot, "secrets")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "openai") {
+			t.Fatalf("no key file may be written for a refused save: %s", e.Name())
+		}
+	}
+}
+
+// The matching host saves as before: expect_host is the host the provider's own address resolves to.
+func TestSecretSaveExpectHostMatchSaves(t *testing.T) {
+	s, ts := testServer(t)
+	c := client()
+	csrf := signIn(t, s, ts, c)
+	raw, _ := json.Marshal(map[string]any{"api": "openai", "id": "openai"})
+	if res := s.svc.Execute(context.Background(), action.Request{Action: "providers.add", Input: raw}); !res.OK {
+		t.Fatalf("add provider: %+v", res)
+	}
+	code, out, _ := do(t, c, "POST", ts.URL+"/api/secret", map[string]any{"target": "provider", "id": "openai", "value": "synthetic-marker", "expect_host": "openai"},
+		map[string]string{"X-CSRF-Token": csrf})
+	if code != 200 {
+		t.Fatalf("the right-endpoint save must go through: %d %+v", code, out)
+	}
+	if ref := s.svc.Doc().Providers["openai"].CredentialRef; ref == "" {
+		t.Fatal("the matching save binds the reference")
+	}
+}

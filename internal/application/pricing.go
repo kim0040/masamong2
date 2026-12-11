@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"maps"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -32,9 +34,10 @@ import (
 // the published table's third column. Without one it is priced as ordinary input.
 
 type modelPrice struct {
-	In        float64                  `json:"in"`               // USD per input token
-	Out       float64                  `json:"out"`              // USD per output token
-	Cached    float64                  `json:"cached,omitempty"` // USD per cached input token; 0 = unknown
+	In        float64                  `json:"in"`                  // USD per input token
+	Out       float64                  `json:"out"`                 // USD per output token
+	OutKnown  bool                     `json:"out_known,omitempty"` // the list explicitly gave a valid output rate (positive or zero)
+	Cached    float64                  `json:"cached,omitempty"`    // USD per cached input token; 0 = unknown
 	Overrides []openai.PricingOverride `json:"overrides,omitempty"`
 }
 
@@ -291,28 +294,92 @@ func (s *Service) refreshPrices(ctx context.Context, provider string) error {
 	return nil
 }
 
+// listedModelPrice is one model row's own price per token, with the same validity rules storePrices
+// uses: negative or unparsable input is unknown, missing output stays unknown rather than free, and a
+// paid-looking model at 0/0 is not treated as free unless its ID says :free.
+func listedModelPrice(m openai.Model) (modelPrice, bool) {
+	in, okIn := catalogRate(m.PromptPrice)
+	out, outKnown := catalogRate(m.CompletionPrice)
+	if !okIn {
+		return modelPrice{}, false
+	}
+	if !outKnown {
+		out = 0 // unknown output is never a negative number or a proven free output
+	}
+	if in == 0 && out == 0 && !strings.HasSuffix(m.ID, ":free") {
+		return modelPrice{}, false
+	}
+	mp := modelPrice{In: in, Out: out, OutKnown: outKnown, Overrides: append([]openai.PricingOverride(nil), m.Overrides...)}
+	if c, ok := catalogRate(m.CachedPrice); ok && c > 0 && c <= in {
+		mp.Cached = c
+	}
+	return mp, true
+}
+
+// catalogRate is one provider-reported per-token rate. ParseFloat accepts NaN and infinities, which
+// would poison every comparison and cost total, so a valid rate is finite and nonnegative.
+func catalogRate(raw string) (float64, bool) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > math.MaxFloat64/1e6 {
+		return 0, false
+	}
+	return v, true
+}
+
+// accountedPrice is the price a paid diagnostic can be accounted with, per the same source order the
+// probe's own pricer uses: input and output must both be known — config rows only when the operator set
+// both rates, list/reference rows when usablePriceRow passes (their input was parseable by construction),
+// published rows as curated — unless the model ID itself says :free.
+func (s *Service) accountedPrice(provider, model string) (modelPrice, bool) {
+	p, src, ok := s.modelPrice(provider, model)
+	if !ok {
+		return modelPrice{}, false
+	}
+	if strings.HasSuffix(model, ":free") {
+		return p, true
+	}
+	if src == "config" {
+		if p.In > 0 && p.Out > 0 {
+			return p, true
+		}
+		return modelPrice{}, false
+	}
+	// list/reference rows carry an unknown output rate as zero: completion tokens would bill at $0
+	// unless the provider reports a cost, so they are no accounting basis for a paid diagnostic.
+	if !usablePriceRow(model, p) {
+		return modelPrice{}, false
+	}
+	return p, true
+}
+
+// usablePriceRow reports a stored list row complete enough to price a paid call with: the output rate
+// is positive, explicitly known (free outputs included), or the model ID itself says :free. A row with
+// an unknown output would bill completion tokens at zero unless the provider reports the cost.
+func usablePriceRow(model string, p modelPrice) bool {
+	return p.Out > 0 || p.OutKnown || strings.HasSuffix(model, ":free")
+}
+
 // storePrices keeps the priced models of a list. A paid model listed at 0/0 (OpenRouter lists its
-// rerankers that way) is left unknown rather than treated as free.
+// rerankers that way) is left unknown rather than treated as free. The list replaces what was stored
+// only where it is at least as complete: a model whose new row is invalid entirely keeps its old row,
+// and a new row without an output rate keeps the old row's known output next to the new input — a
+// temporarily incomplete catalog must neither strip rates a role already bills with nor freeze a rate
+// that moved. A fetch without one valid priced row still writes its date (keeping the old rows), so the
+// refresh interval is honored and a price-less host is not re-fetched on every pricing lookup.
 func (s *Service) storePrices(provider string, models []openai.Model) {
 	l := &priceList{FetchedAt: s.Clock.Now().UTC().Format(time.RFC3339), Models: map[string]modelPrice{}}
+	validRows := 0
 	for _, m := range models {
-		in, errIn := strconv.ParseFloat(m.PromptPrice, 64)
-		out, errOut := strconv.ParseFloat(m.CompletionPrice, 64)
-		if errIn != nil || in < 0 {
+		mp, valid := listedModelPrice(m)
+		if !valid {
 			continue
 		}
-		if errOut != nil || out < 0 {
-			out = 0
-		}
-		if in == 0 && out == 0 && !strings.HasSuffix(m.ID, ":free") {
-			continue
-		}
-		if old, dup := l.Models[m.ID]; dup && old.In+old.Out >= in+out {
+		validRows++
+		if old, dup := l.Models[m.ID]; dup && old.In+old.Out >= mp.In+mp.Out {
 			continue // two listings under one name (the reference list): keep the dearer, for budgets
-		}
-		mp := modelPrice{In: in, Out: out, Overrides: append([]openai.PricingOverride(nil), m.Overrides...)}
-		if c, err := strconv.ParseFloat(m.CachedPrice, 64); err == nil && c > 0 && c <= in {
-			mp.Cached = c
 		}
 		l.Models[m.ID] = mp
 		if u := m.PriceUntil; !u.IsZero() && u.After(s.Clock.Now()) {
@@ -321,6 +388,61 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 			}
 		}
 	}
+	// merge over the stored list: per model, the more complete row wins
+	st0 := s.prices()
+	st0.mu.Lock()
+	var prev *priceList
+	if old := st0.lists[provider]; old != nil {
+		prev = old
+	} else if s.Store != nil {
+		var stored priceList
+		if ok, err := s.kvGet("prices:"+provider, &stored); ok && err == nil {
+			prev = &stored
+		}
+	}
+	if validRows == 0 {
+		// A successful fetch without one usable priced row — a names-only catalog, an empty answer —
+		// still happened: its date is recorded so the refresh interval is honored instead of re-fetching
+		// /models on every pricing lookup. The rows a role already bills with are kept whole, and a
+		// still-running price promise keeps its end. With no old list this is the empty dated list the
+		// baseline stored, so a price-less host is fetched once per interval, not once per turn.
+		if prev != nil {
+			maps.Copy(l.Models, prev.Models) // the rows stand as they were; nothing mutates them hereafter
+			if u, err := time.Parse(time.RFC3339, prev.Until); err == nil && u.After(s.Clock.Now()) {
+				l.Until = prev.Until
+			}
+		}
+		st0.mu.Unlock()
+		s.commitPriceList(provider, l, models)
+		return
+	}
+	present := map[string]bool{}
+	for _, m := range models {
+		present[m.ID] = true
+	}
+	if prev != nil {
+		for id, oldRow := range prev.Models {
+			newRow, listed := l.Models[id]
+			switch {
+			case !listed && !present[id]:
+				// absent from the new list: dropped as before
+			case !listed:
+				l.Models[id] = oldRow // listed but invalid entirely (input unknown, paid-looking 0/0): keep the old row
+			case newRow.Out == 0 && !newRow.OutKnown && (oldRow.Out > 0 || oldRow.OutKnown):
+				// The input rate moved and the output rate vanished: the new input (and cached/overrides)
+				// is the fresher billing evidence and stays, only the missing output is copied over.
+				newRow.Out, newRow.OutKnown = oldRow.Out, oldRow.OutKnown
+				l.Models[id] = newRow
+			}
+		}
+	}
+	st0.mu.Unlock()
+	s.commitPriceList(provider, l, models)
+}
+
+// commitPriceList publishes one stored list to the in-memory table and the persisted snapshot. The
+// capabilities of the rows it was fetched with ride along regardless of their prices.
+func (s *Service) commitPriceList(provider string, l *priceList, models []openai.Model) {
 	if provider != referenceList {
 		for _, m := range models {
 			if c := m.Caps(); c.Known() {
@@ -331,7 +453,6 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 			}
 		}
 	}
-	// a list without prices (CometAPI) is kept too, empty: its date stops a refetch on every lookup
 	st := s.prices()
 	st.mu.Lock()
 	st.lists[provider] = l

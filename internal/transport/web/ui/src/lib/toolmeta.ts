@@ -18,6 +18,7 @@ const reasonState: Record<string, { tone: 'neutral' | 'info' | 'warn'; key: stri
   opt_in: { tone: 'neutral', key: 'tools.state.opt_in' },
   not_implemented: { tone: 'info', key: 'tools.state.not_implemented' },
   no_key: { tone: 'warn', key: 'tools.state.no_key' },
+  model_key_missing: { tone: 'warn', key: 'tools.state.no_key' },
   practice_unavailable: { tone: 'neutral', key: 'tools.state.practice_unavailable' },
   no_messages: { tone: 'info', key: 'tools.state.no_memory' },
   needs_reindex: { tone: 'warn', key: 'tools.state.needs_index' },

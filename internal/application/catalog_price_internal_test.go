@@ -1,0 +1,151 @@
+package application
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"masamong/internal/action"
+	"masamong/internal/config"
+	"masamong/internal/providers/openai"
+)
+
+func TestCatalogPriceUsesAuthoritativeHigherDuplicateForUnscopedRows(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	rows := []openai.Model{
+		{ID: "vendor/unique-chat", Kind: "chat", PromptPrice: "0.000001", CompletionPrice: "0.000002"},
+		{ID: "vendor/unique-chat", Kind: "chat", PromptPrice: "0.000010", CompletionPrice: "0.000020"},
+	}
+	s.storePrices("priced", rows)
+	price := s.catalogPrice("priced", "public", rows)
+	pr, ok := price(rows[0])
+	if !ok || pr.In != 10 || pr.Out != 20 || !pr.OutKnown {
+		t.Fatalf("unscoped display must use the authoritative dearer duplicate, got %+v ok=%v", pr, ok)
+	}
+}
+
+func TestCatalogPriceScopedFallbackUsesHigherDuplicateAndValidatesRates(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	rows := []openai.Model{
+		{ID: "vendor/scoped-only", Kind: "chat", PromptPrice: "0.000001", CompletionPrice: "0.000002"},
+		{ID: "vendor/scoped-only", Kind: "chat", PromptPrice: "0.000010", CompletionPrice: "0.000020"},
+		{ID: "vendor/negative-out", Kind: "chat", PromptPrice: "0.000001", CompletionPrice: "-1"},
+		{ID: "vendor/nan-in", Kind: "chat", PromptPrice: "NaN", CompletionPrice: "0.000001"},
+		{ID: "vendor/huge-in", Kind: "chat", PromptPrice: "1e303", CompletionPrice: "0.000001"},
+	}
+	price := s.catalogPrice("scoped", "account", rows)
+	pr, ok := price(rows[0])
+	if !ok || pr.In != 10 || pr.Out != 20 || pr.Source != "list" {
+		t.Fatalf("scoped duplicate fallback: %+v ok=%v", pr, ok)
+	}
+	neg, ok := price(rows[2])
+	if !ok || neg.OutKnown || neg.Out != 0 {
+		t.Fatalf("a negative completion rate is unknown, never a known zero: %+v ok=%v", neg, ok)
+	}
+	if row := modelRow(openai.APICompatible, rows[2], neg, true); row["completion_price"] != "unknown" {
+		t.Fatalf("negative completion rendered as %+v", row)
+	}
+	if pr, ok := price(rows[3]); ok {
+		t.Fatalf("a non-finite input rate is not a price: %+v", pr)
+	}
+	if pr, ok := price(rows[4]); ok {
+		t.Fatalf("a rate whose per-million conversion overflows is not a price: %+v", pr)
+	}
+}
+
+// Round-3 finding 3: a successful fetch without one valid priced row still writes its date — the old
+// rows stand, but the refresh interval is honored instead of re-fetching /models on every pricing
+// lookup. With no old list at all the empty dated list is stored (baseline 70eaa789 behavior), so a
+// price-less host is fetched once per interval, not once per turn.
+func TestPricelessRefreshWritesTheFetchDate(t *testing.T) {
+	t.Parallel()
+	var mode atomic.Int32
+	var fetches atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			fetches.Add(1)
+			if mode.Load() == 0 {
+				_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"fixture/chat","object":"model","pricing":{"prompt":1,"completion":2,"currency":"USD","unit":"per_million_tokens"}}]}`))
+			} else {
+				// names only, no prices at all: a legitimate answer of a compatible host
+				_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"fixture/chat","object":"model"}]}`))
+			}
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	s := privacyService(t)
+	s.SetEnvForTest(t, "PL_KEY", "k")
+	if r := s.mutateConfig(action.Request{}, func(d *config.Document) error {
+		d.Providers["pl"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: srv.URL + "/v1", CredentialRef: "env:PL_KEY"}
+		return nil
+	}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	ctx := context.Background()
+
+	// Seed a priced list; then the host's answer loses every price.
+	if err := s.refreshPrices(ctx, "pl"); err != nil {
+		t.Fatalf("seed refresh: %v", err)
+	}
+	row := func() (modelPrice, bool) {
+		l := s.priceList("pl")
+		if l == nil {
+			return modelPrice{}, false
+		}
+		r, ok := l.Models["fixture/chat"]
+		return r, ok
+	}
+	if r, ok := row(); !ok || r.In != 1e-6 || r.Out != 2e-6 {
+		t.Fatalf("seeded row: %+v ok=%v", r, ok)
+	}
+	mode.Store(1)
+	fetches.Store(0)
+	if err := s.refreshPrices(ctx, "pl"); err != nil {
+		t.Fatalf("price-less refresh: %v", err)
+	}
+	if fetches.Load() != 1 {
+		t.Fatalf("the refresh itself is one fetch: %d", fetches.Load())
+	}
+	// The old rows are preserved whole, and the list carries the fresh fetch date.
+	if r, ok := row(); !ok || r.In != 1e-6 || r.Out != 2e-6 || !r.OutKnown {
+		t.Fatalf("a price-less refresh must not erase the rows a role bills with: %+v ok=%v", r, ok)
+	}
+	l := s.priceList("pl")
+	if l == nil || l.stale(s.Clock.Now()) {
+		t.Fatalf("the fetch date is recorded, so the list is fresh: %+v", l)
+	}
+	// Two consecutive pricing lookups make not one more /models request.
+	_ = s.priceList("pl")
+	_ = s.priceList("pl")
+	if fetches.Load() != 1 {
+		t.Fatalf("no re-fetch after a recorded price-less answer: %d fetches", fetches.Load())
+	}
+
+	// With no old list at all the empty dated list is stored, and it is not re-fetched either.
+	if r := s.mutateConfig(action.Request{}, func(d *config.Document) error {
+		d.Providers["pl2"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: srv.URL + "/v1", CredentialRef: "env:PL_KEY"}
+		return nil
+	}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	fetches.Store(0)
+	if err := s.refreshPrices(ctx, "pl2"); err != nil {
+		t.Fatalf("price-less refresh without history: %v", err)
+	}
+	l2 := s.priceList("pl2")
+	if l2 == nil || len(l2.Models) != 0 || l2.stale(s.Clock.Now()) {
+		t.Fatalf("no-history price-less host stores an empty dated list: %+v", l2)
+	}
+	_ = s.priceList("pl2")
+	_ = s.priceList("pl2")
+	if fetches.Load() != 1 {
+		t.Fatalf("the empty dated list is not re-fetched per lookup: %d fetches", fetches.Load())
+	}
+}
