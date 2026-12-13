@@ -714,3 +714,23 @@ func SetFetchBaseForTest(s *Service, url string) {
 func SetProbeTimeoutForTest(s *Service, d time.Duration) {
 	s.hooks.probeTimeout.Store(int64(d))
 }
+
+// WaitPriceListForTest waits until a provider's price list is stored and no background refresh of it
+// is running, so a fixture that changes its answers afterwards is not read by a late warm-up fetch.
+func (s *Service) WaitPriceListForTest(t testing.TB, provider string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st := s.prices()
+		st.mu.Lock()
+		ready := st.lists[provider] != nil && !st.refreshing[provider]
+		st.mu.Unlock()
+		if ready {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the %s price list was not stored within 10s", provider)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

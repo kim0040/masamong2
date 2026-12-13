@@ -297,6 +297,9 @@ func TestExplicitRefreshUpdatesAuthoritativePrice(t *testing.T) {
 	if !seed.OK || seed.Output["status"] != "ok" {
 		t.Fatalf("seed catalog: %+v", seed)
 	}
+	// The warm-up refresh started when the key was set must have finished before the host changes
+	// its answer, or that late fetch (not the proof) would store the dearer listing.
+	svc.WaitPriceListForTest(t, "warm")
 	// A passive list-only proof never writes the price table: even with the host now listing the
 	// dearer duplicate, the stored rates stay the seeded ones until an explicit refresh.
 	mode.Store(1)
@@ -397,6 +400,9 @@ func TestListOnlyProofWithIncompleteCatalogKeepsAuthoritativePrices(t *testing.T
 	if rp := row(); rp["in_per_mtok"].(float64) != 1 || rp["out_per_mtok"].(float64) != 2 || rp["source"] != "list" {
 		t.Fatalf("seeded rates: %+v", rp)
 	}
+	// The warm-up refresh started when the key was set must have finished before the host changes
+	// its answer, or that late fetch (not the proof) would store the new listing.
+	svc.WaitPriceListForTest(t, "incomplete")
 	// A passive list-only check never touches the table at all, even with the host now listing the
 	// model at different complete rates.
 	mode.Store(3)
