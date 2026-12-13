@@ -61,6 +61,12 @@ func pictureSvc(t *testing.T) (reviewPerson, *pictureHost) {
 	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("\x89PNG fake"))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost {
+			// A config change refreshes the price list in the background (GET /models); only the drawing
+			// requests count as what the image host was asked.
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+			return
+		}
 		host.mu.Lock()
 		host.bodies = append(host.bodies, string(body))
 		host.mu.Unlock()
@@ -298,6 +304,12 @@ func gatedPictureSvc(t *testing.T) (f reviewPerson, host *pictureHost, open func
 	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("\x89PNG fake"))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost {
+			// A config change refreshes the price list in the background (GET /models); only the drawing
+			// requests count as what the image host was asked.
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+			return
+		}
 		host.mu.Lock()
 		host.bodies = append(host.bodies, string(body))
 		host.mu.Unlock()

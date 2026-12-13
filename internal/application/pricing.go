@@ -421,6 +421,7 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 		present[m.ID] = true
 	}
 	if prev != nil {
+		kept := false
 		for id, oldRow := range prev.Models {
 			newRow, listed := l.Models[id]
 			switch {
@@ -428,11 +429,20 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 				// absent from the new list: dropped as before
 			case !listed:
 				l.Models[id] = oldRow // listed but invalid entirely (input unknown, paid-looking 0/0): keep the old row
+				kept = true
 			case newRow.Out == 0 && !newRow.OutKnown && (oldRow.Out > 0 || oldRow.OutKnown):
 				// The input rate moved and the output rate vanished: the new input (and cached/overrides)
 				// is the fresher billing evidence and stays, only the missing output is copied over.
 				newRow.Out, newRow.OutKnown = oldRow.Out, oldRow.OutKnown
 				l.Models[id] = newRow
+				kept = true
+			}
+		}
+		// A kept old rate may be a promotion that ends: the old list's still-running end stays, so the
+		// list is refreshed when that price runs out instead of at the next regular interval.
+		if u, err := time.Parse(time.RFC3339, prev.Until); kept && err == nil && u.After(s.Clock.Now()) {
+			if cur, err := time.Parse(time.RFC3339, l.Until); err != nil || u.Before(cur) {
+				l.Until = prev.Until
 			}
 		}
 	}

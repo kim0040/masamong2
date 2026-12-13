@@ -47,7 +47,7 @@ var serviceLiterals = map[string]literalSites{
 	"internal/application/log_level_test.go":                  {1, "log level change: Log only"},
 	"internal/application/logring_redact_internal_test.go":    {2, "log ring redaction: no fields"},
 	"internal/application/preferences_internal_test.go":       {1, "quietUntil arithmetic: no fields"},
-	"internal/application/pricing_override_test.go":           {1, "price list stale at the listed price end: Clock only"},
+	"internal/application/pricing_override_test.go":           {2, "price list ends and a kept promotional end: Clock only"},
 	"internal/application/privacy_security_test.go":           {1, "HTTP tool credential scrubbing: Log only"},
 	"internal/application/provider_result_internal_test.go":   {1, "provider result shows class and status only: I18n only"},
 	"internal/application/scrubber_test.go":                   {2, "short credential is not sent: Log and I18n"},
@@ -161,9 +161,10 @@ func TestServiceLiteralListHasReasons(t *testing.T) {
 		}
 		total += s.n
 	}
-	// 3 production sites, 1 in the tray tests, 35 in this package's tests (E7 review F4: 30 at the
-	// start of E7, then 5 in the log-ring and practice registry tests of the final review round)
-	if total != 39 {
-		t.Errorf("the list holds %d sites; the pinned count is 39: change it here with the reason", total)
+	// 3 production sites, 1 in the tray tests, 36 in this package's tests (E7 review F4: 30 at the
+	// start of E7, then 5 in the log-ring and practice registry tests of the final review round, then
+	// 1 for the kept promotional price end in v1.11.1)
+	if total != 40 {
+		t.Errorf("the list holds %d sites; the pinned count is 40: change it here with the reason", total)
 	}
 }

@@ -87,3 +87,32 @@ func TestPriceListStaleAtListedPriceEnd(t *testing.T) {
 		t.Fatalf("stored list %+v", l)
 	}
 }
+
+// A promotional rate kept from the old list (its new row lost every price) keeps the promotion's end, so
+// the list is read again when the promotion runs out rather than at the next daily refresh.
+func TestKeptPromotionalRateKeepsItsEnd(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	s := &Service{Clock: clock.Fixed{T: now}}
+	end := now.Add(6 * time.Hour)
+	s.storePrices("og", []openai.Model{{ID: "a", PromptPrice: "0.000001", CompletionPrice: "0.000002", PriceUntil: end}})
+	for name, second := range map[string][]openai.Model{
+		"row lost its prices":  {{ID: "a"}, {ID: "b", PromptPrice: "0.000003", CompletionPrice: "0.000004"}},
+		"row lost its output":  {{ID: "a", PromptPrice: "0.000005"}, {ID: "b", PromptPrice: "0.000003", CompletionPrice: "0.000004"}},
+		"later end of its own": {{ID: "a"}, {ID: "b", PromptPrice: "0.000003", CompletionPrice: "0.000004", PriceUntil: now.Add(48 * time.Hour)}},
+	} {
+		s.storePrices("og", second)
+		l := s.prices().lists["og"]
+		if l == nil || l.Until != end.Format(time.RFC3339) {
+			t.Fatalf("%s: stored list %+v", name, l)
+		}
+		if _, ok := l.Models["a"]; !ok {
+			t.Fatalf("%s: the old row was not kept: %+v", name, l)
+		}
+		s.storePrices("og", []openai.Model{{ID: "a", PromptPrice: "0.000001", CompletionPrice: "0.000002", PriceUntil: end}})
+	}
+	// a new list that replaces every old row whole sets its own end
+	s.storePrices("og", []openai.Model{{ID: "a", PromptPrice: "0.000001", CompletionPrice: "0.000002"}})
+	if l := s.prices().lists["og"]; l.Until != "" {
+		t.Fatalf("a fully priced list kept the old end: %+v", l)
+	}
+}

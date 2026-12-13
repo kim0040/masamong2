@@ -36,11 +36,6 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 	if !a.Configured() {
 		return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", id), map[string]any{"provider": id})
 	}
-	// A spend write that failed leaves the cap uncountable until the daemon is restarted: every later
-	// paid diagnostic is refused before it can POST, so the failure cannot repeat uncounted.
-	if s.probeSpendBroken.Load() {
-		return action.Fail(req, errcode.IO, "error.storage", "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again", nil)
-	}
 	// One paid diagnostic at a time across both kinds, and the lock is held from the budget check
 	// through the spend write: two confirmed probes can never both pass the same cap reading. The
 	// second caller is refused, not queued.
@@ -48,6 +43,12 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 		return action.Fail(req, errcode.ConfigConflict, "generic.error", "another paid test is already running; wait for it to finish", nil)
 	}
 	defer s.stateLocks.paidProbe.Unlock()
+	// A spend write that failed leaves the cap uncountable until the daemon is restarted: every later
+	// paid diagnostic is refused before it can POST, so the failure cannot repeat uncounted. Read under
+	// the admission lock, so a probe admitted right after a failed settlement still sees it.
+	if s.probeSpendBroken.Load() {
+		return action.Fail(req, errcode.IO, "error.storage", "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again", nil)
+	}
 	if budget := parseUSD(s.Doc().Limits.MonthlyBudgetUSD, 0); budget > 0 {
 		_, spent, ok := s.monthSpend()
 		if !ok {

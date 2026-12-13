@@ -1034,13 +1034,6 @@ func (s *Service) proveModelKey(ctx context.Context, snap *configSnapshot, id st
 				return &proofRefusal{code: errcode.ConfigConflict, msgKey: "config.conflict", model: m.Model,
 					msg: fmt.Sprintf("the role model is now %s, not %s; review and test again", m.Model, confirmModel)}
 			}
-			// A spend write that failed leaves the cap uncountable until the daemon is restarted:
-			// every later paid diagnostic is refused before it can POST, so the failure cannot repeat
-			// uncounted.
-			if s.probeSpendBroken.Load() {
-				return &proofRefusal{code: errcode.IO, msgKey: "error.storage", model: m.Model,
-					msg: "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again"}
-			}
 			// One paid diagnostic at a time across both kinds (this proof and the vision probe share
 			// the mutex): the lock is held from the budget check through the spend write, so two
 			// confirmed probes can never both pass the same cap reading. The second caller is refused.
@@ -1049,6 +1042,14 @@ func (s *Service) proveModelKey(ctx context.Context, snap *configSnapshot, id st
 					msg: "another paid test is already running; wait for it to finish"}
 			}
 			defer s.stateLocks.paidProbe.Unlock()
+			// A spend write that failed leaves the cap uncountable until the daemon is restarted:
+			// every later paid diagnostic is refused before it can POST, so the failure cannot repeat
+			// uncounted. Read under the admission lock, so a proof admitted right after a failed
+			// settlement still sees it.
+			if s.probeSpendBroken.Load() {
+				return &proofRefusal{code: errcode.IO, msgKey: "error.storage", model: m.Model,
+					msg: "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again"}
+			}
 			// The accounting basis is captured before dispatch: the same prices the reply would bill
 			// with, frozen ahead of any concurrent refresh.
 			basis, _, found := s.modelPrice(id, m.Model)

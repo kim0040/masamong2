@@ -290,7 +290,9 @@ func TestModelVisionProbeConcurrentSecondRejected(t *testing.T) {
 	out(t, svc, "providers.credentials", map[string]any{"id": "vp", "credential_ref": "env:VP_KEY"})
 	applyDoc(t, svc, func(d *config.Document) { d.Limits.MonthlyBudgetUSD = "" }) // serialization, not cap accounting
 	done := make(chan action.Result, 1)
-	go func() { done <- exec(svc, "models.test_vision", map[string]any{"provider": "vp", "model": "vision-model", "confirm_cost": true}) }()
+	go func() {
+		done <- exec(svc, "models.test_vision", map[string]any{"provider": "vp", "model": "vision-model", "confirm_cost": true})
+	}()
 	select {
 	case <-started:
 	case r1 := <-done:

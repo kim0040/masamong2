@@ -168,13 +168,19 @@ func TestDiscoverModelsCoalescesAndCancellationDoesNotStick(t *testing.T) {
 	}()
 	<-started[2].ch
 	cancelLeader()
-	release[2].close()
+	// The held response stays held until the leader has returned: releasing it together with the
+	// cancellation would let a fast response win the race and end the flight without an error.
 	if err := <-leaderDone; !errors.Is(err, context.Canceled) {
 		t.Fatalf("leader cancellation: %v", err)
 	}
+	release[2].close()
+	release[3].close() // the next caller's own fetch answers at once, so a fresh list proves the retry
 	cat, err := a.DiscoverModels(context.Background(), true, true, nil)
-	if err != nil || len(cat.Models) != 1 {
+	if err != nil || len(cat.Models) != 1 || cat.Stale || cat.Cached {
 		t.Fatalf("the next caller retries cleanly: %+v %v", cat, err)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("the next caller fetches again, got %d calls", calls.Load())
 	}
 }
 
