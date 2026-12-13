@@ -220,4 +220,4 @@ flowchart TB
 
 ---
 
-As of v1.11.0 (2026-12-12). The words appear in context in [system.en.md](system.en.md), [message-flow.en.md](message-flow.en.md), [memory.en.md](memory.en.md) and [providers-and-tools.en.md](providers-and-tools.en.md).
+As of v1.11.1 (2026-12-13). The words appear in context in [system.en.md](system.en.md), [message-flow.en.md](message-flow.en.md), [memory.en.md](memory.en.md) and [providers-and-tools.en.md](providers-and-tools.en.md).
