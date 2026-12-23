@@ -34,7 +34,8 @@ func maintenanceConsoleBind(root, requested string) string {
 		return requested
 	}
 	if raw, err := os.ReadFile(filepath.Join(root, "config.yaml")); err == nil {
-		if doc, err := config.Parse(raw); err == nil && strings.HasPrefix(doc.Admin.Web.Bind, "127.0.0.1:") {
+		// saved settings, which a newer version may have written: what this one does not know is left out
+		if doc, _, err := config.ParseCommitted(raw); err == nil && strings.HasPrefix(doc.Admin.Web.Bind, "127.0.0.1:") {
 			return doc.Admin.Web.Bind
 		}
 	}
