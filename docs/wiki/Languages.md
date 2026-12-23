@@ -53,6 +53,7 @@ The bot's language pack, the operator and Discord text, and the console text are
 Keep in mind:
 
 - Keep **placeholder names and counts** such as `{bot}` and `{name}` exactly.
+- In the texts of `locales/`, a language whose words change with the number writes `{n|# vote|# votes}` instead of `{n}`: first the words for one, then for every other number, with `#` for the number. Languages without that difference keep `{n}`.
 - Do not translate the keys and types in the planner's JSON example, or tool IDs.
 - Do not translate particles, pronouns, stop words or command words literally; choose what fits the language.
 - Never send real conversations, user IDs or keys to an outside translator.

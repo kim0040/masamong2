@@ -65,6 +65,14 @@ export function pluralCategory(lang: string, n: number): Intl.LDMLPluralRule {
   }
 }
 
+/** {n} in a text is the value of n; {n|# vote|# votes} is the words for one and for every other number, with # for it. */
+function filled(text: string, args: Record<string, unknown>): string {
+  return text.replace(/\{(\w+)(?:\|([^{}|]*)\|([^{}|]*))?\}/g, (_, name, one, many) => {
+    const value = String(args[name] ?? '')
+    return one === undefined ? value : (value === '1' ? one : many).replaceAll('#', value)
+  })
+}
+
 /** t(key) or t(key, { n: 3 }). Falls back to .other, then the base string. */
 export function t(key: string, args?: Record<string, unknown>): string {
   let text = state.strings[key]
@@ -77,8 +85,7 @@ export function t(key: string, args?: Record<string, unknown>): string {
     if (import.meta.env.DEV) console.warn('missing string', key)
     return state.ready ? key.split('.').pop()!.replace(/_/g, ' ') : ''
   }
-  if (args) text = text.replace(/\{(\w+)\}/g, (_, k) => (args[k] === undefined ? '' : String(args[k])))
-  return text
+  return args ? filled(text, args) : text
 }
 
 export function has(key: string) {

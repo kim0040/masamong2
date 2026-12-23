@@ -79,10 +79,10 @@ func (c *Catalog) LoadFS(fsys fs.FS) error {
 		}
 	}
 	for locale, messages := range merged {
-		if locale == "en" {
-			continue
-		}
 		for key, text := range messages {
+			if brokenPlural.MatchString(text) && brokenPlural.MatchString(placeholderPattern.ReplaceAllString(text, "")) {
+				return fmt.Errorf("catalog %s key %s: words for one and many are written {n|# vote|# votes}", locale, key)
+			}
 			if base, ok := merged["en"][key]; ok && !SamePlaceholders(base, text) {
 				return fmt.Errorf("catalog %s key %s: placeholders differ from English", locale, key)
 			}
@@ -195,28 +195,49 @@ func (c *Catalog) MissingKeys(locale string) []string {
 	return out
 }
 
-// Fill substitutes {name} placeholders from name/value pairs and strips any left over.
+// Fill substitutes the {name} placeholders of text from name/value pairs. {n|# vote|# votes} is the words for one and
+// for every other number, with # for the number. A placeholder without a value is left out, with one of the spaces
+// around it. What a value holds is never read as a placeholder: people write braces too.
 func Fill(text string, args ...any) string {
-	for i := 0; i+1 < len(args); i += 2 {
-		name, _ := args[i].(string)
-		text = strings.ReplaceAll(text, "{"+name+"}", fmt.Sprint(args[i+1]))
-	}
-	if strings.Contains(text, "{") {
-		var b strings.Builder
-		depth := 0
-		for _, r := range text {
-			switch {
-			case r == '{':
-				depth++
-			case r == '}' && depth > 0:
-				depth--
-			case depth == 0:
-				b.WriteRune(r)
-			}
+	var b strings.Builder
+	left := false
+	for {
+		m := placeholderPattern.FindStringSubmatchIndex(text)
+		if m == nil {
+			break
 		}
-		text = strings.Join(strings.Fields(b.String()), " ")
+		part := func(i int) string { return text[m[2*i]:m[2*i+1]] }
+		b.WriteString(text[:m[0]])
+		value, ok := argOf(args, part(1))
+		switch {
+		case !ok:
+			left = true
+			if s := b.String(); s == "" || strings.HasSuffix(s, " ") {
+				m[1] += len(text[m[1]:]) - len(strings.TrimPrefix(text[m[1]:], " "))
+			}
+		case m[4] < 0:
+			b.WriteString(value)
+		case value == "1":
+			b.WriteString(strings.ReplaceAll(part(2), "#", value))
+		default:
+			b.WriteString(strings.ReplaceAll(part(3), "#", value))
+		}
+		text = text[m[1]:]
 	}
-	return text
+	b.WriteString(text)
+	if left {
+		return strings.TrimSpace(b.String())
+	}
+	return b.String()
+}
+
+func argOf(args []any, name string) (string, bool) {
+	for i := 0; i+1 < len(args); i += 2 {
+		if args[i] == name {
+			return fmt.Sprint(args[i+1]), true
+		}
+	}
+	return "", false
 }
 
 // Normalize maps requested tags to catalog/pack filenames: ordinary region variants
@@ -315,18 +336,31 @@ func asciiLetters(s string) bool {
 
 var (
 	commandPattern     = regexp.MustCompile(`\{/([a-z][a-z-]*)\}`)
-	placeholderPattern = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}|` + commandPattern.String())
+	placeholderPattern = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*|/[a-z][a-z-]*)(?:\|([^{}|]*)\|([^{}|]*))?\}`)
+	brokenPlural       = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\|`)
 )
+
+// placeholdersOf lists the placeholders of a text. The words for one and many count as their number where they show it:
+// {n|# vote|# votes} is {n}, while the second one of "{n} rooms {n|is|are} open" only chooses a word.
+func placeholdersOf(text string) []string {
+	var out []string
+	for _, m := range placeholderPattern.FindAllStringSubmatch(text, -1) {
+		if m[3] == "" || strings.Contains(m[3], "#") {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
 
 // SamePlaceholders compares names AND multiplicity, ignoring JSON braces and
 // schema examples such as {"key":...} or {...} rather than treating them as arguments.
 func SamePlaceholders(english, translated string) bool {
 	counts := make(map[string]int)
-	for _, match := range placeholderPattern.FindAllString(english, -1) {
-		counts[match]++
+	for _, name := range placeholdersOf(english) {
+		counts[name]++
 	}
-	for _, match := range placeholderPattern.FindAllString(translated, -1) {
-		counts[match]--
+	for _, name := range placeholdersOf(translated) {
+		counts[name]--
 	}
 	for _, count := range counts {
 		if count != 0 {

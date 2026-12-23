@@ -11,8 +11,11 @@ function walk(dir) {
 }
 
 function braceTokens(value) {
-  return [...value.matchAll(/\{[^{}]*\}/g)].map(([braced]) => {
+  return [...value.matchAll(/\{[^{}]*\}/g)].flatMap(([braced]) => {
     const inner = braced.slice(1, -1).trim()
+    // {n|# vote|# votes} is {n}; without a # it only chooses a word, such as {n|is|are}
+    const plural = inner.match(/^(\w+)\|[^|]*\|([^|]*)$/)
+    if (plural) return plural[2].includes('#') ? `placeholder:${plural[1]}` : []
     if (/^\w+$/.test(inner)) return `placeholder:${inner}`
     if (!inner) return 'literal:{}'
     try {

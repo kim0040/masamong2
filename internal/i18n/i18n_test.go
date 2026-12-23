@@ -42,9 +42,22 @@ func TestPlaceholders(t *testing.T) {
 	if got != "kma has no key yet. Add one under Connections in the console." {
 		t.Fatalf("fill: %q", got)
 	}
-	// Unresolved placeholders never reach the screen.
-	if Fill("a {missing} b") != "a b" {
-		t.Fatalf("strip: %q", Fill("a {missing} b"))
+	for _, c := range []struct {
+		text string
+		args []any
+		want string
+	}{
+		{"a {missing} b", nil, "a b"},     // unresolved placeholders never reach the screen,
+		{"{x} a\n\nb {y}", nil, "a\n\nb"}, // and the rest stays as it is
+		{"‘{q}’ {when}", []any{"q", "{when} {a}\n{", "when", "now"}, "‘{when} {a}\n{’ now"}, // what a person wrote is no template
+		{"{n|# vote|# votes} · {status}", []any{"n", 1, "status", "open"}, "1 vote · open"},
+		{"{n|# vote|# votes} · {status}", []any{"n", 0, "status", "open"}, "0 votes · open"},
+		{"Every {n|hour|# hours}", []any{"n", "1"}, "Every hour"},
+		{"{n} rooms {n|is|are} open {}", []any{"n", 12}, "12 rooms are open {}"},
+	} {
+		if got := Fill(c.text, c.args...); got != c.want {
+			t.Errorf("%q: %q, want %q", c.text, got, c.want)
+		}
 	}
 	if c.T("en", "no.such.key") != "An error occurred." {
 		t.Fatal("missing key must be generic English, not the raw key")
@@ -128,6 +141,12 @@ func TestCatalogRejectsPlaceholderChangesAtomically(t *testing.T) {
 		if c.Resolve("fr") != "en" || c.T("en", "provider.unconfigured", "provider", "kma") != original {
 			t.Fatal("failed load changed catalog")
 		}
+	}
+	if !SamePlaceholders(`{n|# vote|# votes} in {x}`, `{x}: {n}`) || !SamePlaceholders(`{n} {n|is|are}`, `{n}`) || SamePlaceholders(`{n|# vote|# votes}`, `none`) {
+		t.Fatal("the words for one and many count as the number they show")
+	}
+	if err := New().LoadFS(fstest.MapFS{"en.json": {Data: []byte(`{"x":"{n|vote}"}`)}}); err == nil {
+		t.Fatal("half a plural was taken")
 	}
 	if SamePlaceholders(`{name} {name} {x}`, `{x} {name} {name}`) == false || SamePlaceholders(`{name} {name}`, `{name}`) {
 		t.Fatal("placeholder multiplicity")

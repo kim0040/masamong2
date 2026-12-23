@@ -49,6 +49,8 @@ test('Arabic may add CLDR categories only for known count groups', () => {
 test('rejects missing, extra and repeated placeholder changes', () => {
   assert.match(check({ 'common.label': 'Salut {name}' }).join('\n'), /placeholders or literal braces differ for common.label/)
   assert.match(check({ 'common.label': 'Salut {name} {other}' }).join('\n'), /placeholders or literal braces differ for common.label/)
+  assert.doesNotMatch(check({ 'common.label': 'Salut {name|# ami|# amis} {name|est|sont}' }).join('\n'), /common.label/)
+  assert.match(check({ 'common.label': 'Salut {name|ami|amis}' }).join('\n'), /placeholders or literal braces differ for common.label/)
 })
 
 test('checks literal braces and JSON examples while allowing localized JSON values', () => {
