@@ -472,6 +472,28 @@ func TestThePersonIsKnownAgain(t *testing.T) {
 	}
 }
 
+// The database can refuse the pass that reopens the person. It is made up for by itself, not by their next decision or the
+// next start.
+func TestAFailedPassIsMadeUpForByItself(t *testing.T) {
+	t.Parallel()
+	s := hookedService(t, quickRetries(10*time.Millisecond))
+	d := newDiscordClock()
+	d.decides(t, s, "withdraw")
+	erasuresDone(t, s)
+	if _, err := s.Store.DB.Exec(`CREATE TRIGGER refuse_reopening BEFORE DELETE ON privacy_tombstones BEGIN SELECT RAISE(ABORT,'refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	d.decides(t, s, "grant")
+	testutil.WaitFor(t, 10*time.Second, "the pass to fail", func() bool { return !s.redaction.running.Load() })
+	if personOpen(t, s) {
+		t.Fatal("the test did not keep the person closed")
+	}
+	if _, err := s.Store.DB.Exec(`DROP TRIGGER refuse_reopening`); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WaitFor(t, 10*time.Second, "the next pass to reopen the person", func() bool { return personOpen(t, s) })
+}
+
 // A person who changes their mind again and again while they and others write: what counts in the end is the last time they
 // agreed, for every message by its own time.
 func TestDecisionsWhileMessagesArrive(t *testing.T) {
