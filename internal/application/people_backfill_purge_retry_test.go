@@ -58,6 +58,7 @@ func pbReviewShows(t *testing.T, s *Service, sub string) (shown, ok bool) {
 // still withdrawn, so the fact they said stays out of the stored answers and the review after the
 // re-grant. The control: another person's fact stays.
 func TestFailedPilotPurgeIsRetriedBeforeRegrant(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -114,6 +115,7 @@ func TestFailedPilotPurgeIsRetriedBeforeRegrant(t *testing.T) {
 // item is hidden or deleted, its statements go and the markers are written; the pilot purge is flagged.
 // Once the fault is gone, the review runs the flagged purge first: the fact is out of the stored answers.
 func TestCorrectionAndForgetCommitUnderPilotFault(t *testing.T) {
+	t.Parallel()
 	mina := store.PersonRef("101")
 	for _, how := range []string{"wrong", "forget"} {
 		t.Run(how, func(t *testing.T) {

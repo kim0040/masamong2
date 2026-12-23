@@ -38,6 +38,7 @@ func privacyServiceEnv(t *testing.T, env map[string]string) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	s.PrepareDatabaseForTest(t)
 	if r := s.Execute(context.Background(), action.Request{Action: "setup.resume", Input: []byte(`{"instance":"security"}`)}); !r.OK {
 		t.Fatal(r.Error)
 	}

@@ -81,9 +81,6 @@ const (
 	pbHardGap = 45 * time.Minute
 )
 
-// pbWindowLines is the merged-line limit of a window (0 = peoplebackfill.MaxWindowLines; tests shorten it).
-var pbWindowLines int
-
 // pbModels are the two models the backfill may use, by the names the action takes.
 var pbModels = map[string]peoplebackfill.Model{"haiku": peoplebackfill.ModelHaiku, "sonnet": peoplebackfill.ModelSonnet}
 
@@ -364,7 +361,7 @@ func (s *Service) pbBuildPlan(ctx context.Context, db *storage.Store, p pbParams
 		}
 		r := pbRoomOf(room)
 		pack, _ := s.roomVoice(r)
-		opt := peoplebackfill.Options{PromptHash: pbPromptVersion(pack), MaxLines: pbWindowLines,
+		opt := peoplebackfill.Options{PromptHash: pbPromptVersion(pack), MaxLines: s.hooks.backfillWindowLines,
 			Split: episodes.Options{Location: s.instanceZone(), DayBoundary: doc.Memory.Boundary(), Tokenizer: tokenizerFor(pack)}}
 		had := false
 		err := s.pbPageRoom(ctx, db, r, since, until, func(lines []peoplebackfill.Line) {
@@ -697,19 +694,15 @@ func (s *Service) pbCheckPlan(ctx context.Context, req action.Request, db *stora
 // the provider
 // ---------------------------------------------------------------------------
 
-// pbTestOrigin is the one non-Anthropic origin (scheme://host:port) the backfill may reach: set by tests
-// only, for their fake host. Nothing in config or input can set it.
-var pbTestOrigin string
-
 // pbNativeAnthropic reports whether a provider's base URL is Anthropic's own API: HTTPS to the host
 // api.anthropic.com (default port, no user info). The configured wire format (api: anthropic) is not
 // enough: a relay or reseller speaking the Messages format on another host is refused.
-func pbNativeAnthropic(baseURL string) bool {
+func (s *Service) pbNativeAnthropic(baseURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || u.User != nil {
 		return false
 	}
-	if pbTestOrigin != "" && strings.EqualFold(u.Scheme+"://"+u.Host, pbTestOrigin) {
+	if test := s.hooks.backfillOrigin; test != "" && strings.EqualFold(u.Scheme+"://"+u.Host, test) {
 		return true
 	}
 	return u.Scheme == "https" && strings.EqualFold(u.Hostname(), "api.anthropic.com") && (u.Port() == "" || u.Port() == "443")
@@ -724,7 +717,7 @@ func (s *Service) pbAdapter(doc config.Document, want string) (string, *openai.A
 	}
 	var found []string
 	for id, p := range doc.Providers {
-		if p.Kind != config.KindOpenAI || p.Disabled || openai.ResolveAPI(p.API, p.BaseURL) != openai.APIAnthropic || !pbNativeAnthropic(p.BaseURL) {
+		if p.Kind != config.KindOpenAI || p.Disabled || openai.ResolveAPI(p.API, p.BaseURL) != openai.APIAnthropic || !s.pbNativeAnthropic(p.BaseURL) {
 			continue
 		}
 		if want != "" && id != want {
@@ -750,7 +743,7 @@ func (s *Service) pbAdapter(doc config.Document, want string) (string, *openai.A
 	client.MaxRetries = 0 // a paid call is never sent again by the client: every send has its own reservation
 	client.HTTP.Transport = pbSendTracker{base: client.HTTP.Transport}
 	a := newLLMAdapter(client, p, cred)
-	if a.API != openai.APIAnthropic || !pbNativeAnthropic(a.BaseURL) {
+	if a.API != openai.APIAnthropic || !s.pbNativeAnthropic(a.BaseURL) {
 		return id, nil, errPBNoAnthropic // the resolved destination, checked again
 	}
 	a.Price, a.CachedPrice, a.ContextPrice = s.pricer(id), s.cachedPricer(id), s.contextPricer(id)

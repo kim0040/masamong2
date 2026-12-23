@@ -42,7 +42,7 @@ func pbDeleteThreadOnMention(t *testing.T, s *Service, armed *atomic.Bool) *atom
 	t.Helper()
 	var done atomic.Bool
 	var mu sync.Mutex // a window built meanwhile waits here until the deletion is done
-	pbBuilt = func(windowID string) {
+	s.hooks.backfillBuilt = func(windowID string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if !armed.Load() || done.Load() {
@@ -66,7 +66,6 @@ func pbDeleteThreadOnMention(t *testing.T, s *Service, armed *atomic.Bool) *atom
 		s.ThreadDeleted("t1")
 		done.Store(true)
 	}
-	t.Cleanup(func() { pbBuilt = nil })
 	return &done
 }
 

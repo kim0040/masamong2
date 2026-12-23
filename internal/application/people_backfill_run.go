@@ -54,12 +54,10 @@ const pbStopFails = 10
 // pbCreateTimeout bounds one batch create call, which a shutdown waits for.
 const pbCreateTimeout = 2 * time.Minute
 
-// pbPollEvery is how often a run polls its batches, in nanoseconds (0 = one minute; tests shorten it).
-var pbPollEvery atomic.Int64
-
-func pbPollInterval() time.Duration {
-	if v := pbPollEvery.Load(); v > 0 {
-		return time.Duration(v)
+// pbPollInterval is how often a run polls its batches.
+func (s *Service) pbPollInterval() time.Duration {
+	if s.hooks.backfillPoll > 0 {
+		return s.hooks.backfillPoll
 	}
 	return time.Minute
 }
@@ -131,9 +129,6 @@ const pbChangedClass = "changed"
 
 // pbBuildTries is how many times a send builds its prompt again when it changed before the send.
 const pbBuildTries = 3
-
-// pbBuilt, when set (tests only), runs after a window's prompt is built and before it is checked and sent.
-var pbBuilt func(windowID string)
 
 // pbComplete reports an answer the model finished (not cut at its output limit) that holds a JSON object
 // whose "people" value is a list (an empty list is a complete answer; null, a missing value or anything
@@ -587,8 +582,8 @@ build:
 		case !bp.ok:
 			ans.Skipped = true
 		default:
-			if pbBuilt != nil {
-				pbBuilt(w.ID)
+			if built := s.hooks.backfillBuilt; built != nil {
+				built(w.ID)
 			}
 			reserved = pbMaxCost(bp, model, peoplebackfill.ModeStandard)
 			if !budget.reserve(reserved) {
@@ -1475,7 +1470,7 @@ func (s *Service) pbRunLoop(ctx context.Context, runID string, a *openai.Adapter
 		if !wait {
 			continue
 		}
-		t := time.NewTimer(pbPollInterval())
+		t := time.NewTimer(s.pbPollInterval())
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -1710,8 +1705,8 @@ func (s *Service) pbSubmit(ctx context.Context, db *storage.Store, runID string,
 			skipped = append(skipped, w)
 			continue
 		}
-		if pbBuilt != nil {
-			pbBuilt(w.ID)
+		if built := s.hooks.backfillBuilt; built != nil {
+			built(w.ID)
 		}
 		v := pbMaxCost(bp, model, peoplebackfill.ModeBatch)
 		if !peoplebackfill.CanSubmit(spent, reserved, next+v, run.BudgetUSD) {

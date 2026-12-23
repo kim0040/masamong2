@@ -64,6 +64,7 @@ func pbStale(t *testing.T, s *Service, f episodes.PersonFact) {
 // fact elsewhere that would fail the gate is not touched by this deletion (the full pass of a hide still
 // takes it out), and the deletion stays well inside the writer budget.
 func TestSourceChangeRechecksOnlyItsPilotWindows(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -135,6 +136,7 @@ func TestSourceChangeRechecksOnlyItsPilotWindows(t *testing.T) {
 // A withdrawal re-checks only the stored facts that name the person (about them, said by them, or naming
 // them in the text), in every server.
 func TestWithdrawalRechecksOnlyFactsNamingThePerson(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -194,6 +196,7 @@ func pbTargetAndControl(t *testing.T, s *Service, runID string) (target, control
 // The wired paths purge the pilot copy: a hide of the claim that says the same thing, and the real message
 // edit and delete handlers of the line it rests on. In each, an unrelated fact stays.
 func TestPilotPurgeWiredOnHideEditAndDelete(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"hide", "edit", "delete"} {
 		t.Run(how, func(t *testing.T) {
 			h := newPBHost(t)
@@ -247,6 +250,7 @@ func TestPilotPurgeWiredOnHideEditAndDelete(t *testing.T) {
 // withdrawal: the change commits and the failure is only logged. Hide and forget-all, which an operator or
 // a member asks for and can retry, still return the error.
 func TestPilotRecheckFailureDoesNotBlockDeletionOrWithdrawal(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)

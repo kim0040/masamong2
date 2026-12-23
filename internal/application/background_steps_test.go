@@ -12,10 +12,10 @@ import (
 	"masamong/internal/config"
 )
 
-// until waits for work the scheduler does beside the minute.
+// until waits for work done beside the test. Its minute only ends a test that hangs.
 func until(t *testing.T, what string, done func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); !done(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("waited for: %s", what)
 		}

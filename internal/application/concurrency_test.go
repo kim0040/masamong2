@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -21,6 +22,7 @@ import (
 // slowLLM answers every chat completion after delay and records the most calls it saw at once.
 type slowLLM struct {
 	delay     time.Duration
+	hold      chan struct{} // when set, an answer waits until it is closed (or the caller hangs up)
 	cur, peak atomic.Int32
 	calls     atomic.Int32
 }
@@ -33,8 +35,16 @@ func (f *slowLLM) server(t *testing.T) *httptest.Server {
 		for p := f.peak.Load(); n > p && !f.peak.CompareAndSwap(p, n); p = f.peak.Load() {
 		}
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
 		time.Sleep(f.delay)
+		if f.hold != nil {
+			select {
+			case <-f.hold:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		content := "응 알겠어"
 		if body["model"] == "fake/planner" {
 			content = `{"memory_requirement":"none","tool_plan":[]}`
@@ -263,25 +273,26 @@ func TestMemoryEngineSurvivesUnrelatedConfigChanges(t *testing.T) {
 	}
 }
 
-// queuedTurn starts a turn in the channel "room", waits until it holds the channel, then runs a second
-// turn behind it with the given limits and returns the second turn's error and the first one's.
-func queuedTurn(t *testing.T, delay time.Duration, behind application.ChatInput) (second, first error) {
+// heldTurn starts a turn in the channel "room" whose model answers only once llm.hold is closed, and returns when it
+// holds the channel (its first model call has arrived); its error comes on the channel.
+func heldTurn(t *testing.T) (*application.Service, *slowLLM, <-chan error) {
 	t.Helper()
-	svc, llm := slowChatSvc(t, delay, nil)
+	svc, llm := slowChatSvc(t, 0, nil)
+	llm.hold = make(chan struct{})
+	first := roomTurn(svc, application.ChatInput{Message: "first", SpeakerID: "u1"})
+	until(t, "the first turn's model call", func() bool { return llm.calls.Load() > 0 })
+	return svc, llm, first
+}
+
+// roomTurn runs a turn in the channel "room"; its error comes on the channel.
+func roomTurn(svc *application.Service, in application.ChatInput) <-chan error {
+	in.GuildID, in.ChannelID, in.Speaker = "g", "room", "u"
 	done := make(chan error, 1)
 	go func() {
-		_, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "room", Message: "first", Speaker: "u", SpeakerID: "u1"})
+		_, err := svc.ChatTurn(context.Background(), in)
 		done <- err
 	}()
-	// its first model call: it holds the channel by then, however slow the machine (a fixed sleep lost that race under -race)
-	for deadline := time.Now().Add(30 * time.Second); llm.calls.Load() == 0; time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the first turn never reached its model")
-		}
-	}
-	behind.GuildID, behind.ChannelID, behind.Message, behind.Speaker, behind.SpeakerID = "g", "room", "second", "u", "u2"
-	_, second = svc.ChatTurn(context.Background(), behind)
-	return second, <-done
+	return done
 }
 
 // The turn's time limit starts when the turn has its place in the channel: a turn that waited behind
@@ -289,17 +300,39 @@ func queuedTurn(t *testing.T, delay time.Duration, behind application.ChatInput)
 // followed failed at once).
 func TestTurnTimeoutStartsAfterTheWait(t *testing.T) {
 	t.Parallel()
-	// a turn takes two model calls (about 1.2 s); the second waits about as long as the first runs, so
-	// waiting and running together (about 2.4 s) overrun 2.1 s, but running alone has 0.9 s to spare for a
-	// slow machine, and a limit started before the wait would still be missed by about 0.3 s
-	second, first := queuedTurn(t, 600*time.Millisecond, application.ChatInput{TurnTimeout: 2100 * time.Millisecond})
-	if first != nil || second != nil {
-		t.Fatalf("first: %v, second: %v", first, second)
+	const limit = time.Minute
+	type start struct {
+		message string
+		ends    time.Time
 	}
-	// the limit still holds once the turn runs
-	second, _ = queuedTurn(t, 80*time.Millisecond, application.ChatInput{TurnTimeout: 40 * time.Millisecond})
-	if !errors.Is(second, context.DeadlineExceeded) {
-		t.Fatalf("a turn past its own limit must fail with a timeout: %v", second)
+	starts := make(chan start, 2)
+	svc, llm, first := heldTurn(t)
+	application.OnTurnLimitForTest(svc, func(message string, ends time.Time) { starts <- start{message, ends} })
+	second := roomTurn(svc, application.ChatInput{Message: "second", SpeakerID: "u2", TurnTimeout: limit})
+	until(t, "the second turn waits for the channel", func() bool { return application.TurnsInChannelForTest(svc, "g", "room") == 2 })
+	if len(starts) != 0 {
+		t.Errorf("the limit of %q started while it waited", (<-starts).message)
+	}
+	released := time.Now()
+	close(llm.hold)
+	if err := errors.Join(<-first, <-second); err != nil {
+		t.Fatal(err)
+	}
+	if len(starts) != 1 {
+		t.Fatalf("%d limits started, want the second turn's", len(starts))
+	}
+	if s := <-starts; s.message != "second" || s.ends.Before(released.Add(limit)) {
+		t.Fatalf("the limit of %q ends %v after the wait, want at least %v", s.message, s.ends.Sub(released), limit)
+	}
+}
+
+// Once the turn runs its limit holds: a model that never answers ends the turn as timed out.
+func TestTurnTimeoutEndsARunningTurn(t *testing.T) {
+	t.Parallel()
+	svc, llm := slowChatSvc(t, 0, nil)
+	llm.hold = make(chan struct{}) // never closed
+	if err := <-roomTurn(svc, application.ChatInput{Message: "alone", SpeakerID: "u1", TurnTimeout: 40 * time.Millisecond}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a turn past its own limit must fail with a timeout: %v", err)
 	}
 }
 
@@ -307,8 +340,12 @@ func TestTurnTimeoutStartsAfterTheWait(t *testing.T) {
 // not disturbed.
 func TestStaleQueuedTurnIsRefusedAsBusy(t *testing.T) {
 	t.Parallel()
-	second, first := queuedTurn(t, 80*time.Millisecond, application.ChatInput{MaxWait: 40 * time.Millisecond})
-	if !errors.Is(second, application.ErrChatBusy) || first != nil {
-		t.Fatalf("second: %v, first: %v", second, first)
+	svc, llm, first := heldTurn(t)
+	if err := <-roomTurn(svc, application.ChatInput{Message: "second", SpeakerID: "u2", MaxWait: 40 * time.Millisecond}); !errors.Is(err, application.ErrChatBusy) {
+		t.Fatalf("a turn that waited too long: %v", err)
+	}
+	close(llm.hold)
+	if err := <-first; err != nil {
+		t.Fatalf("the turn ahead: %v", err)
 	}
 }

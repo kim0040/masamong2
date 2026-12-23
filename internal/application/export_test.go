@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"masamong/internal/config"
 	"masamong/internal/features/reminders"
 	"masamong/internal/lang"
+	"masamong/internal/memory/blocks"
 	"masamong/internal/memory/store"
 	"masamong/internal/providers"
 	"masamong/internal/providers/openai"
@@ -62,7 +64,7 @@ func (s *Service) CredentialForTest(ref string) (providers.Credential, error) {
 }
 
 // ReopenForTest opens prev's data root again the way a restart would: the environment's variables that
-// SetEnvForTest gave prev are still there, and so is the running version.
+// SetEnvForTest gave prev are still there, and so are the running version and the people backfill's fake host.
 func ReopenForTest(prev *Service, clk clock.Clock, webBuild bool) (*Service, error) {
 	return openService(prev.DataRoot, clk, webBuild, false, nil, func(h *serviceHooks) {
 		h.version.Store(prev.hooks.version.Load())
@@ -70,6 +72,8 @@ func ReopenForTest(prev *Service, clk clock.Clock, webBuild bool) (*Service, err
 			h.credentials.refs.Store(k, v)
 			return true
 		})
+		p := &prev.hooks
+		h.backfillPoll, h.backfillWindowLines, h.backfillOrigin, h.backfillBuilt = p.backfillPoll, p.backfillWindowLines, p.backfillOrigin, p.backfillBuilt
 	})
 }
 
@@ -533,6 +537,104 @@ func (s *Service) changeSearchLimits(change func(*searchLimits)) func() {
 	change(l)
 	s.hooks.search.Store(l)
 	return func() { s.hooks.search.Store(old) }
+}
+
+// SearchTime is the time of a service's searches in a test's hands: it writes down what each search service was
+// given, and a service that never answers is cut off once its request has arrived, not after a real wait. Every
+// other service has a minute, so a slow machine changes nothing.
+type SearchTime struct {
+	mu    sync.Mutex
+	now   time.Time
+	given []string
+}
+
+// SearchTimeForTest puts s's searches on such a time. hangs names the services that never answer, each with the
+// channel its host signals a request on. Limits set afterwards (SetSearchLimitsForTest) are counted on it.
+func SearchTimeForTest(s *Service, hangs map[string]<-chan struct{}) *SearchTime {
+	st := &SearchTime{now: time.Date(2026, 9, 28, 1, 0, 0, 0, time.UTC)}
+	s.changeSearchLimits(func(l *searchLimits) {
+		l.clock = func() time.Time {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			return st.now
+		}
+		l.within = func(ctx context.Context, id string, limit time.Duration) (context.Context, context.CancelFunc) {
+			st.mu.Lock()
+			st.given = append(st.given, id+" "+limit.String())
+			st.mu.Unlock()
+			arrived := hangs[id]
+			if arrived == nil {
+				return context.WithTimeout(ctx, time.Minute)
+			}
+			c := &cutContext{Context: ctx, done: make(chan struct{})}
+			go func() {
+				select {
+				case <-arrived:
+					st.Advance(limit)
+					c.end(context.DeadlineExceeded)
+				case <-ctx.Done():
+					c.end(ctx.Err())
+				case <-c.done:
+				}
+			}()
+			return c, func() { c.end(context.Canceled) }
+		}
+	})
+	return st
+}
+
+// Advance moves the time on.
+func (st *SearchTime) Advance(d time.Duration) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.now = st.now.Add(d)
+}
+
+// Given lists the services asked since the last call, in order, each with the time it was given ("tavily 400ms").
+func (st *SearchTime) Given() []string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	given := st.given
+	st.given = nil
+	return given
+}
+
+// cutContext is a context whose deadline passes when a test says so.
+type cutContext struct {
+	context.Context
+	done chan struct{}
+	mu   sync.Mutex
+	err  error
+}
+
+func (c *cutContext) Done() <-chan struct{} { return c.done }
+
+func (c *cutContext) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+func (c *cutContext) end(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err == nil {
+		c.err = err
+		close(c.done)
+	}
+}
+
+// OnTurnLimitForTest has f hear when a turn's own time limit starts and when it ends. Set it before a turn with a limit.
+func OnTurnLimitForTest(s *Service, f func(message string, ends time.Time)) { s.hooks.turnLimit = f }
+
+// TurnsInChannelForTest is how many turns run or wait in a channel.
+func TurnsInChannelForTest(s *Service, guildID, channelID string) int {
+	s.turns.mu.Lock()
+	defer s.turns.mu.Unlock()
+	if l := s.turns.lanes[blocks.ChannelKey(guildID, channelID)]; l != nil {
+		return l.users
+	}
+	return 0
 }
 
 // AnnounceUpdatesForTest runs one pass of the update-news announcement.

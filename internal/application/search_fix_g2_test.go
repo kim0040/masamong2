@@ -233,6 +233,7 @@ func TestSearchHasOneTotalTimeLimit(t *testing.T) {
 	b := hungService(t, 30*time.Second, "")
 	c := hungService(t, 30*time.Second, "")
 	svc := setupSvc(t)
+	st := application.SearchTimeForTest(svc, map[string]<-chan struct{}{"tavily": a.asked, "serper": b.asked, "tinyfish": c.asked})
 	defer application.SetSearchLimitsForTest(svc, "deep", 400*time.Millisecond, 700*time.Millisecond, 150*time.Millisecond)()
 	pointAt(t, svc, "tavily", a.srv.URL, "T_KEY", "key-k1")
 	pointAt(t, svc, "serper", b.srv.URL, "S_KEY", "key-k1")
@@ -240,17 +241,31 @@ func TestSearchHasOneTotalTimeLimit(t *testing.T) {
 	if r := exec(svc, "config.patch", map[string]any{"ops": []any{map[string]any{"path": []any{"web_search", "order"}, "value": []any{"tavily", "serper", "tinyfish"}}}}); !r.OK {
 		t.Fatalf("order: %+v", r.Error)
 	}
-	started := time.Now()
 	res := runVia(svc, "", map[string]any{"query": "캠핑", "depth": "deep"})
-	took := time.Since(started)
 	if res.OK && res.Output["status"] == "ok" {
 		t.Fatalf("all hung: %+v", res.Output)
 	}
-	if took < 600*time.Millisecond || took > 1500*time.Millisecond {
-		t.Fatalf("400 ms for the first and the 300 ms left for the second, none for the third: took %v", took)
+	if got, want := st.Given(), []string{"tavily 400ms", "serper 300ms"}; !slices.Equal(got, want) {
+		t.Fatalf("the first service has its own limit, the second what is left of the search's, the third nothing: given %q, want %q", got, want)
 	}
 	if a.hits.Load() != 1 || b.hits.Load() != 1 || c.hits.Load() != 0 {
 		t.Fatalf("hits %d %d %d: the third is not asked with under 150 ms left", a.hits.Load(), b.hits.Load(), c.hits.Load())
+	}
+}
+
+// The limits hold on the real clock too: two services that never answer do not hold the search.
+func TestSearchLimitsHoldOnTheRealClock(t *testing.T) {
+	t.Parallel()
+	a := hungService(t, time.Minute, "")
+	b := hungService(t, time.Minute, "")
+	svc := setupSvc(t)
+	defer application.SetSearchLimitsForTest(svc, "standard", 100*time.Millisecond, 200*time.Millisecond, 0)()
+	pointAt(t, svc, "tavily", a.srv.URL, "T_KEY", "key-k1")
+	pointAt(t, svc, "serper", b.srv.URL, "S_KEY", "key-k1")
+	started := time.Now()
+	res := runVia(svc, "", map[string]any{"query": "캠핑"})
+	if took := time.Since(started); res.OK || took > 40*time.Second {
+		t.Fatalf("both services hang for a minute: ok %v after %v", res.OK, took)
 	}
 }
 
@@ -258,10 +273,15 @@ func TestSearchHasOneTotalTimeLimit(t *testing.T) {
 func TestSearchTimeLimitKeepsAnEmptyAnswer(t *testing.T) {
 	t.Parallel()
 	// the first service answers (empty) after 400 ms, well inside its 1.5 s limit; the search has 1 s in
-	// all, so at most 600 ms is left, under the 700 ms the next one needs, however slow the answer was
-	first := hungService(t, 400*time.Millisecond, `{"organic":[]}`)
+	// all, so 600 ms is left, under the 700 ms the next one needs
+	first := hungService(t, 0, "")
 	second := hungService(t, 0, `{"organic":[{"title":"B","link":"https://b.example/1","snippet":"s"}]}`)
 	svc := setupSvc(t)
+	st := application.SearchTimeForTest(svc, nil)
+	first.set(func(w http.ResponseWriter, _ *http.Request) {
+		st.Advance(400 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"organic":[]}`))
+	})
 	defer application.SetSearchLimitsForTest(svc, "standard", 1500*time.Millisecond, time.Second, 700*time.Millisecond)()
 	pointAt(t, svc, "serper", first.srv.URL, "S_KEY", "key-k1")
 	pointAt(t, svc, "tinyfish", second.srv.URL, "TF_KEY", "key-k1")
@@ -435,7 +455,7 @@ func TestSearchRequestIsSentOnceAndALostAnswerIsCharged(t *testing.T) {
 	hung := hungService(t, 30*time.Second, "")
 	tf := newRecorder(t, func(string) string { return `{"results":[{"title":"T","url":"https://t.example/1","snippet":"s"}]}` })
 	svc := setupSvc(t)
-	defer application.SetSearchLimitsForTest(svc, "standard", 300*time.Millisecond, 2*time.Second, 50*time.Millisecond)()
+	application.SearchTimeForTest(svc, map[string]<-chan struct{}{"linkup": hung.asked})
 	pointAt(t, svc, "linkup", hung.srv.URL, "L_KEY", "key-k1")
 	pointAt(t, svc, "tinyfish", tf.srv.URL, "TF_KEY", "key-k1")
 	if r := exec(svc, "config.patch", map[string]any{"ops": []any{map[string]any{"path": []any{"web_search", "order"}, "value": []any{"linkup", "tinyfish"}}}}); !r.OK {

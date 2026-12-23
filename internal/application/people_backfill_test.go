@@ -276,16 +276,16 @@ func pbService(t *testing.T, h *pbFakeHost, api string) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	s.hooks.backfillPoll = 20 * time.Millisecond
+	s.hooks.backfillWindowLines = 3    // one synthetic segment per window
+	s.hooks.backfillOrigin = h.srv.URL // the fake host stands in for api.anthropic.com
+	s.PrepareDatabaseForTest(t)
 	if r := s.Execute(t.Context(), action.Request{Action: "setup.resume", Input: []byte(`{"instance":"pb"}`)}); !r.OK {
 		t.Fatal(r.Error)
 	}
 	s.SetEnvForTest(t, "FAKE_CLAUDE_KEY", "test-key")
 	pbConfigure(s, h, api)
 	s.SetDiscord(resolverGateway{})
-	pbPollEvery.Store(int64(20 * time.Millisecond))
-	pbWindowLines = 3        // one synthetic segment per window
-	pbTestOrigin = h.srv.URL // the fake host stands in for api.anthropic.com
-	t.Cleanup(func() { pbPollEvery.Store(0); pbWindowLines = 0; pbTestOrigin = "" })
 	return s
 }
 
@@ -359,9 +359,10 @@ func pbDry(t *testing.T, s *Service, in map[string]any) map[string]any {
 	return out
 }
 
+// pbWait waits for a state of the newest run. Its limit only ends a test that hangs.
 func pbWait(t *testing.T, s *Service, what string, ok func(store.BackfillRun) bool) store.BackfillRun {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		runs, err := store.BackfillRuns(s.Store.Reader(), "g1")
 		if err != nil {
@@ -374,6 +375,15 @@ func pbWait(t *testing.T, s *Service, what string, ok func(store.BackfillRun) bo
 			t.Fatalf("%s: timed out; runs %+v", what, runs)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// pbIdle fails when the run has a worker. Only a worker sends or polls, and it is entered before the call that
+// starts it returns: without one, what the host has seen by now is all it will see.
+func pbIdle(t *testing.T, s *Service, runID string) {
+	t.Helper()
+	if s.pbActive(runID) {
+		t.Fatalf("a worker was started for run %s", runID)
 	}
 }
 
@@ -419,6 +429,7 @@ func pbCountClaims(t *testing.T, s *Service, where string, args ...any) int {
 // ---------------------------------------------------------------------------
 
 func TestPeopleBackfillDryRunIsFreeAndDeterministic(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -453,6 +464,7 @@ func TestPeopleBackfillDryRunIsFreeAndDeterministic(t *testing.T) {
 }
 
 func TestPeopleBackfillPlanChangeRefuses(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 4)
@@ -484,6 +496,7 @@ func TestPeopleBackfillPlanChangeRefuses(t *testing.T) {
 }
 
 func TestPeopleBackfillRunNeedsPilot(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 4)
@@ -501,6 +514,7 @@ func TestPeopleBackfillRunNeedsPilot(t *testing.T) {
 }
 
 func TestPeopleBackfillNeedsNativeAnthropic(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "compatible")
 	pbSeed(t, s, 4)
@@ -553,6 +567,7 @@ func TestPeopleBackfillNeedsNativeAnthropic(t *testing.T) {
 // Two foreign origins in the Anthropic wire format: neither is eligible, so the refusal is "no native
 // Anthropic", not "name one" (no credential lookup, no request).
 func TestPeopleBackfillRejectsForeignOrigins(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	doc := config.Document{Providers: map[string]config.Provider{
@@ -571,6 +586,7 @@ func TestPeopleBackfillRejectsForeignOrigins(t *testing.T) {
 }
 
 func TestPeopleBackfillPilotAndRun(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -729,6 +745,7 @@ func pbSetSpent(t *testing.T, s *Service, id string, v float64) {
 }
 
 func TestPeopleBackfillBudgetStopsBeforeSubmit(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -751,6 +768,7 @@ func TestPeopleBackfillBudgetStopsBeforeSubmit(t *testing.T) {
 }
 
 func TestPeopleBackfillBudgetStopsAfterSettlement(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -782,6 +800,7 @@ func TestPeopleBackfillBudgetStopsAfterSettlement(t *testing.T) {
 }
 
 func TestPeopleBackfillRestartPollsOnly(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -838,6 +857,7 @@ func TestPeopleBackfillRestartPollsOnly(t *testing.T) {
 }
 
 func TestPeopleBackfillResumedWorkerSendsNothingNew(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -889,6 +909,7 @@ func TestPeopleBackfillResumedWorkerSendsNothingNew(t *testing.T) {
 }
 
 func TestPeopleBackfillApplyGuard(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -955,6 +976,7 @@ func TestPeopleBackfillApplyGuard(t *testing.T) {
 }
 
 func TestPeopleBackfillRefusalIsCountedAndSkipped(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -984,6 +1006,7 @@ func TestPeopleBackfillRefusalIsCountedAndSkipped(t *testing.T) {
 // TestPeopleBackfillNotStartedByPasses: a stored plan and a finished pilot are left alone by a restart,
 // the room-memory pass and the memory pass; nothing reaches the host.
 func TestPeopleBackfillNotStartedByPasses(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1001,7 +1024,7 @@ func TestPeopleBackfillNotStartedByPasses(t *testing.T) {
 	s2.ResumeJobs(t.Context())
 	s2.RunRoomMemory(t.Context())
 	s2.memoryPass(t.Context())
-	time.Sleep(100 * time.Millisecond)
+	pbIdle(t, s2, run.ID)
 	if h.count() != requests {
 		t.Fatalf("passes called the host %d times", h.count()-requests)
 	}
@@ -1018,6 +1041,7 @@ func TestPeopleBackfillNotStartedByPasses(t *testing.T) {
 // budget_usd is the server's cap: $3 by default, at most $6, kept to the cent below; anything malformed,
 // zero, negative or over the ceiling is refused, never replaced by the default.
 func TestPeopleBackfillBudgetInput(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 4)
@@ -1047,6 +1071,7 @@ func TestPeopleBackfillBudgetInput(t *testing.T) {
 // The cap is a total across every run of the server: an earlier run's spend counts against a new plan's
 // pilot, and dry run and status show it next to the cap.
 func TestPeopleBackfillCapIsServerTotal(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1116,6 +1141,7 @@ func TestPeopleBackfillReservesCacheWrites(t *testing.T) {
 // billed: it is charged at its reserved maximum, the pilot stops until the operator goes on, and the
 // operator's resume asks it again under a new reservation; it is never resent by the client.
 func TestPeopleBackfillPilotUnknownSendIsHeld(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1183,6 +1209,7 @@ func TestPeopleBackfillPilotUnknownSendIsHeld(t *testing.T) {
 // A send cut by a crash between its stored intent and its answer is charged at its maximum when the pilot
 // is resumed, then asked again.
 func TestPeopleBackfillPilotIntentSurvivesCrash(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1239,6 +1266,7 @@ func TestPeopleBackfillReservationIsAnUpperBound(t *testing.T) {
 // not a list (null), or plain text is a failed window (billed, sent again up to the attempt limit, then
 // failed), never an applied window with nothing to say; a complete empty list is.
 func TestPeopleBackfillRejectsIncompleteAnswer(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1284,6 +1312,7 @@ func TestPeopleBackfillRejectsIncompleteAnswer(t *testing.T) {
 // A pilot with a failed answer does not pass the gate: it stops (failed) and the run is refused until a
 // resumed pilot has every answer; the cut answer is billed and counted, not taken as an empty window.
 func TestPeopleBackfillFailedPilotDoesNotPass(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1331,6 +1360,7 @@ func TestPeopleBackfillFailedPilotDoesNotPass(t *testing.T) {
 // An all-error pilot (the host answers 500) passes nothing: each request is sent once (no client retry),
 // nothing is charged, and run is refused.
 func TestPeopleBackfillAllErrorPilot(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1355,6 +1385,7 @@ func TestPeopleBackfillAllErrorPilot(t *testing.T) {
 
 // A window one pilot model refused is refused, even when the run's model answered it.
 func TestPeopleBackfillPilotRefusalOfEitherModel(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1401,6 +1432,7 @@ func (h *pbFakeHost) bodies() string {
 // send (in the pilot and in a batch) is caught by the check in the intent transaction, so the window is
 // built again without it. Live lines of the same windows are the control.
 func TestPeopleBackfillDoesNotSendTombstonedText(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1442,7 +1474,7 @@ func TestPeopleBackfillDoesNotSendTombstonedText(t *testing.T) {
 	phase := "pilot"
 	hit := map[string]bool{}
 	var gone, kept []string
-	pbBuilt = func(windowID string) {
+	s.hooks.backfillBuilt = func(windowID string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if hit[phase] {
@@ -1476,7 +1508,6 @@ func TestPeopleBackfillDoesNotSendTombstonedText(t *testing.T) {
 		}
 		gone, kept = append(gone, mina), append(kept, joon)
 	}
-	t.Cleanup(func() { pbBuilt = nil })
 
 	token, _ := pbPiloted(t, s, nil)
 	mu.Lock()
@@ -1563,6 +1594,7 @@ func pbLineOf(prompt, text string) (label, token string) {
 // clipped on its own), and two short messages that reach the meaningful-rune floor together are sent, not
 // skipped. A claim citing the merged line has every observation of it as evidence.
 func TestPeopleBackfillSendsPlannedMergedLines(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1617,6 +1649,7 @@ func TestPeopleBackfillSendsPlannedMergedLines(t *testing.T) {
 // A fact cited from two people's lines is not attributable: Mina only asked, Joon said it. It does not
 // become Mina's self claim with her question as provenance, nor is it split into a claim of each.
 func TestPeopleBackfillMixedAuthorsDoNotBecomeSelf(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1649,6 +1682,7 @@ func TestPeopleBackfillMixedAuthorsDoNotBecomeSelf(t *testing.T) {
 // The link comes from the lines a fact cites: Mina names Joon without a mention, and Joon (an author of
 // the window) only greets. The claim is a name link (reviewed in the pilot), not a mention.
 func TestPeopleBackfillNameLinkFromCitedLines(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1744,6 +1778,7 @@ func pbRecheck(t *testing.T, s *Service, stmt string, args ...any) {
 // by him is shown, even before the stored copy is purged; the purge hook then takes his facts out of the
 // stored answers.
 func TestPeopleBackfillReviewHonorsForget(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1791,6 +1826,7 @@ func TestPeopleBackfillReviewHonorsForget(t *testing.T) {
 // The stored pilot copy goes with a deletion, an edit and a withdrawal, through the hook called in the
 // same transaction.
 func TestPeopleBackfillPilotCopyPurged(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1838,6 +1874,7 @@ func TestPeopleBackfillPilotCopyPurged(t *testing.T) {
 // An answer that arrives after a withdrawal keeps nothing of the withdrawn person: the stored answer goes
 // through the gate in the transaction that stores it.
 func TestPeopleBackfillPilotAnswerAfterWithdrawal(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1869,6 +1906,7 @@ func TestPeopleBackfillPilotAnswerAfterWithdrawal(t *testing.T) {
 // queue, whether the changed line is cited or only context, charged once and with no claim from the
 // stale answer.
 func TestPeopleBackfillRequeuesEditBetweenReadAndApply(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1934,6 +1972,7 @@ func TestPeopleBackfillRequeuesEditBetweenReadAndApply(t *testing.T) {
 // never polls a deleted batch; a failed delete does not stop the run, and leaves the batch marked
 // not cleaned.
 func TestPeopleBackfillRestartsAfterRemoteCleanup(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -1977,7 +2016,7 @@ func TestPeopleBackfillRestartsAfterRemoteCleanup(t *testing.T) {
 	pbConfigure(s2, h, "anthropic")
 	requests := h.count()
 	s2.ResumeJobs(t.Context())
-	time.Sleep(100 * time.Millisecond)
+	pbIdle(t, s2, run.ID)
 	if after, _, _ := store.LoadBackfillRun(s2.Store.Reader(), run.ID); after.State != store.BackfillDone || h.count() != requests {
 		t.Fatalf("after a restart: %s, %d requests", after.State, h.count()-requests)
 	}
@@ -1986,6 +2025,7 @@ func TestPeopleBackfillRestartsAfterRemoteCleanup(t *testing.T) {
 // A batch whose create call ended without an answer may have run. When the operator releases it
 // (requeue_unknown), its windows go out again and its reserved maximum stays charged against the cap.
 func TestPeopleBackfillUnknownSubmissionKeepsReservation(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2026,6 +2066,7 @@ func TestPeopleBackfillUnknownSubmissionKeepsReservation(t *testing.T) {
 // has nothing to send and nothing reaches the host. A later range that overlaps it sends only the new
 // windows.
 func TestPeopleBackfillCompletedPlanDoesNotResend(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2089,6 +2130,7 @@ func TestPeopleBackfillCompletedPlanDoesNotResend(t *testing.T) {
 // send is deleted while the operator reads the pilot, and run with the piloted token keeps the paid
 // answers (no pilot call again) and sends the rest. When a pilot window itself is gone, run refuses.
 func TestPeopleBackfillRunKeepsPilotWhenOnlyOtherWindowsChanged(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2166,6 +2208,7 @@ func TestPeopleBackfillRunKeepsPilotWhenOnlyOtherWindowsChanged(t *testing.T) {
 
 // A busy run refuses a new pilot before an older plan's pilot is superseded: its answers stay.
 func TestPeopleBackfillBusyRefusesBeforeSupersede(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2192,6 +2235,7 @@ func TestPeopleBackfillBusyRefusesBeforeSupersede(t *testing.T) {
 // On a no_sensitive server the backfill's claims are stored pending (nothing in the backfill runs the
 // sensitive-topic check): the dry run says so before anything is paid, and status counts them.
 func TestPeopleBackfillNoSensitiveWarns(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2224,6 +2268,7 @@ func TestPeopleBackfillNoSensitiveWarns(t *testing.T) {
 // included; the possibly billed maximum must stay counted in the server's total, before the new plan is
 // admitted and after the old run is superseded.
 func TestPeopleBackfillSupersedeKeepsCrashReservation(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2317,7 +2362,7 @@ func pbTombstoneThreadOnBuild(t *testing.T, s *Service, armed *atomic.Bool) *ato
 	t.Helper()
 	var done atomic.Bool
 	var mu sync.Mutex // a send built meanwhile waits here until the tombstone is written
-	pbBuilt = func(windowID string) {
+	s.hooks.backfillBuilt = func(windowID string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if !armed.Load() || done.Load() {
@@ -2337,7 +2382,6 @@ func pbTombstoneThreadOnBuild(t *testing.T, s *Service, armed *atomic.Bool) *ato
 		}
 		done.Store(true)
 	}
-	t.Cleanup(func() { pbBuilt = nil })
 	return &done
 }
 
@@ -2346,6 +2390,7 @@ func pbTombstoneThreadOnBuild(t *testing.T, s *Service, armed *atomic.Bool) *ato
 // check made just before the send, on the pilot's standard calls and in a batch, and the dry run plans no
 // window of a deleted thread. The ordinary channel's lines are the control.
 func TestPeopleBackfillDoesNotSendDeletedThread(t *testing.T) {
+	t.Parallel()
 	t.Run("pilot", func(t *testing.T) {
 		h := newPBHost(t)
 		s := pbService(t, h, "anthropic")
@@ -2476,6 +2521,7 @@ func TestPeopleBackfillDoesNotSendDeletedThread(t *testing.T) {
 // hearsay on that topic stays out of the review, even a statement made after the hide by someone else,
 // until the person says it themselves. Their own statement on the topic is the control that shows it again.
 func TestPeopleBackfillReviewKeepsHiddenTopicHidden(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -2546,6 +2592,7 @@ func TestPeopleBackfillReviewKeepsHiddenTopicHidden(t *testing.T) {
 // pilot reviewed: the run refuses with plan_changed (a new pilot is needed) and sends no batch, instead of
 // moving the pilot onto the changed plan and sending the window straight to a batch.
 func TestPeopleBackfillRejectsChangedPilotWithSameWindowID(t *testing.T) {
+	t.Parallel()
 	// deleted: the plan's token changes. edited: an edit alone keeps the token, and the pilot is compared
 	// all the same. edited, plan changed: an edit and a line captured late outside the pilot (the pilot is
 	// moved onto the changed plan only when its windows are the ones reviewed).
@@ -2612,7 +2659,7 @@ func TestPeopleBackfillRejectsChangedPilotWithSameWindowID(t *testing.T) {
 			if res.OK || res.Error.MessageKey != "people_backfill.plan_changed" {
 				t.Fatalf("a run whose pilot window changed under the same id: %+v", res)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pbIdle(t, s, run.ID)
 			if n := len(h.creations()); n != 0 {
 				t.Fatalf("%d batches were sent", n)
 			}
@@ -2684,7 +2731,7 @@ func TestPeopleBackfillRejectsChangedPilotWithSameWindowID(t *testing.T) {
 		if res.OK || res.Error.MessageKey != "people_backfill.plan_changed" {
 			t.Fatalf("continuing a run whose pilot window changed: %+v", res)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pbIdle(t, s, run.ID)
 		if n := len(h.creations()); n != 0 {
 			t.Fatalf("%d batches were sent", n)
 		}
@@ -2696,6 +2743,7 @@ func TestPeopleBackfillRejectsChangedPilotWithSameWindowID(t *testing.T) {
 // one's own (Mina says Joon moved). Charlie's forget-all then has nothing to miss. The control: the
 // plain facts of the same run are stored.
 func TestPeopleBackfillRefusesLiteralKnownName(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)

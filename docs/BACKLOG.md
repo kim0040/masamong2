@@ -81,7 +81,6 @@
 | 20 | 공급자 `finish_reason` 정규화 | 호환 공급자가 `finish_reason`에 긴 글을 돌려주면 호출 장부에 그대로 남을 수 있습니다. 알려진 값만 남기도록 정규화합니다. |
 | 21 | 여러 메시지로 나뉜 답의 기록 | 나뉜 자리는 대화 기록에 줄바꿈 하나로 남습니다. 원래 빈 줄이었으면 빈 줄이 줄고, 띄어쓰기 없는 1,900자 넘는 한 덩어리는 잘린 자리에 줄바꿈이 끼어듭니다(디스코드에 보이는 글은 같음). 원문에서 잘린 자리의 공백을 그대로 되살릴지 검토합니다. |
 | 22 | 가격 목록 갱신의 남은 한계 (v1.11.1) | 두 갱신이 겹치면 먼저 시작한 갱신이 나중에 끝나면서 더 새 가격을 덮어쓸 수 있습니다(v1.10.1부터 있던 순서 문제, 병합과 게시를 한 잠금 안에 묶어야 함). 입력 0원에 출력 가격이 빠진 행은 0/0으로 보여 버려지고 이전 가격이 남습니다(비용을 더 높게 잡는 쪽). |
-| 23 | 시간에 민감한 테스트 | Windows·macOS CI 러너에서 `TestSlowSearchServiceIsPassedOver`, `TestTurnTimeoutStartsAfterTheWait`, `TestSearchHasOneTotalTimeLimit`, `TestPeopleBackfillRejectsChangedPilotWithSameWindowID`가 가끔 시간 제한에 걸립니다(코드 변경 없는 커밋에서도 실패). 측정 대상을 기다리는 방식으로 바꿉니다. |
 
 ## 4. 품질 개선 후보
 
