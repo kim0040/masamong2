@@ -52,6 +52,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `masamong tray` | 메뉴 막대·알림 영역 아이콘 |
 | `masamong autostart on` / `off` | 로그인·부팅 시 자동 시작 |
 | `masamong doctor` | 진단 (키, 공급자, Discord, 권한, 저장소, 시간대). Discord 시작 중에는 READY/RESUMED 전까지 `pending / gateway_connecting`을 표시합니다. 첫 연결을 재시도 중이면 시도 횟수·마지막 오류·다음 시각을 보여 주고, 거절된 토큰 같은 영구 오류는 재시도하지 않습니다. 데이터 폴더 문제는 `data_folder_warnings`와 `data_folder` 확인 필요 항목에 나옵니다. 복원·초기화·업데이트가 끝나지 못한 상태에서 오프라인으로 실행하면 아래의 복구 필드를 보여 줍니다 |
+| `masamong admin open` | 실행 중인 콘솔에 2분 안에 한 번만 로그인할 수 있는 링크 출력. 브라우저를 열거나 마사몽을 켜지는 않습니다(둘 다 하려면 `masamong open`) |
 | `masamong admin token` | 콘솔 로그인 토큰 출력 (데이터 폴더의 `admin/web-token` 파일) |
 | `masamong admin token rotate` | 로그인 토큰을 새로 발급하고 출력. 예전 토큰, 그 토큰이 든 링크, 아직 쓰지 않은 1회용 링크, 콘솔의 모든 로그인이 바로 끊깁니다. 트레이 아이콘과 다른 `masamong` 명령은 새 토큰을 스스로 읽습니다 |
 | `masamong version` | 이 프로그램의 버전(`--version`도 같음). 실행 중인 서비스의 버전은 `masamong status`에 나옴 |

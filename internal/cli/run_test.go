@@ -313,13 +313,6 @@ func TestAdminTokenIsLocalAndNotInDoctor(t *testing.T) {
 	if err := fsutil.VerifyPrivateFile(filepath.Join(dir, "admin", "web-token")); err != nil {
 		t.Fatalf("token file permissions: %v", err)
 	}
-	var open bytes.Buffer
-	if code := Run(ctx, []string{"--data-root", dir, "--output", "json", "admin", "open"}, &open, &errb, false); code != 0 {
-		t.Fatal(open.String())
-	}
-	if !strings.Contains(open.String(), "/login?token="+tok) {
-		t.Fatalf("open url must carry the token: %s", open.String())
-	}
 	var doc bytes.Buffer
 	_ = Run(ctx, []string{"--data-root", dir, "--output", "json", "doctor"}, &doc, &errb, false)
 	if strings.Contains(doc.String(), tok) {

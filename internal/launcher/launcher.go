@@ -121,9 +121,11 @@ type Options struct {
 	DataRoot  string
 	Daemon    string // masamongd path; empty = next to this executable, then $PATH
 	NoBrowser bool
-	Wait      time.Duration
-	Log       io.Writer                         // progress lines for a terminal; nil = silent
-	OnceURL   func(bind string) (string, error) // builds the one-time sign-in link
+	// NoStart only looks for a running service: without one, Open returns ErrNotRunning and touches nothing.
+	NoStart bool
+	Wait    time.Duration
+	Log     io.Writer                         // progress lines for a terminal; nil = silent
+	OnceURL func(bind string) (string, error) // builds the one-time sign-in link
 	// Token reads the console token. It is how Open proves that the recorded address is this data folder's
 	// console before OnceURL builds a link for it; required whenever OnceURL is set.
 	Token func() (string, error)
@@ -148,9 +150,18 @@ func (o Options) say(format string, args ...any) {
 	}
 }
 
+// ErrNotRunning is Open's answer with NoStart when no service holds the data folder.
+var ErrNotRunning = errors.New("masamong is not running")
+
+// errNoAnswer is a service that holds its data folder while its console does not answer.
+var errNoAnswer = errors.New("the service is running but did not answer; wait a moment and try again")
+
 // Open implements the icon click.
 func Open(ctx context.Context, o Options) (Result, error) {
 	res := Result{DataRoot: o.DataRoot}
+	if o.NoStart && !lockHeld(o.DataRoot, "daemon.lock") {
+		return res, ErrNotRunning
+	}
 	if err := fsutil.PrivateDir(o.DataRoot); err != nil {
 		return res, fmt.Errorf("data folder %s: %w", o.DataRoot, err)
 	}
@@ -201,6 +212,9 @@ func Open(ctx context.Context, o Options) (Result, error) {
 				o.say("masamong is already running (%s)", hostPort(bind))
 			}
 		}
+	}
+	if bind == "" && o.NoStart {
+		return res, errNoAnswer
 	}
 	if bind == "" {
 		daemon, err := findDaemon(o.Daemon)

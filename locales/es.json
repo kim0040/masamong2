@@ -57,6 +57,8 @@
   "update.install_failed": "No se pudo instalar la actualización. Puede hacer falta una recuperación de mantenimiento. Los detalles están en el registro del servicio.",
   "discord.check_unreachable": "No se pudo conectar con Discord. Revisa la red e inténtalo de nuevo.",
   "daemon.unreachable": "El servicio de masamong no respondió. Comprueba que esté en marcha e inténtalo de nuevo.",
+  "daemon.open_first": "Masamong no está en marcha. Para iniciarlo y abrir la consola, ejecuta: {command}",
+  "daemon.link_once": "Este enlace funciona una sola vez, durante 2 minutos.",
   "notices.collect_failed": "No se pudo terminar de recopilar los avisos. Los detalles están en el registro del servicio.",
   "tool.http_failed": "{tool} no respondió. Inténtalo de nuevo en un momento.",
   "jobs.retry.ok": "Tarea en cola para reintentar.",

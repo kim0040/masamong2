@@ -479,7 +479,7 @@ func interactiveMode(act string) (tui.Mode, bool) {
 	return "", false
 }
 
-// adminCommand prints the console bootstrap token or login link, or re-issues the token. The token is a
+// adminCommand prints a sign-in link or the console bootstrap token, or re-issues the token. The token is a
 // local secret: it is only ever written to the operator's stdout, never to logs.
 func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr io.Writer, webBuild bool) int {
 	switch act {
@@ -499,6 +499,9 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 			fmt.Fprintf(stderr, "note: %v\n", err)
 		}
 		return writeAdminResult(act, map[string]any{"rotated": true, "token": tok}, opt, stdout, stderr)
+	}
+	if act != "admin.token" {
+		return adminLink(ctx, act, opt, stdout, stderr, webBuild)
 	}
 	var bind string
 	enabled := true
@@ -530,17 +533,55 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	out := map[string]any{"bind": bind, "web_enabled": enabled, "web_build": webBuild}
-	switch act {
-	case "admin.token":
-		out["token"] = tok
-	case "admin.open", "admin.url":
-		out["url"] = web.LoginURL(bind, tok)
-		if !enabled {
-			out["note"] = "admin.web.enabled is false; set it to true in config and restart masamongd"
-		}
+	return writeAdminResult(act, map[string]any{"bind": bind, "web_enabled": enabled, "web_build": webBuild, "token": tok}, opt, stdout, stderr)
+}
+
+// adminLink prints a link that signs in to the running service's console once and expires after two
+// minutes, like the one `masamong open` uses: unlike the token it is worthless in a terminal's scrollback, a
+// screenshot or a pasted log. With no service there is nobody to take the link, so nothing is opened.
+func adminLink(ctx context.Context, act string, opt Options, stdout, stderr io.Writer, webBuild bool) int {
+	req, text := action.Request{Action: act, RequestID: "cli"}, i18n.New()
+	var linkErr error
+	res, err := launcher.Open(ctx, launcher.Options{DataRoot: opt.DataRoot, NoStart: true, NoBrowser: true,
+		OnceURL: func(bind string) (string, error) {
+			link, err := onceLink(opt.DataRoot, bind)
+			linkErr = err
+			return link, err
+		},
+		Token: func() (string, error) { return web.EnsureToken(opt.DataRoot) }})
+	if err == nil {
+		err = linkErr
+	}
+	if errors.Is(err, launcher.ErrNotRunning) {
+		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "daemon.open_first",
+			text.T(opt.Locale, "daemon.open_first", "command", commandFor(opt.DataRoot, "open")), nil))
+	}
+	if err != nil {
+		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "", err.Error(), nil))
+	}
+	out := map[string]any{"bind": res.Bind, "web_enabled": true, "web_build": webBuild, "url": res.URL,
+		"note": text.T(opt.Locale, "daemon.link_once")}
+	if res.Maintenance { // the page that says what to do; it has no sign-in
+		out["maintenance"], out["note"] = true, text.T(opt.Locale, "maintenance.page.title")
 	}
 	return writeAdminResult(act, out, opt, stdout, stderr)
+}
+
+// refuse ends a command that could not run: the reason alone on a terminal, the whole result for a script.
+func refuse(opt Options, stdout, stderr io.Writer, res action.Result) int {
+	if opt.Output != "json" {
+		fmt.Fprintln(stderr, res.Error.Message)
+		return 1
+	}
+	return WriteResult(stdout, opt, res)
+}
+
+// commandFor spells a command that reaches the same data folder when it is typed in this shell.
+func commandFor(dataRoot, command string) string {
+	if filepath.Clean(dataRoot) == filepath.Clean(launcher.DefaultDataRoot()) {
+		return "masamong " + command
+	}
+	return fmt.Sprintf(`masamong --data-root "%s" %s`, dataRoot, command)
 }
 
 // rotateAdminToken re-issues the console sign-in token and returns the new one. A running service

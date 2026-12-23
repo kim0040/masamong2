@@ -17,6 +17,15 @@ import (
 // stopTray is replaced in tests.
 var stopTray = launcher.StopTray
 
+// onceLink makes a link that signs in to the console at bind once, within two minutes.
+func onceLink(dataRoot, bind string) (string, error) {
+	code, err := web.CreateOnce(dataRoot)
+	if err != nil {
+		return "", err
+	}
+	return web.OnceURL(bind, code), nil
+}
+
 // launchCommand runs the commands that manage the service process rather than an instance Action:
 //
 //	open      start (or reuse) the service and open the console, signed in; shows the menu bar icon
@@ -53,13 +62,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 	if root == "" {
 		root = launcher.DefaultDataRoot()
 	}
-	onceURL := func(bind string) (string, error) {
-		code, err := web.CreateOnce(root)
-		if err != nil {
-			return "", err
-		}
-		return web.OnceURL(bind, code), nil
-	}
+	onceURL := func(bind string) (string, error) { return onceLink(root, bind) }
 	token := func() (string, error) { return web.EnsureToken(root) }
 	emit := func(res action.Result, human string) int {
 		if opt.Output == "json" || !stdoutTTY {

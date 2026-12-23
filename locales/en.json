@@ -57,6 +57,8 @@
   "update.install_failed": "Installing the update failed. Maintenance recovery may be needed. The details are in the daemon log.",
   "discord.check_unreachable": "Discord could not be reached. Check the network and try again.",
   "daemon.unreachable": "The masamong service did not answer. Check that it is running and try again.",
+  "daemon.open_first": "Masamong is not running. To start it and open the console, run: {command}",
+  "daemon.link_once": "This link works once, within 2 minutes.",
   "notices.collect_failed": "Collecting the notices did not finish. The details are in the daemon log.",
   "tool.http_failed": "{tool} did not answer. Try again in a moment.",
   "jobs.retry.ok": "Job queued for retry.",

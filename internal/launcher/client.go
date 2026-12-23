@@ -229,7 +229,7 @@ func Stop(ctx context.Context, dataRoot, token, via string) (bool, error) {
 	if err != nil {
 		if Running(dataRoot, "daemon.lock") {
 			// busy or starting up, not gone: its record is not stale, and it must not be deleted
-			return false, errors.New("the service is running but did not answer; wait a moment and try again")
+			return false, errNoAnswer
 		}
 		RemoveInfo(dataRoot) // stale record
 		return false, nil

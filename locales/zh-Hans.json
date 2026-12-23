@@ -57,6 +57,8 @@
   "update.install_failed": "安装更新失败。可能需要执行维护恢复。详情请查看服务日志。",
   "discord.check_unreachable": "无法连接到 Discord。请检查网络后重试。",
   "daemon.unreachable": "masamong 服务没有响应。请确认它正在运行后重试。",
+  "daemon.open_first": "Masamong 没有在运行。要启动它并打开控制台，请运行：{command}",
+  "daemon.link_once": "此链接在 2 分钟内有效，且只能使用一次。",
   "notices.collect_failed": "未能完成通知的收集。详情请查看服务日志。",
   "tool.http_failed": "{tool}没有响应。请稍后重试。",
   "jobs.retry.ok": "任务已加入重试队列。",

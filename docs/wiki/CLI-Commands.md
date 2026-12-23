@@ -52,6 +52,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `masamong tray` | Menu bar / notification area icon |
 | `masamong autostart on` / `off` | Start at login and boot |
 | `masamong doctor` | Diagnostics (keys, providers, Discord, permissions, storage, time zones). During Discord startup it reports `pending / gateway_connecting` until READY/RESUMED; while the first connection is being retried it includes the attempt count, last error and next try, and permanent failures such as a rejected token stop retrying. Data-folder warnings appear as `data_folder_warnings` and a `data_folder` attention item. Offline, with a restore, reset or update waiting to finish, it shows the maintenance fields below |
+| `masamong admin open` | Print a link that signs in to the running console once, within 2 minutes. It opens no browser and starts nothing; `masamong open` does both |
 | `masamong admin token` | Print the console sign-in token (the file `admin/web-token` in the data folder) |
 | `masamong admin token rotate` | Issue a new sign-in token and print it. The old token, links that carry it, unused one-time links and every console sign-in stop working at once; the tray icon and other `masamong` commands read the new token by themselves |
 | `masamong version` | The version of this program (`--version` too). `masamong status` shows the version of the running service |
