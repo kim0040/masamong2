@@ -244,6 +244,52 @@ func TestAResetOrUpdateGivenUpWhileABackupRunsDoesNotHappenLater(t *testing.T) {
 	}
 }
 
+// The reset's own backup can take many minutes as well. Whoever gives up in the meantime, or stops the service, keeps
+// the instance, and the backup besides.
+func TestAResetGivenUpDuringItsBackupErasesNothing(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	for _, point := range []string{"backup:snapshot", "backup:check"} {
+		s, _ := deliveryService(t)
+		s.Daemon = true
+		stop := stopBackupsAt(t, s, point)
+		ctx, giveUp := context.WithCancel(context.Background())
+		reset := ask(ctx, s, t, "instance.reset", map[string]any{"confirm": "reset"})
+		stop.wait(t, point)
+		var closed chan error
+		if point == "backup:snapshot" {
+			giveUp()
+			stop.goOn(t, nil)
+		} else { // the request is still there, and the service ends
+			closed = make(chan error, 1)
+			go func() { closed <- s.Close() }()
+		}
+		if r := answer(t, "instance.reset", reset, 30*time.Second); r.OK || r.Error.MessageKey != "reset.failed" {
+			t.Errorf("given up at %s: %+v %+v", point, r.Output, r.Error)
+		}
+		giveUp()
+		if closed != nil {
+			if err := <-closed; err != nil {
+				t.Error(err)
+			}
+		}
+		select {
+		case l := <-s.LifecycleRequests():
+			t.Errorf("given up at %s: the service is asked to %s", point, l)
+		default:
+		}
+		if maintenanceNeeded(s.DataRoot) {
+			t.Errorf("given up at %s: the next start would erase the instance", point)
+		}
+		kept, err := filepath.Glob(filepath.Join(s.backupDir(), "backup-*-"+backupPreReset))
+		if err != nil || len(kept) != 1 {
+			t.Fatalf("given up at %s: the backups are %v %v", point, kept, err)
+		}
+		if _, err := verifyBackupDir(kept[0]); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // The check of a large backup takes minutes. A console that was closed, or a proxy that gave up, used to end
 // it, and a good backup was then reported as one that failed its check.
 func TestACheckGoesOnWhenItsRequestEnds(t *testing.T) {

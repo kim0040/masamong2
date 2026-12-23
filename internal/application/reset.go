@@ -88,6 +88,11 @@ func (s *Service) instanceReset(ctx context.Context, req action.Request) action.
 	if err := validateMaintenance(&j); err != nil {
 		return s.failErr(req, errcode.IO, "reset.failed", err, nil)
 	}
+	// The backup can take many minutes, and nobody may find the instance erased who closed the page or stopped the
+	// service in the meantime. The backup is whole and stays.
+	if s.closedOn(ctx) {
+		return s.failErr(req, errcode.IO, "reset.failed", errors.New("the request ended before the reset was staged"), nil)
+	}
 	if err := saveMaintenance(filepath.Join(s.DataRoot, maintenancePending), &j, "requested"); err != nil {
 		return s.failErr(req, errcode.IO, "reset.failed", err, nil)
 	}
