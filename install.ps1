@@ -200,6 +200,16 @@ function Invoke-Masamong([string]$Exe, [string[]]$Arguments) {
   return $out
 }
 
+# Runs the new program once to prove that it starts on this computer. It is asked with a data folder that
+# does not exist: an older release opens the default one for this question, and a program that is not
+# installed yet must not migrate the live database.
+function Assert-ProgramRuns([string]$Exe, [string]$ScratchDir) {
+  $previous = $env:MASAMONG_DATA_ROOT
+  $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
+  try { $null = Invoke-Masamong $Exe @('--output', 'json', 'version') }
+  finally { $env:MASAMONG_DATA_ROOT = $previous }
+}
+
 function Get-InstalledProcesses([string]$CliPath, [string]$DaemonPath) {
   $cliFull = Normalize-PathEntry $CliPath
   $daemonFull = Normalize-PathEntry $DaemonPath
@@ -663,7 +673,7 @@ try {
   foreach ($exe in @($cliSource, $daemonSource)) {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected installer input is missing: $exe" }
   }
-  $null = Invoke-Masamong $cliSource @('--output', 'json', 'version')
+  Assert-ProgramRuns $cliSource $tmp
 
   # Everything that can fail without touching the running install happens before it is stopped: the
   # folder is proven writable and the new programs/notices are staged beside the old ones.

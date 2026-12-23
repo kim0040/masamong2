@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -16,6 +17,8 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/catalog"
+	"masamong/internal/config"
+	"masamong/internal/errcode"
 	"masamong/internal/hostprofile"
 	"masamong/internal/i18n"
 	"masamong/internal/launcher"
@@ -31,7 +34,7 @@ type Options struct {
 	Interactive   bool // -i: live TUI for doctor / jobs watch when stdout is a TTY
 	Locale        string
 	WebBuild      bool
-	Usage         bool   // no command, `help` or --help: a terminal gets the usage text
+	Usage         bool   // no command, `help` or --help: the usage text, or help.version with --output json
 	File          string // stats export --file: where the weekly statistics file is written
 }
 
@@ -103,6 +106,12 @@ func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
 	}
 	if len(positional) > 1 && positional[0] == "connect" {
 		kv["host"] = positional[1]
+	}
+	// on its own `--version` asks for this program's version; after a command it is that command's input
+	// (updates notes --version 1.2.3)
+	if len(positional) == 0 && kv["version"] == true {
+		delete(kv, "version")
+		positional = []string{"version"}
 	}
 	// `masamong autostart on|off` is the short form of `autostart set --enabled true|false`
 	if len(positional) == 2 && positional[0] == "autostart" && (positional[1] == "on" || positional[1] == "off") {
@@ -332,23 +341,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	if strings.HasPrefix(act, "launcher.") {
 		return launchCommand(ctx, act, opt, input, stdout, stderr, stdoutTTY)
 	}
+	askedJSON := opt.Output == "json"
 	opt.Output = DecideOutput(opt, stdoutTTY)
-	if opt.Output != "json" {
-		if opt.Usage {
-			fmt.Fprint(stdout, usageText())
-			return 0
-		}
-		if !strings.HasPrefix(act, "admin.") && !knownAction(act) {
-			unknownCommand(stderr, act)
-			return 2
-		}
-	}
 	if opt.DataRoot == "" {
 		// the same folder `masamong open` uses, so every command reaches the instance the console shows
 		opt.DataRoot = launcher.DefaultDataRoot()
-		if _, err := os.Stat(opt.DataRoot); err != nil && act == "help.version" {
-			return WriteResult(stdout, opt, action.Result{OK: true, Action: act, Output: map[string]any{"name": "masamong", "version": application.Version, "web_build": webBuild}})
-		}
+	}
+	if code, answered := selfAnswer(act, opt, askedJSON, webBuild, stdout, stderr); answered {
+		return code
 	}
 	if strings.HasPrefix(act, "admin.") {
 		return adminCommand(ctx, act, opt, stdout, stderr, webBuild)
@@ -402,6 +402,45 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	return WriteResult(stdout, opt, res)
 }
 
+// selfAnswer handles what this program knows without an instance: its usage text, its own version, and
+// that it has no such command. It runs before anything opens or creates a data folder. An update asks the
+// new program for its version while the old service runs on the default folder, and the installers ask
+// before they install: routed to that folder, the old service would answer with its version, or a program
+// that is not installed yet would migrate the live database.
+func selfAnswer(act string, opt Options, askedJSON, webBuild bool, stdout, stderr io.Writer) (code int, answered bool) {
+	req := action.Request{Action: act, RequestID: "cli"}
+	if opt.Usage && !askedJSON {
+		fmt.Fprint(stdout, usageText())
+		return 0, true
+	}
+	if act == "help.version" {
+		return WriteResult(stdout, opt, action.OK(req, map[string]any{"name": "masamong", "version": application.Version, "web_build": webBuild})), true
+	}
+	if strings.HasPrefix(act, "admin.") || knownAction(act) {
+		return 0, false
+	}
+	if opt.Output != "json" {
+		unknownCommand(stderr, act)
+		return 2, true
+	}
+	if operatorTool(opt.DataRoot, act) {
+		return 0, false
+	}
+	return WriteResult(stdout, opt, action.Fail(req, errcode.ActionUnknown, "action.unknown",
+		i18n.New().T(opt.Locale, "action.unknown"), map[string]any{"action": act})), true
+}
+
+// operatorTool reports whether act is a tool the operator defined (tools.<id>.http): an Action without a
+// catalog entry, which scripts call by its name. Only the configuration file is read.
+func operatorTool(dataRoot, act string) bool {
+	raw, err := os.ReadFile(filepath.Join(dataRoot, "config.yaml"))
+	if err != nil {
+		return false
+	}
+	doc, _, err := config.ParseCommitted(raw)
+	return err == nil && doc.Tools[act].HTTP != nil
+}
+
 // configFileInput reads `config diff|validate|apply --file` here, in the invoking shell, and sends the
 // document as yaml: the config Actions take no path, so neither the console nor this command makes the
 // service open a file.
@@ -443,6 +482,12 @@ func interactiveMode(act string) (tui.Mode, bool) {
 // adminCommand prints the console bootstrap token or login link, or re-issues the token. The token is a
 // local secret: it is only ever written to the operator's stdout, never to logs.
 func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr io.Writer, webBuild bool) int {
+	switch act {
+	case "admin.token", "admin.token.rotate", "admin.open", "admin.url":
+	default: // before anything is opened
+		fmt.Fprintln(stderr, "masamong admin: use `admin token`, `admin token rotate` or `admin open`")
+		return 2
+	}
 	if act == "admin.token.rotate" {
 		tok, err := rotateAdminToken(ctx, opt.DataRoot)
 		if tok == "" {
@@ -494,9 +539,6 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 		if !enabled {
 			out["note"] = "admin.web.enabled is false; set it to true in config and restart masamongd"
 		}
-	default:
-		fmt.Fprintln(stderr, "masamong admin: use `admin token`, `admin token rotate` or `admin open`")
-		return 2
 	}
 	return writeAdminResult(act, out, opt, stdout, stderr)
 }

@@ -203,6 +203,31 @@ try {
     Check (-not (Test-Path (Join-Path $successDir 'masamong.exe.old'))) 'successful health checks allow old executable backups to be removed'
     Restore-UserPath $beforePath $beforeProcessPath
 
+    # --- the check of the new program stays away from the data folder that is in use ---
+    $seenRoots = New-Object 'System.Collections.Generic.List[string]'
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestSeenRoots.Add([string]$env:MASAMONG_DATA_ROOT)
+      if ($script:installTestCheckFails) { throw 'the program does not start' }
+      return '{"ok":true}'
+    }
+    $script:installTestSeenRoots = $seenRoots
+    $liveRoot = Join-Path $tmp 'live-root'
+    New-Item -ItemType Directory -Path $liveRoot | Out-Null
+    $env:MASAMONG_DATA_ROOT = $liveRoot
+    $script:installTestCheckFails = $false
+    Assert-ProgramRuns 'masamong.exe' $tmp
+    Check ($seenRoots.Count -eq 1 -and $seenRoots[0] -ne $liveRoot -and -not (Test-Path -LiteralPath $seenRoots[0])) 'the new program is checked with a data folder that does not exist'
+    Check ($env:MASAMONG_DATA_ROOT -eq $liveRoot) 'the data folder variable is restored after the check'
+    $script:installTestCheckFails = $true
+    $checkFailed = $false
+    try { Assert-ProgramRuns 'masamong.exe' $tmp } catch { $checkFailed = $true }
+    Check ($checkFailed -and $env:MASAMONG_DATA_ROOT -eq $liveRoot) 'a program that does not start fails the check and the variable is restored'
+    Remove-Item Env:MASAMONG_DATA_ROOT
+    $script:installTestCheckFails = $false
+    Assert-ProgramRuns 'masamong.exe' $tmp
+    Check (-not (Test-Path Env:MASAMONG_DATA_ROOT)) 'a variable that was not set is not left behind'
+
     # --- FA-04: two custom roots are both stopped and restarted with --data-root ---
     $multiDir = Join-Path $tmp 'transaction-two-roots'
     New-Item -ItemType Directory -Path $multiDir | Out-Null

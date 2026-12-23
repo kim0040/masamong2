@@ -132,7 +132,9 @@ else
 	done
 fi
 
-"$tmp/masamong" version --output json >/dev/null 2>&1 || die "the new masamong does not run on this computer"
+# asked with a data folder that does not exist: an older release opens the default one for this question,
+# and a program that is not installed yet must not migrate the live database
+MASAMONG_DATA_ROOT="$tmp/no-data" "$tmp/masamong" version --output json >/dev/null 2>&1 || die "the new masamong does not run on this computer"
 
 # an update keeps the running service alive: new files replace the old ones by rename, then it restarts
 running=0

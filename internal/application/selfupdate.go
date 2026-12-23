@@ -622,6 +622,10 @@ func stageBinaries(ctx context.Context, dir string, files map[string][]byte, ver
 	return staged, nil
 }
 
+// verifyStaged checks that both programs run on this computer as version. They are pointed at a data folder
+// that does not exist: this service runs on the default one, and a command line that looks there passes
+// the question on to this service and repeats the old version (or opens the live database with a program
+// that is not installed yet).
 func verifyStaged(ctx context.Context, staged map[string]string, version string) error {
 	for _, base := range []string{"masamong", "masamongd"} {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -629,7 +633,10 @@ func verifyStaged(ctx context.Context, staged map[string]string, version string)
 		if base == "masamongd" {
 			args = []string{"--version"}
 		}
-		raw, err := exec.CommandContext(cctx, staged[exeName(base)], args...).Output()
+		program := staged[exeName(base)]
+		cmd := exec.CommandContext(cctx, program, args...)
+		cmd.Env = append(os.Environ(), "MASAMONG_DATA_ROOT="+program+".no-data")
+		raw, err := cmd.Output()
 		cancel()
 		var v struct {
 			Output struct {

@@ -4,7 +4,7 @@
 
 `masamong` 하나로 서비스 관리와 모든 기능을 다룹니다. 콘솔에서 하는 모든 일은 명령줄로도 할 수 있습니다.
 
-터미널에서 `masamong`만 치거나 `masamong help`(`--help`)를 치면 자주 쓰는 명령과 명령 그룹 목록이 나옵니다. 없는 명령을 치면 가장 비슷한 명령을 알려 줍니다(`masamong staus` → `masamong status`). `--output json`이나 파이프에서는 예전처럼 JSON 결과(`help.version`, `ACTION_UNKNOWN`)를 돌려줍니다.
+`masamong`만 치거나 `masamong help`(`--help`)를 치면 자주 쓰는 명령과 명령 그룹 목록이 나옵니다. 파이프에서도 같습니다. `--output json`을 붙이면 대신 JSON 결과(`help.version`)를 돌려줍니다. 없는 명령을 치면 가장 비슷한 명령을 알려 줍니다(`masamong staus` → `masamong status`). 파이프나 `--output json`에서는 JSON 오류 `ACTION_UNKNOWN`을 돌려줍니다. 이 명령들과 `masamong version`은 데이터 폴더를 열거나 만들지 않습니다.
 
 ## 공통 옵션
 
@@ -54,7 +54,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `masamong doctor` | 진단 (키, 공급자, Discord, 권한, 저장소, 시간대). Discord 시작 중에는 READY/RESUMED 전까지 `pending / gateway_connecting`을 표시합니다. 첫 연결을 재시도 중이면 시도 횟수·마지막 오류·다음 시각을 보여 주고, 거절된 토큰 같은 영구 오류는 재시도하지 않습니다. 데이터 폴더 문제는 `data_folder_warnings`와 `data_folder` 확인 필요 항목에 나옵니다. 복원·초기화·업데이트가 끝나지 못한 상태에서 오프라인으로 실행하면 아래의 복구 필드를 보여 줍니다 |
 | `masamong admin token` | 콘솔 로그인 토큰 출력 (데이터 폴더의 `admin/web-token` 파일) |
 | `masamong admin token rotate` | 로그인 토큰을 새로 발급하고 출력. 예전 토큰, 그 토큰이 든 링크, 아직 쓰지 않은 1회용 링크, 콘솔의 모든 로그인이 바로 끊깁니다. 트레이 아이콘과 다른 `masamong` 명령은 새 토큰을 스스로 읽습니다 |
-| `masamong version` | 버전 |
+| `masamong version` | 이 프로그램의 버전(`--version`도 같음). 실행 중인 서비스의 버전은 `masamong status`에 나옴 |
 | `masamong runtime pause` | 모든 채널 답변 일시 중지 (`--paused false`로 재개, `--scope guild/channel`로 일부만) |
 | `masamong runtime status` | 실행 상태. 유지보수 모드의 JSON에는 `maintenance:true`와 한 줄 `message`가 들어가고, 일반 출력도 같은 문구를 보여 줌 |
 | `masamong runtime logs` | 최근 로그 |
