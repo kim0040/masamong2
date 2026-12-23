@@ -168,3 +168,9 @@ test('an empty required box of a tool’s test form is marked and focused, and t
   assert.match(setup, /invalid=\{badID\.channel && !!idErr\}/)
   assert.doesNotMatch(setup, /invalid=\{!!idErr\}/)
 })
+
+test('a popover that would run off a narrow window is moved inside it', () => {
+  const src = file('components/Popover.svelte')
+  assert.match(src, /Math\.max\(12, Math\.min\(left, document\.documentElement\.clientWidth - 12 - panel\.offsetWidth\)\)/)
+  assert.match(src, /new ResizeObserver\(keepInside\)/)
+})

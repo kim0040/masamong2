@@ -19,6 +19,29 @@
     const to = e.relatedTarget as Node | null
     if (open && to && !root?.contains(to)) close(false)
   }
+  // A panel hangs from its button, which on a narrow screen is often not at the edge: one that would run off the
+  // window is moved in. Measured by offsets, which the opening animation does not change.
+  function keepInside() {
+    if (!panel || !root) return
+    panel.style.left = panel.style.right = ''
+    const at = root.getBoundingClientRect().left
+    const left = at + panel.offsetLeft
+    const to = Math.max(12, Math.min(left, document.documentElement.clientWidth - 12 - panel.offsetWidth))
+    if (Math.abs(to - left) < 1) return
+    panel.style.left = `${to - at}px`
+    panel.style.right = 'auto'
+  }
+  $effect(() => {
+    if (!open || !panel) return
+    const watch = new ResizeObserver(keepInside) // its content can arrive after it opens
+    watch.observe(panel)
+    window.addEventListener('resize', keepInside)
+    keepInside()
+    return () => {
+      watch.disconnect()
+      window.removeEventListener('resize', keepInside)
+    }
+  })
   $effect(() => {
     if (!open) return
     queueMicrotask(() => (panel?.querySelector('button,[href],input,select,[tabindex="0"]') as HTMLElement | null)?.focus())
