@@ -179,6 +179,7 @@ test('the dashboard snapshot after a change is newer than the change', async () 
 
 const heard = []
 const resources = () => loadLib('resource.svelte.ts', [
+  ["import { untrack } from 'svelte'", 'const untrack = (fn) => fn()'],
   ["import { call, canLoadProtectedActions, session, type ActionError, type ActionResult } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a), canLoadProtectedActions = () => true, session = {}'],
   ["import { onLive } from './live.svelte'", 'const onLive = (kinds, fn) => { globalThis.__heard.push(fn); return () => {} }'],
   ["import { latest, sharedLoads, type SharedLoads } from './seqload'", 'const latest = globalThis.__latest, sharedLoads = globalThis.__sharedLoads'],

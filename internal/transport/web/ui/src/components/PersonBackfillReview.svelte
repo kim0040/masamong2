@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { has, t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { latest } from '../lib/seqload'
@@ -24,7 +25,7 @@
       : { loading: false, error: r.error?.message ?? t('common.failed'), available: true, dropped: 0, items: [] }
   }
   $effect(() => {
-    if (open) void load()
+    if (open) untrack(() => void load())
   })
   const groups = $derived(groupReview(view?.items))
   const kind = (k: string | undefined) => (k && has(`pm.kind.${k}`) ? t(`pm.kind.${k}`) : (k ?? ''))

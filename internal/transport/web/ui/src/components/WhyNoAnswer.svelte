@@ -1,6 +1,7 @@
 <script lang="ts">
   // "Why no answer?": what keeps the bot silent in one room (channels.why), each reason with the place where it is
   // changed. It judges the room; the last line says that it cannot judge one message.
+  import { untrack } from 'svelte'
   import { t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { latest } from '../lib/seqload'
@@ -26,7 +27,8 @@
     else error = r.error?.message ?? ''
   }
   $effect(() => {
-    if (open) void load(guild, channel)
+    const [on, g, c] = [open, guild, channel]
+    if (on) untrack(() => void load(g, c))
   })
   const blocking = $derived((gates ?? []).filter((w) => w.blocks))
   const notes = $derived((gates ?? []).filter((w) => !w.blocks))

@@ -1,6 +1,7 @@
 // Cached Action reads (stale-while-revalidate): returning to a page shows the last data instantly and
 // refreshes in the background, so navigation never flashes an empty screen. Parts of the screen that show the
 // same Action with the same input share one request.
+import { untrack } from 'svelte'
 import { call, canLoadProtectedActions, session, type ActionError, type ActionResult } from './api.svelte'
 import { onLive } from './live.svelte'
 import { latest, sharedLoads, type SharedLoads } from './seqload'
@@ -67,8 +68,11 @@ export function resource<T = any>(action: string, input: () => Record<string, un
     }
   }
   $effect(() => {
-    input() // track reactive inputs
-    void load('join')
+    // What it asks for and whether it may ask decide when it loads. Loading itself looks at s.data: were that seen
+    // here, the first answer would start a second load of the same thing.
+    canLoadProtectedActions(session.value)
+    input()
+    untrack(() => void load('join'))
   })
   $effect(() => {
     if (!opts.live?.length) return

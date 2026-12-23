@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { brand } from 'virtual:brand'
   import { useTitle } from '../lib/title.svelte'
   import { fly } from 'svelte/transition'
@@ -129,7 +129,8 @@
     }
   }
   $effect(() => {
-    void refresh()
+    canLoadProtectedActions(session.value) // after signing in; nothing else read on the way loads it again
+    untrack(() => void refresh())
   })
   // the bot came online, or was invited to a server: the rooms to pick from changed
   onDestroy(onLive(['discord'], () => void refresh()))
