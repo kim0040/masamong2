@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -168,6 +169,130 @@ func TestADeletionThatAlwaysFailsHoldsBackNoOtherRoom(t *testing.T) {
 	}
 	if deletions != 3 {
 		t.Errorf("the deletion was tried %d times in 3 passes", deletions)
+	}
+	if names := reconciliationNames(t, dir); len(names) != 2 {
+		t.Errorf("waiting: %v, want the deletion and the edit of its message", names)
+	}
+}
+
+// Deletions that are refused for good keep nothing behind them waiting, however many they are.
+func TestRefusedDeletionsHoldBackNoOtherDeletion(t *testing.T) {
+	t.Parallel()
+	g, dir := reconciliationTestGateway(t)
+	const refused = 200
+	var applied []string
+	g.messageEventApply = func(e messageReconciliation) error {
+		if strings.HasPrefix(e.MessageIDs[0], "refused-") {
+			return errors.New("refused for good")
+		}
+		applied = append(applied, e.MessageIDs[0])
+		return nil
+	}
+	queueChanges(t, g, deletionOf("c", "gone-1")) // one before and one after them, in whatever order the folder is listed
+	for i := range refused {
+		queueChanges(t, g, deletionOf("c", fmt.Sprint("refused-", i)))
+	}
+	for range refused/reconciliationPassFailures + 1 { // each of them has failed then
+		if err := g.reconciler().drainMessageReconciliation(); err == nil {
+			t.Fatal("a pass in which deletions failed says that nothing is left to do")
+		}
+	}
+	queueChanges(t, g, deletionOf("c", "gone-2"), editOf("c", "changed", "new words"))
+	if err := g.reconciler().drainMessageReconciliation(); err == nil {
+		t.Fatal("a pass in which deletions failed says that nothing is left to do")
+	}
+	slices.Sort(applied)
+	if want := []string{"changed", "gone-1", "gone-2"}; !slices.Equal(applied, want) {
+		t.Errorf("applied %q, want %q", applied, want)
+	}
+	if n := len(reconciliationNames(t, dir)); n != refused {
+		t.Errorf("%d changes wait, want the %d refused ones", n, refused)
+	}
+}
+
+// Each change that failed has a next try of its own, which comes later each time. One that always fails does not slow
+// down another, and is not tried more often for it either.
+func TestEachFailedChangeHasItsOwnNextTry(t *testing.T) {
+	t.Parallel()
+	g, dir := reconciliationTestGateway(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g.recon.ctx = ctx
+	g.recon.wake = make(chan struct{}, 1)
+	g.recon.jitter = func(d time.Duration) time.Duration { return d }
+	tries := map[string]int{}
+	g.messageEventApply = func(e messageReconciliation) error {
+		id := e.MessageIDs[0]
+		if tries[id]++; id == "refused" || tries[id] < 3 {
+			return errors.New("not now")
+		}
+		return nil
+	}
+	queueChanges(t, g, deletionOf("c", "refused"))
+	var waits []time.Duration
+	g.recon.wait = func(_ context.Context, d time.Duration) bool { // the time passes at once
+		if waits = append(waits, d); len(waits) == 4 {
+			queueChanges(t, g, deletionOf("c", "gone"))
+		}
+		return len(waits) < 7
+	}
+	g.reconciler().runReconciliationDrain(ctx)
+	var seconds []int
+	for _, w := range waits {
+		seconds = append(seconds, int(w/time.Second))
+	}
+	if want := []int{5, 10, 20, 40, 5, 10, 65}; !slices.Equal(seconds, want) {
+		t.Errorf("the drain waits %v seconds, want %v", seconds, want)
+	}
+	if want := map[string]int{"refused": 5, "gone": 3}; !maps.Equal(tries, want) {
+		t.Errorf("tried %v, want %v", tries, want)
+	}
+	if names := reconciliationNames(t, dir); len(names) != 1 {
+		t.Errorf("waiting: %v, want the refused deletion", names)
+	}
+}
+
+// While the drain waits for the next try of a deletion, an edit that is put aside goes on after a few seconds, unless it is
+// one of the deleted message.
+func TestAnEditGoesOnWhileADeletionWaitsForItsNextTry(t *testing.T) {
+	t.Parallel()
+	g, dir := reconciliationTestGateway(t)
+	var mu sync.Mutex
+	var applied []string
+	refused := 0
+	g.messageEventApply = func(e messageReconciliation) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if e.Operation == "delete" {
+			refused++
+			return errors.New("refused for good")
+		}
+		applied = append(applied, e.MessageIDs[0])
+		return nil
+	}
+	g.recon.wake, g.recon.edits = make(chan struct{}, 1), make(chan struct{}, 1)
+	g.recon.wait = nil // the real one
+	waiting := make(chan struct{})
+	passes := 0
+	g.recon.jitter = func(time.Duration) time.Duration {
+		if passes++; passes < 5 {
+			return 0
+		}
+		if passes == 5 {
+			close(waiting)
+		}
+		return time.Hour
+	}
+	queueChanges(t, g, deletionOf("c", "gone"))
+	g.startReconciliationDrain(context.Background())
+	t.Cleanup(func() { g.Wait(10 * time.Second) })
+	<-waiting
+	queueChanges(t, g, editOf("c", "gone", "too late"), editOf("c", "changed", "new words"))
+	testutil.WaitFor(t, 3*reconciliationDrainInitial, "the edit", func() bool { mu.Lock(); defer mu.Unlock(); return len(applied) > 0 })
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(applied, []string{"changed"}) || refused != 5 {
+		t.Errorf("applied %q, and the deletion was tried %d times, want only the edit of the other message and 5 tries", applied, refused)
 	}
 	if names := reconciliationNames(t, dir); len(names) != 2 {
 		t.Errorf("waiting: %v, want the deletion and the edit of its message", names)

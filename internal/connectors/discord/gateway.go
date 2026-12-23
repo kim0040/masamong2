@@ -171,7 +171,7 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 	// console must not wait on a store that may be slow or still failing, and the connection waits a moment
 	// only (startConnect).
 	g.recon.pending.Store(true)
-	g.recon.wake = make(chan struct{}, 1)
+	g.recon.wake, g.recon.edits = make(chan struct{}, 1), make(chan struct{}, 1)
 	g.startReconciliationDrain(ctx)
 	g.merge.fire = g.answerHeld
 	g.merge.forget = g.forgetFollow

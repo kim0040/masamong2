@@ -2,6 +2,7 @@ package discord
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -47,9 +48,16 @@ var errReconciliationFormat = errors.New("discord: invalid reconciliation array 
 // errEditWaits leaves a queued edit where it is: a delete of its message is still waiting.
 var errEditWaits = errors.New("discord: a delete of the message is waiting")
 
+// errChangesWait ends a pass that tried all it could: what is left has failed, and each change has its own next try.
+var errChangesWait = errors.New("discord: message changes that failed wait for their next try")
+
+// errStoreDown ends a pass after reconciliationPassFailures.
+var errStoreDown = errors.New("discord: the store takes no message changes")
+
 const (
-	// The background drain retries a failing store with this growing wait, so a store that stays down
-	// costs a few attempts an hour instead of a pass over the whole queue every few seconds.
+	// A change that failed waits for its own next try, and the background drain for a store that is down, with this
+	// growing wait: a store that stays down costs a few attempts an hour instead of a pass over the whole queue every
+	// few seconds.
 	reconciliationDrainInitial = 5 * time.Second
 	reconciliationDrainMax     = 5 * time.Minute
 	// A pass gives up after this many failures in a row: the store is most likely down, and every
@@ -88,16 +96,22 @@ type messageReconciler struct {
 	editOrderMu sync.Mutex
 	// seq names delete files; pending is true while a deferred change may be on disk (so a delete that
 	// succeeds knows to look for edits it supersedes); wake tells the background drain a delete or an idle
-	// queue needs work (nil in tests that drain by hand).
+	// queue needs work, and edits that an edit was put aside while it waits for a next try (nil in tests that
+	// drain by hand).
 	seq        atomic.Uint64
 	pending    atomic.Bool
 	blocked    atomic.Int64
 	legacy     atomic.Bool
-	deletes    waitingDeletes // guarded by mu
-	stateReady bool           // guarded by mu
-	blockedLog time.Time      // guarded by mu
+	deletes    waitingDeletes         // guarded by mu
+	stateReady bool                   // guarded by mu
+	blockedLog time.Time              // guarded by mu
+	retries    map[string]changeRetry // guarded by mu; the changes that failed, by their file
 	wake       chan struct{}
+	edits      chan struct{}
 	backingOff atomic.Bool
+	// passAt is the time of the running pass: it leaves out what is to be tried again later than that. The background
+	// drain sets it, and gives what failed its next try; when a test drains by hand, nothing waits.
+	passAt time.Time
 	// ctx, cancel, done and firstPass belong to the background drain; the gateway sets and reads them under its
 	// work admission lock (startReconciliationDrain, Wait, shutdown). firstPass is closed when the pass over what
 	// an earlier run left behind has ended.
@@ -113,6 +127,12 @@ type messageReconciler struct {
 	read         func(string) ([]byte, error)              // nil reads the queued file
 	legacyStep   func(int)                                 // pauses migration before a record is queued
 	legacyReader func(io.Reader) io.Reader                 // observes legacy scans and injects decoder read failures
+}
+
+// changeRetry is when a queued change that failed is tried again. It is not kept over a restart, which tries everything.
+type changeRetry struct {
+	failures int
+	at       time.Time // zero until the drain has planned it
 }
 
 // waitingDeletes knows which messages the queued deletes name, so that an edit can be told apart from them without
@@ -324,10 +344,14 @@ func (r *messageReconciler) queueMessageReconciliation(event messageReconciliati
 
 func (r *messageReconciler) queueLocked(event messageReconciliation) error {
 	err := r.queueNamedLocked(event, "")
-	if err == nil && (event.Operation == "delete" || !r.backingOff.Load()) {
+	switch {
+	case err != nil:
+	case event.Operation == "delete" || !r.backingOff.Load():
 		// Deletes can make progress despite a privacy blocker. More edits cannot repair a failed
 		// store, but the first deferral must still wake a drain sleeping on an empty queue.
-		r.wakeReconciliation()
+		signal(r.wake)
+	default:
+		signal(r.edits)
 	}
 	return err
 }
@@ -349,6 +373,7 @@ func (r *messageReconciler) queueNamedLocked(event messageReconciliation, delete
 		if err := r.writeReconciliation(path, event); err != nil {
 			return err
 		}
+		delete(r.retries, filepath.Base(path)) // another edit than the one that failed
 	case "delete":
 		if deleteName == "" {
 			deleteName = r.nextDeleteFileName()
@@ -388,12 +413,10 @@ func (r *messageReconciler) supersedeQueuedEdits(event messageReconciliation) {
 	r.removeEditFilesLocked(dir, event)
 }
 
-func (r *messageReconciler) wakeReconciliation() {
-	if r.wake == nil {
-		return
-	}
+// signal leaves a note in a channel that holds one; without a channel it does nothing.
+func signal(c chan struct{}) {
 	select {
-	case r.wake <- struct{}{}:
+	case c <- struct{}{}:
 	default:
 	}
 }
@@ -425,8 +448,8 @@ func (r *messageReconciler) writeReconciliation(path string, event messageReconc
 	return writeReconciliationItem(path, event)
 }
 
-// listReconciliation returns up to limit queued file names that start with prefix and are not in skip.
-func listReconciliation(dir, prefix string, limit int, skip map[string]bool) ([]string, error) {
+// listReconciliation returns up to limit queued file names that start with prefix, without those skip names.
+func listReconciliation(dir, prefix string, limit int, skip func(name string) bool) ([]string, error) {
 	f, err := os.Open(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -440,7 +463,7 @@ func listReconciliation(dir, prefix string, limit int, skip map[string]bool) ([]
 		entries, err := f.ReadDir(reconciliationBatch)
 		for _, e := range entries {
 			name := e.Name()
-			if e.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".json") || skip[name] {
+			if e.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".json") || skip != nil && skip(name) {
 				continue
 			}
 			names = append(names, name)
@@ -461,7 +484,8 @@ func listReconciliation(dir, prefix string, limit int, skip map[string]bool) ([]
 // drainMessageReconciliation makes one pass over the queue: deletes first, so no edit is ever applied
 // before a delete of its message that was waiting, then edits. A delete that fails holds back the edits of
 // its own messages only. Each kind stops on the first sign that the store is still down; whatever is left
-// stays on disk for the next pass.
+// stays on disk for the next pass. errChangesWait says that only changes are left that failed: the pass
+// tried all it could.
 func (r *messageReconciler) drainMessageReconciliation() error {
 	root, err := r.host.reconciliationRoot()
 	if err != nil {
@@ -471,65 +495,152 @@ func (r *messageReconciler) drainMessageReconciliation() error {
 	migrationErr := r.migrateLegacyReconciliation(root)
 	// Already durable deletes do not depend on migrating or removing the legacy source. An
 	// unfinished migration can hide deletes, so only the edit phase waits for it to succeed.
-	deleteErr := r.drainPrefix(dir, "d-")
+	failed, ended := r.drainPrefix(dir, "d-")
 	if err := r.refreshReconciliationBlocked(root, dir); err != nil {
-		return errors.Join(migrationErr, deleteErr, err)
+		return errors.Join(migrationErr, failed, ended, err)
 	}
 	if migrationErr != nil {
-		return errors.Join(migrationErr, deleteErr)
+		return errors.Join(migrationErr, failed, ended)
 	}
 	r.mu.Lock()
 	unknown := r.deletesUnknownLocked()
 	r.mu.Unlock()
 	if unknown {
-		if deleteErr != nil {
-			return deleteErr
+		if err := errors.Join(failed, ended); err != nil {
+			return err
 		}
 		return errReconciliationBlocked
 	}
-	if err := errors.Join(deleteErr, r.drainPrefix(dir, "e-")); err != nil {
-		return err
+	failedEdits, endedEdits := r.drainPrefix(dir, "e-")
+	failed = errors.Join(failed, failedEdits)
+	if ended := errors.Join(ended, endedEdits); ended != nil {
+		return errors.Join(failed, ended)
+	}
+	if failed != nil {
+		return errors.Join(errChangesWait, failed)
+	}
+	if r.changesWait() {
+		return errChangesWait
 	}
 	r.settleReconciliation(dir)
 	return nil
 }
 
-func (r *messageReconciler) drainPrefix(dir, prefix string) error {
-	failed := map[string]bool{}
-	var firstErr error
+// drainPrefix tries the queued changes of one kind: those that never failed, then those whose next try has come. failed
+// are the errors of single changes, ended is why the pass over them stopped early.
+func (r *messageReconciler) drainPrefix(dir, prefix string) (failed, ended error) {
+	due, passed := r.retriesDue(prefix), map[string]bool{}
 	consecutive := 0
+	try := func(name string) error {
+		if err := r.reconciliationContext().Err(); err != nil {
+			return err
+		}
+		err := r.drainOne(dir, name)
+		switch {
+		case err == nil:
+			r.changeDone(name)
+			consecutive = 0
+		case errors.Is(err, errEditWaits):
+			passed[name] = true // the store was not asked
+		case errors.Is(err, errReconciliationBlocked):
+			// Quarantine made progress. Its privacy blocker holds edits, but does not mean
+			// the store is down and must not delay the healthy deletes behind it.
+			passed[name] = true
+			consecutive = 0
+		default:
+			r.changeFailed(name)
+			failed = errors.Join(failed, err)
+			if consecutive++; consecutive >= reconciliationPassFailures {
+				return errStoreDown
+			}
+		}
+		return nil
+	}
 	for {
-		names, err := listReconciliation(dir, prefix, reconciliationBatch, failed)
+		names, err := listReconciliation(dir, prefix, reconciliationBatch, func(name string) bool { return passed[name] || r.failedBefore(name) })
 		if err != nil {
-			return errors.Join(firstErr, err)
+			return failed, err
 		}
 		if len(names) == 0 {
-			return firstErr
+			break
 		}
 		for _, name := range names {
-			if err := r.reconciliationContext().Err(); err != nil {
-				return errors.Join(firstErr, err)
+			if err := try(name); err != nil {
+				return failed, err
 			}
-			if err := r.drainOne(dir, name); err != nil {
-				failed[name] = true
-				if errors.Is(err, errEditWaits) {
-					continue // the store was not asked
-				}
-				if errors.Is(err, errReconciliationBlocked) {
-					// Quarantine made progress. Its privacy blocker holds edits, but does not mean
-					// the store is down and must not delay the healthy deletes behind it.
-					consecutive = 0
-					continue
-				}
-				firstErr = errors.Join(firstErr, err)
-				if consecutive++; consecutive >= reconciliationPassFailures {
-					return firstErr
-				}
-				continue
-			}
-			consecutive = 0
 		}
 	}
+	for _, name := range due {
+		if err := try(name); err != nil {
+			return failed, err
+		}
+	}
+	return failed, nil
+}
+
+func (r *messageReconciler) changeFailed(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.retries == nil {
+		r.retries = map[string]changeRetry{}
+	}
+	r.retries[name] = changeRetry{failures: r.retries[name].failures + 1}
+}
+
+func (r *messageReconciler) changeDone(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.retries, name)
+}
+
+func (r *messageReconciler) failedBefore(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, failed := r.retries[name]
+	return failed
+}
+
+func (r *messageReconciler) changesWait() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.retries) > 0
+}
+
+// retriesDue are the changes that failed and whose next try has come, the fewest failures first: one that failed by
+// chance goes before those that always fail.
+func (r *messageReconciler) retriesDue(prefix string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var names []string
+	for name, retry := range r.retries {
+		if strings.HasPrefix(name, prefix) && !retry.at.After(r.passAt) {
+			names = append(names, name)
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(r.retries[a].failures, r.retries[b].failures), cmp.Compare(a, b))
+	})
+	return names
+}
+
+// planRetries gives the changes that failed in the last pass their next try, later each time, and returns how long it is
+// until the first change is due.
+func (r *messageReconciler) planRetries(now time.Time) time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	first := reconciliationDrainMax
+	for name, retry := range r.retries {
+		if retry.at.IsZero() {
+			wait := reconciliationDrainInitial
+			for i := 1; i < retry.failures && wait < reconciliationDrainMax; i++ {
+				wait *= 2
+			}
+			retry.at = now.Add(min(wait, reconciliationDrainMax))
+			r.retries[name] = retry
+		}
+		first = min(first, retry.at.Sub(now))
+	}
+	return max(first, time.Second) // what came due during the pass is no reason to start the next one at once
 }
 
 // drainOne applies one queued change and removes its file. An edit is removed only if the file still
@@ -1052,12 +1163,15 @@ func (r *messageReconciler) runReconciliationDrain(ctx context.Context) {
 	})
 	defer passed()
 	delay := reconciliationDrainInitial
+	r.passAt = time.Now()
 	for ctx.Err() == nil {
 		// Notifications already queued are covered by this pass. Legacy records migrated by the
 		// pass itself do not notify, otherwise a failed migration would defeat its own backoff.
-		select {
-		case <-r.wake:
-		default:
+		for _, c := range []chan struct{}{r.wake, r.edits} {
+			select {
+			case <-c:
+			default:
+			}
 		}
 		err := runReconciliationStep(r.log(), "drain pass", r.drainMessageReconciliation)
 		passed()
@@ -1066,21 +1180,36 @@ func (r *messageReconciler) runReconciliationDrain(ctx context.Context) {
 			if !r.waitReconciliationIdle(ctx) {
 				return
 			}
+			r.passAt = time.Now()
 			continue
 		}
 		r.backingOff.Store(true)
-		wait := jittered(delay)
-		if r.jitter != nil {
-			wait = r.jitter(delay)
+		now := time.Now()
+		if now.Before(r.passAt) {
+			now = r.passAt // the last wait was shortened by its jitter
 		}
-		if !errors.Is(err, errReconciliationBlocked) {
+		wait := r.planRetries(now)
+		if errors.Is(err, errChangesWait) {
+			delay = reconciliationDrainInitial
+		} else { // the store is down, or something holds up the queue as a whole
+			wait = delay
+			delay = min(2*delay, reconciliationDrainMax)
+		}
+		next := now.Add(wait)
+		if r.jitter != nil {
+			wait = r.jitter(wait)
+		} else {
+			wait = jittered(wait)
+		}
+		if err != errChangesWait && !errors.Is(err, errReconciliationBlocked) {
 			r.log().Warn("discord: message reconciliation not finished; will retry", "retry_in", wait.Round(time.Second).String(), "error_kind", fmt.Sprintf("%T", err))
 		}
-		if !r.waitReconciliationRetry(ctx, wait) {
+		over, ok := r.waitReconciliationRetry(ctx, wait)
+		if !ok {
 			return
 		}
-		if delay *= 2; delay > reconciliationDrainMax {
-			delay = reconciliationDrainMax
+		if r.passAt = time.Now(); over && r.passAt.Before(next) {
+			r.passAt = next
 		}
 	}
 }
@@ -1115,18 +1244,28 @@ func (r *messageReconciler) waitReconciliationIdle(ctx context.Context) bool {
 	}
 }
 
-func (r *messageReconciler) waitReconciliationRetry(ctx context.Context, delay time.Duration) bool {
+// waitReconciliationRetry waits until the next try is due. over is false when something new ended the wait before.
+func (r *messageReconciler) waitReconciliationRetry(ctx context.Context, delay time.Duration) (over, ok bool) {
 	if r.wait != nil {
-		return r.wait(ctx, delay) // tests override the retry clock
+		return true, r.wait(ctx, delay) // tests override the retry clock
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-r.wake:
-		return true
-	case <-timer.C:
-		return true
+	end, over := time.Now().Add(delay), true
+	for {
+		select {
+		case <-ctx.Done():
+			return false, false
+		case <-r.wake:
+			return false, true
+		case <-r.edits:
+			// The edit does not wait for what failed before it. If the store is down, that costs one try.
+			if soon := time.Now().Add(reconciliationDrainInitial); soon.Before(end) {
+				end, over = soon, false
+				timer.Reset(reconciliationDrainInitial)
+			}
+		case <-timer.C:
+			return over, true
+		}
 	}
 }
