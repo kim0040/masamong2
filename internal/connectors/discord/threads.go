@@ -283,7 +283,7 @@ func (g *Gateway) offerThread(ctx context.Context, s *discordgo.Session, m *disc
 	}
 	// the offer is a line and two buttons on the reply itself: a separate message would clutter the
 	// channel the thread is meant to tidy
-	msg, err := s.ChannelMessage(m.ChannelID, last, discordgo.WithContext(ctx))
+	msg, err := g.fetchMessage(ctx, s, m.ChannelID, last)
 	if err != nil {
 		g.svc.ThreadOfferFailed(offer, "edit_failed")
 		return
@@ -302,7 +302,7 @@ func (g *Gateway) offerThread(ctx context.Context, s *discordgo.Session, m *disc
 		discordgo.Button{Label: offer.Stay, Style: discordgo.SecondaryButton, CustomID: "thr:stay:" + turnID + ":" + offer.Caller},
 	}})
 	edit.Components = &rows
-	if _, err := s.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx)); err != nil {
+	if err := editMessage(ctx, s, edit); err != nil {
 		g.log.Debug("discord: thread offer not attached", "err", err)
 		g.svc.ThreadOfferFailed(offer, "edit_failed")
 	}
@@ -450,7 +450,7 @@ func (g *Gateway) handleThreadComponent(s *discordgo.Session, i *discordgo.Inter
 		}
 		topic := ""
 		if i.Message.MessageReference != nil {
-			if ref, err := s.ChannelMessage(i.ChannelID, i.Message.MessageReference.MessageID); err == nil {
+			if ref, err := g.fetchMessage(g.runCtx(), s, i.ChannelID, i.Message.MessageReference.MessageID); err == nil {
 				topic = ref.Content
 				if actor != caller && ref.Author != nil && ref.Author.ID == caller {
 					name = messageAuthorName(ref) // the thread is named after the person asked, not whoever pressed
