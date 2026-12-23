@@ -156,6 +156,43 @@ func TestAnswerDropsHitsOutsideTheChannelsRooms(t *testing.T) {
 	}
 }
 
+// A search that found something it may not show any more (every hit's room was edited meanwhile) searches
+// once, and the answer is told that nothing can be recalled now instead of getting an empty block.
+func TestAnswerIsToldWhenEveryHitWasLeftOut(t *testing.T) {
+	plan := `{"memory_requirement":"required","question_kind":"event","person_targets":[],"time_scope":"recent","tool_plan":[{"tool_name":"memory.search","parameters":{"query":"캠핑"}}]}`
+	req := Request{Message: "캠핑 어디 가기로 했지?", Speaker: "영희", Rooms: []string{"discord:1:10"}, MemoryOn: true,
+		PlannerModel: "planner", ResponseModel: "resp", BudgetUSD: 0.05, Voice: koVoice()}
+	note := koVoice().pack().Chat.RagNotes["memory_unavailable"]
+	for name, out := range map[string]search.Result{
+		"the search says so":       {State: engine.StateUnavailable, Trace: map[string]any{"applied": "hybrid", "abstain_reason": "revised", "dropped_revised": 3}},
+		"candidates without a hit": {State: retrieval.StateCandidates, Trace: map[string]any{"applied": "hybrid"}},
+	} {
+		llm := &fakeLLM{plan: plan}
+		mem := &leftOutMemory{out: out}
+		res, err := (&Runtime{LLM: llm, Memory: mem}).Answer(context.Background(), req)
+		if err != nil || mem.calls != 1 || res.RagState != "memory_unavailable" || len(res.Hits) != 0 {
+			t.Fatalf("%s: %d searches, state %s, %v", name, mem.calls, res.RagState, err)
+		}
+		if n := out.Trace["dropped_revised"]; n != res.Retrieve["dropped_revised"] {
+			t.Fatalf("%s: the turn record lost the count: %v", name, res.Retrieve)
+		}
+		if prompt := llm.seen[len(llm.seen)-1][1].Content; note == "" || !strings.Contains(prompt, note) {
+			t.Fatalf("%s: the answer is not told:\n%s", name, prompt)
+		}
+	}
+}
+
+// leftOutMemory returns out and counts the searches.
+type leftOutMemory struct {
+	out   search.Result
+	calls int
+}
+
+func (m *leftOutMemory) Search(context.Context, engine.SearchRequest) (search.Result, error) {
+	m.calls++
+	return m.out, nil
+}
+
 func TestAnswerUsesScopeAndFriendRules(t *testing.T) {
 	llm := &fakeLLM{plan: `{"memory_requirement":"required","question_kind":"event","person_targets":[],"tool_plan":[{"tool_name":"memory.search","parameters":{"query":"캠핑"}}]}`}
 	mem := &fakeMemory{}

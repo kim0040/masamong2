@@ -971,6 +971,10 @@ type SearchRequest struct {
 // ErrNotReady means no index is loaded yet.
 var ErrNotReady = errors.New("memory: index not loaded")
 
+// StateUnavailable is the state of a search whose hits were all left out because their rooms changed after
+// the index was built: the memory is there, but it cannot be shown until the index holds the change.
+const StateUnavailable retrieval.State = "memory_unavailable"
+
 // Search embeds q0 and runs the retriever inside the scope.
 func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, error) {
 	if e.Store.DB.HasPendingEvents("source-change") {
@@ -1013,6 +1017,7 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 		if checkErr != nil {
 			return search.Result{}, checkErr
 		}
+		found := len(res.Hits)
 		out := res.Hits[:0]
 		for _, h := range res.Hits {
 			if revision, ok := revisions[h.Room]; ok && revision <= ix.RoomRevisions[h.Room] {
@@ -1020,8 +1025,27 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 			}
 		}
 		res.Hits = e.dropRevised(out, ix)
+		noteRevised(&res, found-len(res.Hits))
 	}
 	return res, err
+}
+
+// noteRevised records in the trace how many hits a search left out because their rooms changed, and when
+// nothing is left says so in the state: it was computed while the hits were there, and "candidates" without
+// a hit gives the answer an empty memory block and no word about it.
+func noteRevised(res *search.Result, dropped int) {
+	if dropped <= 0 {
+		return
+	}
+	if res.Trace == nil {
+		res.Trace = map[string]any{}
+	}
+	res.Trace["dropped_revised"] = dropped
+	if len(res.Hits) == 0 {
+		res.State = StateUnavailable
+		// not the reason of an empty scope: that one makes the caller search again, for the same nothing
+		res.Trace["abstain_reason"] = "revised"
+	}
 }
 
 // dropRevised suppresses rooms changed after the search's snapshot and renumbers

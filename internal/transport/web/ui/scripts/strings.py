@@ -199,7 +199,8 @@ add("memstate", {"search": ("기억 검색함", "memory searched"), "skip": ("�
                  "blocked_disabled": ("이 방은 기억 꺼짐", "memory off here"), "unparsed": ("의도 파악 결과 해석 실패", "plan not parsed"), "unknown": ("알 수 없음", "unknown"),
                  "not_attempted": ("기억 검색 안 함", "memory search not run"), "candidates": ("검색 후보 있음", "candidate memories found"),
                  "empty_in_allowed_scope": ("검색 범위에 기억 없음", "no memories in scope"),
-                 "insufficient_authorized_candidates": ("기준 점수를 넘은 후보 없음", "no candidates met the score threshold")})
+                 "insufficient_authorized_candidates": ("기준 점수를 넘은 후보 없음", "no candidates met the score threshold"),
+                 "memory_unavailable": ("기억 정리 중", "memory is being updated")})
 
 add("login", {
     
@@ -651,6 +652,8 @@ add("memory", {
     "q_required": ("검색할 내용을 입력하세요.", "Type what to look for."), "rooms_required": ("검색할 대화 자료를 하나 이상 선택하세요.", "Pick at least one source."),
     "start": ("검색을 시작해 보세요", "Start searching"), "start_body": ("인물 이름, 장소, 특정 사건이나 약속 키워드로 검색하면 관련 기억을 효과적으로 찾을 수 있습니다.", "Names, places and events work best."),
     "none": ("'{q}'와(과) 일치하는 기억을 찾지 못했습니다", "No memories match '{q}'"), "none_body": ("다른 키워드로 검색하거나 검색 대상 자료를 추가해 보세요.", "Try other words or more sources."),
+    "updating": ("기억을 다시 정리하고 있습니다", "Memory is being updated"),
+    "updating_body": ("조금 전 이 범위의 메시지가 수정되거나 삭제되었습니다. 잠시 뒤 다시 검색해 주세요.", "A message in this scope was edited or deleted a moment ago. Search again in a few seconds."),
     "found": ("기억 {n}개 발견", "{n} memories"),
 })
 add("stats", {

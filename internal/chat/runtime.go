@@ -448,6 +448,9 @@ func (t *turn) readMemory(p *turnPlan, mem memoryRun, searchMemory bool) {
 				res.RagState = "empty_in_allowed_scope"
 			}
 		}
+		if len(res.Hits) == 0 && res.RagState == string(retrieval.StateCandidates) {
+			res.RagState = "memory_unavailable" // hits that were left out later: the answer is told, not given an empty block
+		}
 		res.Retrieve = compactTrace(sr.Trace)
 		rerank, _ := sr.Trace["rerank_cost_usd"].(float64)
 		if relaxed {
@@ -732,7 +735,7 @@ func compactTrace(t map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, k := range []string{"applied", "ranking", "ranking_requested", "ranking_auto_reason", "auto_confidence", "recovery_performed",
 		"retrievers_used", "candidate_union_n", "candidate_sources", "queries_used", "persons", "time", "rerank_model", "rerank_min_score",
-		"rerank_kept_n", "rerank_cost_usd", "rerank_latency_ms", "abstained", "abstain_reason", "rerank_error"} {
+		"rerank_kept_n", "rerank_cost_usd", "rerank_latency_ms", "abstained", "abstain_reason", "rerank_error", "dropped_revised"} {
 		if v, ok := t[k]; ok {
 			out[k] = v
 		}
