@@ -29,6 +29,8 @@ type answerTurn struct {
 	// context of its own: the turn's is cancelled by the stop word and expires on its timeout).
 	still    *interim
 	turnDone chan struct{}
+	first    firstPart // the part that was posted before the rest of the answer was written (first_part.go)
+	posts    bool      // what the tools made is posted, or could not be
 	// replied: something of the answer reached the channel (a part of the text or a post of a tool).
 	// unsent: nothing did, because the post failed or because the model wrote nothing.
 	delivered, replied, unsent bool
@@ -47,7 +49,7 @@ func (g *Gateway) answer(base context.Context, s *discordgo.Session, m *discordg
 	defer stopReply(nil)
 	defer g.turns.add(m.ChannelID, m.Author.ID, stopReply)()
 	t.typing = newTypingKeepalive(s, m.ChannelID, g.log)
-	defer t.typing.stop()
+	defer func() { t.typing.stop() }() // whichever it is by then: there is a second one after a first part
 	t.still = g.newInterim(base, s, m)
 	defer t.still.clear()
 	// a call by name alone types only once the bot knows it was said to it (else it would type, then
@@ -77,12 +79,16 @@ func (t *answerTurn) input(ctx context.Context, text string, call turnCall) appl
 		Fragments: call.fragments, ReadFrom: call.readFrom, Held: call.held,
 		OnVisionNotice: func(note string) { t.visionNotice = note },
 		OnProgress:     t.still.show,
+		DeliverFirst:   t.deliverFirst,
 		Deliver:        t.deliver,
 	}
 }
 
 // deliver posts the answer (the tools' posts, then the shaped text) and records what reached the channel.
 func (t *answerTurn) deliver(deliverCtx context.Context, res chat.Result) string {
+	if t.first.said != "" {
+		return t.deliverRest(deliverCtx, res)
+	}
 	g, s, m := t.g, t.s, t.m
 	t.typing.stop()
 	t.still.clear() // first: the line is gone before any part of the answer is posted
@@ -91,31 +97,45 @@ func (t *answerTurn) deliver(deliverCtx context.Context, res chat.Result) string
 		t.unsent = strings.TrimSpace(res.Answer) != ""
 		return ""
 	}
-	posted := g.postToolArtifacts(deliverCtx, s, m.GuildID, m.ChannelID, m.Reference(), res.Tools)
-	t.replied = posted
+	t.postTools(deliverCtx, res)
 	if strings.TrimSpace(res.Answer) == "" {
 		g.log.Warn("discord: chat turn produced no reply text", "tools", len(res.Tools))
 		t.delivered = true // nothing to say is not a cut-off reply
 		// a post of a tool, or a picture still being drawn, is an answer; without one the person who called
 		// would get nothing at all, so report sends the short failure line
-		t.replied = posted || chat.PictureComing(res.Tools)
+		t.replied = t.replied || chat.PictureComing(res.Tools)
 		t.unsent = !t.replied
 		return ""
 	}
 	shape := g.svc.ChannelPolicyFor(m.GuildID, m.ChannelID).Conversation.ReplyShape
 	sent, ids, rep := g.sendShaped(deliverCtx, s, shapedReply{guildID: m.GuildID, channelID: m.ChannelID, ref: m.Reference(), text: res.Answer,
 		lead: t.visionNotice, shape: shape, deep: deepSearched(res.Tools), turnDone: t.turnDone})
-	g.svc.NoteReplyMessages(res.TurnID, m.GuildID, m.ChannelID, ids, rep.PartEnds...)
-	g.svc.NoteDelivery(res.TurnID, m.GuildID, m.ChannelID, rep)
+	rep.Retries += t.first.rep.Retries // of a first part that did not go out
+	return t.noteReply(deliverCtx, res.TurnID, sent, ids, rep)
+}
+
+// postTools posts what the turn's tools made, once: it comes before the first words of the answer.
+func (t *answerTurn) postTools(ctx context.Context, res chat.Result) {
+	if !t.posts {
+		t.posts = true
+		t.replied = t.g.postToolArtifacts(ctx, t.s, t.m.GuildID, t.m.ChannelID, t.m.Reference(), res.Tools)
+	}
+}
+
+// noteReply records what of the reply reached the channel, and offers a thread on it. It returns the text that did.
+func (t *answerTurn) noteReply(ctx context.Context, turnID, sent string, ids []string, rep deliveryReport) string {
+	g, m := t.g, t.m
+	g.svc.NoteReplyMessages(turnID, m.GuildID, m.ChannelID, ids, rep.PartEnds...)
+	g.svc.NoteDelivery(turnID, m.GuildID, m.ChannelID, rep)
 	t.delivered = rep.Sent == rep.Parts && rep.Parts > 0
 	if sent != "" || rep.Sent > 0 {
 		t.replied = true // from here on the person has been answered, in whole or in part
 	}
 	t.unsent = !t.replied
 	if sent != "" && m.GuildID != "" {
-		g.offerThread(deliverCtx, s, m, res.TurnID, ids)
+		g.offerThread(ctx, t.s, m, turnID, ids)
 	} else {
-		g.dropThreadOffer(res.TurnID, "not_sent")
+		g.dropThreadOffer(turnID, "not_sent")
 	}
 	return sent
 }

@@ -37,11 +37,16 @@ var (
 	bubbleGapMax = 2500 * time.Millisecond
 )
 
-// bubbles splits a short reply into its paragraphs (lines), at most bubbleMax; ok is false when the reply
+// bubbleGap is the pause between two messages of a reply.
+func bubbleGap() time.Duration {
+	return bubbleGapMin + time.Duration(rand.Int64N(int64(bubbleGapMax-bubbleGapMin)+1))
+}
+
+// bubbles splits a short reply into its paragraphs (lines), at most limit; ok is false when the reply
 // should go out as written: one line, long, or with code, lists or quotes whose lines belong together.
-func bubbles(text string) ([]string, bool) {
+func bubbles(text string, limit int) ([]string, bool) {
 	text = strings.TrimSpace(text)
-	if text == "" || len([]rune(text)) > bubbleMaxRunes || strings.Contains(text, "```") {
+	if limit < 2 || text == "" || len([]rune(text)) > bubbleMaxRunes || strings.Contains(text, "```") {
 		return nil, false
 	}
 	var parts []string
@@ -58,8 +63,8 @@ func bubbles(text string) ([]string, bool) {
 	if len(parts) < 2 {
 		return nil, false
 	}
-	if len(parts) > bubbleMax {
-		parts = append(parts[:bubbleMax-1], strings.Join(parts[bubbleMax-1:], "\n"))
+	if len(parts) > limit {
+		parts = append(parts[:limit-1], strings.Join(parts[limit-1:], "\n"))
 	}
 	return parts, true
 }
@@ -179,6 +184,8 @@ type shapedReply struct {
 	shape string // plain, bubbles or trim
 	// deep marks a reply that may rest on a deep search: it is trimmed at a greater length. Bubbles are unchanged.
 	deep bool
+	// used is how many of a reply's bubbles are out already, when its first part went ahead of this text.
+	used int
 	// turnDone, when set, closes when the turn that made the reply has finished (the held rest waits for it).
 	turnDone <-chan struct{}
 }
@@ -192,7 +199,7 @@ func (g *Gateway) sendShaped(ctx context.Context, s *discordgo.Session, r shaped
 		return g.sendReply(ctx, s, guildID, channelID, ref, withLead(lead, text))
 	}
 	if shape == "bubbles" {
-		if parts, ok := bubbles(withLead(lead, text)); ok {
+		if parts, ok := bubbles(withLead(lead, text), bubbleMax-r.used); ok {
 			return g.sendBubbles(ctx, s, guildID, channelID, ref, parts)
 		}
 		// a reply that does not split goes out whole: only a room set to trim hides a long reply's rest
@@ -245,8 +252,7 @@ func (g *Gateway) sendBubbles(ctx context.Context, s *discordgo.Session, guildID
 	for i, p := range parts {
 		if i > 0 {
 			_ = s.ChannelTyping(channelID, discordgo.WithContext(ctx))
-			gap := bubbleGapMin + time.Duration(rand.Int64N(int64(bubbleGapMax-bubbleGapMin)+1))
-			if !sleepCtx(ctx, gap) {
+			if !sleepCtx(ctx, bubbleGap()) {
 				rep.Class = errclass.Canceled
 				break
 			}

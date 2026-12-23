@@ -21,11 +21,13 @@ import (
 )
 
 // answerModels is a fake model host: the name-call check answers with judge, the planner with a plan that
-// needs nothing, the answer with reply (or with a refusal when failAnswer is set).
+// needs nothing, the answer with reply (or with a refusal when failAnswer is set). write, when set, writes the answer
+// itself, piece by piece.
 type answerModels struct {
 	judge      string
 	reply      string
 	failAnswer bool
+	write      func(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *answerModels) server(t *testing.T) *httptest.Server {
@@ -41,16 +43,22 @@ func (a *answerModels) server(t *testing.T) *httptest.Server {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		prompt := request.Messages[len(request.Messages)-1].Content
+		prompt, whole := request.Messages[len(request.Messages)-1].Content, ""
+		for _, m := range request.Messages {
+			whole += m.Content
+		}
 		answer := a.reply
 		switch {
 		case strings.Contains(prompt, "about_bot"):
 			answer = a.judge
-		case strings.Contains(prompt, "tool_plan"):
+		case strings.Contains(whole, "tool_plan"): // the planner is told its format in the system message
 			answer = `{"memory_requirement":"none","tool_plan":[]}`
 		case a.failAnswer:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"message":"refused","type":"invalid_request_error"}}`))
+			return
+		case a.write != nil:
+			a.write(w, r)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
