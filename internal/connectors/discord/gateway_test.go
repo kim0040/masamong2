@@ -198,7 +198,7 @@ func TestCommandNamesAreDiscordSafe(t *testing.T) {
 			}
 		}
 	}
-	if got := CommandsHash(); got != "c300bd34891a0f0a" {
+	if got := CommandsHash(); got != "2b53ad35e45b0c46" {
 		t.Fatalf("command registration hash = %q", got)
 	}
 }

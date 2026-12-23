@@ -205,6 +205,9 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 			return s.failErr(req, errcode.IO, "error.storage", err, nil)
 		}
 	}
+	if _, given := in["locale"]; given && fromDiscord && p.Locale != "" {
+		req.Locale = p.Locale // the answer to "speak Japanese" is in Japanese
+	}
 	unset := s.msg(req, "prefs.unset")
 	or := func(v string) string {
 		if v == "" {
@@ -220,7 +223,7 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 		{Name: s.msg(req, "prefs.weather_region"), Value: or(p.WeatherRegion), Inline: true},
 		{Name: s.msg(req, "prefs.timezone"), Value: or(p.Timezone), Inline: true},
 		{Name: s.msg(req, "prefs.quiet"), Value: quiet, Inline: true},
-		{Name: s.msg(req, "prefs.locale"), Value: or(p.Locale), Inline: true},
+		{Name: s.msg(req, "prefs.locale"), Value: or(languageName(p.Locale)), Inline: true},
 	}}
 	if changed {
 		card.Title, card.Tone = s.msg(req, "prefs.saved"), "ok"
@@ -234,13 +237,19 @@ func (s *Service) speaks(tag string) bool {
 	return tag != "" && s.I18n.Resolve(tag) == tag
 }
 
+// languageName is what a language calls itself; a tag without a language pack stays as it is.
+func languageName(tag string) string {
+	if p, ok := lang.Get(tag); ok {
+		return p.Name
+	}
+	return tag
+}
+
 // languageNames are the languages the bot speaks, each in its own words.
 func languageNames() string {
 	var names []string
 	for _, tag := range lang.Available() {
-		if p, ok := lang.Get(tag); ok {
-			names = append(names, p.Name)
-		}
+		names = append(names, languageName(tag))
 	}
 	return strings.Join(names, ", ")
 }

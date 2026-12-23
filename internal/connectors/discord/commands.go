@@ -13,6 +13,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/currency"
 	"masamong/internal/i18n"
+	"masamong/internal/lang"
 )
 
 // Command binds one Discord surface (slash command or legacy prefix alias) to an Application Action.
@@ -306,7 +307,7 @@ func (s surface) Commands() []Command {
 				option(str, "region", "Default place for weather (e.g. Seoul)", false),
 				option(str, "timezone", "Time zone (e.g. Asia/Seoul)", false),
 				option(str, "quiet", "Quiet hours for scheduled DMs, HH:MM-HH:MM (\"off\" clears)", false),
-				choiceOption("language", "Language of my cards and DMs", false, "ko", "en", "default"),
+				languageOption(cat, "language", "Language of my cards and DMs"),
 			},
 			Build: buildMysettings,
 		},
@@ -395,13 +396,24 @@ func choiceOption(name, desc string, required bool, values ...string) *discordgo
 	return o
 }
 
+// languageOption offers the languages the bot has texts in, each under its own name in every client, and "default".
+func languageOption(cat *i18n.Catalog, name, desc string) *discordgo.ApplicationCommandOption {
+	o := choiceOption(name, desc, false, append(cat.Locales(), "default")...)
+	for _, c := range o.Choices {
+		if p, ok := lang.Get(fmt.Sprint(c.Value)); ok {
+			c.Name = p.Name
+		}
+	}
+	return o
+}
+
 // wordsFor maps the words people may type for a command's fixed values to the values: each value
 // itself plus every locale's comma-separated discord.command.<cmd>.<group>.<value> (e.g. the Korean
 // "동의" for privacy's grant). Words live in the message catalogs, never in code.
 func wordsFor(cat *i18n.Catalog, cmd, group string, values ...string) map[string]string {
 	out := map[string]string{}
 	for _, v := range values {
-		out[v] = v
+		out[strings.ToLower(v)] = v
 		for _, loc := range cat.Locales() {
 			words, ok := cat.Lookup(loc, "discord.command."+cmd+"."+group+"."+v)
 			if !ok {

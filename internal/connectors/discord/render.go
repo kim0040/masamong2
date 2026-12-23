@@ -343,7 +343,7 @@ func renderCard(c action.Card, ephemeral bool) Rendered {
 	e.Title = take(c.Title, embedTitleMax)
 	footer := ""
 	if c.Footer != "" {
-		footer = truncate(c.Footer, min(footerMax, 300))
+		footer = truncate(strings.ReplaceAll(c.Footer, "`", ""), min(footerMax, 300)) // Discord shows a footer's Markdown as it is typed
 		budget -= utf8.RuneCountInString(footer)
 	}
 	// fields may use half of what is left when there is text too, so neither starves the other
