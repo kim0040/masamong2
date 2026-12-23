@@ -58,11 +58,12 @@ func Run(ctx context.Context, o Options) error {
 type state int
 
 const (
-	stateDown   state = iota
-	stateBusy         // the service holds its data folder, but its console does not answer: it starts or ends
-	stateOK           // running and answering
-	stateSetup        // running, but the first-run setup is not finished
-	statePaused       // running with every reply paused
+	stateDown      state = iota
+	stateBusy            // the service holds its data folder, but its console does not answer: it starts or ends
+	stateOK              // running and answering
+	stateSetup           // running, but the first-run setup is not finished
+	statePaused          // running with every reply paused
+	stateNoConsole       // running with its console turned off: the icon can neither open nor ask it anything
 )
 
 type trayApp struct {
@@ -101,7 +102,7 @@ func icoFromPNG(png []byte) []byte {
 func (t *trayApp) setIcon(st state) {
 	switch runtime.GOOS {
 	case "darwin":
-		icon := map[state][]byte{stateOK: iconNormal, stateBusy: iconNormal, statePaused: iconPaused, stateDown: iconError, stateSetup: iconWarn}[st]
+		icon := map[state][]byte{stateOK: iconNormal, stateBusy: iconNormal, stateNoConsole: iconNormal, statePaused: iconPaused, stateDown: iconError, stateSetup: iconWarn}[st]
 		systray.SetTemplateIcon(icon, icon)
 	case "windows":
 		systray.SetIcon(icoFromPNG(iconApp))
@@ -175,8 +176,12 @@ func (t *trayApp) newClient(bind, token string) *launcher.Client {
 }
 
 // silent is the state of a service whose console does not answer. After an update or a restore it can be starting
-// for minutes: shown as stopped, somebody would start it again or end it by force.
+// for minutes, and it can run with its console turned off: shown as stopped, somebody would start it again or end it
+// by force.
 func (t *trayApp) silent() state {
+	if _, off := launcher.WithoutConsole(t.o.DataRoot); off {
+		return stateNoConsole
+	}
 	if launcher.MayBeStarting(t.o.DataRoot) {
 		return stateBusy
 	}
@@ -211,18 +216,27 @@ func (t *trayApp) refresh() {
 func (t *trayApp) show(st state) {
 	t.mu.Lock()
 	t.paused = st == statePaused
-	if st == stateDown || st == stateBusy {
+	if st == stateDown || st == stateBusy || st == stateNoConsole {
 		t.bind, t.client = "", nil
 	}
 	t.mu.Unlock()
 	t.setIcon(st)
+	if st == stateNoConsole {
+		t.open.Disable()
+	} else {
+		t.open.Enable()
+	}
 	switch st {
-	case stateDown, stateBusy:
-		if st == stateDown {
+	case stateDown, stateBusy, stateNoConsole:
+		switch st {
+		case stateDown:
 			t.status.SetTitle(t.s("down"))
 			t.open.SetTitle(t.s("start"))
-		} else {
+		case stateBusy:
 			t.status.SetTitle(t.s("busy"))
+			t.open.SetTitle(t.s("open"))
+		default:
+			t.status.SetTitle(t.s("no_console"))
 			t.open.SetTitle(t.s("open"))
 		}
 		t.pause.Disable()

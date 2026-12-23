@@ -4251,6 +4251,7 @@
   "tray.autostart": "부팅 시 자동 시작",
   "tray.busy": "Masamong · 시작하거나 종료하는 중…",
   "tray.down": "Masamong · 중지됨",
+  "tray.no_console": "Masamong · 실행 중, 관리 콘솔 꺼짐",
   "tray.open": "관리 콘솔 열기",
   "tray.pause": "응답 일시 중지",
   "tray.paused": "Masamong · 응답 일시 중지됨",

@@ -4251,6 +4251,7 @@
   "tray.autostart": "Start at login",
   "tray.busy": "Masamong · starting or stopping…",
   "tray.down": "Masamong · stopped",
+  "tray.no_console": "Masamong · running, console turned off",
   "tray.open": "Open console",
   "tray.pause": "Pause replies",
   "tray.paused": "Masamong · replies paused",

@@ -3538,6 +3538,7 @@
   "tray.stop": "Detener Masamong",
   "tray.tooltip": "Masamong",
   "tray.busy": "Masamong · iniciando o deteniéndose…",
+  "tray.no_console": "Masamong · en ejecución, consola desactivada",
   "turns.all_outcomes": "Todos los resultados",
   "turns.body_free.errors": "Esta sala guarda el texto solo de los errores y este turno no lo fue, así que no se guardaron el mensaje ni la respuesta.",
   "turns.body_free.off": "El registro de conversaciones de esta sala está desactivado, así que no se guardaron el mensaje ni la respuesta. Solo quedan hora, herramientas, coste y resultado.",

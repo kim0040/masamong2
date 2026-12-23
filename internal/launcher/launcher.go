@@ -178,12 +178,25 @@ var ErrNoConsole = errors.New("the service runs with its console turned off, so 
 // NoAnswer is why no console answers for the service that holds dataRoot: ErrNoConsole when its record has no address,
 // otherwise ErrStarting.
 func NoAnswer(dataRoot string) error {
-	var info DaemonInfo
-	raw, err := os.ReadFile(infoPath(dataRoot))
-	if err == nil && json.Unmarshal(raw, &info) == nil && info.Bind == "" {
+	if _, off := consoleOff(dataRoot); off {
 		return ErrNoConsole
 	}
 	return ErrStarting
+}
+
+// WithoutConsole returns the record of the service that holds dataRoot, if it runs with its console turned off. It is
+// not a stopped one, although nothing answers for it (ErrNoConsole).
+func WithoutConsole(dataRoot string) (DaemonInfo, bool) {
+	info, off := consoleOff(dataRoot)
+	return info, off && lockHeld(dataRoot, "daemon.lock")
+}
+
+// consoleOff reads the record in dataRoot and reports whether it is of a service without a console: it has no address.
+func consoleOff(dataRoot string) (DaemonInfo, bool) {
+	var info DaemonInfo
+	raw, err := os.ReadFile(infoPath(dataRoot))
+	off := err == nil && json.Unmarshal(raw, &info) == nil && info.Bind == ""
+	return info, off
 }
 
 // startPatience is how long Open waits for a service that is still starting. It only ends the wait for one that

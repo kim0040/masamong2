@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -156,9 +157,9 @@ func TestNobodyIsAskedToWaitForAServiceWithoutItsConsole(t *testing.T) {
 	t.Setenv("CI", "")
 	openWait, openMaxWait = 100*time.Millisecond, 100*time.Millisecond
 	t.Cleanup(func() { openWait, openMaxWait = 0, 0 })
-	root, _ := startingRoot(t)
+	root, lock := startingRoot(t)
 	t.Setenv("PATH", filepath.Join(t.TempDir(), "never-made")) // where a masamongd would be found
-	if err := launcher.WriteInfo(root, launcher.DaemonInfo{PID: 1}); err != nil {
+	if err := launcher.WriteInfo(root, launcher.DaemonInfo{PID: 4711, Supervisor: 4710, Version: "v0", Started: "then"}); err != nil {
 		t.Fatal(err)
 	}
 	const key = "daemon.no_console"
@@ -188,6 +189,35 @@ func TestNobodyIsAskedToWaitForAServiceWithoutItsConsole(t *testing.T) {
 		if got := out.String() + errb.String(); !strings.Contains(got, text.T("ko", key)) {
 			t.Errorf("%v says %q, want %q", args, got, text.T("ko", key))
 		}
+	}
+
+	// it runs: "not running" would make somebody start a second one, and a script would do so by itself
+	status := func(tty bool, args ...string) (string, map[string]any) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), append([]string{"--data-root", root, "status"}, args...), &out, &errb, true, tty); code != 0 || errb.Len() > 0 {
+			t.Errorf("status %v: exit %d: %s %s", args, code, out.String(), errb.String())
+		}
+		var res action.Result
+		if !tty {
+			if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+				t.Fatalf("status %v: %v: %q", args, err, out.String())
+			}
+		}
+		return out.String(), res.Output
+	}
+	raw, got := status(false, "--output", "json", "--locale", "en")
+	want := map[string]any{"running": true, "console": false, "starting": false, "maintenance": false, "pid": 4711.0, "supervisor_pid": 4710.0,
+		"version": "v0", "started": "then", "message": text.T("en", key), "data_root": root, "autostart": got["autostart"]}
+	if !reflect.DeepEqual(got, want) { // no address, and nothing that only its console could tell
+		t.Errorf("status: %s, want %v", raw, want)
+	}
+	if said, _ := status(true, "--locale", "ko"); said != text.T("ko", key)+"\n" {
+		t.Errorf("status says %q, want %q", said, text.T("ko", key))
+	}
+	lock.Release() // killed: its record stays behind
+	if raw, got := status(false, "--output", "json"); got["running"] != false || got["starting"] != false || got["console"] != nil || got["pid"] != nil {
+		t.Errorf("status of a stopped service: %s", raw)
 	}
 }
 
