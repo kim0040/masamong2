@@ -166,12 +166,12 @@ func TestTheAlertLoopCountsNothing(t *testing.T) {
 	if list := s.attentionItems(ctx); hasAttention(list, "embed_model_changed", "warn") || hasAttention(list, "llm_unconfigured", "danger") {
 		t.Fatalf("attention %v", list)
 	}
-	if counted != 0 || !s.memSizeCache.at.IsZero() {
-		t.Fatalf("the alert loop counted: waiting messages %d times, the memory at %v", counted, s.memSizeCache.at)
+	if counted != 0 || !s.memSizes.at.IsZero() {
+		t.Fatalf("the alert loop counted: waiting messages %d times, the memory at %v", counted, s.memSizes.at)
 	}
 	// the dashboard counts the memory once, and leaves the waiting messages to the doctor
 	bothAttention(t, s)
-	first := s.memSizeCache.at
+	first := s.memSizes.at
 	if counted != 0 || first.IsZero() {
 		t.Fatalf("dashboard: waiting messages counted %d times, the memory at %v", counted, first)
 	}
@@ -179,7 +179,7 @@ func TestTheAlertLoopCountsNothing(t *testing.T) {
 		if r := s.Execute(ctx, action.Request{Action: name}); !r.OK {
 			t.Fatalf("%s: %+v", name, r.Error)
 		}
-		if !s.memSizeCache.at.Equal(first) {
+		if !s.memSizes.at.Equal(first) {
 			t.Fatalf("%s counted the memory again", name)
 		}
 	}

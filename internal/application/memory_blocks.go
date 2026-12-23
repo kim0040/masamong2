@@ -1515,7 +1515,7 @@ func (s *Service) mergedBlocks(src blockSources) []map[string]any {
 		for _, r := range src.rooms {
 			stats[r.Room.Room] = r
 		}
-		spans, _ = eng.Store.RoomSpans()
+		spans, _ = s.roomSpans(eng)
 	}
 	for _, b := range src.stored {
 		// Width changes produce a new ID, but preparation belongs to the same

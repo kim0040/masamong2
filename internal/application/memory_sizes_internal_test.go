@@ -42,7 +42,7 @@ func TestMemorySizesFollowEveryChange(t *testing.T) {
 	eng := sizedMemory(t, s)
 	look := func(what string, observations, embedded, inSpace int, counted bool) {
 		t.Helper()
-		before := s.memSizeCache.at
+		before := s.memSizes.at
 		got, err := s.memorySizes(eng)
 		if err != nil {
 			t.Fatal(err)
@@ -50,18 +50,32 @@ func TestMemorySizesFollowEveryChange(t *testing.T) {
 		if got.counts["observations"] != observations || got.counts["leaves_embedded"] != embedded || got.inSpace != inSpace {
 			t.Fatalf("%s: %+v, want %d messages, %d leaves with a vector, %d in the space", what, got, observations, embedded, inSpace)
 		}
-		if again := !s.memSizeCache.at.Equal(before); again != counted {
+		if again := !s.memSizes.at.Equal(before); again != counted {
 			t.Fatalf("%s: counted again = %v, want %v", what, again, counted)
+		}
+	}
+	speakers := func(what string, want int) {
+		t.Helper()
+		spans, err := s.roomSpans(eng)
+		if err != nil || spans[engine.RoomKey("g", "c")].Speakers != want {
+			t.Fatalf("%s: %+v %v, want %d speakers", what, spans, err, want)
 		}
 	}
 	look("first", 2, 1, 1, true)
 	look("nothing changed", 2, 1, 1, false)
+	speakers("first", 1)
+	read := s.spans.at
+	if speakers("nothing changed", 1); !s.spans.at.Equal(read) {
+		t.Fatal("the rooms' spans were read again though nothing changed")
+	}
 	if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: "1300000000000000003", AuthorID: "bob", AuthorName: "Bob", Content: "third", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	look("a new message", 3, 1, 1, true)
+	speakers("a new message", 2)
 	s.MessagesDeleted("g", "c", []string{"1300000000000000003"})
 	look("a deleted message", 2, 1, 1, true)
+	speakers("a deleted message", 1)
 	got, _ := s.memorySizes(eng)
 	got.counts["observations"] = 99
 	look("a caller changed its copy", 2, 1, 1, false)
