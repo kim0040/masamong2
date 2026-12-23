@@ -47,6 +47,8 @@ type shape struct {
 	// list "enabled" too), so it thinks with a fixed budget ({"type":"enabled","budget_tokens":…}): Claude
 	// Haiku 4.5 answers 400 to type "adaptive". Only a refusal of that too leaves the field out (NoEffort)
 	Budgeted bool
+	// NoStream: the model or its host does not stream answers (stream.go)
+	NoStream bool
 }
 
 // thinkingHeadroom is the output room added for a model that thinks before every answer. Only the
@@ -165,6 +167,7 @@ func (a *Adapter) payload(req ChatRequest, sh shape) map[string]any {
 	}
 	a.toolFields(p, req, sh)
 	a.byokRoute(p, req.Model)
+	a.streamFields(p, req, sh)
 	return p
 }
 
@@ -249,7 +252,9 @@ func (a *Adapter) byokRoute(p map[string]any, model string) {
 //
 // The capabilities used are the ones already known (a model list, the host's docs): a chat call never
 // asks the host about the model first. A refusal that would not change the request sent is not retried.
-func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (*providers.Response, error) {
+//
+// st is set when somebody listens to the answer (stream.go); it may then come as a stream, which is not in the response.
+func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, st *streamed, learn bool) (*providers.Response, error) {
 	learnEffort := learn && req.Effort != "none" || a.API == APIAnthropic
 	if a.API == APIAnthropic {
 		req.bareToolTurn = a.bareToolTurn(req) // what anthropicPayload sends, for reading a refusal
@@ -272,7 +277,15 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (
 			return nil, err
 		}
 		sent = body
-		resp, err := a.Client.PostJSON(final(ctx), addr, headers, body)
+		resp, err := a.post(final(ctx), addr, headers, body, st.unless(sh.NoStream))
+		if err == nil && st.cutShort() {
+			// the host may not know how to stream an answer to its end: it is asked once more, for one in one piece
+			if !st.again() {
+				return resp, cutError(resp)
+			}
+			sh.NoStream = true
+			continue
+		}
 		if err == nil {
 			if !learnEffort && req.Effort == "none" && sh.NoEffort && !start.NoEffort {
 				a.noneOff.Store(shapeKey(req), true) // for batch items only (batchShapeOf)

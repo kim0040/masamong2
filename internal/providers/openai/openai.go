@@ -898,6 +898,9 @@ type ChatRequest struct {
 	// a fallback model (failover.go). For a caller that reserved the price of exactly one call (the paid
 	// people backfill) or that may send a text only once (live extraction's one-line request).
 	Once bool
+	// Sink, when set, hears the answer's text while the model writes it, on a host that can stream and for a
+	// request that may be (stream.go). The result is the same as without it.
+	Sink TextSink
 	// thinkRoom adds thinkingHeadroom to the output limit (a Quick call asked to think)
 	thinkRoom bool
 	// bareToolTurn (Anthropic) marks a request whose last assistant turn calls a tool without a thinking
@@ -1071,16 +1074,25 @@ func addUsage(next, out ChatResult) ChatResult {
 
 func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (ChatResult, error) {
 	requestedAt := time.Now()
-	resp, err := a.postShaped(ctx, req, learn)
-	if err != nil {
+	st := a.listen(req)
+	if st != nil && !st.again() { // an answer before this one was passed on: there must be no second one
+		return ChatResult{}, ErrBrokenOff
+	}
+	resp, err := a.postShaped(ctx, req, st, learn)
+	var out ChatResult
+	switch {
+	case st.streaming():
+		out, err = st.parsed(err)
+	case err != nil:
 		return ChatResult{}, err
+	case st != nil:
+		out, err = a.parseMislabelled(resp.ContentType, resp.Body)
+	default:
+		out, err = a.parseChat(resp.ContentType, resp.Body)
 	}
-	parse := ParseChat
-	if a.API == APIAnthropic {
-		parse = ParseAnthropicChat
+	if out.Elapsed = time.Since(requestedAt); resp != nil {
+		out.Elapsed = resp.Elapsed
 	}
-	out, err := parse(resp.ContentType, resp.Body)
-	out.Elapsed = resp.Elapsed
 	if a.API == APIAnthropic && len(out.Message) > 0 {
 		out.Message = withOrigin(out.Message, a.thinkingOrigin(req.Model))
 		out.ThinkingBound = true
@@ -1089,7 +1101,7 @@ func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (Ch
 	if err == nil || errors.Is(err, ErrRefused) || out.PromptTokens+out.CompletionTokens > 0 {
 		a.estimateWrittenAt(&out.CostUSD, &out.CostEstimated, req.Model, out.PromptTokens, out.CachedTokens, out.CacheWriteTokens, out.CompletionTokens, requestedAt)
 	}
-	return out, err
+	return st.done(out, err)
 }
 
 // thoughtAway is an answer with no text and no tool calls cut at the output limit: the budget went to
@@ -1117,7 +1129,6 @@ func ParseChat(contentType string, body []byte) (ChatResult, error) {
 		return ChatResult{}, fmt.Errorf("%w: choices missing", decode.ErrUnexpected)
 	}
 	out := ChatResult{FinishReason: choices[0].FinishReason, Model: decode.Str(obj["model"]), Upstream: upstreamName(obj["provider"])}
-	// content may be a string or a list of {type:"text",text:...} parts.
 	var msg struct {
 		Content   json.RawMessage `json:"content"`
 		ToolCalls []ToolCall      `json:"tool_calls"`
@@ -1134,25 +1145,7 @@ func ParseChat(contentType string, body []byte) (ChatResult, error) {
 		}
 		out.ToolCalls = append(out.ToolCalls, tc)
 	}
-	c := msg.Content
-	var s string
-	if json.Unmarshal(c, &s) == nil {
-		out.Content = s
-	} else {
-		var parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		if json.Unmarshal(c, &parts) == nil {
-			var b strings.Builder
-			for _, p := range parts {
-				if p.Type == "text" || p.Type == "" {
-					b.WriteString(p.Text)
-				}
-			}
-			out.Content = b.String()
-		}
-	}
+	out.Content = contentText(msg.Content)
 	if u, ok := obj["usage"]; ok {
 		var usage map[string]json.RawMessage
 		if json.Unmarshal(u, &usage) == nil {
@@ -1178,6 +1171,28 @@ func ParseChat(contentType string, body []byte) (ChatResult, error) {
 		return out, &APIError{Type: "provider_error", Message: "the provider stopped the answer (finish_reason=error)"}
 	}
 	return out, nil
+}
+
+// contentText is a message's text: its content may be a string or a list of {type:"text",text:...} parts.
+func contentText(content json.RawMessage) string {
+	var s string
+	if json.Unmarshal(content, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(content, &parts) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		if p.Type == "text" || p.Type == "" {
+			b.WriteString(p.Text)
+		}
+	}
+	return b.String()
 }
 
 // choiceError reports a choice-level error with something in it (null and {} are no error).

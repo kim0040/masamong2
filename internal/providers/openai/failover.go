@@ -18,9 +18,10 @@ import (
 // What moves on to the next one: no answer in time, a network error, 429, 5xx, a refused key, no
 // credit left, an unknown model, an empty answer, an answer that did not parse. What does not: a
 // request the host calls malformed (it is ours to fix, and every host would refuse it), a prompt too
-// long, a feature the model lacks (the callers have their own paths for pictures and tools), and our
-// own cancel. A model that keeps failing is skipped for a while (Breaker), so turns do not each wait
-// out its time limit; the last one in the list is always asked.
+// long, a feature the model lacks (the callers have their own paths for pictures and tools), an answer of
+// which a part has been passed on (another model would begin differently), and our own cancel. A model that
+// keeps failing is skipped for a while (Breaker), so turns do not each wait out its time limit; the last
+// one in the list is always asked.
 
 // Fallback is one stand-in model.
 type Fallback struct {
@@ -54,7 +55,7 @@ type Attempt struct {
 
 // failoverWorthy reports whether another host or model may succeed where this call failed.
 func failoverWorthy(err error) bool {
-	if errors.Is(err, ErrVisionUnsupported) || errors.Is(err, ErrToolsUnsupported) {
+	if errors.Is(err, ErrVisionUnsupported) || errors.Is(err, ErrToolsUnsupported) || errors.Is(err, ErrBrokenOff) {
 		return false
 	}
 	switch errclass.Of(err) {

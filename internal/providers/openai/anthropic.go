@@ -71,6 +71,7 @@ type anthropicRequest struct {
 	Thinking     map[string]any  `json:"thinking,omitempty"`
 	OutputConfig map[string]any  `json:"output_config,omitempty"`
 	Temperature  *float64        `json:"temperature,omitempty"`
+	Stream       bool            `json:"stream,omitempty"`
 }
 
 type anthropicTurn struct {
@@ -236,7 +237,7 @@ func thinkingOff(effort string) bool { return effort == "none" || effort == "min
 
 // anthropicPayload writes req in the Messages format for a model with caps and learned shape sh.
 func (a *Adapter) anthropicPayload(req ChatRequest, sh shape, caps Caps) (anthropicRequest, error) {
-	p := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens}
+	p := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, Stream: req.streamable() && !sh.NoStream}
 	if p.MaxTokens <= 0 {
 		p.MaxTokens = anthropicDefaultMaxTokens
 	}
