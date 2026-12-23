@@ -62,3 +62,10 @@ test('Save and Undo give the focus back for the keyboard only, also when the bar
   // without the closing animation the bar is already unbound when the count drops: it cannot be asked then
   assert.doesNotMatch(bar, /count > 0 \|\| !bar/)
 })
+
+test('the bar of chosen rooms keeps messages off its buttons and hands the keyboard back to the list', () => {
+  const rooms = src('pages/Rooms.svelte')
+  assert.match(rooms, /barHeight\(bar\)/)
+  assert.match(rooms, /noteBar\(e\.detail === 0\)/)
+  assert.match(rooms, /input\[data-room="\$\{room\}"\]/)
+})

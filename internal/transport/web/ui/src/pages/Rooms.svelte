@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { focusFirstInvalid } from '../lib/focus'
+  import { barHeight } from '../lib/barheight'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { call, session } from '../lib/api.svelte'
@@ -41,7 +43,10 @@
   let badID = $state({ guild: false, channel: false })
   let busy = $state(false)
   let progress = $state<{ done: number; total: number } | null>(null)
-  let barH = $state(0) // the bottom bar's height, kept free under the last table row
+  let bar = $state<HTMLDivElement>() // the bottom bar of the chosen rooms
+  $effect(() => {
+    if (bar) return barHeight(bar)
+  })
   let rev = $state(0) // bumped when a row switch has to snap back to what the server says
 
   const personaLabel = (id: string) => personaTitle(personas.data?.personas?.find((p: any) => p.id === id), id)
@@ -152,6 +157,22 @@
     const waiting = new Set((list.data?.guilds ?? []).filter((g: any) => g.allowed === false).map((g: any) => g.id))
     return [...selected].filter((k) => waiting.has(k.split(':')[0])).length
   })
+  // The bar goes with the last ticked room. A keyboard (or a click with no pointer: detail 0) is then put back on the
+  // first room that was ticked, instead of the top of the document.
+  let returnTo = ''
+  const noteBar = (byKeys: boolean) => (returnTo = byKeys ? ([...selected][0] ?? '') : '')
+  $effect.pre(() => {
+    if (selected.size || !returnTo) return
+    const room = returnTo
+    returnTo = ''
+    const was = bar
+    void tick().then(() => {
+      const now = document.activeElement
+      if (now && now !== document.body && !was?.contains(now)) return
+      const box = document.querySelector<HTMLElement>(`input[data-room="${room}"]`)
+      ;(box ?? document.getElementById('main'))?.focus()
+    })
+  })
   const clearSelection = () => {
     selected = new Set()
     bulkRespond = ''
@@ -220,6 +241,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented || !selected.size || busy || addOpen || leaveOpen) return
     const el = e.target as HTMLElement | null
     if (el?.closest('select, input[type="search"]')) return
+    if (el && bar?.contains(el)) noteBar(true)
     clearSelection()
   }
   // one room's persona straight from the table
@@ -253,7 +275,7 @@
 
 {#snippet row(c: any)}
     <tr class:selected={selected.has(key(c))}>
-      <td class="cb"><input type="checkbox" checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label.replace(/^#/, '') })} /></td>
+      <td class="cb"><input type="checkbox" data-room={key(c)} checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label.replace(/^#/, '') })} /></td>
       <td><a class="chname" href="/rooms/{c.guild_id}/{c.id}"><I.Hash size={14} aria-hidden="true" />{#if nm(c).hidden}<span class="unnamed" title={t('rooms.channel.unnamed')}>{nm(c).label}</span>{:else}{c.name}{/if}</a>{#if !c.configured}<span class="chip">{t('rooms.defaults')}</span>{/if}{@render watchChip(c)}</td>
       <td>
         <div class="rsp">
@@ -403,8 +425,8 @@
 {/if}
 
 {#if selected.size}
-  <div class="sel-gap" style:height="{barH + 32}px" aria-hidden="true"></div>
-  <div class="sel" role="region" aria-label={t('rooms.bulk_label')} bind:clientHeight={barH}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only notes how the buttons inside were pressed) -->
+  <div class="sel" role="region" aria-label={t('rooms.bulk_label')} bind:this={bar} onclickcapture={(e) => noteBar(e.detail === 0)}>
     <div class="sel-row">
       <strong class="small">{t('rooms.selected', { n: selected.size })}</strong>
       {#if progress}<span class="small muted" role="status">{t('rooms.bulk_progress', { done: progress.done, total: progress.total })}</span>{/if}
