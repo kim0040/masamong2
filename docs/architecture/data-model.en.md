@@ -74,7 +74,7 @@ Only the tables each area turns on are drawn; the folded sections below list the
 | Table | Contents |
 |---|---|
 | `evidence_sources`, `evidence_holders`, `evidence_links` | The evidence index: which record (holder) read which raw message (source). The view `evidence_refs` joins the three |
-| `privacy_tombstones` | Tombstones. A deleted message cannot come back through a re-import or a late write |
+| `privacy_tombstones` | Tombstones. A deleted message cannot come back through a re-import or a late write. That of an account that withdrew memory consent (`account`) refuses the messages written up to its time, which moves to the moment the person agrees again. `agreed`, on the person's reference, refuses what rests only on lines from before that |
 | `privacy_settled` | The sequence of tombstones whose derived records are already cleaned up. A turn remembers the sequence at its start and checks before it stores whether it read anything deleted since |
 | `redaction_jobs` | The durable jobs that erase derived records. Interrupted work carries on at the next start |
 | `thread_tombstones` | Deleted threads |

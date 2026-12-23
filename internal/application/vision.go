@@ -288,7 +288,7 @@ func (s *Service) prepareVision(ctx context.Context, in *ChatInput, doc config.D
 		// a picture someone else posted (the message replied to, a forward's original) is not read when
 		// its author withdrew consent to being remembered; being blocked does not matter here (blocking
 		// only stops the bot answering that person)
-		if ref.AuthorID != "" && ref.AuthorID != in.SpeakerID && !s.MemoryAllowed(ref.AuthorID) {
+		if ref.AuthorID != "" && ref.AuthorID != in.SpeakerID && !s.remembersMessage(ref.AuthorID, ref.MessageID) {
 			st.skip(vision.ReasonConsent, 1)
 			continue
 		}

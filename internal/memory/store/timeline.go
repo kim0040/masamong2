@@ -409,7 +409,13 @@ func (s *Store) AppendDecidedChatTurns(channelKey string, decide func() []ChatTu
 						}
 						native = "" // its own edit's tombstone is what this row answers
 					}
-					blocked, err := MessageBlocked(tx, native, t.SpeakerID)
+					blocked, err := MessageBlocked(tx, native, "")
+					for _, id := range append([]string{t.NativeID}, t.Merged...) { // each was written at a time of its own
+						if blocked || err != nil {
+							break
+						}
+						blocked, err = AccountBlocked(tx, id, t.SpeakerID)
+					}
 					if !blocked && err == nil {
 						blocked, err = SourcesBlockedAsOf(tx, read, t.ReadAsOf)
 					}

@@ -234,7 +234,8 @@ func (s *Service) personClaimPasses(tx *sql.Tx, c *store.PersonClaim, memoryOut,
 // newest evidence (an empty ObservedAt matches every marker): everything about or by anyone the claim
 // names (subject, speaker, the people of its text), this claim, what it says (its text key) about the
 // subject, the subject's hearsay topic, or a line of its evidence the subject corrected or forgot an item
-// of (the line rule, lineScope).
+// of (the line rule, lineScope). Someone it names who withdrew memory and agreed again covers everything
+// up to that moment too (store.ReopenPerson).
 func personSuppressed(tx *sql.Tx, c store.PersonClaim) (bool, error) {
 	topic := ""
 	if !c.Direct() && c.Topic != "" {
@@ -254,7 +255,8 @@ func personSuppressed(tx *sql.Tx, c store.PersonClaim) (bool, error) {
 	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM person_memory_suppress WHERE guild_id=?1 AND ?6<=before_ts AND (
 		(scope='all' AND person_ref IN (SELECT value FROM json_each(?7)))
 		OR (person_ref=?2 AND role='subject' AND (scope=?3 OR (?4<>'' AND scope=?4) OR (?5<>'' AND scope=?5)
-			OR scope IN (SELECT value FROM json_each(?8))))))`,
+			OR scope IN (SELECT value FROM json_each(?8))))))
+		OR EXISTS(SELECT 1 FROM privacy_tombstones WHERE kind='agreed' AND source_id IN (SELECT value FROM json_each(?7)) AND ?6<=at)`,
 		c.GuildID, c.SubjectRef, "claim:"+c.ID, topic, text, c.ObservedAt, string(named), string(scopes)).Scan(&hit)
 	return hit, err
 }

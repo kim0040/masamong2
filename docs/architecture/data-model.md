@@ -74,7 +74,7 @@
 | 표 | 내용 |
 |---|---|
 | `evidence_sources`, `evidence_holders`, `evidence_links` | 근거 색인. "어떤 기록(holder)이 어떤 원문(source)을 읽었나". 보기 `evidence_refs`가 셋을 이어 보여 준다 |
-| `privacy_tombstones` | 지움 기록. 지운 메시지가 재가져오기나 늦은 쓰기로 되살아나지 않게 한다 |
+| `privacy_tombstones` | 지움 기록. 지운 메시지가 재가져오기나 늦은 쓰기로 되살아나지 않게 한다. 기억 동의를 철회한 계정의 기록(`account`)은 그 시각까지 쓴 메시지를 막고, 다시 동의하면 시각이 그 순간으로 옮겨 간다. 그 사람 참조의 `agreed`는 다시 동의하기 전의 말에만 기댄 기록을 막는다 |
 | `privacy_settled` | 파생 기록 정리가 끝난 지움 기록의 순번. 턴은 시작할 때의 순번을 기억해 두고, 그 뒤에 지워진 것을 읽었는지 저장 직전에 확인한다 |
 | `redaction_jobs` | 파생 기록을 지우는 내구성 있는 작업. 처리 중 종료되면 다음 시작 때 이어 한다 |
 | `thread_tombstones` | 지워진 스레드 |

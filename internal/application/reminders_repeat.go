@@ -10,6 +10,7 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/conversation"
 	"masamong/internal/features/reminders"
+	"masamong/internal/memory/store"
 	"masamong/internal/storage"
 )
 
@@ -493,6 +494,13 @@ func (s *Service) keepReminderContext(req action.Request, in map[string]any, id 
 	}
 	err = db.WithWriter(func(tx *sql.Tx) error {
 		for i, l := range lines {
+			if db.IsSQLite() { // its author may have withdrawn since the turn read it
+				if blocked, err := store.AccountBlocked(tx, l.MessageID, l.AuthorID); err != nil {
+					return err
+				} else if blocked {
+					continue
+				}
+			}
 			if _, err := tx.Exec(`INSERT INTO reminder_context(reminder_id, seq, message_id, author_id, author_name, text, at) VALUES(?,?,?,?,?,?,?)`,
 				id, i, l.MessageID, l.AuthorID, l.Author, l.Text, l.At); err != nil {
 				return err
@@ -518,18 +526,18 @@ func (s *Service) reminderContextLines(r reminder) string {
 		s.dropReminderContext(r.ID)
 		return ""
 	}
-	rows, err := db.DB.Query(`SELECT author_id, author_name, text, at FROM reminder_context WHERE reminder_id=? ORDER BY seq`, r.ID)
+	rows, err := db.DB.Query(`SELECT message_id, author_id, author_name, text, at FROM reminder_context WHERE reminder_id=? ORDER BY seq`, r.ID)
 	if err != nil {
 		return ""
 	}
 	defer rows.Close()
-	// Read every line and close the cursor before MemoryAllowed (one shared SQLite connection: a cold
+	// Read every line and close the cursor before remembersMessage (one shared SQLite connection: a cold
 	// opt-out cache queries it again and would wait on this cursor forever).
-	type line struct{ author, name, text, at string }
+	type line struct{ message, author, name, text, at string }
 	var lines []line
 	for rows.Next() {
 		var l line
-		if rows.Scan(&l.author, &l.name, &l.text, &l.at) == nil {
+		if rows.Scan(&l.message, &l.author, &l.name, &l.text, &l.at) == nil {
 			lines = append(lines, l)
 		}
 	}
@@ -537,8 +545,8 @@ func (s *Service) reminderContextLines(r reminder) string {
 	var out []string
 	old := s.Clock.Now().Add(-contextKeep)
 	for _, l := range lines {
-		author, name, text, at := l.author, l.name, l.text, l.at
-		if !s.MemoryAllowed(author) {
+		name, text, at := l.name, l.text, l.at
+		if !s.remembersMessage(l.author, l.message) {
 			continue
 		}
 		if t, err := time.Parse(time.RFC3339, at); err == nil && t.Before(old) {
@@ -589,7 +597,8 @@ func (s *Service) redactReminderContext(db *storage.Store, keys map[string]bool,
 	}
 	rawIDs, _ := json.Marshal(ids)
 	rawPeople, _ := json.Marshal(people)
-	_, err := db.DB.Exec(`DELETE FROM reminder_context WHERE (message_id<>'' AND message_id IN (SELECT value FROM json_each(?))) OR (author_id<>'' AND author_id IN (SELECT value FROM json_each(?)))`,
+	_, err := db.DB.Exec(`DELETE FROM reminder_context WHERE (message_id<>'' AND message_id IN (SELECT value FROM json_each(?)))
+		OR (author_id<>'' AND author_id IN (SELECT value FROM json_each(?)) AND `+withdrawnSQL("message_id", "author_id")+`)`,
 		string(rawIDs), string(rawPeople))
 	return err
 }

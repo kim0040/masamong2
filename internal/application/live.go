@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"masamong/internal/conversation"
+	"masamong/internal/memory/store"
 )
 
 // The live window is the channel's last couple of hours as the gateway saw them: every message with who
@@ -80,7 +81,7 @@ func (s *Service) noteLive(m ObservedMessage) {
 		return
 	}
 	text := m.Content
-	if !m.FromBot && !s.MemoryAllowed(m.AuthorID) {
+	if !m.FromBot && !s.remembersMessage(m.AuthorID, m.MessageID) {
 		text = ""
 	}
 	// a mention of the bot or a reply to it is said to it; a call by its name only once the turn takes it (liveToBot)
@@ -313,17 +314,19 @@ func (s *Service) liveBlankReplies(guildID, channelID string, messageIDs []strin
 }
 
 // liveForget drops a person's words from every live window (consent withdrawn), and the bot's lines, any of
-// which may be built on them.
+// which may be built on them. What they wrote since they agreed again stays.
 func (s *Service) liveForget(accountID string) {
 	if accountID == "" {
 		return
 	}
+	withdrawn, until := s.memoryConsent(accountID) // reads the database, so before the lock
 	w := &s.live
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for key, lines := range w.chans {
 		for i := range lines {
-			if lines[i].AuthorID == accountID || lines[i].Bot {
+			theirs := lines[i].AuthorID == accountID && (withdrawn || until.IsZero() || !store.WrittenAfter(lines[i].ID, until))
+			if theirs || lines[i].Bot {
 				w.chans[key][i].Text = ""
 				w.chans[key][i].Withdrawn = lines[i].Bot
 			}

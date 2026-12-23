@@ -51,7 +51,7 @@ Code: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memor
 - **Storing is separate from embedding.** Without a model, or with a provider down, raw messages and lexical search still work.
 - **An edit does not overwrite.** A changed text is kept as a revision.
 - **Only what people wrote becomes memory.** The bot's own words, system markers and lines without a time are not indexed.
-- **Consent**: messages of someone who withdrew memory consent are not stored. A block stops reactions, not storage.
+- **Consent**: messages of someone who withdrew memory consent are not stored. Once they agree again, what they write from that moment on is. When a message was written is read from its Discord ID, not from its arrival, and a message without such a time is not stored. A block stops reactions, not storage.
 - **Memory blocks**: a block is the unit that manages the raw messages of one room and what was built from them. Attaching a block to a channel only widens what that channel may search; no message moves and no people are merged ([memory block contract](../rag/memory-blocks.md), Korean).
 
 </details>
@@ -182,6 +182,7 @@ Three principles:
 
 - When 40% or more of an episode's items are hidden, or a decision item is, the episode is rebuilt from the raw messages. An episode with no item left is deleted.
 - A reply points at the turns it read by a link (`chat:<id>`). A delete follows one step of the link; a withdrawal follows the whole chain.
+- The tombstone of an account that withdrew (`kind='account'`) refuses the messages written up to its time. When the person agrees again, that time moves to the moment they did, and an erasure of the withdrawal that finishes late leaves what they wrote since. Their conversation with the bot and what is about them are stored again once that erasure is done (`store.ReopenPerson`).
 - The background erasing is durable (`redaction_jobs`). If the service stops midway, the next start carries on. An edit or delete that arrives while the service is closing is applied at the next start.
 - An edit or a delete is first kept as a file (`pending-events/`), before the database is written. Until it is applied, only the rooms that could show the old words stop: the room of the message, the threads and the parent room that share its memory, rooms with that room attached as a block, and rooms whose context holds a reply that read the message. For an ordinary change a turn waits up to 3 seconds and goes on; a refused one is tried again at growing intervals. If it is not known which room a change is about, every room stops ([memory operations §17](../memory-operations.md)).
 - Usage statistics (`stats_daily`) hold only daily totals, so they are not rewritten on a delete or a withdrawal.

@@ -43,7 +43,7 @@ const activityStamp = "2006-01-02T15:04:05.000000000Z"
 
 // countActivity adds one message of a person to today's count for its channel.
 func (s *Service) countActivity(m ObservedMessage) {
-	if m.FromBot || m.GuildID == "" || m.AuthorID == "" || s.practice || !s.GuildAllowed(m.GuildID) || !s.MemoryAllowed(m.AuthorID) {
+	if m.FromBot || m.GuildID == "" || m.AuthorID == "" || s.practice || !s.GuildAllowed(m.GuildID) || !s.remembersMessage(m.AuthorID, m.MessageID) {
 		return
 	}
 	db, err := s.adminDB()

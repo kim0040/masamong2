@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"masamong/internal/memory/corpus"
 )
@@ -457,6 +458,34 @@ func (s *Store) InsertObservationsContext(ctx context.Context, obs []corpus.Obse
 
 const insertBatch = 2000
 
+// memoryConsent is what a person's recorded consent says about storing what they write.
+type memoryConsent struct {
+	withdrawn bool
+	again     bool      // they withdrew it once and agreed again,
+	since     time.Time // then (zero when that cannot be read)
+}
+
+func readMemoryConsent(ctx context.Context, tx *sql.Tx, account string) (memoryConsent, error) {
+	var status, granted, withdrawn string
+	err := tx.QueryRowContext(ctx, `SELECT status,granted_at,withdrawn_at FROM consent_state WHERE user_id=? AND scope='memory'`, account).Scan(&status, &granted, &withdrawn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return memoryConsent{}, nil
+	}
+	c := memoryConsent{withdrawn: status == "withdrawn", again: withdrawn != ""}
+	c.since, _ = time.Parse(time.RFC3339, granted)
+	return c, err
+}
+
+// refuses reports whether the message must not be stored. The account's tombstone says the same to the millisecond
+// (AccountBlocked) and goes with retention one day; the consent stays, and so does what it keeps out.
+func (c memoryConsent) refuses(native string) bool {
+	if c.withdrawn || !c.again {
+		return c.withdrawn
+	}
+	written, ok := MessageTime(native)
+	return !ok || c.since.IsZero() || written.Before(c.since)
+}
+
 func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation, merge map[string]string) (InsertResult, error) {
 	var res InsertResult
 	var nameSources []string
@@ -491,7 +520,7 @@ func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation
 				return err
 			}
 		}
-		withdrawn := map[string]bool{}
+		consents := map[string]memoryConsent{}
 		ts := s.now()
 		rooms := map[string]corpus.Observation{}
 		appends := map[string]leafAppend{}
@@ -512,17 +541,14 @@ func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation
 				}
 			}
 			if consentTable > 0 && o.Platform == "discord" && o.ActorAccount != "" {
-				denied, known := withdrawn[o.ActorAccount]
+				consent, known := consents[o.ActorAccount]
 				if !known {
-					var status string
-					err := tx.QueryRowContext(ctx, `SELECT status FROM consent_state WHERE user_id=? AND scope='memory'`, o.ActorAccount).Scan(&status)
-					if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					if consent, err = readMemoryConsent(ctx, tx, o.ActorAccount); err != nil {
 						return err
 					}
-					denied = status == "withdrawn"
-					withdrawn[o.ActorAccount] = denied
+					consents[o.ActorAccount] = consent
 				}
-				if denied {
+				if consent.refuses(o.NativeMessageID) {
 					res.Skipped++
 					continue
 				}

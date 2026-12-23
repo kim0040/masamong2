@@ -203,7 +203,7 @@ func (s *Service) kickRedaction() {
 	})
 }
 
-// redactionPending reports whether there is a job or an unclassified turn.
+// redactionPending reports whether there is a job, an unclassified turn or a person to reopen (reopenAgreed).
 func (s *Service) redactionPending() (bool, error) {
 	db, err := s.adminDB()
 	if err != nil {
@@ -223,7 +223,8 @@ func (s *Service) redactionPending() (bool, error) {
 			return false, err
 		}
 	}
-	return false, nil
+	closed, err := agreedButClosed(context.Background(), db)
+	return len(closed) > 0, err
 }
 
 // DrainRedactions waits until every queued redaction is done (tests, shutdown checks, the CLI).
@@ -270,6 +271,10 @@ func (s *Service) drainRedactions(ctx context.Context) bool {
 			return false
 		} else if n > 0 {
 			continue
+		}
+		if err := s.reopenAgreed(ctx, db); err != nil {
+			s.Log.Warn("privacy: what is about a person who agreed again is not kept yet; it is retried", "err", err)
+			return false
 		}
 		rows, err := db.Reader().Query(`SELECT id, payload FROM redaction_jobs ORDER BY id LIMIT 200`)
 		if err != nil {
@@ -517,7 +522,7 @@ func (s *Service) processRedactions(ctx context.Context, db *storage.Store, queu
 	}
 	// a person's messages are found by account; the rows stay after the text is deleted
 	for _, u := range people {
-		rows, err := db.Reader().Query(`SELECT observation_id, COALESCE(native_message_id,'') FROM memory_observations WHERE platform='discord' AND actor_account=?`, u)
+		rows, err := db.Reader().Query(`SELECT observation_id, COALESCE(native_message_id,'') FROM memory_observations WHERE platform='discord' AND actor_account=? AND `+withdrawnSQL("native_message_id", "actor_account"), u)
 		if err != nil {
 			return err
 		}
@@ -777,7 +782,7 @@ func editedSources(tx *sql.Tx, message string) (sources []string, ok bool, err e
 		return nil, false, err
 	}
 	for _, speaker := range speakers { // a channel without capture has no stored copy to say this
-		withdrawn, err := store.MessageBlocked(tx, "", speaker)
+		withdrawn, err := store.AccountBlocked(tx, message, speaker)
 		if err != nil || withdrawn {
 			return nil, false, err
 		}

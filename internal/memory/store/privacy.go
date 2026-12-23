@@ -271,7 +271,7 @@ func ObservationCurrent(tx *sql.Tx, id string) (bool, error) {
 	if err != nil || deleted != "" {
 		return false, err
 	}
-	blocked, err := MessageBlocked(tx, "", account)
+	blocked, err := AccountBlocked(tx, native, account)
 	if err != nil || blocked {
 		return false, err
 	}
@@ -307,17 +307,23 @@ const sourceChunk = 500
 // as long as a turn can run, so a reply that read only that turn is not refused, and a withdrawal still reaches it
 // (see ChatReaders).
 func SourcesBlocked(tx *sql.Tx, keys []string) (bool, error) {
-	return SourcesBlockedAsOf(tx, keys, 0) // settled sources number from 1: none is excused
+	return sourcesBlocked(tx, keys, `t.kind IN ('source','message')`)
 }
 
 // SourcesBlockedAsOf is SourcesBlocked for a turn that took SettledMark before reading anything: a source
-// whose edit settled by then does not block it, because what the turn read is the edited text.
+// whose edit settled by then does not block it, because what the turn read is the edited text. A person who agreed
+// again (ReopenPerson) blocks only a turn that began before that: it may have read what they withdrew.
 func SourcesBlockedAsOf(tx *sql.Tx, keys []string, asOf int64) (bool, error) {
+	return sourcesBlocked(tx, keys, `t.kind IN ('source','message') AND NOT EXISTS(SELECT 1 FROM privacy_settled d WHERE d.source_id=t.source_id AND d.seq<=?)
+		OR t.kind='`+agreedMark+`' AND EXISTS(SELECT 1 FROM privacy_settled d WHERE d.source_id=t.source_id AND d.seq>?)`, asOf, asOf)
+}
+
+func sourcesBlocked(tx *sql.Tx, keys []string, blocks string, args ...any) (bool, error) {
 	for lo := 0; lo < len(keys); lo += sourceChunk {
 		chunk := keys[lo:min(len(keys), lo+sourceChunk)]
 		var n int
-		err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM privacy_tombstones t WHERE t.kind IN ('source','message') AND t.source_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)
-			AND NOT EXISTS(SELECT 1 FROM privacy_settled d WHERE d.source_id=t.source_id AND d.seq<=?))`, append(toAny(chunk), asOf)...).Scan(&n)
+		err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM privacy_tombstones t WHERE t.kind IN ('source','message','`+agreedMark+`') AND t.source_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)
+			AND (`+blocks+`))`, append(toAny(chunk), args...)...).Scan(&n)
 		if err != nil || n > 0 {
 			return n > 0, err
 		}
@@ -797,10 +803,155 @@ func uniqueSources(lists ...[]string) []string {
 	return out
 }
 
+// MessageBlocked reports whether a message must not be stored, shown or built upon: it was edited or deleted since the
+// copy at hand was read, or its author withdrew their consent (AccountBlocked).
 func MessageBlocked(tx *sql.Tx, native, account string) (bool, error) {
 	var n int
-	err := tx.QueryRow(`SELECT COUNT(*) FROM privacy_tombstones WHERE (kind='message' AND source_id=? AND source_id<>'') OR (kind='account' AND source_id=? AND source_id<>'')`, native, account).Scan(&n)
-	return n > 0, err
+	err := tx.QueryRow(`SELECT COUNT(*) FROM privacy_tombstones WHERE kind='message' AND source_id=? AND source_id<>''`, native).Scan(&n)
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	return AccountBlocked(tx, native, account)
+}
+
+// When a person withdraws their consent, their account gets a tombstone. It refuses what they wrote up to its time,
+// however late that arrives: a message on its way, a waiting event, a page of the channel's history, a crash replayed, a
+// backup put back. While they do not consent, it refuses everything else of theirs too. When they agree again its time
+// moves to that moment (AgreeAgain), so what they wrote in between stays out for good as well, and what they write from
+// then on is theirs to have remembered.
+//
+// The time compared is the one at which the message was written, which its Discord ID holds. When it arrived says nothing,
+// and a message without such an ID is refused.
+
+// AccountBlocked reports whether the account's tombstone refuses this message of theirs.
+func AccountBlocked(tx *sql.Tx, native, account string) (bool, error) {
+	if account == "" {
+		return false, nil
+	}
+	var raw string
+	err := tx.QueryRow(`SELECT at FROM privacy_tombstones WHERE kind='account' AND source_id=?`, account).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	until, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil || !WrittenAfter(native, until) {
+		return true, nil
+	}
+	return memoryWithdrawn(tx, account)
+}
+
+// AccountCoversSQL is the same rule of time for a statement over many rows, native and account being its columns: true
+// for what was written up to the account's tombstone, and wherever that cannot be told. Consent is not looked at.
+func AccountCoversSQL(native, account string) string {
+	return `EXISTS(SELECT 1 FROM privacy_tombstones w WHERE w.kind='account' AND w.source_id=` + account + ` AND w.source_id<>''
+		AND NOT COALESCE(w.at GLOB '[0-9][0-9][0-9][0-9]-*T*Z' AND w.at < (SELECT strftime('%Y-%m-%dT%H:%M:%S',ms/1000,'unixepoch')||printf('.%03d000000Z',ms%1000)
+			FROM (SELECT (CAST(id AS INTEGER)>>22)+` + strconv.FormatInt(discordEpoch, 10) + ` AS ms FROM (SELECT CASE WHEN substr(` + native + `,1,3)='dc:' THEN substr(` + native + `,4) ELSE ` + native + ` END AS id)
+				WHERE id NOT GLOB '*[^0-9]*' AND length(id)<=19 AND CAST(id AS INTEGER) BETWEEN 4194304 AND 9223372036854775806)),0))`
+}
+
+// memoryWithdrawn reports whether the person does not consent to being remembered right now. A store that is used without
+// the service has no consents, and nobody who withdrew one.
+func memoryWithdrawn(tx *sql.Tx, account string) (bool, error) {
+	var kept, out bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='consent_state')`).Scan(&kept); err != nil || !kept {
+		return false, err
+	}
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM consent_state WHERE user_id=? AND scope='memory' AND status='withdrawn')`, account).Scan(&out)
+	return out, err
+}
+
+// discordEpoch is the first moment a Discord ID can name, in milliseconds.
+const discordEpoch = 1420070400000
+
+// MessageTime is when a message was written, as its Discord ID says. The ID of a command, "dc:" and Discord's number, is
+// of the same kind. ok is false for an ID that holds no time.
+func MessageTime(native string) (at time.Time, ok bool) {
+	n, err := strconv.ParseUint(strings.TrimPrefix(native, "dc:"), 10, 63)
+	if err != nil || n < 1<<22 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(int64(n>>22) + discordEpoch), true
+}
+
+// WrittenAfter reports whether the message was certainly written after t.
+func WrittenAfter(native string, t time.Time) bool {
+	at, ok := MessageTime(native)
+	return ok && at.After(t)
+}
+
+// AgreeAgain moves the account's tombstone to the moment the person agreed again, whichever of the two is later by the
+// clocks: from now on it refuses what they wrote up to then.
+func AgreeAgain(tx *sql.Tx, account string, at time.Time) error {
+	if account == "" {
+		return nil
+	}
+	_, err := tx.Exec(`INSERT INTO privacy_tombstones(kind,source_id,at) VALUES('account',?,?) ON CONFLICT(kind,source_id) DO UPDATE SET at=excluded.at`,
+		account, at.UTC().Format(tombstoneTime))
+	return err
+}
+
+// agreedMark is the tombstone kind that takes the place of a person's own ('source' and 'erased' on their reference) once
+// they agreed again and nothing of them is left to erase. Its time is that of the account's tombstone.
+const agreedMark = "agreed"
+
+// ReopenPerson lets what is about the person be kept again: their conversation with the bot, what it notes about them.
+// Call it when everything their withdrawal erases is gone. Like a settled edit it takes a number, so that a turn that
+// began before it, and may have read what is gone, is still refused (SourcesBlockedAsOf).
+func ReopenPerson(tx *sql.Tx, account string) error {
+	ref := PersonRef(account)
+	if ref == "" {
+		return nil
+	}
+	if _, err := tx.Exec(`DELETE FROM privacy_tombstones WHERE kind IN ('source','erased') AND source_id=?`, ref); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO privacy_tombstones(kind,source_id,at) SELECT '`+agreedMark+`',?,at FROM privacy_tombstones WHERE kind='account' AND source_id=?
+		ON CONFLICT(kind,source_id) DO UPDATE SET at=excluded.at`, ref, account); err != nil {
+		return err
+	}
+	return SettleSources(tx, []string{ref})
+}
+
+// PersonBlocked is SourceBlocked for a person, asked for something about them that rests on these stored messages. After
+// they agreed again it still refuses what rests only on messages from before that, whoever wrote them.
+func PersonBlocked(tx *sql.Tx, ref string, observations []string) (bool, error) {
+	if blocked, err := SourceBlocked(tx, ref); err != nil || blocked {
+		return blocked, err
+	}
+	var raw string
+	err := tx.QueryRow(`SELECT at FROM privacy_tombstones WHERE kind='`+agreedMark+`' AND source_id=?`, ref).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	agreed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return true, nil
+	}
+	ids, err := json.Marshal(observations)
+	if err != nil {
+		return false, err
+	}
+	rows, err := tx.Query(`SELECT COALESCE(native_message_id,'') FROM memory_observations WHERE observation_id IN (SELECT value FROM json_each(?))`, string(ids))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var native string
+		if err := rows.Scan(&native); err != nil {
+			return false, err
+		}
+		if WrittenAfter(native, agreed) {
+			return false, nil
+		}
+	}
+	return true, rows.Err()
 }
 
 // PersonRef is the same one-way account reference used by every holder of source text.

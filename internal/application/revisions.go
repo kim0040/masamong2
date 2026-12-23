@@ -504,8 +504,9 @@ func (s *Service) resolveEvidence(body map[string]any) {
 			}
 		}
 		for _, id := range ids {
-			var content, speaker, account string
-			if s.Store.Reader().QueryRow(`SELECT content, actor_label, actor_account FROM memory_observations WHERE observation_id=? AND deleted_at=''`, id).Scan(&content, &speaker, &account) != nil || !s.MemoryAllowed(account) {
+			var content, speaker, account, native string
+			if s.Store.Reader().QueryRow(`SELECT content, actor_label, actor_account, COALESCE(native_message_id,'') FROM memory_observations WHERE observation_id=? AND deleted_at=''`, id).
+				Scan(&content, &speaker, &account, &native) != nil || !s.remembersMessage(account, native) {
 				continue
 			}
 			lines = append(lines, speaker+": "+content)

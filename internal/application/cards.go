@@ -416,9 +416,32 @@ func (s *Service) countRelations(ctx context.Context, db *storage.Store, r memRo
 	return nil
 }
 
+// forgottenUpTo is, per person, the time up to which no line counts for them in the server: their newest forget marker
+// (person_memory_suppress, all), or the moment they agreed again after withdrawing memory (store.ReopenPerson).
+func forgottenUpTo(tx *sql.Tx, guild string) (map[string]string, error) {
+	if !tableExists(tx, "person_memory_suppress") {
+		return map[string]string{}, nil
+	}
+	rows, err := tx.Query(`SELECT person_ref,MAX(ts) FROM (SELECT person_ref,before_ts AS ts FROM person_memory_suppress WHERE guild_id=? AND scope='all'
+		UNION ALL SELECT source_id,at FROM privacy_tombstones WHERE kind='agreed') GROUP BY person_ref`, guild)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	forgot := map[string]string{}
+	for rows.Next() {
+		var ref, ts string
+		if err := rows.Scan(&ref, &ts); err != nil {
+			return nil, err
+		}
+		forgot[ref] = ts
+	}
+	return forgot, rows.Err()
+}
+
 // relationGone is the relation counters' check, on the write transaction, of a person and the time of a
-// line: true when they withdrew memory or profile, are blocked or tombstoned, or have a forget marker
-// (person_memory_suppress, all) at or after the line.
+// line: true when they withdrew memory or profile, are blocked or tombstoned, or the line is one that no
+// longer counts for them (forgottenUpTo).
 func (s *Service) relationGone(tx *sql.Tx, guild string) (func(ref, at string) bool, error) {
 	out, err := withdrawnRefsTx(tx, privacy.Memory)
 	if err != nil {
@@ -435,23 +458,9 @@ func (s *Service) relationGone(tx *sql.Tx, guild string) (func(ref, at string) b
 			blocked[personRef(id)] = true
 		}
 	}
-	forgot := map[string]string{} // ref -> newest forget marker
-	if tableExists(tx, "person_memory_suppress") {
-		rows, err := tx.Query(`SELECT person_ref,MAX(before_ts) FROM person_memory_suppress WHERE guild_id=? AND scope='all' GROUP BY person_ref`, guild)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var ref, ts string
-			if rows.Scan(&ref, &ts) == nil {
-				forgot[ref] = ts
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
+	forgot, err := forgottenUpTo(tx, guild)
+	if err != nil {
+		return nil, err
 	}
 	goneOf := map[string]bool{}
 	return func(ref, at string) bool {
@@ -476,8 +485,8 @@ func relFillKey(guild string) string { return "people:relations:fill:" + guild }
 
 // relationsFill recomputes, once per server, the mention counts from the stored messages and replaces
 // what the live counter had (never adds to it): a mention of a person by another in a captured human line
-// of the server counts, except where either of them withdrew memory or profile, is blocked, or has a
-// forget marker (person_memory_suppress, all) at or after the line. Replies are not stored with the
+// of the server counts, except where either of them withdrew memory or profile, is blocked, or the line
+// no longer counts for them (forgottenUpTo). Replies are not stored with the
 // messages, so the reply counts stay the live ones. The live cursors of the server's rooms move to the
 // newest live line seen before the scan, and the scan leaves out a room's lines after it; a live line
 // before it that is not stored yet is counted from the live window. A line is counted once, by the fill
@@ -541,19 +550,9 @@ func (s *Service) relationsFill(ctx context.Context, db *storage.Store, rooms []
 			if err != nil {
 				return err
 			}
-			forgot := map[string]string{} // ref -> newest forget marker
-			if tableExists(tx, "person_memory_suppress") {
-				rows, err := tx.Query(`SELECT person_ref,MAX(before_ts) FROM person_memory_suppress WHERE guild_id=? AND scope='all' GROUP BY person_ref`, guild)
-				if err != nil {
-					return err
-				}
-				for rows.Next() {
-					var ref, ts string
-					if rows.Scan(&ref, &ts) == nil {
-						forgot[ref] = ts
-					}
-				}
-				rows.Close()
+			forgot, err := forgottenUpTo(tx, guild)
+			if err != nil {
+				return err
 			}
 			bots := map[string]bool{}
 			rows, err := tx.Query(`SELECT DISTINCT actor_account FROM memory_observations WHERE platform='discord' AND room LIKE ? AND record_kind<>? AND actor_account<>''`,

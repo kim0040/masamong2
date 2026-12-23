@@ -217,7 +217,8 @@ type Service struct {
 	steps          stepGuard // the scheduler's steps that crashed (background_steps.go)
 	uptimeWritten  time.Time
 	privacyMu      sync.Mutex
-	logsOnce       sync.Once // ring allocates on first use
+	withdrawnAsked map[string]time.Time // when Discord says people last withdrew what (decideConsentAsked; guarded by privacyMu)
+	logsOnce       sync.Once            // ring allocates on first use
 	// cfgProblems are settings of the committed configuration that were switched off at load because
 	// this release refuses them (config.ParseCommitted); doctor lists them until the operator fixes them.
 	cfgProblems atomic.Pointer[[]config.Problem]

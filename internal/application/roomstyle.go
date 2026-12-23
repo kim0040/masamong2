@@ -195,7 +195,7 @@ func (s *Service) styleLines(db *storage.Store, guildID, channelID string) ([]st
 	// consent after the cursor is closed: it reads the writer pool, which must not wait with a reader held
 	var out []styleLine
 	for _, l := range read {
-		if l.account != "" && (!s.MemoryAllowed(l.account) || !s.ConsentAllows(l.account, privacy.Profile)) {
+		if l.account != "" && (!s.remembersMessage(l.account, l.native) || !s.ConsentAllows(l.account, privacy.Profile)) {
 			continue // a person who withdrew consent ("don't analyze me" included) is not counted either
 		}
 		l.text = strings.TrimSpace(l.text)
