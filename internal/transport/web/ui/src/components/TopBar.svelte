@@ -90,7 +90,7 @@
   <span class="live {live.status}" title={t(`live.${live.status}`)} role="status"><span class="d" aria-hidden="true"></span><span class={live.status === 'live' ? 'sr-only' : 'lt'}>{t(`live.${live.status}`)}</span></span>
 
   <button type="button" class="search" onclick={onsearch} aria-label={t('palette.placeholder_short')} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
-    <I.Search size={16} aria-hidden="true" /><span class="ph">{t('palette.placeholder_short')}</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
+    <I.Search size={16} aria-hidden="true" /><span class="ph">{t('palette.placeholder_short')}</span><kbd aria-hidden="true">{isMac ? '⌘' : 'Ctrl'} K</kbd>
   </button>
 
   <div class="right">
@@ -108,7 +108,7 @@
       {#snippet trigger({ toggle, expanded, id })}
         <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.notifications', { n: unread.length })}>
           <I.Bell size={18} strokeWidth={1.75} aria-hidden="true" />
-          {#if unread.length}<span class="badge num">{unread.length > 99 ? '99+' : unread.length}</span>{/if}
+          {#if unread.length}<span class="badge num" aria-hidden="true">{unread.length > 99 ? '99+' : unread.length}</span>{/if}
         </button>
       {/snippet}
       {#snippet children({ close })}

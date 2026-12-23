@@ -194,3 +194,15 @@ func TestTheDoctorsItemsHaveNames(t *testing.T) {
 		}
 	}
 }
+
+// A built-in persona is chosen by its name in the reader's language, a newer version of one as well.
+func TestBuiltinPersonasHaveNames(t *testing.T) {
+	t.Parallel()
+	for id := range config.BuiltinPersonas() {
+		for _, locale := range lang.Available() {
+			if consoleWord(locale, "persona.name."+id) == "" {
+				t.Errorf("%s: no name for %s", locale, id)
+			}
+		}
+	}
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { focusFirstInvalid } from '../lib/focus'
+  import { scrollable } from '../lib/scrollable'
   import { t, localeName, languageLabel, i18n, fetchStrings } from '../lib/i18n.svelte'
   import { prefs, setPrefs } from '../lib/prefs.svelte'
   import { resource } from '../lib/resource.svelte'
@@ -275,7 +276,7 @@
         {#if p.hidden}<span class="chip">{t('persona.hidden_chip')}</span>{/if}
         <span class="chip accent">{localeName(p.locale)}</span>
       </header>
-      <p class="style small">{p.style}</p>
+      <p use:scrollable class="style small">{p.style}</p>
       {#if !p.hidden}
       <div class="used">
         <span class="xs muted">{t('persona.used_by', { n: (roomsOf[p.id] ?? []).length })}</span>

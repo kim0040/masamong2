@@ -353,6 +353,10 @@
   .k {
     color: var(--accent-text);
   }
+  /* the accent on the pale red of an error is just short of 4.5:1 */
+  .error .k {
+    color: var(--danger);
+  }
   .empty {
     color: var(--text-subtle);
     padding: 20px;
