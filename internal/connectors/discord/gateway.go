@@ -274,8 +274,13 @@ func (g *Gateway) connect() {
 	}
 }
 
-// noteConnected records READY or RESUMED: the gateway is up, so the first connection is no longer pending.
+// noteConnected records READY or RESUMED: the gateway is up, so the first connection is no longer pending. The event
+// loop calls it, as it does connectionLost: from the handlers' own goroutines a late "lost" would undo a newer "back".
 func (g *Gateway) noteConnected() {
+	if _, ok := g.beginWork(); !ok {
+		return // the daemon is stopping
+	}
+	defer g.inflight.Done()
 	g.startupMu.Lock()
 	g.connected.Store(true)
 	g.startup.Connecting = false
@@ -685,11 +690,8 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 		return // the daemon is stopping: the database may be closing, nothing should be seeded or synced
 	}
 	defer g.inflight.Done()
-	id, name := r.User.ID, r.User.Username
-	g.botID.Store(&id)
-	g.botName.Store(&name)
-	g.noteConnected()
-	g.log.Info("discord ready", "bot", name, "guilds", len(r.Guilds))
+	id := r.User.ID
+	g.log.Info("discord ready", "bot", r.User.Username, "guilds", len(r.Guilds))
 	// the servers the bot is in when server approval first meets a connection stay served
 	ids := make([]string, 0, len(r.Guilds))
 	for _, gu := range r.Guilds {
@@ -715,15 +717,14 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	}
 }
 
-// onResumed restores the connected state after DiscordGo resumes the existing session. The READY
-// backfill is intentionally omitted: Discord replays missed gateway events on a successful resume.
+// onResumed follows DiscordGo resuming the existing session. The READY backfill is intentionally omitted:
+// Discord replays missed gateway events on a successful resume.
 func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	defer crash.Recover(g.log, "discord resumed")
 	if _, ok := g.beginWork(); !ok {
 		return
 	}
 	defer g.inflight.Done()
-	g.noteConnected()
 	g.log.Info("discord resumed")
 	if expected := g.svc.Doc().Instance.ExpectedBotID; expected != "" {
 		id, _ := g.BotUser()
@@ -791,7 +792,6 @@ func historyName(m *discordgo.Message) string {
 }
 
 func (g *Gateway) onDisconnect(s *discordgo.Session, d *discordgo.Disconnect) {
-	g.connected.Store(false)
 	g.health.disconnects.Add(1)
 	g.log.Warn("discord disconnected; discordgo will resume automatically")
 }

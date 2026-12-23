@@ -2,6 +2,7 @@ package discord
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -67,5 +68,30 @@ func TestSessionNotesEndAtShutdown(t *testing.T) {
 	g.note(func(context.Context) { t.Error("a note was taken on after the shutdown") })
 	if !g.Wait(5 * time.Second) {
 		t.Error("something is still running after the shutdown")
+	}
+}
+
+// The handlers of the connection's events run in goroutines of their own, and may come late. What the gateway says about
+// the connection is what the newest event said, from that event on.
+func TestALateHandlerDoesNotUndoANewerEvent(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1)) // no handler runs before the events are over
+	g, _ := gatewayWithFakeDiscord(t)
+	g.sessionBegun(g.sess, readyBot())
+	g.connectionLost(g.sess, &discordgo.Disconnect{})
+	if g.Connected() {
+		t.Error("connected after the connection was lost")
+	}
+	g.sessionBegun(g.sess, readyBot())
+	if id, _ := g.BotUser(); !g.Connected() || id != readyBot().User.ID {
+		t.Errorf("after a new session: connected %v, bot %q", g.Connected(), id)
+	}
+	disconnected(t, g, 1)
+	if !g.Connected() {
+		t.Error("a late handler of the lost connection hides the new session")
+	}
+	g.connectionLost(g.sess, &discordgo.Disconnect{})
+	g.Wait(10 * time.Second)
+	if g.sessionBegun(g.sess, readyBot()); g.Connected() {
+		t.Error("connected after the shutdown")
 	}
 }

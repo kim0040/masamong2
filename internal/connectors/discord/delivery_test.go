@@ -233,14 +233,14 @@ func TestStartupIsConnectingUntilReady(t *testing.T) {
 	if s := g.StartupStatus(); !s.Connecting || s.Attempts != 1 {
 		t.Fatalf("between Open and READY: %+v", s)
 	}
-	g.onReady(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
+	g.sessionBegun(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
 	if s := g.StartupStatus(); s.Connecting || !g.Connected() {
 		t.Fatalf("after READY: %+v connected=%v", s, g.Connected())
 	}
 	// READY handled before Open returned: nothing stays pending
 	g2 := &Gateway{svc: svc, ctx: context.Background(), log: g.log, token: "t"}
 	g2.open = func() error {
-		g2.onReady(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
+		g2.sessionBegun(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
 		return nil
 	}
 	g2.connect()
@@ -264,7 +264,7 @@ func TestConnectIsCountedAndReadyIsIgnoredAfterShutdown(t *testing.T) {
 	if !g.Wait(5 * time.Second) {
 		t.Fatal("connect did not finish after it was released")
 	}
-	g.onReady(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
+	g.sessionBegun(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
 	if g.Connected() {
 		t.Fatal("READY after shutdown started must not seed servers or mark the gateway connected")
 	}

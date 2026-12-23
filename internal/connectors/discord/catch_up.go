@@ -109,9 +109,14 @@ func (g *Gateway) Session() (since, lost time.Time) {
 }
 
 func (g *Gateway) sessionBegun(s *discordgo.Session, r *discordgo.Ready) {
+	defer crash.Recover(g.log, "discord ready")
 	if lost := g.session.begin(time.Now()); !lost.IsZero() {
 		g.note(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
 	}
+	id, name := r.User.ID, r.User.Username
+	g.botID.Store(&id)
+	g.botName.Store(&name)
+	g.noteConnected()
 	go g.onReady(s, r)
 }
 
@@ -119,12 +124,14 @@ func (g *Gateway) sessionBegun(s *discordgo.Session, r *discordgo.Ready) {
 // shutdown nothing is noted (no work is taken on): the next start does it.
 func (g *Gateway) connectionLost(s *discordgo.Session, d *discordgo.Disconnect) {
 	lost := g.session.drop(time.Now())
+	g.connected.Store(false)
 	go g.onDisconnect(s, d)
 	g.note(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
 }
 
 func (g *Gateway) sessionResumed(s *discordgo.Session, r *discordgo.Resumed) {
 	lost := g.session.resume()
+	g.noteConnected()
 	go g.onResumed(s, r)
 	g.note(func(ctx context.Context) { g.svc.DiscordResumed(ctx, lost) })
 }

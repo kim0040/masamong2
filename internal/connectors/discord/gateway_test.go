@@ -379,15 +379,16 @@ func TestReadyDisconnectResumeRestoresScheduledDeliveryGate(t *testing.T) {
 	svc.Clock = clock.Fixed{T: now}
 	sess := &discordgo.Session{} // injected fake session; handlers do not perform REST during READY/RESUMED
 	g := &Gateway{svc: svc, cfg: config.Discord{}, log: slog.New(slog.NewTextHandler(io.Discard, nil)), sess: sess, ctx: context.Background()}
-	g.onReady(sess, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "Masamong"}})
+	defer g.Wait(5 * time.Second)
+	g.sessionBegun(sess, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "Masamong"}})
 	if !g.Connected() {
 		t.Fatal("READY did not set connected")
 	}
-	g.onDisconnect(sess, &discordgo.Disconnect{})
+	g.connectionLost(sess, &discordgo.Disconnect{})
 	if g.Connected() {
 		t.Fatal("disconnect did not clear connected")
 	}
-	g.onResumed(sess, &discordgo.Resumed{})
+	g.sessionResumed(sess, &discordgo.Resumed{})
 	if !g.Connected() {
 		t.Fatal("RESUMED did not restore the scheduled-send gate")
 	}
