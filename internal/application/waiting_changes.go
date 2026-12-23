@@ -49,7 +49,7 @@ func (s *Service) noteHeldBack(in ChatInput, started time.Time) {
 		return
 	}
 	t := TurnRecord{ID: newID("turn_"), GuildID: in.GuildID, ChannelID: in.ChannelID, SpeakerID: in.SpeakerID, Outcome: "limited",
-		LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, Fragments: in.Fragments,
+		LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, Fragments: in.Fragments, Trigger: turnTrigger(in),
 		Body: map[string]any{"message_id": in.MessageID, "held_back": true}}
 	s.ownedGo("held back turn", func(context.Context) { s.recordTurn(t) })
 }

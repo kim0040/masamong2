@@ -400,6 +400,7 @@ type ToolCommand struct
   field FirstParam string
   field Tool string
 type TurnRecord struct
+  field AnswerChars int
   field At string
   field Body map[string]any
   field ChannelID string
@@ -419,6 +420,7 @@ type TurnRecord struct
   field ReadAsOf int64
   field SpeakerID string
   field Tools []string
+  field Trigger string
 func Unanswered(res masamong/internal/action.Result) bool
 func UpdateJournalState() string
 var UpdateRepo string

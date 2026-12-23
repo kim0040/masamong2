@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ type roomModel struct {
 	state   func(prompt string) string
 	finish  func(prompt string) string // the finish reason of an answer; nil = "stop"
 	prompts map[string][]string        // kind (episode|state) → prompts
+	limits  map[string][]int           // kind → the output limit each was asked with
 }
 
 func (m *roomModel) calls(kind string) int {
@@ -45,7 +47,7 @@ func (m *roomModel) last(kind string) string {
 }
 
 func newRoomModel(t *testing.T) (*roomModel, string) {
-	m := &roomModel{prompts: map[string][]string{},
+	m := &roomModel{prompts: map[string][]string{}, limits: map[string][]int{},
 		extract: func(string) string { return `{"episodes":[]}` },
 		state:   func(string) string { return `{"threads":[]}` }}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +56,8 @@ func newRoomModel(t *testing.T) (*roomModel, string) {
 			return
 		}
 		var req struct {
-			Messages []struct{ Role, Content string } `json:"messages"`
+			Messages  []struct{ Role, Content string } `json:"messages"`
+			MaxTokens int                              `json:"max_tokens"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		prompt := req.Messages[len(req.Messages)-1].Content
@@ -64,6 +67,7 @@ func newRoomModel(t *testing.T) (*roomModel, string) {
 			kind = "state"
 		}
 		m.prompts[kind] = append(m.prompts[kind], prompt)
+		m.limits[kind] = append(m.limits[kind], req.MaxTokens)
 		fn := m.extract
 		if kind == "state" {
 			fn = m.state
@@ -510,8 +514,8 @@ func TestRoomMemoryActionsAreConsoleOnly(t *testing.T) {
 }
 
 // The last answer keeps what validated: an episode with one item citing a line that is not in the input
-// is saved without that item, and a state whose banter has no evidence is saved without the banter. A
-// state with nothing valid left is still refused (it would erase the room's topics).
+// is saved without that item, and a state with one topic that has no evidence is saved without that topic.
+// A state with nothing valid left is still refused (it would erase the room's topics).
 func TestRoomMemoryKeepsTheValidPartOfTheLastAnswer(t *testing.T) {
 	t.Parallel()
 	svc, m, eng := roomSvc(t)
@@ -528,11 +532,13 @@ func TestRoomMemoryKeepsTheValidPartOfTheLastAnswer(t *testing.T) {
 
 	svc, m, eng = roomSvc(t)
 	thread := `{"label":"등산","gist":"{p1}가 꺼낸 토요일 등산 얘기","who":["p1"],"status":"active","ev":["m1"]}`
-	m.state = func(string) string { return `{"threads":[` + thread + `],"banter":{"text":"서로 놀림","ev":[]}}` }
+	m.state = func(string) string {
+		return `{"threads":[` + thread + `,{"label":"서로 놀림","who":["p2"],"status":"active","ev":[]}]}`
+	}
 	sayIn(eng, time.Now().Add(-20*time.Minute), append(hike, said{"3005", "u1", "철수", "등산화 챙겨"}, said{"3006", "u2", "영희", "물도 챙기자"})...)
 	svc.RunRoomMemory(context.Background())
 	st := jsonShape(exec(svc, "memory.state.show", map[string]any{"guild_id": "g", "channel_id": "c"}).Output["state"])
-	if m.calls("state") != 2 || len(jsonList(st["threads"])) != 1 || st["banter"] != nil {
+	if m.calls("state") != 2 || len(jsonList(st["threads"])) != 1 {
 		t.Fatalf("calls=%d state=%+v", m.calls("state"), st)
 	}
 
@@ -544,5 +550,57 @@ func TestRoomMemoryKeepsTheValidPartOfTheLastAnswer(t *testing.T) {
 	svc.RunRoomMemory(context.Background())
 	if r := exec(svc, "memory.state.show", map[string]any{"guild_id": "g", "channel_id": "c"}); m.calls("state") != 2 || r.Output["state"] != nil {
 		t.Fatalf("nothing valid: no state (calls=%d): %+v", m.calls("state"), r.Output)
+	}
+}
+
+// An answer that ended at its output limit is never asked for again as it was. The topics it has in full are the
+// room's state, from the one call; only when nothing is complete is it asked for once more, with twice the room.
+func TestACutAnswerIsNotAskedForAgainAsItWas(t *testing.T) {
+	t.Parallel()
+	const hiking = `{"label":"등산","gist":"{p1}가 꺼낸 토요일 등산 얘기","who":["p1"],"status":"active","ev":["m1"]}`
+	talk := append(append([]said{}, hike...), said{"3005", "u1", "철수", "등산화 챙겨"}, said{"3006", "u2", "영희", "물도 챙기자"})
+	for _, c := range []struct {
+		name    string
+		first   string // the cut answer
+		limits  []int
+		threads int
+	}{
+		{"two of three topics", `{"threads":[` + hiking + `,` + strings.Replace(hiking, "등산", "준비물", 1) + `,{"label":"점심","gi`, []int{3000}, 2},
+		{"no complete topic", `{"threads":[{"label":"등산","gist":"{p1}가 꺼낸`, []int{3000, 6000}, 1},
+	} {
+		svc, m, eng := roomSvc(t)
+		calls := 0
+		m.state = func(string) string {
+			if calls++; calls == 1 {
+				return c.first
+			}
+			return `{"threads":[` + hiking + `]}`
+		}
+		m.finish = func(string) string {
+			if calls == 1 {
+				return "length"
+			}
+			return "stop"
+		}
+		sayIn(eng, time.Now().Add(-20*time.Minute), talk...)
+		svc.RunRoomMemory(context.Background())
+		st := jsonShape(exec(svc, "memory.state.show", map[string]any{"guild_id": "g", "channel_id": "c"}).Output["state"])
+		if !slices.Equal(m.limits["state"], c.limits) || len(jsonList(st["threads"])) != c.threads {
+			t.Errorf("%s: asked with %v, state %+v", c.name, m.limits["state"], st)
+		}
+	}
+
+	svc, m, eng := roomSvc(t)
+	calls := 0
+	m.extract = func(string) string {
+		if calls++; calls == 1 {
+			return hikeAnswer[:len(hikeAnswer)/2]
+		}
+		return hikeAnswer
+	}
+	m.finish = func(string) string { return "length" }
+	sayIn(eng, time.Now().Add(-2*time.Hour), hike...)
+	if rep := svc.RunRoomMemory(context.Background()); rep.Episodes != 1 || !slices.Equal(m.limits["episode"], []int{1400, 2800}) {
+		t.Errorf("a cut episode answer: %+v, asked with %v", rep, m.limits["episode"])
 	}
 }

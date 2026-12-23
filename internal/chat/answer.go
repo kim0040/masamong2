@@ -11,6 +11,7 @@ import (
 
 	"masamong/internal/lang"
 	"masamong/internal/memory/corpus"
+	"masamong/internal/memory/retrieval"
 	"masamong/internal/memory/search"
 )
 
@@ -386,7 +387,11 @@ func BuildAnswerMessages(v Voice, in AnswerInput) []Msg {
 		memory += "\n\n" + c.MemoryTail
 	}
 	if memory == "" {
-		note, ok := c.RagNotes[in.RagState]
+		state := in.RagState
+		if state == string(retrieval.StateCandidates) { // found, and none of it is here: the answer is told, not given an empty block
+			state = "memory_unavailable"
+		}
+		note, ok := c.RagNotes[state]
 		if !ok {
 			note = c.RagNotes["empty_in_allowed_scope"]
 		}
@@ -544,8 +549,9 @@ func lineTimes(in AnswerInput) []bool {
 }
 
 // lineTime is "(11-20 23:40)" for a marked line — the line's own date and clock time in the channel's
-// zone, in the pack's short form (chat.line_time). The date is always part of it, so nothing in the
-// rendered line depends on the answer's day and no timestamp rewrites at midnight.
+// zone, in the pack's short form (chat.line_time). The date is always part of it, so no timestamp
+// rewrites at midnight; the year stands in front when it is not this year's, so the marks are written
+// anew on New Year's Day alone: "12-31" there would read as a day of the year that has just begun.
 func lineTime(v Voice, now, at time.Time, show bool) string {
 	if !show || now.IsZero() || at.IsZero() {
 		return ""
@@ -555,7 +561,11 @@ func lineTime(v Voice, now, at time.Time, show bool) string {
 		return ""
 	}
 	lt := at.In(now.Location())
-	return "(" + lang.Fill(tpl, "date", lt.Format("01-02"), "time", lt.Format("15:04")) + ")"
+	date := lt.Format("01-02")
+	if lt.Year() != now.Year() {
+		date = lt.Format(time.DateOnly)
+	}
+	return "(" + lang.Fill(tpl, "date", date, "time", lt.Format("15:04")) + ")"
 }
 
 // disputedAnswer reports whether the person said the last answer was wrong and none of what the bot keeps

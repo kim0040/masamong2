@@ -92,8 +92,8 @@ export class Connections {
 
   /** what the server knows about a model's reasoning ({reasoning, efforts, thinking_off}; empty: unknown) */
   reasoningOf = (provider: string, model: string): Reasoning => this.providers.data?.model_reasoning?.[`${provider}/${model}`] ?? {}
-  /** the effort choices as a select's options, with the default first */
-  effortOptions = (r: Reasoning | undefined, current: string) => [{ value: '', label: t('conn.effort_default'), disabled: false }, ...effortLevels(r, current).map((l) => ({ value: l.value, label: t(`conn.effort.${l.value}`), disabled: l.disabled }))]
+  /** the effort choices as a select's options, with the default first: low, and none for the summary model's work */
+  effortOptions = (r: Reasoning | undefined, current: string, role = '') => [{ value: '', label: t(role === 'summary' ? 'conn.effort_default_none' : 'conn.effort_default'), disabled: false }, ...effortLevels(r, current).map((l) => ({ value: l.value, label: t(`conn.effort.${l.value}`), disabled: l.disabled }))]
 
   /** Tests a service; the paid one-token chat proof runs only when confirmModel exactly names the model the operator was shown. */
   test = async (id: string, listOnly = true, confirmModel = ''): Promise<any> => {

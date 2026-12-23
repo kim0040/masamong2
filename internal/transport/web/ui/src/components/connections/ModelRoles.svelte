@@ -6,7 +6,7 @@
   import { cfg, patchConfig } from '../../lib/config.svelte'
   import { toast } from '../../lib/toast.svelte'
   import { usd, relative } from '../../lib/format'
-  import { FALLBACK_ROLES, OPTIONAL_ROLES, ROLES, effortRole, effortOps, reasonKey } from '../../lib/connections'
+  import { FALLBACK_ROLES, OPTIONAL_ROLES, ROLES, effortRole, effortOps, notesEffortOps, notesModel, reasonKey } from '../../lib/connections'
   import type { EmbedWidthInfo } from '../../lib/embedwidth'
   import type { Connections } from '../../lib/connections.svelte'
   import Card from '../Card.svelte'
@@ -48,6 +48,14 @@
   async function setEffort(role: string, level: string) {
     if ((cfg.doc?.models?.[role]?.effort ?? '') === level) return
     await patchConfig(effortOps(role, level), { success: t('conn.effort_saved') })
+  }
+
+  // the one-line summaries and the state of a room have a level of their own, in the summary role's row
+  const notes = $derived(notesModel(cfg.doc?.models))
+  const notesEffort = $derived(cfg.doc?.memory?.short_notes_effort ?? '')
+  async function setNotesEffort(level: string) {
+    if (notesEffort === level) return
+    await patchConfig(notesEffortOps(level), { success: t('conn.effort_saved') })
   }
 
   // roles that may stay empty: the table offers to clear them
@@ -97,7 +105,14 @@
               {#if !conn.ew.truncatable}<div class="xs muted">{conn.wstate === 'custom' ? t('conn.width_custom_note') : t('conn.width_unsupported')}</div>{/if}
               {#if conn.widthNoRerank}<div class="xs muted">{t('conn.width_norerank')}</div>{/if}
             {/if}</td>
-          <td class="c-effort small">{#if effortRole(role) && m?.model}<div class="effort-select"><Select aria-label={t('conn.effort_row', { role: t(`role.${role}`) })} value={m.effort ?? ''} disabled={!can('config.patch')} onchange={(e) => setEffort(role, (e.currentTarget as HTMLSelectElement).value)} options={conn.effortOptions(conn.reasoningOf(m.provider, m.model), m.effort ?? '')} /></div><div class="xs muted">{t(reasonKey(conn.reasoningOf(m.provider, m.model)))}</div>{:else}<span class="subtle" title={t('conn.effort_none_role')}>–</span>{/if}</td>
+          <td class="c-effort small">{#if effortRole(role) && m?.model}<div class="effort-select"><Select aria-label={t('conn.effort_row', { role: t(`role.${role}`) })} value={m.effort ?? ''} disabled={!can('config.patch')} onchange={(e) => setEffort(role, (e.currentTarget as HTMLSelectElement).value)} options={conn.effortOptions(conn.reasoningOf(m.provider, m.model), m.effort ?? '', role)} /></div><div class="xs muted">{t(reasonKey(conn.reasoningOf(m.provider, m.model)))}</div>{:else}<span class="subtle" title={t('conn.effort_none_role')}>–</span>{/if}
+            {#if role === 'summary' && notes}
+              <div class="notes-effort">
+                <label class="xs muted" for="notes-effort">{t('conn.effort_notes')}</label>
+                <div class="effort-select"><Select id="notes-effort" aria-describedby="notes-effort-hint" value={notesEffort} disabled={!can('config.patch')} onchange={(e) => setNotesEffort((e.currentTarget as HTMLSelectElement).value)} options={conn.effortOptions(conn.reasoningOf(notes.provider, notes.model), notesEffort, role)} /></div>
+                <div class="xs muted" id="notes-effort-hint">{t('conn.effort_notes_hint')}</div>
+              </div>
+            {/if}</td>
           <td class="c-price small"><button type="button" class="price-edit" title={t('conn.set_price')} onclick={() => onprice(role)}><span class="num" class:muted={(prices[role]?.source ?? 'unknown') === 'unknown'}>{priceText(role)}</span><I.Pencil size={13} aria-hidden="true" /><span class="sr-only">{t('conn.set_price')}</span></button>{#if prices[role]?.cached_per_mtok}<div class="xs muted">{t('conn.price_cached_short', { usd: usd(prices[role].cached_per_mtok) })}</div>{/if}{#if prices[role]?.source && prices[role].source !== 'unknown'}<div class="xs muted">{priceSource(role)}</div>{/if}{#if priceStale(role)}<div class="xs warn-text">{t('conn.price_stale')}</div>{/if}</td>
           <td class="c-acts r nowrap"><Button size="sm" variant="ghost" icon={I.Search} data-change-model={role} onclick={() => onbrowse(role)}>{t('conn.change_model')}</Button>{#if FALLBACK_ROLES.includes(role) && m?.model}<Button size="sm" variant="ghost" icon={I.Layers} disabled={!can('config.patch')} onclick={() => onfallbacks(role)}>{m?.fallbacks?.length ? t('conn.fb_button_n', { n: m.fallbacks.length }) : t('conn.fb_button')}</Button>{/if}{#if OPTIONAL_ROLES.includes(role) && m?.model}<Button size="sm" variant="ghost" icon={I.X} disabled={!can('models.select')} onclick={() => ((clearFor = role), (clearOpen = true))}>{t('conn.clear_role')}</Button>{/if}</td>
         </tr>
@@ -170,6 +185,13 @@
   }
   .effort-select {
     width: 150px;
+    margin-bottom: 2px;
+  }
+  .notes-effort {
+    margin-top: var(--s-2);
+  }
+  .notes-effort label {
+    display: block;
     margin-bottom: 2px;
   }
   .fb {

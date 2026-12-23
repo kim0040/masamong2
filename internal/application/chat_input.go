@@ -109,6 +109,8 @@ type ChatInput struct {
 	readAsOf int64
 	// flight learns of changes to the messages the turn holds while it runs (turnFlights).
 	flight *turnFlight
+	// made is what the turn's answer is made with, for its record (turn_made.go).
+	made *turnMade
 }
 
 // Held says when the messages of a turn came in. A connector waits a moment for the rest of a request that comes in

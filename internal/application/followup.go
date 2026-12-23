@@ -40,6 +40,9 @@ type followWindow struct {
 	// lastAnswer is when the last decision was to answer: a tag within followRetagWindow after it is noted
 	// ("retagged_after_answer") beside the skipped ones ("retagged"), so the two rates can be compared
 	lastAnswer time.Time
+	// lastWould is when the last decision was to answer where follow-ups are off: the message was left alone all the
+	// same, and a tag after it ("called_after_would") says that the answer was wanted
+	lastWould time.Time
 }
 
 type followState struct {
@@ -107,23 +110,32 @@ func (s *Service) FollowWindowOpen(guildID, channelID, authorID string) bool {
 }
 
 // NoteDirectCall tells the follow-up log that a person tagged the bot: if their untagged message was just
-// left alone, that skip was a missed follow-up (outcome "retagged") — the signal the thresholds are tuned by.
+// left alone, that skip was a missed follow-up (outcome "retagged"; "called_after_would" where the window would have
+// answered it, had it been on) — the signals the thresholds, and the choice to turn it on, are judged by.
 func (s *Service) NoteDirectCall(guildID, channelID, authorID string) {
 	f := &s.follow
 	f.mu.Lock()
 	w := f.wins[followKey(guildID, channelID, authorID)]
 	id, outcome := "", ""
+	now := s.Clock.Now()
 	switch {
 	case w == nil:
-	case !w.lastSkip.IsZero() && s.Clock.Now().Sub(w.lastSkip) <= followRetagWindow:
+	case withinRetag(w.lastSkip, now):
 		id, outcome, w.lastSkip = w.lastID, "retagged", time.Time{}
-	case !w.lastAnswer.IsZero() && s.Clock.Now().Sub(w.lastAnswer) <= followRetagWindow:
+	case withinRetag(w.lastAnswer, now):
 		id, outcome, w.lastAnswer = w.lastID, "retagged_after_answer", time.Time{}
+	case withinRetag(w.lastWould, now):
+		id, outcome, w.lastWould = w.lastID, "called_after_would", time.Time{}
 	}
 	f.mu.Unlock()
 	if id != "" {
 		s.ownedGo("follow outcome", func(context.Context) { s.noteConversationOutcome(id, outcome) })
 	}
+}
+
+// withinRetag reports whether a decision made at (zero: none) is so recent that a tag now is about its message.
+func withinRetag(at, now time.Time) bool {
+	return !at.IsZero() && now.Sub(at) <= followRetagWindow
 }
 
 // followFeatures are the structural signals of one candidate message.
@@ -245,11 +257,14 @@ func (s *Service) FollowUp(ctx context.Context, m ObservedMessage) bool {
 	f.mu.Lock()
 	if w := f.wins[key]; w != nil {
 		w.lastID = id
-		w.lastSkip, w.lastAnswer = time.Time{}, time.Time{}
-		if decision != "answer" {
-			w.lastSkip = s.Clock.Now()
-		} else if mode == "window" { // an answer the mode let through (a would_answer was not sent)
-			w.lastAnswer = s.Clock.Now()
+		w.lastSkip, w.lastAnswer, w.lastWould = time.Time{}, time.Time{}, time.Time{}
+		switch now := s.Clock.Now(); {
+		case decision != "answer":
+			w.lastSkip = now
+		case mode == "window": // an answer the mode let through
+			w.lastAnswer = now
+		default: // a would_answer: it was not sent
+			w.lastWould = now
 		}
 	}
 	f.mu.Unlock()

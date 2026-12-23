@@ -225,7 +225,8 @@ func (s *Service) taskOpen(ctx context.Context, r reminder) error {
 // tool loop over taskTools, no history or memory. It records the run as a turn.
 func (s *Service) runTask(ctx context.Context, r reminder, at time.Time, locale string) (string, error) {
 	started := time.Now()
-	doc := s.Doc()
+	cur := s.snapshot()
+	doc := cur.doc
 	pol := s.channelPolicy(r.GuildID, r.ChannelID)
 	voice := s.voiceFor(r.GuildID, pol)
 	voice.Pack = lang.For(chat.DetectLanguage(r.Task), locale, voice.Pack.Tag)
@@ -277,10 +278,11 @@ func (s *Service) runTask(ctx context.Context, r reminder, at time.Time, locale 
 	if err != nil {
 		body["error"] = err.Error()
 	}
+	turnMade{with: madeWith(cur.rev, doc, voice.Pack, pol.PersonaRef, persona)}.record(body, res)
 	addToolLoop(body, res)
 	body = s.withLoggingLevel(pol.Logging.Level, outcome, err, body)
 	s.recordTurn(TurnRecord{ID: in.turnID, GuildID: r.GuildID, ChannelID: r.ChannelID, SpeakerID: r.OwnerID, Outcome: outcome, Tools: names,
-		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Body: body})
+		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Body: body, Trigger: triggerScheduled, AnswerChars: answerChars(res, outcome)})
 	return res.Answer, err
 }
 

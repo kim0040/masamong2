@@ -150,6 +150,8 @@ var enums = map[string][]string{
 	"memory.cards":        OnOff,
 	"memory.people":       OnOff,
 	"memory.warm_query":   OnOff,
+
+	"memory.short_notes_effort": ModelEfforts,
 }
 
 // implied is what an empty value of these fields means; it comes from the same accessors the
@@ -173,7 +175,7 @@ func implied() map[string]any {
 		"chat.transcript_chars": ChatSettings{}.TranscriptBudget(),
 		"web_search.read_pages": WebSearch{}.Pages(""), "web_search.deep_pages": WebSearch{}.Pages("deep"),
 		"web_search.fetch_daily_limit": WebSearch{}.FetchDailyPages(),
-		"memory.derived_budget_usd":    "3.00", "memory.day_boundary": "05:00",
+		"memory.derived_budget_usd":    "3.00", "memory.day_boundary": "05:00", "memory.short_notes_effort": "none",
 		"memory.capture": true, "memory.embed": true, "memory.retrieve": "auto", "memory.summaries": true,
 		"memory.episodes": "on", "memory.state": "on", "memory.cards": "off", "memory.people": "on", "memory.warm_query": "on", "memory.message_vectors": m.MessageVectorsOn(),
 		"guilds.*.channels.*.capture": true, "guilds.*.channels.*.memory_use": "on",

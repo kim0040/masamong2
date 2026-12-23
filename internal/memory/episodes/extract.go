@@ -94,7 +94,8 @@ type Prompt struct {
 
 	refBySpeaker map[string]string
 	labelOf      func(string) string
-	prev         map[string]carried // t1/q1 -> earlier room-state entry (Previous)
+	prev         map[string]carried // t1 -> earlier room-state entry (Previous)
+	prevTopics   []Thread           // the same entries as they are stored, in that order
 
 	linkOf   map[string]string // ref -> "mention" | "name": how a person was tied without writing a line
 	botRef   string

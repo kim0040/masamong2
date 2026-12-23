@@ -477,13 +477,16 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 	var err error
 	switch g {
 	case statsGroupTurns:
-		err = statsScan(ctx, db, `SELECT at, outcome, hits, cost_usd, latency_ms FROM turn_log WHERE at>=? AND at<? AND lab=0`, span,
+		err = statsScan(ctx, db, `SELECT at, outcome, hits, cost_usd, latency_ms, answer_chars, trigger_kind FROM turn_log WHERE at>=? AND at<? AND lab=0`, span,
 			func(r *sql.Rows) error {
-				var at, outcome string
-				var hits, latency int64
+				var at, outcome, trigger string
+				var hits, latency, chars int64
 				var cost float64
-				if err := r.Scan(&at, &outcome, &hits, &cost, &latency); err != nil {
+				if err := r.Scan(&at, &outcome, &hits, &cost, &latency, &chars, &trigger); err != nil {
 					return err
+				}
+				if chars > 0 { // a turn from before the length was recorded has none
+					add("turns.answer_chars", map[string]string{"trigger": trigger}, 1, map[string]float64{"chars": float64(chars)}, statsHistAdd(nil, chars))
 				}
 				vals := map[string]float64{"cost_usd": cost, "hits": float64(hits)}
 				var hist []int64

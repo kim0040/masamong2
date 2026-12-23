@@ -227,7 +227,7 @@ func TestPackPromptsFill(t *testing.T) {
 			t.Errorf("%s episode example: %v", tag, err)
 		}
 		lines = strings.Split(st, "\n")
-		if _, _, err := p.ParseState(lines[len(lines)-1]); err != nil {
+		if _, _, err := p.ParseState(lines[len(lines)-1], false); err != nil {
 			t.Errorf("%s state example: %v", tag, err)
 		}
 	}

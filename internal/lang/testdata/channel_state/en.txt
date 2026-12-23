@@ -1,0 +1,16 @@
+Reference time: {now}
+People (the conversation shows them as name(pN)):
+{people}
+
+Previous state (topics as [tN]):
+{previous}
+
+New conversation (each line [mN] name(pN) ↩replied line: text):
+{lines}
+
+Read the previous state and the new conversation and write the room's state as it is now. Write nothing that is not in the conversation.
+- At most 4 topics in progress; keep different things apart. When a topic continues an earlier one, put its label in from (for example "t1"). When the new conversation does not mention it, its status is "cooling". Leave out topics that are over.
+- Write people only as pN such as {p1}. Write short texts in the language of the conversation (label at most 40 characters, gist at most 120).
+- Every topic needs ev with line labels from the new conversation. A topic that continues an earlier one without new evidence may give only from. The bot's lines are not evidence.
+Output format:
+{"threads":[{"from":null,"label":"","gist":"","who":["p1"],"status":"active","ev":["m1"]}]}

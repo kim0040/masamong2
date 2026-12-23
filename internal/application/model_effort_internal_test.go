@@ -217,10 +217,9 @@ func TestFeatureTextEffort(t *testing.T) {
 	}
 }
 
-// F: the memory engine writes summaries on the response model when no summary model is set. Like a
-// summary through featureText, a response fallback without an effort of its own writes them at the
-// summary job's level (none while models.summary.effort is empty), not at the response role's high; one
-// with its own effort uses it capped at low (a Quick call of the response role).
+// F: the memory engine writes summaries on the response model when no summary model is set, and still at the level of
+// the short notes (none unless memory.short_notes_effort says otherwise), not at the response role's high: on its
+// fallbacks as well, also on one with an effort of its own.
 func TestEngineSummaryFallbackEffort(t *testing.T) {
 	t.Parallel()
 	h := &effortHost{}
@@ -243,8 +242,81 @@ func TestEngineSummaryFallbackEffort(t *testing.T) {
 	if a == nil || a.Failover == nil || len(a.Failover.Fallbacks) != 2 {
 		t.Fatalf("summary adapter %+v", a)
 	}
-	if fb := a.Failover.Fallbacks; a.RoleEffort != "" || fb[0].A.RoleEffort != "" || fb[1].A.RoleEffort != "low" {
+	if fb := a.Failover.Fallbacks; a.RoleEffort != "" || fb[0].A.RoleEffort != "" || fb[1].A.RoleEffort != "" {
 		t.Fatalf("summary efforts: primary %q, inheriting %q, own %q", a.RoleEffort, fb[0].A.RoleEffort, fb[1].A.RoleEffort)
+	}
+}
+
+// The one-sentence summary of a piece of conversation and the note on what a room talks about now have a level of their
+// own, none by default: models.summary.effort is for the work that reads closely. What is sent without thinking is what
+// was sent before any level was set, without the extra room for it.
+func TestShortNotesHaveTheirOwnEffort(t *testing.T) {
+	t.Parallel()
+	h := &effortHost{}
+	url := h.server(t)
+	for _, c := range []struct {
+		name, notes, want string
+		room              float64
+	}{
+		{"by default", "", "none", 0},
+		{"set to none", "none", "none", 0},
+		{"set to low", "low", "low", 1024},
+	} {
+		for _, embed := range []string{"spare", "host"} { // the summary model has an adapter of its own, or shares the embedding model's
+			s := effortService(t, url, func(d *config.Document) {
+				d.Memory.ShortNotesEffort = c.notes
+				d.Models["embed"] = config.Model{Provider: embed, Model: "m-embed"}
+				d.Models["summary"] = config.Model{Provider: "host", Model: "m-summary", Effort: "medium",
+					Fallbacks: []config.ModelFallback{{Provider: "spare", Model: "fb-inherit"}, {Provider: "spare", Model: "fb-own", Effort: "max"}}}
+			})
+			ask := func(kind string) map[string]any {
+				t.Helper()
+				if _, _, err := s.featureText(context.Background(), "summary", kind, "", "x", 100, 0); err != nil {
+					t.Fatal(err)
+				}
+				return h.last()
+			}
+			if got := ask(spendState); got["reasoning_effort"] != c.want || got["max_tokens"] != 100+c.room {
+				t.Errorf("%s: the state of a room: %v", c.name, got)
+			}
+			for _, kind := range []string{spendEpisode, "summary"} {
+				if got := ask(kind); got["reasoning_effort"] != "medium" || got["max_tokens"] == float64(100) {
+					t.Errorf("%s: %s keeps the summary role's level: %v", c.name, kind, got)
+				}
+			}
+			eng, err := s.MemoryEngine()
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := eng.SummaryLLM
+			if a == nil {
+				a = eng.LLM
+			}
+			if a.RoleEffort != c.notes {
+				t.Errorf("%s, embedding on %s: the engine's summaries ask for %q", c.name, embed, a.RoleEffort)
+			}
+			if f := a.Failover; f != nil {
+				for i, fb := range f.Fallbacks {
+					if fb.A.RoleEffort != c.notes {
+						t.Errorf("%s: fallback %d asks for %q", c.name, i, fb.A.RoleEffort)
+					}
+				}
+			} else if embed == "spare" {
+				t.Errorf("%s: the summary model's fallbacks are missing", c.name)
+			}
+		}
+	}
+
+	// a fallback that answers for the state of a room keeps to the level of the notes too
+	s := effortService(t, url, func(d *config.Document) {
+		d.Models["summary"] = config.Model{Provider: "host", Model: "fail-primary", Effort: "medium",
+			Fallbacks: []config.ModelFallback{{Provider: "spare", Model: "fb-own", Effort: "high"}}}
+	})
+	if _, _, err := s.featureText(context.Background(), "summary", spendState, "", "x", 100, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.last(); got["model"] != "fb-own" || got["reasoning_effort"] != "none" {
+		t.Errorf("the state of a room on a fallback: %v", got)
 	}
 }
 

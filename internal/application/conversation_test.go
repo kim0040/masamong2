@@ -318,6 +318,9 @@ func TestBanterLadder(t *testing.T) {
 			if err != nil || res.Answer == "" {
 				t.Fatalf("turn %d: want a line, got %v", i, err)
 			}
+			if row, _ := turnRow(t, svc, res.TurnID); row["trigger"] != "banter" { // a playful line is not a call that was answered
+				t.Fatalf("turn %d: recorded as %v", i, row["trigger"])
+			}
 		case "emoji":
 			if !errors.As(err, &react) || react.Emoji == "" {
 				t.Fatalf("turn %d: want an emoji, got %v", i, err)

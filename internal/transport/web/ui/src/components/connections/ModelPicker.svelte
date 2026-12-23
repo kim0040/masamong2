@@ -206,7 +206,7 @@
     {@const step = done}
     <div class="stack">
       <div class="callout"><span class="ic"><I.Check size={16} /></span><span class="small">{t('conn.model_set', { role: t(`role.${step.role}`), model: step.model })}</span></div>
-      <Field id="mneffort" label={t('conn.effort')} hint={`${t(step.role === 'summary' ? 'conn.effort_hint_summary' : 'conn.effort_hint')} ${t(`${reasonKey(step.reasoning)}_hint`)}`}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={effortPick} options={conn.effortOptions(step.reasoning, effortPick)} />{/snippet}</Field>
+      <Field id="mneffort" label={t('conn.effort')} hint={`${t(step.role === 'summary' ? 'conn.effort_hint_summary' : 'conn.effort_hint')} ${t(`${reasonKey(step.reasoning)}_hint`)}`}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={effortPick} options={conn.effortOptions(step.reasoning, effortPick, step.role)} />{/snippet}</Field>
       {#if !effortFits(step.reasoning, step.effort)}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.effort_unfit', { level: t(`conn.effort.${step.effort}`) })}</span></div>{/if}
     </div>
   {:else}
