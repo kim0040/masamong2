@@ -1342,6 +1342,7 @@
   "feature.storage": "Storage",
   "feature.summaries": "Channel summaries",
   "feature.tool_keys": "Tool keys",
+  "feature.unknown_settings": "Settings this version does not know",
   "feature.vision": "Image recognition",
   "feature.waiting_changes": "Edits and deletions waiting",
   "feature.weather": "Weather",

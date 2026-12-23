@@ -1,10 +1,17 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"masamong/internal/action"
 	"masamong/internal/config"
@@ -15,18 +22,26 @@ import (
 // release accepted it (it only checked the https:// prefix), closes the service and returns its root.
 func committedWithProviderURL(t *testing.T, baseURL string) string {
 	t.Helper()
+	return committedByAnotherVersion(t, func(tree map[string]any) {
+		tree["providers"].(map[string]any)["proxy"] = map[string]any{"kind": config.KindOpenAI, "base_url": baseURL}
+	})
+}
+
+// committedByAnotherVersion stores a committed revision as change leaves it, whatever this version thinks of it,
+// closes the service and returns its root.
+func committedByAnotherVersion(t *testing.T, change func(tree map[string]any)) string {
+	t.Helper()
 	s := privacyService(t)
 	root := s.DataRoot
-	var content string
-	if err := s.Store.DB.QueryRow(`SELECT content FROM config_revisions WHERE status='committed' ORDER BY revision DESC LIMIT 1`).Scan(&content); err != nil {
-		t.Fatal(err)
-	}
-	doc, err := config.Parse([]byte(content))
+	tree, err := config.Tree([]byte(committedConfig(t, s)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc.Providers["proxy"] = config.Provider{Kind: config.KindOpenAI, BaseURL: baseURL}
-	raw, _ := config.Marshal(doc)
+	change(tree)
+	raw, err := yaml.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rev := config.Revision{Revision: 2, Status: config.StatusCommitted, ContentHash: config.Hash(raw), Content: raw, BaseRevision: 1}
 	if err := persistRevision(s.Store, rev); err != nil {
 		t.Fatal(err)
@@ -35,6 +50,14 @@ func committedWithProviderURL(t *testing.T, baseURL string) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func committedConfig(t *testing.T, s *Service) (content string) {
+	t.Helper()
+	if err := s.Store.DB.QueryRow(`SELECT content FROM config_revisions WHERE status='committed' ORDER BY revision DESC LIMIT 1`).Scan(&content); err != nil {
+		t.Fatal(err)
+	}
+	return content
 }
 
 // An address the stricter policy refuses must not stop a daemon that ran with it before the upgrade:
@@ -73,6 +96,84 @@ func TestUpgradeKeepsRunningWithAnAddressThePolicyNowRefuses(t *testing.T) {
 				t.Fatalf("doctor leaks the credential from the address: %s", raw)
 			}
 		})
+	}
+}
+
+// A program that was put back over a newer one starts with the settings it knows. The others are named in the log and by
+// doctor, never with their values; they stay in the stored configuration, and neither a backup nor the next change
+// stumbles over them.
+func TestAnOlderVersionStartsWithTheSettingsOfANewerOne(t *testing.T) {
+	t.Parallel()
+	const value = "synthetic new value"
+	root := committedByAnotherVersion(t, func(tree map[string]any) {
+		tree["memory"].(map[string]any)["new_switch"] = value
+		tree["new_section"] = map[string]any{"key": value}
+		tree["i18n"].(map[string]any)["timezone"] = "Asia/Tokyo"
+	})
+	var log bytes.Buffer
+	var logMu sync.Mutex
+	s, err := openService(root, nil, false, false, slog.New(slog.NewTextHandler(&lockedBuffer{b: &log, mu: &logMu}, nil)), nil)
+	if err != nil {
+		t.Fatalf("the settings of a newer version must not stop the bot: %v", err)
+	}
+	defer s.Close()
+	if !s.Ready() || s.Revision() != 2 || s.Doc().I18n.Timezone != "Asia/Tokyo" {
+		t.Fatalf("the committed revision is not live: ready=%v rev=%d %+v", s.Ready(), s.Revision(), s.Doc().I18n)
+	}
+	unknown := func() (feature, attention map[string]any) {
+		t.Helper()
+		r := s.Execute(t.Context(), action.Request{Action: "runtime.doctor", Locale: "en"})
+		raw, _ := json.Marshal(r.Output)
+		var got struct {
+			Features  map[string]map[string]any
+			Attention []map[string]any
+		}
+		if err := json.Unmarshal(raw, &got); err != nil || strings.Contains(string(raw), value) {
+			t.Fatalf("doctor: %v %s", err, raw)
+		}
+		for _, a := range got.Attention {
+			if a["item"] == "unknown_settings" {
+				attention = a
+			}
+		}
+		return got.Features["unknown_settings"], attention
+	}
+	feature, attention := unknown()
+	text, _ := attention["reason_text"].(string)
+	if feature["status"] != "degraded" || !strings.Contains(text, "memory.new_switch, new_section") || feature["reason_text"] != text {
+		t.Errorf("doctor: %v %v", feature, attention)
+	}
+	logMu.Lock()
+	logged := log.String()
+	logMu.Unlock()
+	if !strings.Contains(logged, "setting=memory.new_switch") || !strings.Contains(logged, "setting=new_section") ||
+		strings.Contains(logged, value) || strings.Contains(logged, "level=ERROR") {
+		t.Errorf("log: %s", logged)
+	}
+	if !strings.Contains(committedConfig(t, s), value) {
+		t.Error("starting changed the stored configuration")
+	}
+
+	// what cannot be read may be a key: the backup says so
+	b := s.Execute(t.Context(), action.Request{Action: "backup.create", Locale: "en"})
+	if !b.OK {
+		t.Fatalf("backup: %+v", b.Error)
+	}
+	target, err := s.backupPath(b.Output["name"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest, err := os.ReadFile(filepath.Join(target, "manifest.json")); err != nil || !strings.Contains(string(manifest), `"secrets_included": true`) {
+		t.Errorf("manifest: %v %s", err, manifest)
+	}
+
+	r := s.Execute(t.Context(), action.Request{Action: "config.patch", Input: testutil.MustJSON(t, map[string]any{"ops": []any{
+		map[string]any{"path": []string{"i18n", "timezone"}, "value": "Asia/Seoul"}}})})
+	if !r.OK || s.Revision() != 3 || s.Doc().I18n.Timezone != "Asia/Seoul" {
+		t.Fatalf("the next change: %+v, revision %d", r.Error, s.Revision())
+	}
+	if feature, attention := unknown(); feature != nil || attention != nil || strings.Contains(committedConfig(t, s), "new_s") {
+		t.Errorf("after a change with this version: %v %v", feature, attention)
 	}
 }
 

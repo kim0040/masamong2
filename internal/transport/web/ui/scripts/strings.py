@@ -3058,6 +3058,7 @@ add("", {
     "logs.changes_retry_failed": ("다시 시도하지 못했어요", "Could not try again"),
     "turns.held_back": ("일부 대화는 목록에서 뺐어요. 메시지 수정이나 삭제를 아직 데이터베이스에 반영하지 못한 방의 대화예요.", "Some conversations are left out. They are from a room with an edit or a deletion that is not in the database yet."),
     "feature.tool_keys": ("도구 키", "Tool keys"),
+    "feature.unknown_settings": ("이 버전이 모르는 설정", "Settings this version does not know"),
     "turns.fbs.title": ("답변 평가", "Reply ratings"),
     "turns.fbs.period": ("집계 기간", "Period"),
     "turns.fbs.days": ("{n}일", "{n} days"),

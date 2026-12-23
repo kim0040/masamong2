@@ -293,14 +293,27 @@ func checkLastRestore(r *doctorRun) {
 	}
 }
 
-// checkConfigProblems lists settings of the committed configuration this release no longer accepts.
+// checkConfigProblems lists settings of the committed configuration this release no longer accepts, or does
+// not know yet because a newer one saved them.
 func checkConfigProblems(r *doctorRun) {
-	if problems := r.s.cfgProblems.Load(); problems != nil {
-		for _, p := range *problems {
-			r.put(p.Off, "error", "config_setting_rejected:"+p.Path)
-			r.attention = append(r.attention, map[string]any{"item": p.Off, "reason": "config_setting_rejected:" + p.Path, "detail": p.Reason,
-				"reason_text": r.s.msg(r.req, "features.reason.config_setting_rejected", "arg", p.Path+": "+p.Reason)})
+	problems := r.s.cfgProblems.Load()
+	if problems == nil {
+		return
+	}
+	var unknown []string
+	for _, p := range *problems {
+		if p.Unknown {
+			unknown = append(unknown, p.Path)
+			continue
 		}
+		r.put(p.Off, "error", "config_setting_rejected:"+p.Path)
+		r.attention = append(r.attention, map[string]any{"item": p.Off, "reason": "config_setting_rejected:" + p.Path, "detail": p.Reason,
+			"reason_text": r.s.msg(r.req, "features.reason.config_setting_rejected", "arg", p.Path+": "+p.Reason)})
+	}
+	if len(unknown) > 0 {
+		arg := strings.Join(unknown, ", ")
+		r.put("unknown_settings", "degraded", "config_setting_unknown:"+arg)
+		r.flagText("unknown_settings", "config_setting_unknown:"+arg, "config_setting_unknown", arg)
 	}
 }
 

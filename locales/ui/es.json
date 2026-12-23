@@ -4176,5 +4176,6 @@
   "token_rotate.done": "Token nuevo emitido. El anterior ya no funciona.",
   "token_rotate.failed": "No se pudo emitir un token nuevo",
   "feature.tool_keys": "Claves de herramientas",
-  "feature.waiting_changes": "Ediciones y borrados pendientes"
+  "feature.waiting_changes": "Ediciones y borrados pendientes",
+  "feature.unknown_settings": "Ajustes que esta versión no conoce"
 }

@@ -147,7 +147,10 @@
   },
   "decode unknown key": {
     "strict": "config parse: yaml: unmarshal errors:\n  line 12: field bogus not found in type config.Document",
-    "lenient": "config parse: yaml: unmarshal errors:\n  line 12: field bogus not found in type config.Document"
+    "lenient": "",
+    "problems": [
+      "bogus | this version does not know this setting | bogus"
+    ]
   },
   "disaster_alerts magnitude": {
     "strict": "disaster_alerts earthquake magnitudes must be between 0 and 10",
@@ -381,7 +384,10 @@
   },
   "raw: raw json bad field": {
     "strict": "config parse: yaml: unmarshal errors:\n  line 1: field bogus not found in type config.Document",
-    "lenient": "config parse: yaml: unmarshal errors:\n  line 1: field bogus not found in type config.Document"
+    "lenient": "",
+    "problems": [
+      "bogus | this version does not know this setting | bogus"
+    ]
   },
   "raw: raw not yaml": {
     "strict": "config parse: yaml: line 1: did not find expected ',' or ']'",

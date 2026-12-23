@@ -4176,5 +4176,6 @@
   "token_rotate.done": "已签发新令牌，旧令牌已不能使用。",
   "token_rotate.failed": "未能重新签发令牌",
   "feature.tool_keys": "工具密钥",
-  "feature.waiting_changes": "等待写入的编辑和删除"
+  "feature.waiting_changes": "等待写入的编辑和删除",
+  "feature.unknown_settings": "此版本不认识的设置"
 }

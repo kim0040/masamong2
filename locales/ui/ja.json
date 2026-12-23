@@ -4176,5 +4176,6 @@
   "token_rotate.done": "新しいトークンを発行しました。古いトークンはもう使えません。",
   "token_rotate.failed": "トークンを再発行できませんでした",
   "feature.tool_keys": "ツールのキー",
-  "feature.waiting_changes": "反映待ちの編集・削除"
+  "feature.waiting_changes": "反映待ちの編集・削除",
+  "feature.unknown_settings": "このバージョンが知らない設定"
 }

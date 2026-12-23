@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,7 +28,7 @@ import (
 // the first failure is the error: TestParseErrorOrder and TestParseErrorsPinned pin both the order and
 // the text.
 func parse(raw []byte, problems *[]Problem) (Document, error) {
-	d, raw, err := decodeDocument(raw)
+	d, raw, err := decodeDocument(raw, problems)
 	if err != nil {
 		return Document{}, err
 	}
@@ -48,8 +51,10 @@ func parse(raw []byte, problems *[]Problem) (Document, error) {
 }
 
 // decodeDocument strictly decodes the file. It returns the text that was decoded (JSON input is
-// re-encoded as YAML first) so the caller can read which keys the file names.
-func decodeDocument(raw []byte) (Document, []byte, error) {
+// re-encoded as YAML first) so the caller can read which keys the file names. Fields this version does
+// not know are an error, and in a committed document (problems is not nil) a Problem: the newer version
+// that saved them was taken back, and the bot has to start without them.
+func decodeDocument(raw []byte, problems *[]Problem) (Document, []byte, error) {
 	// JSON input is a subset of YAML, but the YAML decoder refuses JSON's \uXXXX surrogate-pair
 	// escapes. Re-encode real JSON as YAML first; something that only looks like JSON flows on to
 	// the YAML decoder for its own error.
@@ -70,9 +75,70 @@ func decodeDocument(raw []byte) (Document, []byte, error) {
 	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&d); err != nil {
-		return Document{}, nil, fmt.Errorf("config parse: %w", err)
+		var unknown []Problem
+		if problems != nil && onlyUnknownFields(err) {
+			unknown = unknownFields(raw)
+		}
+		if len(unknown) == 0 {
+			return Document{}, nil, fmt.Errorf("config parse: %w", err)
+		}
+		*problems = append(*problems, unknown...)
 	}
 	return d, raw, nil
+}
+
+// unknownField is the decoder's line for a field the document has no place for. It skips such a field and
+// goes on, so what it decoded is complete when it has nothing worse to say.
+var unknownField = regexp.MustCompile(`^line \d+: field .+ not found in type `)
+
+func onlyUnknownFields(err error) bool {
+	var lines *yaml.TypeError
+	return errors.As(err, &lines) && !slices.ContainsFunc(lines.Errors, func(line string) bool { return !unknownField.MatchString(line) })
+}
+
+// unknownFields names the fields this version does not know, by path, never with their values. The key of a
+// map (a server, a room, a provider) reads as *: it can be an ID, which has no place in a log, and a new
+// setting is one problem in however many rooms it was saved.
+func unknownFields(raw []byte) []Problem {
+	tree, err := Tree(raw)
+	if err != nil {
+		return nil
+	}
+	found := map[string]bool{}
+	var walk func(v any, s *SchemaNode, at string)
+	walk = func(v any, s *SchemaNode, at string) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				if s.Elem != nil {
+					walk(e, s.Elem, at)
+				}
+			}
+		case map[any]any: // IDs written without quotes
+			named := make(map[string]any, len(v))
+			for key, e := range v {
+				named[fmt.Sprint(key)] = e
+			}
+			walk(named, s, at)
+		case map[string]any:
+			for key, e := range v {
+				switch i := slices.IndexFunc(s.Fields, func(f SchemaField) bool { return f.Key == key }); {
+				case s.Elem != nil:
+					walk(e, s.Elem, at+"*.")
+				case i >= 0:
+					walk(e, s.Fields[i].Node, at+key+".")
+				case s.Type == "object":
+					found[at+key] = true
+				}
+			}
+		}
+	}
+	walk(tree, Schema(), "")
+	var out []Problem
+	for _, path := range slices.Sorted(maps.Keys(found)) {
+		out = append(out, Problem{Path: path, Reason: "this version does not know this setting", Off: path, Unknown: true})
+	}
+	return out
 }
 
 // rejectDuplicateJSONKeys walks real JSON as tokens, since decoding into a map silently keeps only

@@ -1342,6 +1342,7 @@
   "feature.storage": "저장소",
   "feature.summaries": "채널 요약",
   "feature.tool_keys": "도구 키",
+  "feature.unknown_settings": "이 버전이 모르는 설정",
   "feature.vision": "이미지 인식",
   "feature.waiting_changes": "반영을 기다리는 수정·삭제",
   "feature.weather": "날씨",

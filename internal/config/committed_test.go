@@ -1,8 +1,14 @@
 package config
 
 import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"masamong/internal/tools"
 )
@@ -64,6 +70,77 @@ func TestAnUnusedNewSettingIsNotWritten(t *testing.T) {
 		}
 		if strings.Contains(string(raw), "reply_length") != written {
 			t.Errorf("%q: written %v, want %v", value, !written, written)
+		}
+	}
+}
+
+// Settings of a newer version do not stop an older program that was put back: it leaves out what it does not know, says
+// which settings those are, and reads everything else as ever. Whoever writes a configuration now is still told.
+func TestParseCommittedLeavesOutTheSettingsOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	doc := Default("i", "/data")
+	ch := DefaultChannelPolicy()
+	ch.Rules = "rules of the room"
+	doc.Guilds = map[string]GuildSettings{"100100000000000001": {Channels: map[string]ChannelPolicy{"100100000000000002": ch, "100100000000000003": ch}}}
+	raw, err := Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, problems, err := ParseCommitted(raw)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("%v %v", problems, err)
+	}
+	tree, err := Tree(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const value = "a private value"
+	rooms := tree["guilds"].(map[string]any)["100100000000000001"].(map[string]any)["channels"].(map[string]any)
+	for _, room := range rooms { // the same new setting in every room is one problem
+		room.(map[string]any)["conversation"] = map[string]any{"new_shape": value}
+	}
+	tree["memory"].(map[string]any)["new_list"] = []any{value, map[string]any{"capture": value}}
+	tree["providers"].(map[string]any)["openrouter"].(map[string]any)["new_auth"] = map[string]any{"kind": value}
+	tree["new_section"] = map[string]any{"schema_version": 9}
+	newer, err := yaml.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asJSON, err := json.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string][]byte{"yaml": newer, "json": asJSON} {
+		if _, err := Parse(raw); err == nil || !strings.Contains(err.Error(), "field new_section not found") {
+			t.Errorf("%s: somebody who writes this now must be told: %v", name, err)
+		}
+		got, problems, err := ParseCommitted(raw)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if !reflect.DeepEqual(got, known) {
+			t.Errorf("%s: the settings that are known changed:\n got  %+v\n want %+v", name, got, known)
+		}
+		var paths []string
+		for _, p := range problems {
+			paths = append(paths, p.Path)
+			if !p.Unknown || p.Reason == "" || p.Off != p.Path || strings.Contains(fmt.Sprint(p), value) || strings.Contains(fmt.Sprint(p), "1001000") {
+				t.Errorf("%s: %+v", name, p)
+			}
+		}
+		if want := []string{"guilds.*.channels.*.conversation.new_shape", "memory.new_list", "new_section", "providers.*.new_auth"}; !slices.Equal(paths, want) {
+			t.Errorf("%s: problems %v, want %v", name, paths, want)
+		}
+	}
+
+	// what is wrong with a setting this version knows stops the load as before, with the same words
+	for _, fault := range []string{"memory:\n  capture: sometimes\n", "memory:\n  retrieve: telepathy\n", "backup:\n  keep: [1]\n"} {
+		doc := "schema_version: 1\ninstance:\n  id: i\n" + fault
+		_, _, before := ParseCommitted([]byte(doc))
+		_, _, err := ParseCommitted([]byte(doc + "new_section: 1\n"))
+		if before == nil || err == nil {
+			t.Errorf("%q was accepted: %v %v", fault, before, err)
 		}
 	}
 }
