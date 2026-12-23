@@ -11,10 +11,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/chat"
+	"masamong/internal/clock"
 	"masamong/internal/providers/openmeteo"
 	"masamong/internal/tools"
 )
@@ -164,6 +166,134 @@ func TestWeatherPrefersKMAInKoreaAndFallsBack(t *testing.T) {
 	// asking for KMA explicitly reports its failure instead
 	if out := weather(svc, "ko", map[string]any{"region": "서울", "source": "kma"}); out["error_code"] == nil {
 		t.Fatalf("explicit KMA must surface the outage: %+v", out)
+	}
+}
+
+// The bot's own checks and people's questions share the one request KMA takes at a time. A question does not
+// wait for a check that hangs: after a moment it gets its answer from the other source, and KMA's health does
+// not count it as a failure.
+func TestAWeatherQuestionDoesNotWaitBehindACheck(t *testing.T) {
+	t.Parallel()
+	w := watchKMA(t)
+	application.SetKMALimitsForTest(w.Service, 20*time.Second, 5*time.Second, 50*time.Millisecond)
+	w.kma.leaveOpen("earthquakes")
+	checks, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { defer close(ended); application.DisasterTickForTest(w.Service, checks) }()
+	defer func() { stop(); <-ended }()
+	select {
+	case <-w.kma.arrived:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no check is under way")
+	}
+	question, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	started := time.Now()
+	res := w.Execute(question, action.Request{Action: "weather.query", Input: json.RawMessage(`{"region":"서울"}`), Locale: "ko", RequestID: "t"})
+	if !res.OK || res.Output["source"] != "open_meteo" || res.Output["fallback_from"] != "kma" {
+		t.Fatalf("after %s: %+v %+v", time.Since(started).Round(time.Millisecond), res.Output, res.Error)
+	}
+	if n := w.kma.count("weather"); n != 0 {
+		t.Fatalf("KMA was asked %d times beside the check", n)
+	}
+	if health := providerHealthOf(t, w.Service, "kma"); strings.Contains(health, "last_error") {
+		t.Fatalf("our own queue counts as a failure of KMA: %s", health)
+	}
+}
+
+func providerHealthOf(t *testing.T, svc *application.Service, id string) string {
+	t.Helper()
+	var health string
+	if err := svc.Store.DB.QueryRow(`SELECT COALESCE(MAX(v),'') FROM admin_state WHERE k=?`, "provider:"+id).Scan(&health); err != nil {
+		t.Fatal(err)
+	}
+	return health
+}
+
+// Right after KMA left a request unanswered a question goes straight to the other source. KMA is asked again
+// once it has answered anything, after two minutes, and when the question names it.
+func TestAWeatherQuestionPassesOverASilentKMA(t *testing.T) {
+	t.Parallel()
+	w := watchKMA(t)
+	// a short limit where KMA is silent, a long one where a slow machine must not look like silence
+	attempts := func(d time.Duration) { application.SetKMALimitsForTest(w.Service, d, d, 10*time.Second) }
+	const short, long = 100 * time.Millisecond, 10 * time.Second
+	seoul := map[string]any{"region": "서울"}
+	ask := func(what, source string, asked int, in map[string]any) {
+		t.Helper()
+		before := w.kma.count("weather")
+		out := weather(w.Service, "ko", in)
+		if out["source"] != source || (source == "open_meteo") != (out["fallback_from"] == "kma") {
+			t.Fatalf("%s: %+v", what, out)
+		}
+		if n := w.kma.count("weather") - before; n != asked {
+			t.Fatalf("%s: KMA was asked %d times, want %d", what, n, asked)
+		}
+	}
+	later := func(d time.Duration) { w.now = w.now.Add(d); w.Clock = clock.Fixed{T: w.now} }
+
+	attempts(short)
+	w.kma.leaveOpen("weather")
+	ask("KMA does not answer", "open_meteo", 1, seoul)
+	attempts(long)
+	w.kma.leaveOpen()
+	later(time.Minute)
+	ask("a minute later", "open_meteo", 0, seoul)
+	ask("KMA by name", "kma", 1, map[string]any{"region": "서울", "source": "kma"})
+	ask("after an answer", "kma", 1, seoul)
+
+	attempts(short)
+	w.kma.leaveOpen("weather")
+	ask("silent again", "open_meteo", 1, seoul)
+	attempts(long)
+	w.kma.leaveOpen()
+	later(2 * time.Minute)
+	ask("two minutes later", "kma", 1, seoul)
+
+	attempts(short)
+	w.kma.leaveOpen("earthquakes")
+	w.minutes(1)
+	attempts(long)
+	w.kma.leaveOpen()
+	ask("after a check without an answer", "open_meteo", 0, seoul)
+	w.minutes(1)
+	ask("after a check with one", "kma", 1, seoul)
+
+	// the warnings come from another interface of KMA's: it says nothing about the observations
+	attempts(time.Second)
+	w.kma.leaveOpen("warnings")
+	later(5 * time.Minute)
+	if asked := w.minutes(1); len(asked) != 1 {
+		t.Fatal("the warnings were not asked for")
+	}
+	attempts(long)
+	ask("only the warnings are silent", "kma", 1, seoul)
+}
+
+// When neither source answers, the person gets the first one's error and the log has both; a KMA that was
+// passed over is asked after all.
+func TestWeatherWithoutAnySource(t *testing.T) {
+	t.Parallel()
+	w := watchKMA(t)
+	seoul := map[string]any{"region": "서울"}
+	w.kma.refuse(400, "weather", "worldwide")
+	if out := weather(w.Service, "ko", seoul); out["error_code"] == nil {
+		t.Fatalf("no source: %+v", out)
+	}
+	if l := w.logs.String(); !strings.Contains(l, "weather: no source answered") || !strings.Contains(l, "kma=") || !strings.Contains(l, "worldwide=") {
+		t.Fatalf("the log lacks one of the two failures:\n%s", l)
+	}
+	w.kma.refuse(0)
+	w.kma.leaveOpen("weather")
+	application.SetKMALimitsForTest(w.Service, time.Second, 100*time.Millisecond, 10*time.Second)
+	if out := weather(w.Service, "ko", seoul); out["source"] != "open_meteo" {
+		t.Fatalf("KMA is silent: %+v", out)
+	}
+	application.SetKMALimitsForTest(w.Service, 10*time.Second, 10*time.Second, 10*time.Second)
+	w.kma.leaveOpen()
+	w.kma.refuse(400, "worldwide")
+	if out := weather(w.Service, "ko", seoul); out["source"] != "kma" {
+		t.Fatalf("the other source failed and KMA answers again: %+v", out)
 	}
 }
 

@@ -57,8 +57,8 @@
       "docs/architecture/message-flow.md": "8655a80cf821e65b"
     },
     "docs/architecture/providers-and-tools": {
-      "docs/architecture/providers-and-tools.en.md": "7f5d853994b64dda",
-      "docs/architecture/providers-and-tools.md": "279e0c27b1b89cc9"
+      "docs/architecture/providers-and-tools.en.md": "3cef1957d3ebf010",
+      "docs/architecture/providers-and-tools.md": "72ab6696da341c81"
     },
     "docs/architecture/system": {
       "docs/architecture/system.en.md": "b321d0c99adcbe21",
@@ -89,12 +89,12 @@
       "docs/wiki/기억-블록.md": "70b03a045c01028f"
     },
     "wiki/도구와-한도": {
-      "docs/wiki/Tools-and-Limits.md": "1cb9dd0b6b7e0fb7",
-      "docs/wiki/도구와-한도.md": "8977362d334c3364"
+      "docs/wiki/Tools-and-Limits.md": "b225e066fa7934e0",
+      "docs/wiki/도구와-한도.md": "5a16e51b27a6d5ed"
     },
     "wiki/동시-처리와-성능": {
-      "docs/wiki/Concurrency-and-Performance.md": "18b67a936d16a6a3",
-      "docs/wiki/동시-처리와-성능.md": "ee31bcdaa52e3ba6"
+      "docs/wiki/Concurrency-and-Performance.md": "7b7d2f608167fcea",
+      "docs/wiki/동시-처리와-성능.md": "61dc17d46e892feb"
     },
     "wiki/릴리스-체크리스트": {
       "docs/wiki/Release-Checklist.md": "c3fd8ee3d4aa0b3e",

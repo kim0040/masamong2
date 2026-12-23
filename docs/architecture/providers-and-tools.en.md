@@ -193,7 +193,7 @@ Code: [`internal/providers/websearch`](../../internal/providers/websearch) — a
 
 | Adapter | Service | Tools | Note |
 |---|---|---|---|
-| [`providers/kma`](../../internal/providers/kma) | Korea Meteorological Administration | Weather, warnings, earthquakes, disaster alerts | Korean weather comes from here; without a key or on failure, Open-Meteo |
+| [`providers/kma`](../../internal/providers/kma) | Korea Meteorological Administration | Weather, warnings, earthquakes, disaster alerts | Korean weather comes from here; without a key, on failure or after a few seconds without an answer, Open-Meteo |
 | [`providers/openmeteo`](../../internal/providers/openmeteo) | Open-Meteo | Weather | Works without a key |
 | [`providers/finnhub`](../../internal/providers/finnhub) | Finnhub | Quotes | A symbol outside the plan is answered by web search, and the source is shown |
 | [`providers/fx`](../../internal/providers/fx) | ExchangeRate-API | Exchange rates | The home currency follows the region of the request's language |
