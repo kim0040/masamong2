@@ -273,7 +273,7 @@ func TestFailedPictureSaysSoInTheChannel(t *testing.T) {
 	gw.mu.Lock()
 	line, pictures := gw.lines[0], len(gw.pictures)
 	gw.mu.Unlock()
-	if line.channel != "c" || line.replyTo != "m1" || line.text != svc.Msg("en", "image.failed") || line.text == "" || pictures != 0 {
+	if line.channel != "c" || line.replyTo != "m1" || line.text != svc.RoomMsg("g", "c", "en", "image.failed") || line.text == "" || pictures != 0 {
 		t.Fatalf("failure post: %+v (%d pictures)", line, pictures)
 	}
 }
@@ -487,7 +487,7 @@ func TestPictureThatCannotStartForADisconnectedGatewaySaysFailed(t *testing.T) {
 	if len(gw.pictures) != 1 || gw.pictures[0].replyTo != "m1" {
 		t.Fatalf("the paid-for picture must be tried anyway: %+v", gw.pictures)
 	}
-	if len(gw.lines) != 1 || gw.lines[0].replyTo != "m2" || gw.lines[0].text != svc.Msg("en", "image.failed") {
+	if len(gw.lines) != 1 || gw.lines[0].replyTo != "m2" || gw.lines[0].text != svc.RoomMsg("g", "c", "en", "image.failed") {
 		t.Fatalf("lines: %+v", gw.lines)
 	}
 	if img.calls.Load() != 1 {

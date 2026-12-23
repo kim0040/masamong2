@@ -35,7 +35,7 @@ func TestChatPictureOverTheUploadLimitIsAFailureLineNotAnUpload(t *testing.T) {
 	if strings.HasPrefix(rec.types[1], "multipart/form-data") || strings.Contains(line, "picture-bytes") || strings.Contains(line, "attachment://") {
 		t.Fatalf("an oversized picture was uploaded:\n%s", line)
 	}
-	want, _ := json.Marshal(g.svc.Msg(g.locale("g1"), "image.failed"))
+	want, _ := json.Marshal(g.svc.RoomMsg("g1", "c1", g.locale("g1"), "image.failed"))
 	if !strings.Contains(line, string(want)) || !strings.Contains(line, `"message_id":"m1"`) || !strings.Contains(line, `"parse":[]`) {
 		t.Fatalf("failure line: %s", line)
 	}
@@ -43,7 +43,7 @@ func TestChatPictureOverTheUploadLimitIsAFailureLineNotAnUpload(t *testing.T) {
 
 func failureLine(t *testing.T, g *Gateway) string {
 	t.Helper()
-	want, _ := json.Marshal(g.svc.Msg(g.locale("g1"), "image.failed"))
+	want, _ := json.Marshal(g.svc.RoomMsg("g1", "c1", g.locale("g1"), "image.failed"))
 	return string(want)
 }
 
@@ -122,7 +122,7 @@ func TestSlashImageResponseOverTheUploadLimitHasNoFile(t *testing.T) {
 		t.Fatalf("a picture within the limit is attached: %+v", edit)
 	}
 	edit := g.responseEdit(result(application.ImageUploadLimit+1), cmd, ictx)
-	if len(edit.Files) != 0 || edit.Content == nil || *edit.Content != g.svc.Msg(g.locale("g1"), "image.failed") || edit.Embeds == nil || len(*edit.Embeds) != 0 {
+	if len(edit.Files) != 0 || edit.Content == nil || *edit.Content != g.svc.RoomMsg("g1", "c1", g.locale("g1"), "image.failed") || edit.Embeds == nil || len(*edit.Embeds) != 0 {
 		t.Fatalf("an oversized picture must answer with the failure text only: %+v", edit)
 	}
 }

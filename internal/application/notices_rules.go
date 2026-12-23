@@ -12,6 +12,9 @@ import (
 // The notice rules that need no I/O: which consent a kind needs, matching names to the catalog's schools
 // and boards, the delivery slot, grouping and wording helpers for the digest.
 
+// noticeCommand is the command that manages each kind of notices.
+var noticeCommand = map[string]string{notices.KindSchool: "notices", notices.KindTransfer: "transfer"}
+
 func noticeScope(kind string) string {
 	if kind == notices.KindTransfer {
 		return privacy.TransferNotice

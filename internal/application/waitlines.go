@@ -14,22 +14,11 @@ func (s *Service) WaitLine(guildID, channelID, locale string, more bool, pick fu
 	if s == nil || s.I18n == nil || pick == nil {
 		return ""
 	}
-	ref := s.channelPolicy(guildID, channelID).PersonaRef
-	if ref == "" {
-		ref = s.defaultPersonaFor(guildID)
-	}
-	persona, found := s.Doc().Personas[ref]
-	if !found {
-		persona, found = config.BuiltinPersonas()[ref]
-	}
-	if found && len(persona.WaitLines) > 0 {
+	persona, register := s.roomPersona(guildID, channelID)
+	if len(persona.WaitLines) > 0 {
 		return persona.WaitLines[pick(len(persona.WaitLines))]
 	}
 
-	register := "polite"
-	if found {
-		register = effectivePersonaRegister(ref, persona)
-	}
 	prefix := "discord.chat.interim"
 	if more {
 		prefix = "discord.chat.interim_more"
@@ -50,6 +39,36 @@ func (s *Service) WaitLine(guildID, channelID, locale string, more bool, pick fu
 		return ""
 	}
 	return waitLineText(s.I18n, resolved, prefix, count, pick)
+}
+
+// roomPersona is the room's persona and how it speaks: "polite" or "casual".
+func (s *Service) roomPersona(guildID, channelID string) (config.Persona, string) {
+	ref := s.channelPolicy(guildID, channelID).PersonaRef
+	if ref == "" {
+		ref = s.defaultPersonaFor(guildID)
+	}
+	persona, found := s.Doc().Personas[ref]
+	if !found {
+		persona, found = config.BuiltinPersonas()[ref]
+	}
+	if !found {
+		return persona, "polite"
+	}
+	return persona, effectivePersonaRegister(ref, persona)
+}
+
+// roomKey is the catalog key of a line the bot says in a conversation: the casual form (key_casual) in a room that
+// speaks casually.
+func (s *Service) roomKey(guildID, channelID, key string) string {
+	if _, register := s.roomPersona(guildID, channelID); register == "casual" {
+		return key + "_casual"
+	}
+	return key
+}
+
+// RoomMsg is Msg in the way the room speaks, for the keys that have a casual form.
+func (s *Service) RoomMsg(guildID, channelID, locale, key string) string {
+	return s.Msg(locale, s.roomKey(guildID, channelID, key))
 }
 
 // effectivePersonaRegister applies the auto rule: friendly personas speak casually, every other

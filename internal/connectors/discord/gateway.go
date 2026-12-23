@@ -1012,7 +1012,7 @@ func (g *Gateway) responseEdit(res action.Result, cmd Command, ictx InvokeContex
 	r := g.renderInvoked(res, cmd, ictx)
 	f, failed := g.pictureFile(res, nil)
 	if failed {
-		failure := g.svc.Msg(ictx.Locale, "image.failed")
+		failure := g.svc.RoomMsg(ictx.GuildID, ictx.ChannelID, ictx.Locale, "image.failed")
 		return &discordgo.WebhookEdit{Content: &failure, Embeds: ptrEmbeds([]*discordgo.MessageEmbed{}), AllowedMentions: noMentions}
 	}
 	if f != nil { // the picture alone, without its card
@@ -2140,7 +2140,7 @@ func (g *Gateway) sendCommandCard(base context.Context, s *discordgo.Session, m 
 	if r.Poll != nil && res.OK {
 		msg.Poll = r.Poll
 	} else if f, failed := g.pictureFile(res, nil); failed { // Discord would refuse the file, or it is gone: one line, like a queued picture
-		msg.Content = g.svc.Msg(ictx.Locale, "image.failed")
+		msg.Content = g.svc.RoomMsg(ictx.GuildID, ictx.ChannelID, ictx.Locale, "image.failed")
 	} else if f != nil { // the picture alone, without its card
 		msg.Files = []*discordgo.File{f}
 	} else {
@@ -2505,7 +2505,7 @@ func (g *Gateway) postToolArtifacts(ctx context.Context, s *discordgo.Session, g
 				if ctx.Err() != nil {
 					return posted
 				}
-				fail := &discordgo.MessageSend{Content: g.svc.Msg(g.locale(guildID), "image.failed"), AllowedMentions: noMentions, Reference: ref}
+				fail := &discordgo.MessageSend{Content: g.svc.RoomMsg(guildID, channelID, g.locale(guildID), "image.failed"), AllowedMentions: noMentions, Reference: ref}
 				if _, err := g.postRetrying(ctx, channelID, fail); err != nil {
 					g.log.Warn("discord: chat picture failure line not posted", "err", err)
 				} else {

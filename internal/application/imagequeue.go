@@ -262,8 +262,12 @@ func (s *Service) imagesAsync(ctx context.Context, req action.Request, in map[st
 	q := &s.imgq
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	refuse := func(code, key string) (action.Result, bool) {
+		key = s.roomKey(job.guildID, job.channelID, key)
+		return action.Fail(req, code, key, s.msg(req, key), nil), true
+	}
 	closed := func() (action.Result, bool) { // the service is closing or the worker is gone: no picture, and no sync draw
-		return action.Fail(req, errcode.ProviderUnavailable, "image.failed", s.msg(req, "image.failed"), nil), true
+		return refuse(errcode.ProviderUnavailable, "image.failed")
 	}
 	if q.stopped {
 		return closed()
@@ -290,10 +294,10 @@ func (s *Service) imagesAsync(ctx context.Context, req action.Request, in map[st
 	// a person has one picture at a time, and only so many may wait
 	mine := func(j *imageJob) bool { return j.userID == job.userID }
 	if slices.ContainsFunc(active, mine) || slices.ContainsFunc(q.holding, mine) {
-		return action.Fail(req, errcode.ToolLimited, "image.queue_mine", s.msg(req, "image.queue_mine"), nil), true
+		return refuse(errcode.ToolLimited, "image.queue_mine")
 	}
 	if len(q.waiting) >= imageQueueMax {
-		return action.Fail(req, errcode.ToolLimited, "image.queue_full", s.msg(req, "image.queue_full"), nil), true
+		return refuse(errcode.ToolLimited, "image.queue_full")
 	}
 	if !q.started {
 		wctx, done, ok := s.beginWork(nil)
@@ -639,7 +643,7 @@ func (s *Service) postFailureLine(ctx context.Context, j *imageJob) {
 	}
 	pctx, cancel := context.WithTimeout(ctx, imagePostTimeout)
 	defer cancel()
-	if _, err := poster.PostChannel(pctx, j.channelID, j.messageID, s.Msg(j.locale, "image.failed"), nil); err != nil && s.Log != nil {
+	if _, err := poster.PostChannel(pctx, j.channelID, j.messageID, s.RoomMsg(j.guildID, j.channelID, j.locale, "image.failed"), nil); err != nil && s.Log != nil {
 		s.Log.Warn("image job: failure line not posted", "job", j.id, "class", string(errclass.Of(err)))
 	}
 }

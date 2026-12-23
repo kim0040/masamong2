@@ -909,7 +909,7 @@ func (s *Service) noticesSubscribe(ctx context.Context, req action.Request) acti
 			return done("no_profile", "notices.register_first."+kind)
 		}
 		_, _ = db.DB.Exec(`UPDATE notice_subs SET active=?, updated_at=? WHERE user_id=? AND kind=?`, b2i(op == "resume"), s.Clock.Now().UTC().Format(time.RFC3339), userID, kind)
-		return done(op+"d", "notices."+op+"d")
+		return done(op+"d", "notices."+op+"d", "command", s.commandWord(req, noticeCommand[kind]))
 	}
 	if !s.ConsentAllows(userID, scope) {
 		res := s.consentNotice(req, userID, scope)

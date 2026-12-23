@@ -181,3 +181,25 @@ func TestWaitLineShippedPools(t *testing.T) {
 		t.Fatalf("casual and polite pools give the same line %q", casual)
 	}
 }
+
+// The lines about a picture the bot draws in a conversation are said the way the room speaks.
+func TestPictureLinesFollowTheRoomsVoice(t *testing.T) {
+	svc := setupSvc(t)
+	for persona, want := range map[string]string{
+		"friendly_ko": "그림이 잘 안 나왔어. 조금 있다가 다시 불러줘",
+		"warm_ko":     "그림이 잘 안 나왔어요. 조금 뒤에 다시 불러 주세요.",
+	} {
+		waitLineRoom(t, svc, persona)
+		if got := svc.RoomMsg("g", "c", "ko", "image.failed"); got != want {
+			t.Errorf("%s: %q, want %q", persona, got, want)
+		}
+	}
+	// every line with a casual form has one in each language, so no room falls back to English
+	for _, key := range []string{"image.failed", "image.queue_mine", "image.queue_full"} {
+		for _, locale := range svc.I18n.Locales() {
+			if _, ok := svc.I18n.Lookup(locale, key+"_casual"); !ok {
+				t.Errorf("%s has no %s_casual", locale, key)
+			}
+		}
+	}
+}

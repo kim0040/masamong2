@@ -192,6 +192,14 @@ func TestNoticesCollectPersonalizeAndDeliver(t *testing.T) {
 	if len(items) != 1 || !strings.Contains(items[0]["title"].(string), "편입학") {
 		t.Fatalf("transfer recent: %+v", recent.Output)
 	}
+	// a paused delivery says how to go on, with the command of that kind
+	for kind, resume := range map[string]string{"school": "!notices resume", "transfer": "!transfer resume"} {
+		paused := as(svc, "notices.subscribe", map[string]any{"kind": kind, "op": "pause"}, u)
+		if c, _ := paused.Output["card"].(action.Card); !strings.Contains(c.Text, resume) {
+			t.Fatalf("%s paused: %+v", kind, paused)
+		}
+		_ = as(svc, "notices.subscribe", map[string]any{"kind": kind, "op": "resume"}, u)
+	}
 	// deleting withdraws consent and removes the settings
 	if r := as(svc, "notices.subscribe", map[string]any{"kind": "school", "op": "delete"}, u); !r.OK || svc.ConsentAllows("u1", "school_notice") {
 		t.Fatalf("delete: %+v", r)
