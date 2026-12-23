@@ -707,7 +707,8 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	// (A resumed session replays missed events itself and sends no Ready.)
 	if g.cfg.MessageContent {
 		g.work(func(ctx context.Context) {
-			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) {
+			// what is missing is known once the losses before this session are noted
+			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) && g.session.settled(ctx) {
 				g.svc.BackfillAfterConnect(ctx)
 			}
 		})

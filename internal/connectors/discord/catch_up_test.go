@@ -1,16 +1,19 @@
 package discord
 
 import (
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
 	"github.com/gorilla/websocket"
 
 	"masamong/internal/application"
@@ -309,4 +312,72 @@ func TestAResumedSessionTakesItsMarksBack(t *testing.T) {
 	if from := history.asked()[1]; from != rawID(history.msgs[30]) {
 		t.Errorf("the next catch-up read on from %s, want the last message before that loss, %s", from, rawID(history.msgs[30]))
 	}
+}
+
+// holdWriter keeps the database's writer busy until release is called.
+func holdWriter(t *testing.T, svc *application.Service) (release func()) {
+	t.Helper()
+	held, done, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		_ = svc.Store.WithWriter(func(*sql.Tx) error { close(held); <-done; return nil })
+	}()
+	<-held
+	release = sync.OnceFunc(func() { close(done); <-ended })
+	t.Cleanup(release) // before the service closes
+	return release
+}
+
+func readyBot() *discordgo.Ready {
+	return &discordgo.Ready{User: &discordgo.User{ID: "100100000000000500", Username: "bot"}}
+}
+
+// disconnected waits until the handlers of n lost connections have run, and returns when the last one was lost.
+func disconnected(t *testing.T, g *Gateway, n int64) time.Time {
+	t.Helper()
+	testutil.WaitFor(t, 10*time.Second, "the gateway to be disconnected", func() bool { return g.health.disconnects.Load() == n })
+	_, lost := g.Session()
+	return lost
+}
+
+// postAfter gives the messages of the room but the first new times, all after at.
+func (h *channelHistory) postAfter(at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range h.msgs[1:] {
+		at = at.Add(10 * time.Millisecond)
+		h.msgs[i+1] = `{"id":"` + discordSnowflake(at) + `","channel_id":"room","guild_id":"g1","timestamp":"` + at.UTC().Format(time.RFC3339Nano) +
+			`","type":0,"author":{"id":"100100000000000001","username":"member"},"content":"line ` + strconv.Itoa(i+1) + `"}`
+	}
+	h.posted = len(h.msgs)
+}
+
+// Discord resumes a lost session, and the connection is lost again at once. The database is busy until the next session:
+// what is noted about it is written only then, and still in the order in which it happened. So the resume takes back the
+// mark of the first loss only, and what was missed after the second is read although a live message comes in first.
+func TestALossAfterAResumedOneIsNotForgotten(t *testing.T) {
+	// sequential, on one processor: there the goroutine that was started last runs first
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	g, _, history := awayRoom(t, 32)
+	eng, err := g.svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.session.begin(time.Now().Add(-time.Hour))
+	release := holdWriter(t, g.svc)
+	g.connectionLost(g.sess, &discordgo.Disconnect{})
+	disconnected(t, g, 1)
+	time.Sleep(50 * time.Millisecond) // the note of this loss waits for the database now
+	g.sessionResumed(g.sess, &discordgo.Resumed{})
+	g.connectionLost(g.sess, &discordgo.Disconnect{})
+	lost := disconnected(t, g, 2)
+	history.postAfter(lost)
+	g.sessionBegun(g.sess, readyBot())
+	release()
+	if _, err := eng.Capture(engine.LiveMessage{GuildID: "g1", ChannelID: "room", MessageID: rawID(history.msgs[31]), AuthorID: "100100000000000001",
+		AuthorName: "member", Content: "line 31", At: lost.Add(310 * time.Millisecond)}); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WaitFor(t, 20*time.Second, "all 32 messages", func() bool { return storedLines(t, g.svc) == 32 })
+	testutil.WaitFor(t, 5*time.Second, "the mark to go", func() bool { return catchUpMarks(t, g.svc) == 0 })
 }

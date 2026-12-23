@@ -10,6 +10,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"masamong/internal/application"
+	"masamong/internal/crash"
 	"masamong/internal/errclass"
 )
 
@@ -22,6 +23,7 @@ const guildSettle = 5 * time.Second
 type gatewaySession struct {
 	mu          sync.Mutex
 	since, lost time.Time
+	noted       chan struct{} // closed when the newest note has ended (Gateway.note); nil when there was none
 }
 
 // begin is READY: a new session delivers every message from now on, and none that was posted before. It returns the
@@ -56,6 +58,49 @@ func (s *gatewaySession) resume() time.Time {
 	return lost
 }
 
+// settled waits until everything noted so far about the session is written, or ctx ends.
+func (s *gatewaySession) settled(ctx context.Context) bool {
+	s.mu.Lock()
+	noted := s.noted
+	s.mu.Unlock()
+	return waitNoted(ctx, noted)
+}
+
+func waitNoted(ctx context.Context, noted <-chan struct{}) bool {
+	if noted == nil {
+		return true
+	}
+	select {
+	case <-noted:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// note writes something down about the session in the background, once everything noted before it is written: what a
+// resumed session takes back is the loss before it, never the next one. The event loop calls it and does not wait. At
+// shutdown nothing more is noted.
+func (g *Gateway) note(write func(ctx context.Context)) {
+	ctx, ok := g.beginWork()
+	if !ok {
+		return
+	}
+	written := make(chan struct{})
+	g.session.mu.Lock()
+	before := g.session.noted
+	g.session.noted = written
+	g.session.mu.Unlock()
+	go func() {
+		defer g.inflight.Done()
+		defer close(written)
+		defer crash.Recover(g.log, "discord session note")
+		if waitNoted(ctx, before) {
+			write(ctx)
+		}
+	}()
+}
+
 // Session implements application.DiscordSession.
 func (g *Gateway) Session() (since, lost time.Time) {
 	g.session.mu.Lock()
@@ -65,7 +110,7 @@ func (g *Gateway) Session() (since, lost time.Time) {
 
 func (g *Gateway) sessionBegun(s *discordgo.Session, r *discordgo.Ready) {
 	if lost := g.session.begin(time.Now()); !lost.IsZero() {
-		g.work(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
+		g.note(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
 	}
 	go g.onReady(s, r)
 }
@@ -75,13 +120,13 @@ func (g *Gateway) sessionBegun(s *discordgo.Session, r *discordgo.Ready) {
 func (g *Gateway) connectionLost(s *discordgo.Session, d *discordgo.Disconnect) {
 	lost := g.session.drop(time.Now())
 	go g.onDisconnect(s, d)
-	g.work(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
+	g.note(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
 }
 
 func (g *Gateway) sessionResumed(s *discordgo.Session, r *discordgo.Resumed) {
 	lost := g.session.resume()
 	go g.onResumed(s, r)
-	g.work(func(ctx context.Context) { g.svc.DiscordResumed(ctx, lost) })
+	g.note(func(ctx context.Context) { g.svc.DiscordResumed(ctx, lost) })
 }
 
 // historyFailure is a refused history request with its class, for the application's log.
