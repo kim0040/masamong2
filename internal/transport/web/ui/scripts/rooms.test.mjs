@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { loadLib } from './lib-load.mjs'
 
 const r = await loadLib('rooms.ts')
-const w = { hidden: (t) => `hidden …${t}`, server: (t) => `server …${t}`, kakao: 'Kakao' }
+const w = { hidden: (t) => `hidden …${t}`, room: (t) => `room …${t}`, server: (t) => `server …${t}`, kakao: 'Kakao' }
 
 test('a name that names nothing is a placeholder', () => {
   for (const n of ['___hidden___', '#___hidden___', '__hidden__', '___HIDDEN___', '', '  ', '#', '______', null, undefined]) assert.equal(r.placeholderName(n), true, String(n))
@@ -90,6 +90,23 @@ test('a hit from a room nobody has named is named from its key', () => {
   assert.deepEqual(r.roomName('discord:2:300', items, w), { label: '#logs', server: 'Beta' })
   assert.deepEqual(r.roomName('discord:77:8899001', items, w), { label: 'hidden …899001', server: 'server …77' })
   assert.deepEqual(r.roomName('kakao:old', items, w), { label: 'old', server: 'Kakao' })
+})
+
+test('a room without stored memory is named from the channel list; nobody calls it hidden before the lists are here', () => {
+  const name = (key, items, list, known) => { const n = r.roomName(key, items, w, list, known); return [n.label, n.server] }
+  assert.deepEqual(name('discord:2:300', [], undefined, false), ['room …300', 'server …2'], 'no list yet')
+  assert.deepEqual(name('discord:2:300', [], channels, false), ['#logs', 'Beta'], 'the channel list came first')
+  assert.deepEqual(name('discord:2:999', [], channels, false), ['room …999', 'Beta'], 'in one list only: the other may still name it')
+  assert.deepEqual(name('discord:2:999', [], channels, true), ['hidden …999', 'Beta'])
+  assert.deepEqual(name('kakao:old', [], undefined, false), ['old', 'Kakao'])
+})
+
+test('a channel known by its ID only takes its name from the channel list', () => {
+  assert.deepEqual(r.channelByID('', '300', w, undefined), { label: 'room …300', hidden: false })
+  assert.deepEqual(r.channelByID('', '300', w, channels), { label: '#logs', hidden: false })
+  assert.deepEqual(r.channelByID('', '999', w, channels), { label: 'hidden …999', hidden: true })
+  assert.deepEqual(r.channelByID('chat', '300', w, undefined), { label: '#chat', hidden: false })
+  assert.deepEqual(r.channelByID('___hidden___', '300', w, undefined), { label: 'hidden …300', hidden: true })
 })
 
 test('rooms of a server whose name fell back to IDs stay readable in the picker', () => {

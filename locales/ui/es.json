@@ -4635,5 +4635,6 @@
   "rp.none": "Vaciar",
   "rp.picked": "{n} de {total} elegidas",
   "rp.server": "Servidor …{tail}",
-  "rp.show_empty": "Mostrar salas sin mensajes ({n})"
+  "rp.show_empty": "Mostrar salas sin mensajes ({n})",
+  "rp.room": "Sala …{tail}"
 }

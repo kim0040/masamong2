@@ -3286,6 +3286,7 @@
   "rp.no_match": "No room matches",
   "rp.none": "Clear",
   "rp.picked": "{n} of {total} picked",
+  "rp.room": "Room …{tail}",
   "rp.server": "Server …{tail}",
   "rp.show_empty": "Show rooms with no messages ({n})",
   "rstyle.analyze": "Analyze this room",

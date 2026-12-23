@@ -3286,6 +3286,7 @@
   "rp.no_match": "찾는 방이 없습니다",
   "rp.none": "선택 해제",
   "rp.picked": "{n}/{total}개 선택",
+  "rp.room": "방 …{tail}",
   "rp.server": "서버 …{tail}",
   "rp.show_empty": "메시지 없는 방도 보기 ({n})",
   "rstyle.analyze": "이 방 분석하기",

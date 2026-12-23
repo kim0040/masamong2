@@ -4635,5 +4635,6 @@
   "rp.none": "清空",
   "rp.picked": "已选择 {n}/{total}",
   "rp.server": "服务器 …{tail}",
-  "rp.show_empty": "显示无消息的房间（{n}）"
+  "rp.show_empty": "显示无消息的房间（{n}）",
+  "rp.room": "房间 …{tail}"
 }

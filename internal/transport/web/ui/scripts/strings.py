@@ -3060,6 +3060,7 @@ add("dt", {
 })
 add("rp", {
     "hidden": ("볼 수 없는 채널 …{tail}", "Channel the bot cannot see …{tail}"),
+    "room": ("방 …{tail}", "Room …{tail}"),
     "server": ("서버 …{tail}", "Server …{tail}"),
     "kakao": ("카카오톡 가져오기", "KakaoTalk imports"),
     "filter": ("방이나 서버 이름 찾기", "Find a room or server"),

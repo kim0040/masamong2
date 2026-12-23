@@ -4635,5 +4635,6 @@
   "rp.none": "選択解除",
   "rp.picked": "{total}件中{n}件を選択",
   "rp.server": "サーバー…{tail}",
-  "rp.show_empty": "メッセージのないルームを表示（{n}）"
+  "rp.show_empty": "メッセージのないルームを表示（{n}）",
+  "rp.room": "ルーム…{tail}"
 }

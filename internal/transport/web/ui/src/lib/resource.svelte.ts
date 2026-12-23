@@ -1,10 +1,17 @@
 // Cached Action reads (stale-while-revalidate): returning to a page shows the last data instantly and
-// refreshes in the background, so navigation never flashes an empty screen.
-import { call, canLoadProtectedActions, session, type ActionError } from './api.svelte'
+// refreshes in the background, so navigation never flashes an empty screen. Parts of the screen that show the
+// same Action with the same input share one request.
+import { call, canLoadProtectedActions, session, type ActionError, type ActionResult } from './api.svelte'
 import { onLive } from './live.svelte'
-import { latest } from './seqload'
+import { latest, sharedLoads, type SharedLoads } from './seqload'
 
 const cache = new Map<string, any>()
+const asked = new Map<string, SharedLoads<ActionResult>>()
+function shared(key: string): SharedLoads<ActionResult> {
+  let s = asked.get(key)
+  if (!s) asked.set(key, (s = sharedLoads<ActionResult>()))
+  return s
+}
 
 // Resources on screen whose last refresh failed while they still show older data. Banners.svelte reads
 // this to say so once, for every page, instead of each page drawing its own strip.
@@ -32,8 +39,8 @@ export function resource<T = any>(action: string, input: () => Record<string, un
   const loads = latest()
   let newest: Promise<void> | undefined
   // whoever waits for a refresh gets the data on screen, not only the end of a request whose answer was dropped
-  const load = (poll = false): Promise<void> => (newest = read(poll))
-  async function read(poll: boolean) {
+  const load = (how: 'join' | 'fresh', poll = false): Promise<void> => (newest = read(how, poll))
+  async function read(how: 'join' | 'fresh', poll: boolean) {
     if (!canLoadProtectedActions(session.value)) {
       s.loading = false
       s.error = undefined
@@ -46,11 +53,11 @@ export function resource<T = any>(action: string, input: () => Record<string, un
       s.loading = false
     } else if (s.data === undefined) s.loading = true
     const live = loads.start()
-    const r = await call<T>(action, inp, { poll })
+    const r = await shared(key)[how](() => call(action, inp, { poll }))
     if (!live()) return newest
     s.loading = false
     if (r.ok) {
-      s.data = r.output
+      s.data = r.output as T
       s.error = undefined
       s.stale = false
       cache.set(key, r.output)
@@ -61,15 +68,15 @@ export function resource<T = any>(action: string, input: () => Record<string, un
   }
   $effect(() => {
     input() // track reactive inputs
-    void load()
+    void load('join')
   })
   $effect(() => {
     if (!opts.live?.length) return
-    return onLive(opts.live, () => void load())
+    return onLive(opts.live, () => void load('fresh'))
   })
   $effect(() => {
     if (!opts.poll) return
-    const id = setInterval(() => document.visibilityState === 'visible' && load(true), opts.poll)
+    const id = setInterval(() => document.visibilityState === 'visible' && load('join', true), opts.poll)
     return () => clearInterval(id)
   })
   const self = {
@@ -85,7 +92,7 @@ export function resource<T = any>(action: string, input: () => Record<string, un
     get stale() {
       return s.stale
     },
-    refresh: load,
+    refresh: () => load('fresh'),
   }
   $effect(() => {
     if (!s.stale) return
