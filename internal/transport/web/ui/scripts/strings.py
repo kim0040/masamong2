@@ -365,7 +365,7 @@ add("turns", {
     "detail": ("대화 상세", "Conversation detail"), "step.message": ("받은 메시지", "Message"), "step.decision": ("판단", "Decision"), "step.tools": ("도구 실행", "Tools"),
     "step.evidence": ("기억 근거 {n}개", "{n} memory snippets"), "step.answer": ("답변", "Answer"), "memory_state": ("기억: {state}", "Memory: {state}"), "ranking": ("순위 방식 {mode}", "ranking {mode}"),
     "memory_error.timeout": ("기억 검색 서비스가 제때 답하지 않아 기억 없이 답했습니다", "The search service did not answer in time, so the reply was made without memory"),
-    "memory_error.index_not_ready": ("봇이 켜진 직후라 기억 색인을 읽는 중이어서 기억 없이 답했습니다", "The memory index was still loading, so the reply was made without memory"),
+    "memory_error.index_not_ready": ("기억이 아직 준비되지 않아(봇이 막 켜졌거나 메시지 수정·삭제를 반영하는 중) 기억 없이 답했습니다", "The memory was not ready (the bot had just started, or an edit or a deletion was being applied), so the reply was made without it"),
     "memory_error.error": ("기억 검색이 실패해 기억 없이 답했습니다", "The memory search failed, so the reply was made without memory"),
     "rerank_error": ("재정렬 모델이 답하지 않아 처음 찾은 순서대로 썼습니다", "The rerank model did not answer, so the memories kept their first order"),
     "rerun": ("실험실에서 다시 실행", "Re-run in the lab"), "room_settings": ("방 설정", "Room settings"),

@@ -4055,7 +4055,7 @@
   "turns.implicit.retag": "被忽略的消息后再次@",
   "turns.implicit.thread_declined": "拒绝了帖子提议",
   "turns.memory_error.timeout": "搜索服务未及时响应，因此在没有记忆的情况下作答",
-  "turns.memory_error.index_not_ready": "记忆索引仍在加载，因此在没有记忆的情况下作答",
+  "turns.memory_error.index_not_ready": "记忆尚未就绪（机器人刚启动，或正在处理消息的编辑或删除），因此在没有记忆的情况下作答",
   "turns.memory_error.error": "记忆搜索失败，因此在没有记忆的情况下作答",
   "turns.rerank_error": "重排模型未响应，因此沿用最初的顺序",
   "conv.d.thread.skip_backoff": "暂停中：最近的提议被忽略",

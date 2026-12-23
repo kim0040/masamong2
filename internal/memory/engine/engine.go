@@ -463,7 +463,7 @@ func (e *Engine) EnsureLoaded() error {
 	return err
 }
 
-// indexThere wakes the searches that wait for the engine's first index (awaitIndex).
+// indexThere wakes the searches that wait for the engine's first index (AwaitIndex).
 func (e *Engine) indexThere() {
 	e.loadedOnce.Do(func() {
 		if e.loaded != nil {
@@ -472,9 +472,9 @@ func (e *Engine) indexThere() {
 	})
 }
 
-// awaitIndex is the loaded index. While the first one is still being built it waits for it as long as ctx
+// AwaitIndex is the loaded index. While the first one is still being built it waits for it as long as ctx
 // lasts, at most limit (0 = not at all), and gives nil when there is none by then. It starts no build.
-func (e *Engine) awaitIndex(ctx context.Context, limit time.Duration) *search.Index {
+func (e *Engine) AwaitIndex(ctx context.Context, limit time.Duration) *search.Index {
 	if ix := e.Index(); ix != nil || limit <= 0 {
 		return ix
 	}
@@ -1046,7 +1046,7 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 		return search.Result{}, ErrNotReady
 	}
 
-	ix := e.awaitIndex(ctx, req.Limits.Index)
+	ix := e.AwaitIndex(ctx, req.Limits.Index)
 	if ix == nil || ix.Recipe != e.Settings.Recipe.Version() {
 		if err := ctx.Err(); err != nil {
 			return search.Result{}, err // given up while it waited for the index

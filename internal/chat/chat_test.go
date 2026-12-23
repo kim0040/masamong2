@@ -247,7 +247,7 @@ func TestAnswerGoesOnWhenMemoryIsTooSlow(t *testing.T) {
 	}{
 		{context.DeadlineExceeded, "timeout", "not embedded in time"},
 		{&providers.Error{Kind: "timeout", Err: errors.New("timeout")}, "timeout", "not embedded in time"}, // a provider's error no longer wraps the deadline
-		{engine.ErrNotReady, "index_not_ready", "index is not loaded"},
+		{engine.ErrNotReady, "index_not_ready", "memory was not ready"},
 	} {
 		log.Reset()
 		llm := &fakeLLM{plan: `{"memory_requirement":"required","tool_plan":[]}`}

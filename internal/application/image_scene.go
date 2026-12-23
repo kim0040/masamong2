@@ -211,13 +211,14 @@ func (s *Service) imageScene(ctx context.Context, sub imageSubjects, request str
 	if len(rooms) == 0 {
 		return sceneDraft{skip: "channel"}
 	}
-	// the picture never loads or rebuilds the index: only one already loaded is searched
+	// the picture never loads or rebuilds the index: only one already loaded is searched, or the one the turn
+	// that asked for the picture is loading right after a start
 	eng, err := s.MemoryEngine()
 	if err != nil {
 		return sceneDraft{skip: "not_ready"}
 	}
 	ix := eng.Index()
-	if ix == nil {
+	if ix == nil && !s.runs.indexLoad.Load() {
 		return sceneDraft{skip: "not_ready"}
 	}
 	budget := s.imageEnrichBudget(ctx)
@@ -226,6 +227,11 @@ func (s *Service) imageScene(ctx context.Context, sub imageSubjects, request str
 	}
 	ectx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
+	if ix == nil {
+		if ix = eng.AwaitIndex(ectx, budget/2); ix == nil { // the other half is for the search and the brief
+			return sceneDraft{skip: "not_ready"}
+		}
+	}
 	// the operator's exclusions must be readable (a list that cannot be read excludes everything)
 	excluded, err := s.imageExcluded()
 	if err != nil {

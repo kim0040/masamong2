@@ -4218,7 +4218,7 @@
   "turns.marks.tool": "Tool",
   "turns.marks.total": "Total",
   "turns.memory_error.error": "The memory search failed, so the reply was made without memory",
-  "turns.memory_error.index_not_ready": "The memory index was still loading, so the reply was made without memory",
+  "turns.memory_error.index_not_ready": "The memory was not ready (the bot had just started, or an edit or a deletion was being applied), so the reply was made without it",
   "turns.memory_error.timeout": "The search service did not answer in time, so the reply was made without memory",
   "turns.memory_state": "Memory: {state}",
   "turns.name_call.about_bot": "Talk about the bot",

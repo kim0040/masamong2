@@ -640,11 +640,13 @@ func deepSearched(loop *LoopTrace, loopRan bool, steps []Step, planned []*ToolRe
 // no rerank more than 2.5 s; the index takes 15 to 22 s to load after a start.
 var memoryLimits = engine.Limits{Index: 5 * time.Second, Embed: 12 * time.Second, Rerank: 5 * time.Second}
 
-// noteLateMemory logs, once per search, that a service or the index was not there in time.
+// noteLateMemory logs, once per search, that a service or the memory itself was not there in time. The
+// memory is not ready while the first index loads (that is waited for) and while an edit or a deletion is
+// being worked in (that is not).
 func noteLateMemory(ctx context.Context, sr search.Result, err error) {
 	switch {
 	case errors.Is(err, engine.ErrNotReady):
-		slog.Default().WarnContext(ctx, "chat: the memory index is not loaded; the reply goes on without memory", "waited_up_to", memoryLimits.Index)
+		slog.Default().WarnContext(ctx, "chat: the memory was not ready; the reply goes on without it", "index_wait", memoryLimits.Index)
 	case err != nil && errKind(err) == "timeout":
 		slog.Default().WarnContext(ctx, "chat: the question was not embedded in time; the reply goes on without memory", "limit", memoryLimits.Embed)
 	case err == nil && sr.Trace["rerank_error"] == "timeout":

@@ -4218,7 +4218,7 @@
   "turns.marks.tool": "도구",
   "turns.marks.total": "합계",
   "turns.memory_error.error": "기억 검색이 실패해 기억 없이 답했습니다",
-  "turns.memory_error.index_not_ready": "봇이 켜진 직후라 기억 색인을 읽는 중이어서 기억 없이 답했습니다",
+  "turns.memory_error.index_not_ready": "기억이 아직 준비되지 않아(봇이 막 켜졌거나 메시지 수정·삭제를 반영하는 중) 기억 없이 답했습니다",
   "turns.memory_error.timeout": "기억 검색 서비스가 제때 답하지 않아 기억 없이 답했습니다",
   "turns.memory_state": "기억: {state}",
   "turns.name_call.about_bot": "봇 이야기 (말 건 게 아님)",

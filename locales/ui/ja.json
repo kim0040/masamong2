@@ -4055,7 +4055,7 @@
   "turns.implicit.retag": "見送られた発言のあと再度メンション",
   "turns.implicit.thread_declined": "スレッドの提案を断った",
   "turns.memory_error.timeout": "検索サービスが時間内に応答しなかったため、記憶なしで答えました",
-  "turns.memory_error.index_not_ready": "記憶の索引を読み込み中だったため、記憶なしで答えました",
+  "turns.memory_error.index_not_ready": "記憶の準備ができていなかったため（起動直後か、メッセージの編集・削除を反映中）、記憶なしで答えました",
   "turns.memory_error.error": "記憶の検索に失敗したため、記憶なしで答えました",
   "turns.rerank_error": "再ランクモデルが応答しなかったため、最初に見つけた順のまま使いました",
   "conv.d.thread.skip_backoff": "休止中：最近の提案が無視された",
