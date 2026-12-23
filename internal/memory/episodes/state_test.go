@@ -99,6 +99,27 @@ func TestParseStateReadsTheCompleteTopicsOfACutAnswer(t *testing.T) {
 			t.Errorf("%s, not cut: %v", c.name, err)
 		}
 	}
+	// an earlier topic the answer did not come to is still what it was; one it continues is not there twice
+	p.Previous(State{Threads: []Thread{{Label: "이사", Who: []string{"ref-은비"}, Status: "active", Last: "old1", LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old1"}},
+		{Label: "여행 얘기", Status: "active", Last: "old2", LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old2"}}}})
+	goesOn := strings.Replace(trip, `{"label"`, `{"from":"t2","label"`, 1)
+	for _, c := range []struct {
+		name, answer string
+		topics       []string
+	}{
+		{"cut after one that continues the second", `{"threads":[` + goesOn + `,{"label":"차`, []string{"가평 캠핑", "이사"}},
+		{"complete: what it leaves out has ended", `{"threads":[` + goesOn + `]}`, []string{"가평 캠핑"}},
+		{"complete and empty", `{"threads":[]}`, nil},
+	} {
+		st, _, err := p.ParseState(c.answer, true)
+		var got []string
+		for _, th := range st.Threads {
+			got = append(got, th.Label)
+		}
+		if err != nil || !slices.Equal(got, c.topics) {
+			t.Errorf("%s: topics %v, want %v (%v)", c.name, got, c.topics, err)
+		}
+	}
 	for _, none := range []string{"", "{", `{"thr`, `{"threads"`, `{"threads":`, `{"threads":[`, `{"threads":[{"label":"가평 캠핑","gist":"{p1}와`, `{"threads":null`, `{"mood":{"text":"신`, "생각해 보면 이 방은"} {
 		if st, _, err := p.ParseState(none, true); err != ErrParse {
 			t.Errorf("nothing complete in %q: %+v %v", none, st, err)

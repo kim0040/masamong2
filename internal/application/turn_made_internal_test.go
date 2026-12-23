@@ -126,3 +126,23 @@ func TestAddedTurnColumnsAreFilledFromTheDetails(t *testing.T) {
 		t.Fatalf("the details are read once, not at every start: %d, %v", chars, err)
 	}
 }
+
+// Any text of a language can reach a prompt, the room's memory and the rules of a remark among them.
+func TestPackHashCoversEveryText(t *testing.T) {
+	t.Parallel()
+	pack := lang.For("ko")
+	before := packHash(pack)
+	for name, change := range map[string]func(*lang.Pack){
+		"answer": func(p *lang.Pack) { p.Chat.AnswerTemplate += "." }, "room memory": func(p *lang.Pack) { p.Memory.StateBlock += "." },
+		"remark": func(p *lang.Pack) { p.Features.ProactiveRules += "." }, "pictures": func(p *lang.Pack) { p.Vision.Attached += "." },
+	} {
+		other := *pack
+		change(&other)
+		if packHash(&other) == before {
+			t.Errorf("another text for the %s, the same hash", name)
+		}
+	}
+	if same := *pack; packHash(&same) != before {
+		t.Error("the same texts, another hash")
+	}
+}

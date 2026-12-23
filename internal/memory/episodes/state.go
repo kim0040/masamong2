@@ -158,10 +158,10 @@ type carried struct {
 // Previous renders an earlier state for an incremental update: topics as [tN], people as the prompt's
 // tokens. It returns "-" when there is nothing.
 func (p *Prompt) Previous(prev State) string {
-	p.prev = map[string]carried{}
+	p.prev, p.prevTopics = map[string]carried{}, prev.Threads
 	var rows []string
 	for i, t := range prev.Threads {
-		label := "t" + strconv.Itoa(i+1)
+		label := topicLabel(i)
 		p.prev[label] = carried{who: t.Who, ev: t.Ev, last: t.Last, lastAt: t.LastAt}
 		row := "[" + label + "] " + p.tokensFor(t.Label)
 		if t.Gist != "" {
@@ -178,6 +178,8 @@ func (p *Prompt) Previous(prev State) string {
 	}
 	return strings.Join(rows, "\n")
 }
+
+func topicLabel(i int) string { return "t" + strconv.Itoa(i+1) }
 
 type rawThread struct {
 	From   *string         `json:"from"`
@@ -228,12 +230,14 @@ func completeThreads(raw string) (threads []rawThread) {
 // ParseState validates a room-state answer like Parse does for episodes: every topic needs evidence from
 // the input that is not the bot's (or continues an earlier topic, keeping that one's evidence), people
 // must be known, texts must fit, at most MaxThreads topics. cut says that the answer was cut off at its
-// length: the topics that are complete are read, and the missing end is one of the problems.
+// length: the topics that are complete are read, the missing end is one of the problems, and an earlier topic the
+// answer did not come to stays as it was.
 func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 	var doc struct {
 		Threads *[]rawThread `json:"threads"`
 	}
 	var problems []string
+	cutOff := false
 	if obj, ok := JSONObject(raw); !ok || json.Unmarshal([]byte(obj), &doc) != nil || doc.Threads == nil {
 		var whole []rawThread
 		if cut {
@@ -242,10 +246,11 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 		if len(whole) == 0 {
 			return State{}, nil, ErrParse
 		}
-		doc.Threads = &whole
+		doc.Threads, cutOff = &whole, true
 		problems = append(problems, fmt.Sprintf("cut off after %d topics", len(whole)))
 	}
 	var st State
+	goesOn := map[string]bool{} // the earlier topics the answer continues
 	for i, rt := range *doc.Threads {
 		if len(st.Threads) == MaxThreads {
 			problems = append(problems, fmt.Sprintf("thread %d: more than %d topics", i+1, MaxThreads))
@@ -273,6 +278,14 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 		}
 		t.Ev, t.Last, t.LastAt, t.Who = ev, last, lastAt, who
 		st.Threads = append(st.Threads, t)
+		if rt.From != nil {
+			goesOn[strings.TrimSpace(*rt.From)] = true
+		}
+	}
+	for i, t := range p.prevTopics {
+		if cutOff && !goesOn[topicLabel(i)] && !st.Empty() && len(st.Threads) < MaxThreads {
+			st.Threads = append(st.Threads, t)
+		}
 	}
 	return st, problems, nil
 }

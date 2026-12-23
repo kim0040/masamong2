@@ -67,23 +67,23 @@ func textMark(text string) string {
 
 var packHashes sync.Map // *lang.Pack → string; a loaded pack never changes
 
-// packHash covers the texts of a language that a chat prompt is built from.
+// packHash covers all texts of a language: which of them reach an answer's prompt is the prompt's business.
 func packHash(p *lang.Pack) string {
 	if h, ok := packHashes.Load(p); ok {
 		return h.(string)
 	}
-	raw, _ := json.Marshal([]any{p.Chat, p.Tools, p.Conversation, p.Vision})
+	raw, _ := json.Marshal(p)
 	h := textMark(string(raw))
 	packHashes.Store(p, h)
 	return h
 }
 
-// record puts it into a turn's body, with the kind of question.
+// record puts it into a turn's body, with the kind of question when the planner told it.
 func (m turnMade) record(body map[string]any, res chat.Result) {
 	if m.with != nil {
 		body["made_with"] = m.with
 	}
-	if res.Intent.Kind != "" {
+	if res.Intent.Kind != "" && res.Intent.Source != "none" {
 		body["question_kind"] = res.Intent.Kind
 	}
 }
