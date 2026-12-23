@@ -705,7 +705,7 @@ add("usage", {
     "budgets": ("예산 설정", "Budgets"), "budgets_desc": ("월간 예산을 초과하면 봇이 자동으로 응답을 중단합니다.", "Over the monthly budget the bot stops answering."),
     "b.monthly": ("월간 예산(달러)", "Monthly budget ($)"), "b.monthly_hint": ("0으로 설정하면 한도 없음", "0 means no limit"), "b.request": ("답변당 예산", "Per reply"), "b.request_hint": ("답변 하나가 이만큼 쓰면 남은 도구와 기억 검색은 건너뜁니다. 답변은 그래도 합니다", "Once a reply has spent this, its remaining tools and memory search are skipped. The reply is still made"),
     "b.turn": ("1회 답변당 기억 검색 예산", "Memory budget per reply"), "b.turn_hint": ("리랭킹 및 임베딩 API 호출 상한", "Cap on rerank and embedding calls"),
-    "b.index": ("1회 인덱싱 최대 예산", "Budget per indexing pass"), "b.index_hint": ("자동 색인 1회 실행 시 사용할 수 있는 최대 금액", "Max spend per automatic indexing pass"),
+    "b.index": ("자동 색인 하루 예산", "Automatic indexing per day"), "b.index_hint": ("새 대화를 자동으로 색인하는 데 24시간 동안 쓸 수 있는 금액이에요. 0이면 한도가 없어요", "What indexing new conversation by itself may cost in 24 hours. 0 means no limit"),
     "err.money": ("금액은 0.00 형식의 숫자로 입력하세요.", "Enter amounts as numbers like 0.00."),
     "tools": ("도구별 한도", "Tool limits"), "tools_desc": ("값을 수정한 후 하단 저장 막대에서 저장하세요.", "Edit a cell and save from the bar below."),
     "today": ("오늘", "Today"), "chat_note": ("여기 한도를 설정하면 봇의 전체 답변 횟수 자체가 제한됩니다.", "A limit here caps the bot's replies."),
@@ -952,7 +952,7 @@ add("cfg", {
     "instance.data_dir": ("데이터 디렉터리", "Data folder"), "instance.profile": ("프로필", "Profile"),
     "memory.capture": ("실시간 메시지 수집", "Capture live messages"), "memory.embed": ("자동 색인 생성", "Automatic indexing"), "memory.summaries": ("청크 요약", "Chunk summaries"),
     "memory.extract": ("주장(Claim) 추출 (미구현)", "Claim extraction (not built)"), "memory.naive_timezone": ("카카오톡 메시지 시간대", "Time zone of KakaoTalk times"),
-    "memory.index_budget_usd": ("색인 1회당 예산 (USD)", "Budget per indexing pass"), "memory.turn_budget_usd": ("턴당 기억 검색 예산 (USD)", "Memory budget per reply"),
+    "memory.index_budget_usd": ("자동 색인 하루 예산 (USD)", "Automatic indexing budget per day (USD)"), "memory.turn_budget_usd": ("턴당 기억 검색 예산 (USD)", "Memory budget per reply"),
     "memory.index_interval_min": ("자동 색인 주기(분)", "Auto-index interval (min)"), "memory.chat_tools": ("대화 도구 (레거시)", "Chat tools (legacy)"),
     "memory.index_workers": ("색인 동시 요청 수", "Indexing requests at once"),
     "memory.index_workers.hint": ("색인할 때 임베딩·요약 요청을 한 번에 몇 개까지 보낼지 정합니다. 기본 8, 1~256. 임베딩 서비스가 요청 한도 초과(429)를 자주 알리면 낮추세요.", "How many embedding and summary requests indexing sends at once. Default 8, 1–256. Lower it if the embedding service often says you hit its rate limit (429)."),
@@ -1659,7 +1659,7 @@ add("blocks", {
     "stop.store_error": ("저장소 쓰기 오류로 중단되었습니다. 스토리지 상태를 점검하면 다음 주기에서 이어서 처리됩니다.", "Could not write to storage. Once storage is reachable, the next pass continues."),
     "set.prepare": ("블록 색인 방식", "How blocks are prepared"),
     "set.prepare_desc": ("모든 기억 블록에 공통 적용됩니다. 설정을 변경하면 다음 색인 작업부터 새 방식이 적용됩니다.", "Applies to every block, from the next preparation on."),
-    "set.budget": ("색인 1회당 기본 예산 (USD)", "Default budget per run (USD)"), "set.budget_hint": ("블록마다 개별 예산을 지정할 수도 있습니다.", "Each block can set its own."),
+    "set.budget": ("색인 예산 (USD)", "Indexing budget (USD)"), "set.budget_hint": ("자동 색인은 24시간 동안 이 금액까지만 써요. 블록을 직접 준비할 때는 한 번의 기본 예산이고, 블록마다 따로 정할 수도 있어요.", "Automatic indexing spends at most this in 24 hours. For a block you prepare yourself it is the default for one run, and each block can set its own."),
     "set.live": ("Discord 실시간 대화 수집", "Live Discord messages"),
     "set.live_desc": ("수집이 활성화된 채널의 새 메시지를 저장하고, 설정된 주기에 맞춰 검색 색인에 자동 반영합니다.", "Stores new messages from channels with collection on and adds them to search periodically."),
     "set.search": ("답변 생성 시 기억 검색 방식", "Searching when replying"),
@@ -2066,6 +2066,13 @@ add("rooms", {"practice": ("연습 채널", "Practice channel")})
 add("tour", {"show": ("이 화면 안내", "Tour this page")})
 add("attention", {"embed_model_changed": ("임베딩 모델이 바뀌어 기억 검색이 비어 있습니다. 기억 블록을 다시 준비하세요.", "The embedding model changed, so memory search is empty until the blocks are prepared again.")})
 add("attention.fix", {"embed_model_changed": ("기억 블록 준비", "Prepare memory blocks")})
+add("attention", {
+    "memory_history_waits": ("오래된 기억 {n}개가 검색 준비를 기다려요(방 {rooms}개, 비용은 최대 {usd}달러). 저절로 시작하지 않으니 기억 블록에서 직접 준비해 주세요.",
+                             "{n} older memory pieces wait to be prepared for search (rooms: {rooms}, at most ${usd}). This does not start by itself: prepare them under Memory blocks."),
+    "memory_day_budget": ("자동 색인이 하루 예산({budget}달러)을 다 썼어요. 새 대화는 계속 저장되고, 검색 준비는 24시간 안에 이어져요.",
+                          "Automatic indexing has used its budget for the day (${budget}). New messages are still stored, and it goes on within 24 hours."),
+})
+add("attention.fix", {"memory_history_waits": ("기억 블록 준비", "Prepare memory blocks"), "memory_day_budget": ("예산 조정", "Adjust budget")})
 add("attention", {"price_unknown": ("단가를 모르는 모델이 있어 월 예산이 그 비용을 막지 못합니다: {roles}. 연결 화면에서 단가를 넣으세요.", "Some models have no known price, so the monthly budget cannot stop their cost: {roles}. Set a price on the Connections page.")})
 add("attention.fix", {"price_unknown": ("단가 넣기", "Set prices")})
 add("conn", {"price_src.reference": ("참고 단가 (OpenRouter 같은 모델 기준, 실제 청구와 다를 수 있음)", "Reference price (the same model on OpenRouter; the real bill may differ)")})

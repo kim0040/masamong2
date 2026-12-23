@@ -29,22 +29,46 @@ type IndexOptions struct {
 	// workset, set by a batch preparation's live remainder, limits the pass to the leaves and messages
 	// the preparation selected (in place of Limit), so the remainder does no work the batch did not plan
 	workset *BatchWorkset
+	// Auto is set on a pass nobody started (auto.go); nil for work a person asked for.
+	Auto *AutoLimits
 }
 
-// pendingFor is the pass's pending leaves: the workset's, or up to Limit.
-func (e *Engine) pendingFor(opts IndexOptions, rooms []string, space string, withSummaries bool, leafDims int) ([]store.PendingLeaf, error) {
+// pendingFor is the pass's pending leaves: the workset's, an automatic pass's own part (older, auto.go), or up to Limit.
+func (e *Engine) pendingFor(opts IndexOptions, rooms []string, space string, withSummaries bool, leafDims int, older *olderWork) ([]store.PendingLeaf, error) {
+	recipe := e.Settings.Recipe.Version()
 	if w := opts.workset; w != nil {
-		return e.Store.PendingAmong(rooms, space, withSummaries, w.leafSet(), leafDims, e.Settings.Recipe.Version())
+		return e.Store.PendingAmong(rooms, space, withSummaries, w.leafSet(), leafDims, recipe)
 	}
-	return e.Store.PendingAtWidth(rooms, space, withSummaries, opts.Limit, leafDims, e.Settings.Recipe.Version())
+	if older == nil {
+		return e.Store.PendingAtWidth(rooms, space, withSummaries, opts.Limit, leafDims, recipe)
+	}
+	return readAuto(e.Store, older, func() ([]store.PendingLeaf, error) {
+		return e.Store.PendingWhere(rooms, space, withSummaries, leafDims, func(p store.PendingLeaf) bool {
+			return older.keep(p.Room, p.EndTime, func(w *work) {
+				if p.NeedLeaf {
+					w.embed(p)
+				}
+				w.summary(p)
+			})
+		}, recipe)
+	}, func(p store.PendingLeaf) (string, string) { return p.Room, p.EndTime })
 }
 
-// pendingMessagesFor is the pass's pending messages: the workset's when it selected them, or up to Limit.
-func (e *Engine) pendingMessagesFor(opts IndexOptions, rooms []string, space string) ([]store.PendingMessage, error) {
+// pendingMessagesFor is the pass's pending messages: the workset's when it selected them, an automatic pass's own part
+// (older, auto.go), or up to Limit.
+func (e *Engine) pendingMessagesFor(opts IndexOptions, rooms []string, space string, older *olderWork) ([]store.PendingMessage, error) {
+	recipe := e.Settings.Recipe.Version()
 	if w := opts.workset; w != nil && !w.MessagesOpen {
-		return e.Store.PendingMessagesAmong(rooms, space, w.messageSet(), e.Settings.Recipe.Version())
+		return e.Store.PendingMessagesAmong(rooms, space, w.messageSet(), recipe)
 	}
-	return e.Store.PendingMessages(rooms, space, opts.Limit, e.Settings.Recipe.Version())
+	if older == nil {
+		return e.Store.PendingMessages(rooms, space, opts.Limit, recipe)
+	}
+	return readAuto(e.Store, older, func() ([]store.PendingMessage, error) {
+		return e.Store.PendingMessagesWhere(rooms, space, func(p store.PendingMessage) bool {
+			return older.keep(p.Room, p.EndTime, func(w *work) { w.message(p) })
+		}, recipe)
+	}, func(p store.PendingMessage) (string, string) { return p.Room, p.EndTime })
 }
 
 // IndexReport summarizes a pass. No bodies.
@@ -79,6 +103,8 @@ type IndexReport struct {
 	// BatchWaiting are rooms the pass left alone because their batch is still at the provider (their
 	// pending leaves are paid for there); they are indexed once the batch is applied.
 	BatchWaiting []string `json:"batch_waiting_rooms,omitempty"`
+	// Held is the older work an automatic pass left for a person to start, by room (auto.go).
+	Held map[string]HeldWork `json:"held,omitempty"`
 }
 
 // Estimate previews a pass before it spends anything. Costs use the models' prices (config or the
@@ -272,7 +298,14 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 	if err != nil {
 		return rep, err
 	}
-	pending, err := e.pendingFor(opts, rooms, space, e.Settings.Summaries, leafDims)
+	var olderLeaves, olderMessages *olderWork
+	paid := opts.spent
+	if a := opts.Auto; a != nil {
+		olderLeaves = newOlderWork(a.Since, maxOlderLeaves, olderLeavesPerChange)
+		olderMessages = newOlderWork(a.Since, maxOlderMessages, 1)
+		paid += a.SpentUSD
+	}
+	pending, err := e.pendingFor(opts, rooms, space, e.Settings.Summaries, leafDims, olderLeaves)
 	if err != nil {
 		return rep, err
 	}
@@ -291,12 +324,13 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			return rep, err
 		}
 		msgSpace = e.messageSpaceAt(dims)
-		if msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace); err != nil {
+		if msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace, olderMessages); err != nil {
 			return rep, err
 		}
 	}
 	est := e.estimate(needEmbed, pending, msgNeed)
 	rep.Estimate = &est
+	rep.Held = e.heldWork(olderLeaves, olderMessages)
 	if opts.DryRun {
 		rep.Elapsed = time.Since(start).Round(time.Millisecond).String()
 		return rep, nil
@@ -306,7 +340,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			rep.StoppedBy = "provider_not_configured"
 		}
 	} else {
-		b := &budget{limit: opts.BudgetUSD, spent: opts.spent}
+		b := &budget{limit: opts.BudgetUSD, spent: paid}
 		n, stop := e.embedLeaves(ctx, needEmbed, space, b, progress)
 		rep.LeafVectors = n
 		if stop != "" {
@@ -317,7 +351,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			if err != nil {
 				return rep, err
 			}
-			pending, err = e.pendingFor(opts, rooms, space, true, leafDims)
+			pending, err = e.pendingFor(opts, rooms, space, true, leafDims, olderLeaves)
 			if err != nil {
 				return rep, err
 			}
@@ -344,7 +378,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			if current := e.messageSpaceAt(dims); current != msgSpace {
 				msgSpace = current
 				if msgSpace != "" {
-					msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace)
+					msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace, olderMessages)
 					if err != nil {
 						return rep, err
 					}
@@ -358,7 +392,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 				rep.StoppedBy = stop
 			}
 		}
-		rep.SpentUSD = b.spent - opts.spent
+		rep.SpentUSD = b.spent - paid
 	}
 	if !e.Models.EmbedTruncatable && rep.StoppedBy == "" {
 		lo, hi, err := e.Store.LeafVectorWidths(space, e.Settings.Recipe.Version())
@@ -553,53 +587,78 @@ func (e *Engine) price(model string) (float64, float64, bool) {
 	return a.Price(model)
 }
 
+// work counts unfinished leaves and messages for an estimate; it keeps no text.
+type work struct {
+	leaves, tokens          int // leaves to embed
+	sums, sumPrompt, sumVec int // summaries to write, their prompts' tokens, and summaries that only miss their vector
+	msgs, msgTokens         int // messages to embed
+}
+
+func (w *work) embed(p store.PendingLeaf) {
+	w.leaves++
+	w.tokens += approxTokens(p.Body)
+}
+
+func (w *work) summary(p store.PendingLeaf) {
+	if p.NeedSumm {
+		w.sums++
+		body := []rune(p.Body)
+		w.sumPrompt += approxTokens(string(body[:min(summaryBodyRuneLimit, len(body))])) + summaryPromptExtra
+	} else if p.NeedSumVec {
+		w.sumVec++
+	}
+}
+
+func (w *work) message(p store.PendingMessage) {
+	w.msgs++
+	w.msgTokens += approxTokens(p.Text)
+}
+
 func (e *Engine) estimate(needEmbed, pending []store.PendingLeaf, msgs []store.PendingMessage) Estimate {
-	tokens := 0
+	var w work
 	for _, p := range needEmbed {
-		tokens += approxTokens(p.Body)
+		w.embed(p)
 	}
-	msgTokens := 0
-	for _, p := range msgs {
-		msgTokens += approxTokens(p.Text)
-	}
-	var sumPrompt, sums, sumVecs int
 	if e.Settings.Summaries {
 		for _, p := range pending {
-			if p.NeedSumm {
-				sums++
-				body := []rune(p.Body)
-				sumPrompt += approxTokens(string(body[:min(summaryBodyRuneLimit, len(body))])) + summaryPromptExtra
-			} else if p.NeedSumVec {
-				sumVecs++
-			}
+			w.summary(p)
 		}
 	}
-	est := Estimate{LeafEmbeds: len(needEmbed), CachedLeaves: len(pending) - len(needEmbed), Summaries: sums, EmbedTokens: tokens,
-		MessageEmbeds: len(msgs), MessageTokens: msgTokens, SummaryVectors: sumVecs, PriceBasis: "prices", Note: "estimate; the run records the provider-reported cost"}
+	for _, p := range msgs {
+		w.message(p)
+	}
+	est := e.estimateWork(w)
+	est.CachedLeaves = len(pending) - len(needEmbed)
+	return est
+}
+
+func (e *Engine) estimateWork(w work) Estimate {
+	est := Estimate{LeafEmbeds: w.leaves, Summaries: w.sums, EmbedTokens: w.tokens,
+		MessageEmbeds: w.msgs, MessageTokens: w.msgTokens, SummaryVectors: w.sumVec, PriceBasis: "prices", Note: "estimate; the run records the provider-reported cost"}
 	embIn, _, embOK := e.price(e.Models.Embed)
 	if !embOK {
 		embIn, est.PriceBasis = fallbackEmbedPerTok, "fallback"
 	}
 	// a summary vector embeds the stored summary, about summaryOutputTokens long
-	est.EmbedUSD = float64(tokens+msgTokens+sumVecs*summaryOutputTokens) * embIn
-	est.leafEmbedUSD, est.messageEmbedUSD = float64(tokens)*embIn, float64(msgTokens)*embIn
-	if sums > 0 {
+	est.EmbedUSD = float64(w.tokens+w.msgTokens+w.sumVec*summaryOutputTokens) * embIn
+	est.leafEmbedUSD, est.messageEmbedUSD = float64(w.tokens)*embIn, float64(w.msgTokens)*embIn
+	if w.sums > 0 {
 		if in, out, ok := e.price(e.Models.Summary); ok {
-			est.SummaryUSD = float64(sumPrompt)*in + float64(sums*summaryOutputTokens)*out
+			est.SummaryUSD = float64(w.sumPrompt)*in + float64(w.sums*summaryOutputTokens)*out
 		} else {
-			est.SummaryUSD, est.PriceBasis = float64(sums)*fallbackSummaryCall, "fallback"
+			est.SummaryUSD, est.PriceBasis = float64(w.sums)*fallbackSummaryCall, "fallback"
 		}
 		est.summaryChatUSD = est.SummaryUSD
-		est.SummaryUSD += float64(sums*summaryOutputTokens) * embIn // the summary's own vector
+		est.SummaryUSD += float64(w.sums*summaryOutputTokens) * embIn // the summary's own vector
 	}
 	est.TotalUSD = est.EmbedUSD + est.SummaryUSD
 	r := e.rates()
 	workers := float64(max(1, e.Settings.Workers))
-	batches := (len(needEmbed) + e.Settings.EmbedBatch - 1) / e.Settings.EmbedBatch
-	msgBatches := (len(msgs) + e.Settings.EmbedBatch - 1) / e.Settings.EmbedBatch
+	batches := (w.leaves + e.Settings.EmbedBatch - 1) / e.Settings.EmbedBatch
+	msgBatches := (w.msgs + e.Settings.EmbedBatch - 1) / e.Settings.EmbedBatch
 	// summary vectors are one embeddings call each (summarize does not batch them)
-	secs := math.Ceil(float64(batches)/workers)*r.EmbedBatchSec + math.Ceil(float64(sums)/workers)*r.SummarySec +
-		math.Ceil(float64(msgBatches)/workers)*r.EmbedBatchSec + math.Ceil(float64(sumVecs)/workers)*r.EmbedBatchSec
+	secs := math.Ceil(float64(batches)/workers)*r.EmbedBatchSec + math.Ceil(float64(w.sums)/workers)*r.SummarySec +
+		math.Ceil(float64(msgBatches)/workers)*r.EmbedBatchSec + math.Ceil(float64(w.sumVec)/workers)*r.EmbedBatchSec
 	est.Seconds = int(math.Ceil(secs))
 	return est
 }

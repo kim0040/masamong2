@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"masamong/internal/storage"
 )
@@ -91,6 +92,14 @@ func (s *Store) PendingSyncRooms() ([]string, error) {
 		rooms = append(rooms, room)
 	}
 	return rooms, rows.Err()
+}
+
+// ChangedSince is how many of the room's messages people edited or deleted at or after the given time.
+func (s *Store) ChangedSince(room string, since time.Time) (int, error) {
+	at := since.UTC().Format(time.RFC3339)
+	var n int
+	err := s.DB.Reader().QueryRow(`SELECT COUNT(*) FROM memory_observations WHERE room=? AND (edited_at>=? OR deleted_at>=?)`, room, at, at).Scan(&n)
+	return n, err
 }
 
 func (s *Store) reviseRooms(ctx context.Context, tx *sql.Tx, revs []Revision) error {

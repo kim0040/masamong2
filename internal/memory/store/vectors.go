@@ -29,6 +29,8 @@ type StoredLeaf struct {
 // PendingLeaf is a closed leaf still missing a summary and/or vectors.
 type PendingLeaf struct {
 	LeafID     string
+	Room       string
+	EndTime    string // time of its last message, as stored
 	Body       string
 	Summary    string
 	NeedLeaf   bool
@@ -51,13 +53,17 @@ func (s *Store) PendingAtWidth(rooms []string, space string, withSummaries bool,
 // PendingAmong is PendingAtWidth restricted to the leaves named in among, without a limit: the pending
 // work of a set chosen earlier (a batch preparation's workset). Other leaves are skipped as they are read.
 func (s *Store) PendingAmong(rooms []string, space string, withSummaries bool, among map[string]bool, dims int, recipe ...string) ([]PendingLeaf, error) {
-	if among == nil {
-		among = map[string]bool{}
-	}
-	return s.pendingAtWidth(rooms, space, withSummaries, 0, dims, among, recipe...)
+	return s.pendingAtWidth(rooms, space, withSummaries, 0, dims, func(p PendingLeaf) bool { return among[p.LeafID] }, recipe...)
 }
 
-func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool, limit, dims int, among map[string]bool, recipe ...string) ([]PendingLeaf, error) {
+// PendingWhere is PendingAtWidth without a limit, restricted to the leaves keep accepts. A refused leaf is dropped as
+// it is read, so a long listing that is only counted is never held in memory. keep must not use the database: the rows
+// are read on its one writer connection.
+func (s *Store) PendingWhere(rooms []string, space string, withSummaries bool, dims int, keep func(PendingLeaf) bool, recipe ...string) ([]PendingLeaf, error) {
+	return s.pendingAtWidth(rooms, space, withSummaries, 0, dims, keep, recipe...)
+}
+
+func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool, limit, dims int, keep func(PendingLeaf) bool, recipe ...string) ([]PendingLeaf, error) {
 	if len(rooms) == 0 {
 		return nil, nil
 	}
@@ -75,7 +81,7 @@ func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool,
 		args = append(args, r)
 	}
 	// a summary vector of another length than the leaf's is from an earlier dimensionality
-	q := `SELECT leaf_id, body, summary, ` + needLeaf + `, ` + refresh + `,
+	q := `SELECT leaf_id, room, end_time, body, summary, ` + needLeaf + `, ` + refresh + `,
 		CASE WHEN summary_vec IS NULL OR length(summary_vec)<>length(leaf_vec) THEN 1 ELSE 0 END
 		FROM memory_leaves WHERE ` + activeLeaves + ` AND closed=1 AND room IN (` + ph + `) AND (` + needLeaf
 	args = append(args, space)
@@ -103,15 +109,15 @@ func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool,
 	for rows.Next() {
 		var p PendingLeaf
 		var needLeaf, needSumVec bool
-		if err := rows.Scan(&p.LeafID, &p.Body, &p.Summary, &needLeaf, &p.RefreshLeaf, &needSumVec); err != nil {
+		if err := rows.Scan(&p.LeafID, &p.Room, &p.EndTime, &p.Body, &p.Summary, &needLeaf, &p.RefreshLeaf, &needSumVec); err != nil {
 			return nil, err
-		}
-		if among != nil && !among[p.LeafID] {
-			continue
 		}
 		p.NeedLeaf = needLeaf
 		p.NeedSumm = withSummaries && p.Summary == ""
 		p.NeedSumVec = withSummaries && (needSumVec || p.NeedSumm)
+		if keep != nil && !keep(p) {
+			continue
+		}
 		out = append(out, p)
 	}
 	return out, rows.Err()

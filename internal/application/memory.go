@@ -248,6 +248,9 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 		if err != nil {
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
+		if !opts.DryRun {
+			s.recountHeldWork(ctx, opts.Rooms...)
+		}
 		out := map[string]any{"report": rep}
 		if len(rep.BatchWaiting) > 0 {
 			// left out of the pass: their pending work is paid for in a batch still at the provider

@@ -131,6 +131,7 @@ func MessageTextHash(text string) string { return hashText(text) }
 type PendingMessage struct {
 	ObservationID string
 	Room          string
+	EndTime       string // end time of its leaf, as stored
 	Text          string // MessageText of the stored message
 	TextHash      string
 }
@@ -166,7 +167,7 @@ const vectorOutdated = `(mv.label<>'' AND mv.label<>o.actor_label)`
 // the messages outside and walked every closed leaf's id list for each one, which is messages × leaves:
 // 49 s at 10,000 messages, during which the single writer connection was held and the whole bot waited.
 func pendingMessageQuery(rooms []string, space string, recipe []string) (string, []any) {
-	q := `SELECT o.observation_id, o.room, o.actor_label, o.content
+	q := `SELECT o.observation_id, o.room, o.actor_label, o.content, MAX(memory_leaves.end_time)
 		FROM memory_leaves CROSS JOIN json_each(memory_leaves.observation_ids) j
 		CROSS JOIN memory_observations o ON o.observation_id=j.value
 		LEFT JOIN memory_message_vectors mv ON mv.observation_id=o.observation_id
@@ -197,13 +198,16 @@ func (s *Store) PendingMessages(rooms []string, space string, limit int, recipe 
 // PendingMessagesAmong is PendingMessages restricted to the observations named in among, without a limit
 // (a batch preparation's workset).
 func (s *Store) PendingMessagesAmong(rooms []string, space string, among map[string]bool, recipe ...string) ([]PendingMessage, error) {
-	if among == nil {
-		among = map[string]bool{}
-	}
-	return s.pendingMessages(rooms, space, 0, among, recipe)
+	return s.pendingMessages(rooms, space, 0, func(p PendingMessage) bool { return among[p.ObservationID] }, recipe)
 }
 
-func (s *Store) pendingMessages(rooms []string, space string, limit int, among map[string]bool, recipe []string) ([]PendingMessage, error) {
+// PendingMessagesWhere is PendingMessages without a limit, restricted to the messages keep accepts; a refused message
+// is dropped as it is read (PendingWhere). keep is asked only about messages that can have a vector.
+func (s *Store) PendingMessagesWhere(rooms []string, space string, keep func(PendingMessage) bool, recipe ...string) ([]PendingMessage, error) {
+	return s.pendingMessages(rooms, space, 0, keep, recipe)
+}
+
+func (s *Store) pendingMessages(rooms []string, space string, limit int, keep func(PendingMessage) bool, recipe []string) ([]PendingMessage, error) {
 	q, args := pendingMessageQuery(rooms, space, recipe)
 	rows, err := s.DB.Reader().Query(q, args...)
 	if err != nil {
@@ -214,16 +218,16 @@ func (s *Store) pendingMessages(rooms []string, space string, limit int, among m
 	for rows.Next() {
 		var p PendingMessage
 		var label, content string
-		if err := rows.Scan(&p.ObservationID, &p.Room, &label, &content); err != nil {
+		if err := rows.Scan(&p.ObservationID, &p.Room, &label, &content, &p.EndTime); err != nil {
 			return nil, err
-		}
-		if among != nil && !among[p.ObservationID] {
-			continue
 		}
 		if !search.MessageEligible(strings.TrimSpace(content)) {
 			continue
 		}
 		p.Text = MessageText(label, content)
+		if keep != nil && !keep(p) {
+			continue
+		}
 		p.TextHash = MessageTextHash(p.Text)
 		out = append(out, p)
 		if limit > 0 && len(out) >= limit {

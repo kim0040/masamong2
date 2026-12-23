@@ -331,7 +331,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 - **Why**: full reprocessing costs money, and the larger the history, the more one mistake costs.
 - **Alternatives considered and why they were dropped**: reindexing automatically when the recipe label differs → forbidden. The recipe and the embedding space are pinned and the schema is only added to.
-- **Now**: a test pins "zero calls after a restart, existing rows unchanged". A release that changes a default states the effect and the cost in its notes.
+- **Now**: a test pins "zero calls after a restart, existing rows unchanged". A release that changes a default states the effect and the cost in its notes. A defect the test misses is covered too: background indexing stays within one budget for 24 hours, and when more than 300 snippets older than two weeks pile up in a room it leaves them alone and tells the operator. 300 is a little above the most snippets that one deletion can re-cut in a real history (265). Each message people edited or deleted allows 50 more.
 - **Sources**: [maintainer guide §4](../MAINTAINING.md) (Korean), release notes [v1.1.1](../../release-notes/v1.1.1.md) and [v1.7.0](../../release-notes/v1.7.0.md).
 
 </details>

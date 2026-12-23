@@ -132,7 +132,7 @@ The model of a chat role (answer, planner, summary, vision) may have up to three
 | Daily limit of a provider | `providers.<id>.daily_limit` | The provider is not called again that day | [`internal/providers/quota.go`](../../internal/providers/quota.go) |
 | Tool limits | `tools.<id>.limits` (per person, per channel, total; per day) | That call is refused | [`internal/tools/usage.go`](../../internal/tools/usage.go) |
 | Direct message limits | `dm.per_user_per_day`, `dm.per_day` | One notice in the direct message | [`dm.go`](../../internal/application/dm.go) |
-| Index budget | `memory.index_budget_usd` (per pass) | No new paid call is started | [`internal/memory/engine/indexing.go`](../../internal/memory/engine/indexing.go) |
+| Index budget | `memory.index_budget_usd` (background indexing in 24 hours) | No new paid call is started | [`internal/memory/engine/indexing.go`](../../internal/memory/engine/indexing.go) |
 | Room memory budget | `memory.derived_budget_usd` (per month) | Room state stops first; when it is spent, extraction stops too | [`episodes.go`](../../internal/application/episodes.go) `derivedAllows` |
 | Backfill cap | A total per server | The next batch is not sent | [`internal/memory/peoplebackfill/cost.go`](../../internal/memory/peoplebackfill/cost.go) `CanSubmit` |
 

@@ -37,13 +37,22 @@
   useConfig()
   const data = resource<any>('memory.blocks.list', () => ({}), { live: ['config', 'job', 'memory'] })
   let view = $state(route.query.get('view') ?? 'blocks')
-  $effect(() => setQuery({ view: view === 'blocks' ? null : view }))
+  type Filter = 'all' | 'kakao' | 'discord' | 'todo' | 'ready'
+  const asked = () => (['kakao', 'discord', 'todo', 'ready'] as Filter[]).find((f) => f === route.query.get('filter'))
+  let filter = $state<Filter>(asked() ?? 'all')
+  // a ?filter= link (the notice about older memory) that arrives while the page is open selects that filter
+  $effect(() => {
+    const f = asked()
+    untrack(() => {
+      if (f && f !== filter) [view, filter] = ['blocks', f]
+    })
+  })
+  $effect(() => setQuery({ view: view === 'blocks' ? null : view, filter: filter === 'all' ? null : filter }))
 
   const all = $derived((data.data?.blocks ?? []) as any[])
   const channels = $derived((data.data?.channels ?? []) as any[])
   const withData = $derived(all.filter((b) => (b.message_count ?? 0) > 0))
   const silent = $derived(all.filter((b) => !b.message_count && b.platform === 'discord'))
-  let filter = $state<'all' | 'kakao' | 'discord' | 'todo' | 'ready'>('all')
   let q = $state('')
   const shown = $derived(
     withData

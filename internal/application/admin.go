@@ -1453,9 +1453,11 @@ func (s *Service) dashboardOverview(ctx context.Context, req action.Request) act
 	if roles := s.unpricedRoles(); len(roles) > 0 {
 		att = append(att, attention{"warn", "price_unknown", map[string]any{"roles": strings.Join(roles, ", ")}, "/connections"})
 	}
-	if _, why := s.memoryDoctor(); why == "embed_model_changed" {
+	_, why := s.memoryDoctor()
+	if why == "embed_model_changed" {
 		att = append(att, attention{"warn", "embed_model_changed", nil, "/blocks"})
 	}
+	att = append(att, s.indexAttention(why != "embed_model_changed")...)
 	if s.restartPending() {
 		att = append(att, attention{"warn", "restart_pending", nil, "/maintenance"})
 	}

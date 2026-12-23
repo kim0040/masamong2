@@ -67,7 +67,7 @@ Code: [`internal/memory/leaves/leaves.go`](../../internal/memory/leaves/leaves.g
 - **Leaf summaries**: a short summary by the summary model is another lexical and vector source. Most of the indexing cost comes from here (`memory.summaries`).
 - **Message vectors**: each message of a closed leaf with at least six meaningful characters is embedded on its own. The result unit is still the leaf; the message vector only lifts "the leaf that holds the line closest to the question" into the candidates. Models with Matryoshka vectors store them 512 wide.
 - **Embedding space**: the set of vectors that share a model and a width. A new model means a new space, and it is not switched in before it is prepared and verified. Narrowing the width truncates the stored vectors without any call.
-- **Background indexing**: the memory worker runs every `memory.index_interval_min` (10 minutes by default), only for rooms with new messages, within the budget of one pass (`memory.index_budget_usd`). A room it could not finish waits for the next pass.
+- **Background indexing**: the memory worker runs every `memory.index_interval_min` (10 minutes by default), only for rooms with new messages, within one budget for 24 hours (`memory.index_budget_usd`). A room it could not finish waits for the next pass. When a lot of work older than two weeks piles up in a room, it leaves that alone and tells the operator ([`index_guard.go`](../../internal/application/index_guard.go), [C-9](decisions.en.md#c-9)).
 - **Incremental**: new messages that arrive in order re-cut only the room's tail. A whole room is re-cut only for late messages from the past, edits and deletes, or a rule change.
 - **Swapping the index**: the new index is built completely, then the pointer changes. Vector rows that did not change are shared with the previous index, which closes after running searches have had time to finish.
 - **Large imports**: the first preparation can use a provider's batch API (`memory.blocks.prepare` with `mode=batch`, [`batch_prepare.go`](../../internal/memory/engine/batch_prepare.go) `Engine.PrepareBatch`).
@@ -235,7 +235,7 @@ Cost examples and the procedure are in [memory operations §14-1](../memory-oper
 
 | What | When | Limit | Ledger |
 |---|---|---|---|
-| Embeddings and summaries (indexing) | Background indexing, block preparation | `memory.index_budget_usd` per pass; the budget set for a block preparation | `memory_spend`, `llm_calls` |
+| Embeddings and summaries (indexing) | Background indexing, block preparation | `memory.index_budget_usd` for background indexing in 24 hours; the budget set for a block preparation | `memory_spend`, `llm_calls` |
 | Room memory extraction, room state, room style | The memory worker's pass | `memory.derived_budget_usd` (3 dollars a month by default, 0 turns it off). Near the cap, room state stops first | `memory_spend` |
 | Query embeddings and reranking | At answer time | The budget and call count of one reply, the monthly budget | `llm_calls`, the turn record |
 | The people backfill | Only when the operator starts it | The total cap per server | `memory_spend` (kind `people_backfill`) |
