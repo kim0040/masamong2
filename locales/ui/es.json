@@ -1041,7 +1041,7 @@
   "display.dark": "Oscuro",
   "display.density": "Densidad",
   "display.density.compact": "Compacta",
-  "display.density.compact_desc": "Más en pantalla, texto más pequeño",
+  "display.density.compact_desc": "Más en pantalla con menos espacio; el texto sigue legible",
   "display.density.large": "Grande",
   "display.density.large_desc": "Texto más grande, más espacio",
   "display.density.normal": "Normal",

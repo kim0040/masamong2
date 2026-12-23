@@ -1571,7 +1571,7 @@ add("nav", {"blocks": ("기억 블록", "Memory blocks"), "display": ("화면 �
 add("topbar", {"signed_in": ("관리자 로그인 완료", "Signed in to the console"), "display_page": ("화면 및 접속 설정", "Display & access")})
 add("display", {
     "density.compact": ("좁게 (컴팩트)", "Compact"), "density.normal": ("보통 (기본)", "Normal"), "density.large": ("넓게 (여유)", "Large"),
-    "density.compact_desc": ("작은 글꼴과 좁은 간격으로 더 많은 정보 표시", "More on screen, smaller text"),
+    "density.compact_desc": ("좁은 간격으로 더 많이 보여요. 글자는 12px보다 작아지지 않아요", "More on screen with tighter spacing; text stays readable"),
     "density.normal_desc": ("표준 글자 크기와 기본 간격", "The standard size"),
     "density.large_desc": ("큰 글자와 여유로운 여백", "Larger text, more room"),
 })

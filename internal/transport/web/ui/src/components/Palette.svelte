@@ -177,7 +177,7 @@
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--surface-2);
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   ul {
     list-style: none;

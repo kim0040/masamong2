@@ -100,7 +100,7 @@
     border-radius: var(--r-sm);
     background: var(--surface-2);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--text-xs);
     line-height: 18px;
     vertical-align: 1px;
   }

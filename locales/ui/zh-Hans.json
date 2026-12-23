@@ -1041,7 +1041,7 @@
   "display.dark": "深色",
   "display.density": "密度",
   "display.density.compact": "紧凑",
-  "display.density.compact_desc": "屏幕显示更多，文字更小",
+  "display.density.compact_desc": "间距更紧，显示更多；文字不小于 12px",
   "display.density.large": "大",
   "display.density.large_desc": "文字更大，间距更宽",
   "display.density.normal": "标准",

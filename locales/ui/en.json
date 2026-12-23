@@ -1220,7 +1220,7 @@
   "display.dark": "Dark",
   "display.density": "Density",
   "display.density.compact": "Compact",
-  "display.density.compact_desc": "More on screen, smaller text",
+  "display.density.compact_desc": "More on screen with tighter spacing; text stays readable",
   "display.density.large": "Large",
   "display.density.large_desc": "Larger text, more room",
   "display.density.normal": "Normal",

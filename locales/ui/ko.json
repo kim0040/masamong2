@@ -1220,7 +1220,7 @@
   "display.dark": "다크",
   "display.density": "밀도",
   "display.density.compact": "좁게 (컴팩트)",
-  "display.density.compact_desc": "작은 글꼴과 좁은 간격으로 더 많은 정보 표시",
+  "display.density.compact_desc": "좁은 간격으로 더 많이 보여요. 글자는 12px보다 작아지지 않아요",
   "display.density.large": "넓게 (여유)",
   "display.density.large_desc": "큰 글자와 여유로운 여백",
   "display.density.normal": "보통 (기본)",

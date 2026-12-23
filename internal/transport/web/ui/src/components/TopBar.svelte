@@ -338,7 +338,7 @@
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--surface-2);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     box-shadow: inset 0 -1px 0 var(--border);
   }
@@ -426,7 +426,7 @@
     border-radius: 999px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 16px;
     animation: badge-in 400ms var(--ease) both;

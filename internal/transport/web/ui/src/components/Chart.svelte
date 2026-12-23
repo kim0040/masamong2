@@ -190,7 +190,7 @@
   }
   .axis {
     fill: var(--text-subtle);
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
   .hov {

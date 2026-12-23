@@ -1041,7 +1041,7 @@
   "display.dark": "ダーク",
   "display.density": "表示密度",
   "display.density.compact": "コンパクト",
-  "display.density.compact_desc": "表示量が多く、文字は小さめ",
+  "display.density.compact_desc": "間隔を詰めて多く表示します。文字は12pxより小さくなりません",
   "display.density.large": "大きめ",
   "display.density.large_desc": "文字が大きく、余白も広め",
   "display.density.normal": "標準",

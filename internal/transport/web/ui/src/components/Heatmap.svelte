@@ -27,7 +27,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 10px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     overflow-x: auto;
   }
