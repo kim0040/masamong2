@@ -1215,6 +1215,7 @@
   "disaster.eqk.title_overseas": "🌏 Terremoto en el extranjero",
   "disaster.eqk.line": "Magnitud {mag} · {place} · {time}",
   "disaster.eqk.depth": " · profundidad {km} km",
+  "disaster.eqk.first": " (primer dato: {was})",
   "disaster.eqk.sequence": "{n} terremotos en la misma zona (el más reciente primero)",
   "disaster.eqk.more": "…y {n} más",
   "disaster.footer": "KMA · a fecha de {time} KST",

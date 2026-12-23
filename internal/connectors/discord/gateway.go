@@ -1126,6 +1126,17 @@ func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, ca
 	return sent.ID, nil
 }
 
+// PostCard is PostChannel for a card that is posted again when it did not get through (application.CardPoster).
+func (g *Gateway) PostCard(ctx context.Context, channelID, nonce string, card *action.Card) (string, error) {
+	r := renderCard(*card, false)
+	msg := &discordgo.MessageSend{AllowedMentions: noMentions, Embeds: r.Embeds(), Components: r.Components}
+	sent, err := g.postWithNonce(ctx, channelID, msg, nonce, false)
+	if err != nil {
+		return "", sendError(err)
+	}
+	return sent.ID, nil
+}
+
 // postRetrying posts one message on the bot's own initiative with a nonce, retrying a transient failure
 // (5xx, timeout, one rate limit) like replies do; a reference to a deleted message is dropped. The nonce
 // makes a retry of a post whose answer was lost come back as the first post, not a second copy.
@@ -1136,7 +1147,10 @@ func (g *Gateway) postRetrying(ctx context.Context, channelID string, msg *disco
 // postRetryingRef is postRetrying; with strictRef a reference to a deleted message is an error
 // (application.ErrReplyTargetGone) instead of being dropped.
 func (g *Gateway) postRetryingRef(ctx context.Context, channelID string, msg *discordgo.MessageSend, strictRef bool) (*discordgo.Message, error) {
-	nonce := newNonce()
+	return g.postWithNonce(ctx, channelID, msg, newNonce(), strictRef)
+}
+
+func (g *Gateway) postWithNonce(ctx context.Context, channelID string, msg *discordgo.MessageSend, nonce string, strictRef bool) (*discordgo.Message, error) {
 	limited := false
 	for attempt := 0; ; attempt++ {
 		sent, err := postReply(ctx, g.sess, channelID, msg, nonce)

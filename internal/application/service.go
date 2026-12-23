@@ -92,6 +92,12 @@ type ChannelEditor interface {
 	EditChannel(ctx context.Context, channelID, messageID string, card *action.Card) error
 }
 
+// CardPoster is implemented by a gateway that can be asked for the same post again. For some minutes a repeated nonce (at
+// most 25 characters) returns the message that is there already instead of posting a second one.
+type CardPoster interface {
+	PostCard(ctx context.Context, channelID, nonce string, card *action.Card) (string, error)
+}
+
 type GuildInfo struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

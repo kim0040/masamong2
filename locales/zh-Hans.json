@@ -1215,6 +1215,7 @@
   "disaster.eqk.title_overseas": "🌏 海外地震",
   "disaster.eqk.line": "震级 {mag} · {place} · {time}",
   "disaster.eqk.depth": " · 深度 {km} 千米",
+  "disaster.eqk.first": "（最初报告为 {was}）",
   "disaster.eqk.sequence": "同一地区发生 {n} 次地震（最新在前）",
   "disaster.eqk.more": "…还有 {n} 条",
   "disaster.footer": "KMA · 截至 {time} KST",

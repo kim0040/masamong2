@@ -17,6 +17,8 @@ type BackfillReport struct
   field Stored int
   field Trigger string
 func CancelMaintenance(dataRoot string) error
+type CardPoster interface
+  method PostCard(ctx context.Context, channelID string, nonce string, card *masamong/internal/action.Card) (string, error)
 type ChannelEditor interface
   method EditChannel(ctx context.Context, channelID string, messageID string, card *masamong/internal/action.Card) error
 type ChannelInfo struct

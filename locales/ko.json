@@ -1217,6 +1217,7 @@
   "disaster.eqk.title_overseas": "🌏 국외 지진 발생",
   "disaster.eqk.line": "규모 {mag} · {place} · {time}",
   "disaster.eqk.depth": " · 깊이 {km}km",
+  "disaster.eqk.first": " (처음 발표 {was})",
   "disaster.eqk.sequence": "같은 지역 지진 {n}건 (최근 순)",
   "disaster.eqk.more": "…외 {n}건",
   "disaster.footer": "기상청 · {time} 기준",

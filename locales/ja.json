@@ -1216,6 +1216,7 @@
   "disaster.eqk.title_overseas": "🌏 海外の地震",
   "disaster.eqk.line": "マグニチュード {mag} · {place} · {time}",
   "disaster.eqk.depth": " · 深さ {km} km",
+  "disaster.eqk.first": "（最初の発表は{was}）",
   "disaster.eqk.sequence": "同じ地域で{n}件の地震（新しい順）",
   "disaster.eqk.more": "…ほか{n}件",
   "disaster.footer": "韓国気象庁 · {time} KST時点",
