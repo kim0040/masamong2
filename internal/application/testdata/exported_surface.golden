@@ -313,6 +313,7 @@ type Service struct
   method (*Service) ClaimDMNotice(userID string, kind string) bool
   method (*Service) Close() error
   method (*Service) CloseThread(ctx context.Context, threadID string, reason string) error
+  method (*Service) CommandHere(tool string, inv masamong/internal/action.Invoker) bool
   method (*Service) CommandToChat(ctx context.Context, res masamong/internal/action.Result, in ChatInput) (masamong/internal/chat.Result, bool)
   method (*Service) CompleteWithToken(id string, token string, result string) (masamong/internal/jobs.Job, error)
   method (*Service) ConsentAllows(userID string, scope string) bool
@@ -396,6 +397,9 @@ type Service struct
   method (*Service) TurnStopCue(guildID string, channelID string, text string) bool
   method (*Service) WaitJobs(timeout time.Duration)
   method (*Service) WaitLine(guildID string, channelID string, locale string, more bool, pick func(n int) int) string
+  method (*Service) Welcome(ctx context.Context, inv masamong/internal/action.Invoker) Welcome
+const TalkCall untyped string = "call"
+const TalkFree untyped string = "free"
 type ThreadArchiver interface
   method ArchiveThread(ctx context.Context, threadID string) error
 type ThreadOffer struct
@@ -412,6 +416,7 @@ type ThreadView struct
   field Participant bool
 type ToolCommand struct
   field Aliases []string
+  field Asks string
   field Custom bool
   field FirstParam string
   field Tool string
@@ -451,3 +456,8 @@ type UserPrefs struct
   field UserID string
   field WeatherRegion string
 var Version string
+type Welcome struct
+  field Asks []string
+  field Name string
+  field Rates bool
+  field Talk string

@@ -479,69 +479,6 @@ func (g *Gateway) mayAdmin(ictx InvokeContext) bool {
 	return g.svc.IsOperator(ictx.UserID) || ictx.Manager && ictx.GuildID != "" && g.svc.Doc().Access.GuildAdminsAllowed()
 }
 
-// renderHelp is the list of what the person who asked can run, where they asked.
-func (g *Gateway) renderHelp(ictx InvokeContext) Rendered {
-	locale, manager := ictx.Locale, ictx.Manager
-	var slash, prefixes []string
-	var registeredCommands []*discordgo.ApplicationCommand
-	if g.cfg.RegisterCommands { // slash commands exist only when the bot registers them
-		registeredCommands = applicationCommandsIn(g.catalog(), g.commandToolEnabled)
-	}
-	for _, ac := range registeredCommands {
-		// Discord defaults an omitted type to a chat-input command; localized() relies on that default
-		// for the payload, so it is represented as zero here.
-		if ac.Type != 0 && ac.Type != discordgo.ChatApplicationCommand {
-			continue
-		}
-		registered, ok := ByName(g.catalog(), ac.Name)
-		if !ok || registered.ManagersOnly && !manager {
-			continue
-		}
-		label := "/" + ac.Name
-		if local := LocalName(g.catalog(), registered, locale); local != registered.Name {
-			label += " (" + local + ")"
-		}
-		slash = append(slash, label+" — "+LocalDesc(g.catalog(), registered, locale))
-	}
-
-	if !g.cfg.MessageContent || g.cfg.CommandPrefix == "" {
-		// "!" commands are read from message text: without the message-content intent (or a prefix)
-		// they cannot run, so help does not offer them
-		return RenderHelp(g.catalog(), locale, slash, nil)
-	}
-	commands := g.prefixTable()
-	aliases := map[string]bool{}
-	for _, c := range commandsIn(g.catalog()) {
-		if c.ManagersOnly && !manager || !g.commandToolEnabled(c.Action) {
-			continue
-		}
-		for _, alias := range aliasesForLocale(g.catalog(), c.Name, locale) {
-			aliases[alias] = true
-		}
-	}
-	for _, c := range g.svc.ToolCommands() {
-		if g.commandToolEnabled(c.Tool) {
-			for _, alias := range c.Aliases {
-				aliases[alias] = true
-			}
-		}
-	}
-	aliasNames := make([]string, 0, len(aliases))
-	for alias := range aliases {
-		aliasNames = append(aliasNames, alias)
-	}
-	sort.Strings(aliasNames)
-	for _, alias := range aliasNames {
-		resolved, ok := commands.byAlias(alias)
-		if !ok || resolved.ManagersOnly && !manager || !g.commandToolEnabled(resolved.Action) {
-			continue
-		}
-		label := g.cfg.CommandPrefix + alias
-		prefixes = append(prefixes, label+" — "+LocalDesc(g.catalog(), resolved, locale))
-	}
-	return RenderHelp(g.catalog(), locale, slash, prefixes)
-}
-
 // redactedError shows the text with the token removed and still unwraps to the original error, so
 // errors.Is and errors.As keep working on the typed errors discordgo returns.
 type redactedError struct {

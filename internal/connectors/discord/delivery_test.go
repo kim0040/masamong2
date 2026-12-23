@@ -17,7 +17,6 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/application"
-	"masamong/internal/config"
 )
 
 // recordedCall is one REST request the fake Discord saw: its method and path, and whether its context
@@ -398,33 +397,6 @@ func TestRefusalNoticesAreCappedPerChannel(t *testing.T) {
 	g.sendChatNoticeWith(context.Background(), fresh, "discord.chat.paused", true, send)
 	if sent != 3 {
 		t.Fatal("after the channel window another person is heard")
-	}
-}
-
-func TestHelpOffersOnlyWhatCanRun(t *testing.T) {
-	svc := svcForTest(t)
-	withoutWorldWeather(t, svc)
-	help := func(cfg config.Discord) string {
-		g := &Gateway{svc: svc, cfg: cfg}
-		return g.renderInvoked(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, InvokeContext{Locale: "ko"}).Embed.Description
-	}
-	both := help(config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: true})
-	for _, want := range []string{"**슬래시 명령**", "**접두 명령**", "/poll", "!도움말"} {
-		if !strings.Contains(both, want) {
-			t.Errorf("help with both surfaces misses %q: %s", want, both)
-		}
-	}
-	noIntent := help(config.Discord{CommandPrefix: "!", MessageContent: false, RegisterCommands: true})
-	if strings.Contains(noIntent, "!도움말") || strings.Contains(noIntent, "접두 명령") || !strings.Contains(noIntent, "/poll") {
-		t.Errorf("without the message-content intent \"!\" commands cannot run and must not be listed: %s", noIntent)
-	}
-	noSlash := help(config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: false})
-	if strings.Contains(noSlash, "/poll") || strings.Contains(noSlash, "슬래시 명령") || !strings.Contains(noSlash, "!도움말") {
-		t.Errorf("slash commands that are not registered must not be listed: %s", noSlash)
-	}
-	noPrefix := help(config.Discord{CommandPrefix: "", MessageContent: true, RegisterCommands: true})
-	if strings.Contains(noPrefix, "접두 명령") {
-		t.Errorf("an empty prefix turns the bridge off: %s", noPrefix)
 	}
 }
 

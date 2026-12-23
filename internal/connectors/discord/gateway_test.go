@@ -516,24 +516,6 @@ func TestSendReplyStopsAfterContextCancellation(t *testing.T) {
 	}
 }
 
-func TestHelpListsOnlyReadyLiveSurfaces(t *testing.T) {
-	svc := svcForTest(t)
-	withoutWorldWeather(t, svc)
-	g := &Gateway{svc: svc, cfg: config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: true}}
-	r := g.renderInvoked(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, InvokeContext{Locale: "ko"})
-	description := r.Embed.Description
-	for _, want := range []string{"**슬래시 명령**", "**접두 명령**", "/poll", "!도움말", "답변 평가"} {
-		if !strings.Contains(description, want) {
-			t.Errorf("help missing %q: %s", want, description)
-		}
-	}
-	for _, absent := range []string{"/fortune-month", "/subscribe", "!날씨", "/weather"} {
-		if strings.Contains(description, absent) {
-			t.Errorf("help includes unavailable or unregistered command %q: %s", absent, description)
-		}
-	}
-}
-
 func TestPollFlowThroughRenderedButtons(t *testing.T) {
 	svc := svcForTest(t)
 	cmd, _ := ByName(shippedCatalog(), "poll")

@@ -739,7 +739,8 @@ type ToolCommand struct {
 	Tool       string
 	Aliases    []string
 	Custom     bool
-	FirstParam string
+	FirstParam string // the input that takes the words after the command
+	Asks       string // what that input is, in the operator's words
 }
 
 func (s *Service) ToolCommands() []ToolCommand {
@@ -751,7 +752,7 @@ func (s *Service) ToolCommands() []ToolCommand {
 		c := ToolCommand{Tool: r.ID, Aliases: r.Aliases, Custom: r.Kind == "http"}
 		if c.Custom {
 			if ps := s.Doc().Tools[r.ID].Params; len(ps) > 0 {
-				c.FirstParam = ps[0].Name
+				c.FirstParam, c.Asks = ps[0].Name, s.paramWords(r.ID, []string{ps[0].Name})[0]
 			}
 			if len(c.Aliases) == 0 {
 				continue

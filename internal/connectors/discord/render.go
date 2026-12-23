@@ -93,8 +93,6 @@ func renderFor(cat *i18n.Catalog, res action.Result, cmd Command, locale string,
 		return renderDoctor(in, e)
 	case "images.generate":
 		return renderImage(in, e)
-	case "help.version":
-		return RenderHelp(cat, locale, nil, nil)
 	default:
 		return renderTool(in, e)
 	}
