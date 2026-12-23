@@ -236,3 +236,25 @@ func TestHelpShowsTheOperatorsWords(t *testing.T) {
 		t.Errorf("no typed commands here: %s", text)
 	}
 }
+
+// Those who run the bot see every part of the check with its name and its state in words, in every language.
+func TestTheFullStatusHasNamesAndStates(t *testing.T) {
+	svc := everythingOn(t)
+	for _, locale := range []string{"ko", "en", "ja", "es", "zh-Hans"} {
+		in := memberIn(locale)
+		res := svc.Execute(t.Context(), action.Request{Action: "runtime.doctor", Locale: locale,
+			Invoker: &action.Invoker{Via: "command", GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.UserID, Manager: true, Private: true}})
+		card := Render(svc.I18n, res, Command{Name: "status", Action: "runtime.doctor", Ephemeral: true}, locale)
+		lines := strings.Split(card.Embed.Description, "\n")
+		if len(lines) < 20 || !card.Ephemeral {
+			t.Errorf("%s: %d lines, only for them: %v", locale, len(lines), card.Ephemeral)
+		}
+		line := regexp.MustCompile(`^[🟢🟡🔴⚫] [^:]+: \S`)
+		for _, l := range lines {
+			name, _, _ := strings.Cut(l, ": ")
+			if !line.MatchString(l) || strings.Contains(name, "_") {
+				t.Errorf("%s: %q", locale, l)
+			}
+		}
+	}
+}

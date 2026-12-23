@@ -108,8 +108,6 @@ func (d *daemonExecutor) Msg(locale, key string, args ...any) string {
 	return d.catalog.T(locale, key, args...)
 }
 
-func (d *daemonExecutor) HasMessage(key string) bool { return d.catalog.Has(key) }
-
 // Interactive screens refresh from live Actions without creating a local Service or database pool.
 func (d *daemonExecutor) Subscribe() (<-chan application.Event, func()) {
 	ctx, cancel := context.WithCancel(context.Background())

@@ -25,6 +25,9 @@ import (
 // The report is the result of running doctorChecks in order. A check adds feature items (put) and
 // attention lines (flag); a later check may read what an earlier one found (llmReady, memStatus).
 func (s *Service) doctor(ctx context.Context, req action.Request) action.Result {
+	if inv := req.Invoker; inv != nil && !(inv.Private && s.mayAdmin(inv)) {
+		return action.OK(req, map[string]any{"card": s.statusCard(ctx, req)})
+	}
 	lap := s.laps(ctx, "doctor")
 	defer lap.done()
 	r := &doctorRun{s: s, ctx: ctx, req: req, features: map[string]any{}, attention: []map[string]any{}}

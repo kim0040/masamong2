@@ -27,7 +27,6 @@ type Executor interface {
 	Execute(context.Context, action.Request) action.Result
 	Subscribe() (<-chan application.Event, func())
 	Msg(string, string, ...any) string
-	HasMessage(string) bool
 }
 
 type Mode string
@@ -336,51 +335,26 @@ func doctorView(res action.Result, svc Executor, locale string) string {
 		reason     string
 	}
 	rows := make([]featureRow, 0, len(names))
-	nameWidth := 0
+	nameWidth, statusWidth := 0, 0
 	for _, name := range names {
 		m, _ := feats[name].(map[string]any)
-		machineStatus, _ := m["status"].(string)
-		machineReason, _ := m["reason"].(string)
-		displayStatus := doctorDisplayStatus(machineStatus, machineReason)
-		name = localizedCatalogValue(svc, locale, "feature.name."+name, name)
-		reason := localizedCatalogValue(svc, locale, "features.reason."+machineReason, machineReason)
-		if text, _ := m["reason_text"].(string); text != "" {
-			reason = text
+		status, _ := m["status"].(string)
+		reason, _ := m["reason_text"].(string)
+		if reason == "" {
+			reason, _ = m["reason"].(string)
 		}
-		statusLabel := localizedCatalogValue(svc, locale, "state."+displayStatus, displayStatus)
-		rows = append(rows, featureRow{name: name, statusCode: displayStatus, status: statusLabel, reason: reason})
-		nameWidth = max(nameWidth, runewidth.StringWidth(name))
+		row := featureRow{name: application.FeatureName(locale, name), statusCode: status, status: application.StateName(locale, status), reason: reason}
+		rows = append(rows, row)
+		nameWidth, statusWidth = max(nameWidth, runewidth.StringWidth(row.name)), max(statusWidth, runewidth.StringWidth(row.status))
 	}
 	for _, row := range rows {
-		line := fmt.Sprintf("  %s %s", statusGlyph(row.statusCode, row.status), pad(row.name, nameWidth))
+		line := fmt.Sprintf("  %s %s", statusGlyph(row.statusCode, pad(row.status, statusWidth)), pad(row.name, nameWidth))
 		if row.reason != "" {
 			line += "  " + styleMuted.Render(row.reason)
 		}
 		b.WriteString(line + "\n")
 	}
 	return b.String()
-}
-
-// doctorDisplayStatus keeps the action result's machine status intact while
-// making a not_implemented capability read as unavailable to a person.
-func doctorDisplayStatus(status, reason string) string {
-	if status == "not_implemented" || reason == "not_implemented" {
-		return "unavailable"
-	}
-	if status == "" {
-		return "unknown"
-	}
-	return status
-}
-
-func localizedCatalogValue(svc Executor, locale, key, fallback string) string {
-	if fallback == "" {
-		return ""
-	}
-	if svc == nil || !svc.HasMessage(key) {
-		return fallback
-	}
-	return svc.Msg(locale, key)
 }
 
 func newDoctorViewport(width, height int) viewport.Model {
@@ -438,13 +412,13 @@ func fitLine(s string, width int) string {
 func statusGlyph(st, label string) string {
 	switch st {
 	case "ready":
-		return styleOK.Render("● " + pad(label, 14))
+		return styleOK.Render("● " + label)
 	case "error":
-		return styleErr.Render("✗ " + pad(label, 14))
-	case "disabled", "unavailable":
-		return styleMuted.Render("○ " + pad(label, 14))
+		return styleErr.Render("✗ " + label)
+	case "disabled", "off":
+		return styleMuted.Render("○ " + label)
 	default:
-		return styleWarn.Render("◐ " + pad(label, 14))
+		return styleWarn.Render("◐ " + label)
 	}
 }
 

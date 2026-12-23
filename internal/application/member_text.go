@@ -14,8 +14,7 @@ import (
 // toolName is the tool's name in locale, the one the console shows. An operator's own tool goes by its first
 // command word; without one, by its id.
 func (s *Service) toolName(locale, id string) string {
-	c := uiCatalog()
-	if v, ok := c.Lookup(c.Resolve(locale), "tool."+id); ok {
+	if v := consoleWord(locale, "tool."+id); v != "" {
 		return v
 	}
 	if r, ok := tools.Find(s.toolRegistry(), id); ok && len(r.Aliases) > 0 {
@@ -26,11 +25,24 @@ func (s *Service) toolName(locale, id string) string {
 
 // providerName is the name the console shows for a service of this kind; without one, kind itself.
 func providerName(locale, kind string) string {
+	return orDefault(consoleWord(locale, "conn.provider."+strings.ToLower(kind)), kind)
+}
+
+// FeatureName is the name the console shows for one of the doctor's items; without one, the item's id.
+func FeatureName(locale, item string) string {
+	return orDefault(consoleWord(locale, "feature."+item), item)
+}
+
+// StateName is the console's word for the status of one of the doctor's items.
+func StateName(locale, status string) string {
+	return orDefault(consoleWord(locale, "state."+status), status)
+}
+
+// consoleWord is one of the console's own texts, or "".
+func consoleWord(locale, key string) string {
 	c := uiCatalog()
-	if v, ok := c.Lookup(c.Resolve(locale), "conn.provider."+strings.ToLower(kind)); ok {
-		return v
-	}
-	return kind
+	v, _ := c.Lookup(c.Resolve(locale), key)
+	return v
 }
 
 // paramWords says an operator tool's inputs in the words the operator described them with.

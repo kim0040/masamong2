@@ -823,8 +823,6 @@ func (s *Service) usage(req action.Request) action.Result {
 // Msg exposes the catalog to transports for chrome text (nav labels, headings).
 func (s *Service) Msg(locale, key string, args ...any) string { return s.I18n.T(locale, key, args...) }
 
-func (s *Service) HasMessage(key string) bool { return s.I18n != nil && s.I18n.Has(key) }
-
 func (s *Service) msg(req action.Request, key string, args ...any) string {
 	return s.I18n.T(req.Locale, key, args...)
 }

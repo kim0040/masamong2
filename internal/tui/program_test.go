@@ -104,23 +104,19 @@ func TestDoctorViewFitsNarrowHeightWithNotice(t *testing.T) {
 	}
 }
 
-func TestDoctorViewUsesMachineStatusBeforeLocalizing(t *testing.T) {
-	res := action.OK(action.Request{Action: "runtime.doctor"}, map[string]any{
-		"features": map[string]any{
-			"fortune": map[string]any{
-				"status": "unconfigured",
-				"reason": "not_implemented",
-			},
-		},
-	})
-
-	svc := testService()
-	view := doctorView(res, svc, "ko")
-	if !strings.Contains(view, "사용 불가") {
-		t.Fatalf("not_implemented feature should be shown as unavailable: %q", view)
+// Each check has its name, its state and the reason in words.
+func TestDoctorViewNamesChecksAndStatesInWords(t *testing.T) {
+	res := action.OK(action.Request{Action: "runtime.doctor"}, map[string]any{"features": map[string]any{
+		"llm": map[string]any{"status": "unconfigured", "reason": "provider_key_missing", "reason_text": "모델 키가 없어요"},
+	}})
+	view := doctorView(res, testService(), "ko")
+	for _, want := range []string{"설정 필요", "대화 모델", "모델 키가 없어요"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("%q is missing: %q", want, view)
+		}
 	}
-	if want := svc.I18n.T("ko", "features.reason.not_implemented"); want == "features.reason.not_implemented" || !strings.Contains(view, want) {
-		t.Fatalf("machine reason was not localized: %q", view)
+	if strings.Contains(view, "provider_key_missing") {
+		t.Errorf("a code is shown although its text is there: %q", view)
 	}
 }
 

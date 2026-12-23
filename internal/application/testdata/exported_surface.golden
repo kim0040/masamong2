@@ -144,6 +144,7 @@ type Event struct
   field Kind string
   field Ref string
   field Revision int
+func FeatureName(locale string, item string) string
 var FeedbackReasons []string
 const GatewayCheck untyped string = "check"
 type GatewayHealth struct
@@ -330,7 +331,6 @@ type Service struct
   method (*Service) FollowUp(ctx context.Context, m ObservedMessage) bool
   method (*Service) FollowWindowOpen(guildID string, channelID string, authorID string) bool
   method (*Service) GuildAllowed(guildID string) bool
-  method (*Service) HasMessage(key string) bool
   method (*Service) Health(ctx context.Context, locale string) Health
   method (*Service) ImageFile(id string) (io.ReadCloser, string, error)
   method (*Service) IsOperator(userID string) bool
@@ -398,6 +398,7 @@ type Service struct
   method (*Service) WaitJobs(timeout time.Duration)
   method (*Service) WaitLine(guildID string, channelID string, locale string, more bool, pick func(n int) int) string
   method (*Service) Welcome(ctx context.Context, inv masamong/internal/action.Invoker) Welcome
+func StateName(locale string, status string) string
 const TalkCall untyped string = "call"
 const TalkFree untyped string = "free"
 type ThreadArchiver interface
