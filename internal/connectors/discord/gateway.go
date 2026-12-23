@@ -166,7 +166,8 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 		open: sess.Open, token: cred.Value(), retryWait: waitContext, retryJitter: jittered, notices: map[string]time.Time{}, msgs: svc.I18n}
 	g.workCtx, g.cancelWork = context.WithCancel(context.WithoutCancel(ctx))
 	// Changes deferred by an earlier run (or an older file format) are applied in the background: the
-	// gateway and the console must not wait on a store that may be slow or still failing.
+	// console must not wait on a store that may be slow or still failing, and the connection waits a moment
+	// only (startConnect).
 	g.recon.pending.Store(true)
 	g.recon.wake = make(chan struct{}, 1)
 	g.startReconciliationDrain(ctx)
@@ -217,6 +218,8 @@ func (g *Gateway) startConnect() {
 	g.work(func(ctx context.Context) {
 		// before the connection opens: after it, the newest stored message may be a live one
 		g.svc.MarkDiscordGap(ctx, lost)
+		// and nobody may be answered from a message whose edit or deletion was put aside at the last stop
+		g.recon.awaitFirstPass(ctx)
 		g.connect()
 	})
 }

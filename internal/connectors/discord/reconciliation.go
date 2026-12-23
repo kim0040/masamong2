@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 
 	"masamong/internal/application"
 	"masamong/internal/fsutil"
+	"masamong/internal/memory/store"
 )
 
 // messageReconciliationFile is the first format: one JSON array rewritten whole on every failed
@@ -41,6 +43,9 @@ var messageRetryBackoff = [...]time.Duration{100 * time.Millisecond, 400 * time.
 
 var errReconciliationBlocked = errors.New("discord: unreadable reconciliation intents require recovery")
 var errReconciliationFormat = errors.New("discord: invalid reconciliation array or record")
+
+// errEditWaits leaves a queued edit where it is: a delete of its message is still waiting.
+var errEditWaits = errors.New("discord: a delete of the message is waiting")
 
 const (
 	// The background drain retries a failing store with this growing wait, so a store that stays down
@@ -87,17 +92,19 @@ type messageReconciler struct {
 	seq        atomic.Uint64
 	pending    atomic.Bool
 	blocked    atomic.Int64
-	deletes    atomic.Bool
 	legacy     atomic.Bool
-	stateReady bool      // guarded by mu
-	blockedLog time.Time // guarded by mu
+	deletes    waitingDeletes // guarded by mu
+	stateReady bool           // guarded by mu
+	blockedLog time.Time      // guarded by mu
 	wake       chan struct{}
 	backingOff atomic.Bool
-	// ctx, cancel and done belong to the background drain; the gateway sets and reads them under its
-	// work admission lock (startReconciliationDrain, Wait, shutdown).
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	// ctx, cancel, done and firstPass belong to the background drain; the gateway sets and reads them under its
+	// work admission lock (startReconciliationDrain, Wait, shutdown). firstPass is closed when the pass over what
+	// an earlier run left behind has ended.
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
+	firstPass chan struct{}
 	// test hooks; nil means the real behaviour
 	wait         func(context.Context, time.Duration) bool // retry clock; nil waits on the context
 	jitter       func(time.Duration) time.Duration         // drain backoff; nil uses jittered
@@ -106,6 +113,39 @@ type messageReconciler struct {
 	read         func(string) ([]byte, error)              // nil reads the queued file
 	legacyStep   func(int)                                 // pauses migration before a record is queued
 	legacyReader func(io.Reader) io.Reader                 // observes legacy scans and injects decoder read failures
+}
+
+// waitingDeletes knows which messages the queued deletes name, so that an edit can be told apart from them without
+// reading the queue again. A bulk delete names up to 100 messages, and a store that is down can leave thousands of files.
+type waitingDeletes struct {
+	files    map[string][]string // the messages of each file
+	messages map[string]int      // how many files name a message
+	unread   bool                // the last snapshot found a file it could not read: it may name any message
+}
+
+func (w *waitingDeletes) put(file string, messages []string) {
+	w.drop(file)
+	if w.files == nil {
+		w.files, w.messages = map[string][]string{}, map[string]int{}
+	}
+	w.files[file] = messages
+	for _, id := range messages {
+		w.messages[id]++
+	}
+}
+
+func (w *waitingDeletes) drop(file string) {
+	for _, id := range w.files[file] {
+		if w.messages[id]--; w.messages[id] <= 0 {
+			delete(w.messages, id)
+		}
+	}
+	delete(w.files, file)
+}
+
+// names reports whether one of the queued deletes names one of these messages, as far as they could be read.
+func (w *waitingDeletes) names(messages []string) bool {
+	return slices.ContainsFunc(messages, func(id string) bool { return w.messages[id] > 0 })
 }
 
 // reconcilerHost is what the queue needs from the gateway.
@@ -164,14 +204,11 @@ func (r *messageReconciler) applyMessageChange(event messageReconciliation) {
 	if event.Operation == "edit" {
 		r.editOrderMu.Lock()
 		defer r.editOrderMu.Unlock()
-		if r.pending.Load() {
-			if err := r.ensureReconciliationState(); err != nil || r.deletes.Load() ||
-				r.legacy.Load() || r.blocked.Load() > 0 {
-				if persistErr := r.queueMessageReconciliation(event); persistErr == nil {
-					return
-				} else {
-					r.log().Error("discord: blocked edit could not be saved; attempting application", "err", persistErr)
-				}
+		if r.pending.Load() && r.editWaits(event) {
+			if persistErr := r.queueMessageReconciliation(event); persistErr == nil {
+				return
+			} else {
+				r.log().Error("discord: blocked edit could not be saved; attempting application", "err", persistErr)
 			}
 		}
 	}
@@ -194,6 +231,23 @@ func (r *messageReconciler) applyMessageChange(event messageReconciliation) {
 		// changed (words a person took out of their message).
 		r.supersedeOlderEdit(event)
 	}
+}
+
+// editWaits reports whether an edit has to go through the queue: a delete of the same message waits there, or it is not
+// known which messages the waiting deletes name. An edit that waits here is not known to the application, so nothing
+// holds back the old words of its message; the deletes of other messages are no reason for that.
+func (r *messageReconciler) editWaits(event messageReconciliation) bool {
+	if err := r.ensureReconciliationState(); err != nil {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.deletesUnknownLocked() || r.deletes.names(event.MessageIDs)
+}
+
+// deletesUnknownLocked reports whether a delete may wait that names messages nobody can tell.
+func (r *messageReconciler) deletesUnknownLocked() bool {
+	return !r.stateReady || r.deletes.unread || r.legacy.Load() || r.blocked.Load() > 0
 }
 
 // supersedeOlderEdit removes the queued edit of event's message when it is not newer than event.
@@ -302,7 +356,7 @@ func (r *messageReconciler) queueNamedLocked(event messageReconciliation, delete
 		if err := r.writeReconciliation(filepath.Join(dir, deleteName), event); err != nil {
 			return err
 		}
-		r.deletes.Store(true)
+		r.deletes.put(deleteName, event.MessageIDs)
 		r.removeEditFilesLocked(dir, event)
 	default:
 		return errors.New("discord: unknown message reconciliation operation")
@@ -405,8 +459,9 @@ func listReconciliation(dir, prefix string, limit int, skip map[string]bool) ([]
 }
 
 // drainMessageReconciliation makes one pass over the queue: deletes first, so no edit is ever applied
-// before a delete that was waiting, then edits. It stops on the first sign that the store is still
-// down; whatever is left stays on disk for the next pass.
+// before a delete of its message that was waiting, then edits. A delete that fails holds back the edits of
+// its own messages only. Each kind stops on the first sign that the store is still down; whatever is left
+// stays on disk for the next pass.
 func (r *messageReconciler) drainMessageReconciliation() error {
 	root, err := r.host.reconciliationRoot()
 	if err != nil {
@@ -416,19 +471,23 @@ func (r *messageReconciler) drainMessageReconciliation() error {
 	migrationErr := r.migrateLegacyReconciliation(root)
 	// Already durable deletes do not depend on migrating or removing the legacy source. An
 	// unfinished migration can hide deletes, so only the edit phase waits for it to succeed.
-	if err := r.drainPrefix(dir, "d-"); err != nil {
-		return errors.Join(migrationErr, err) // deletes that did not apply hold the edits back
-	}
+	deleteErr := r.drainPrefix(dir, "d-")
 	if err := r.refreshReconciliationBlocked(root, dir); err != nil {
-		return errors.Join(migrationErr, err)
+		return errors.Join(migrationErr, deleteErr, err)
 	}
 	if migrationErr != nil {
-		return migrationErr
+		return errors.Join(migrationErr, deleteErr)
 	}
-	if r.blocked.Load() > 0 {
+	r.mu.Lock()
+	unknown := r.deletesUnknownLocked()
+	r.mu.Unlock()
+	if unknown {
+		if deleteErr != nil {
+			return deleteErr
+		}
 		return errReconciliationBlocked
 	}
-	if err := r.drainPrefix(dir, "e-"); err != nil {
+	if err := errors.Join(deleteErr, r.drainPrefix(dir, "e-")); err != nil {
 		return err
 	}
 	r.settleReconciliation(dir)
@@ -453,6 +512,9 @@ func (r *messageReconciler) drainPrefix(dir, prefix string) error {
 			}
 			if err := r.drainOne(dir, name); err != nil {
 				failed[name] = true
+				if errors.Is(err, errEditWaits) {
+					continue // the store was not asked
+				}
 				if errors.Is(err, errReconciliationBlocked) {
 					// Quarantine made progress. Its privacy blocker holds edits, but does not mean
 					// the store is down and must not delay the healthy deletes behind it.
@@ -500,6 +562,9 @@ func (r *messageReconciler) drainOne(dir, name string) error {
 	if err := json.Unmarshal(b, &item); err != nil || !validReconciliationItem(item) {
 		return r.quarantineReconciliation(path)
 	}
+	if strings.HasPrefix(name, "e-") && r.editWaits(item) {
+		return errEditWaits
+	}
 	err = r.host.applyQueuedMessageEvent(item)
 	if err != nil {
 		return err
@@ -511,7 +576,11 @@ func (r *messageReconciler) drainOne(dir, name string) error {
 			return nil
 		}
 	}
-	return r.removeReconciliation(path)
+	if err := r.removeReconciliation(path); err != nil {
+		return err
+	}
+	r.deletes.drop(name)
+	return nil
 }
 
 // settleReconciliation clears the pending flag once the queue is really empty, so deletes stop looking
@@ -577,11 +646,15 @@ func (r *messageReconciler) renameReconciliationQuarantine(path string) error {
 		}
 		target = fmt.Sprintf("%s.%d.corrupt", base, suffix)
 	}
-	return os.Rename(path, target)
+	if err := os.Rename(path, target); err != nil {
+		return err
+	}
+	r.stateReady = false // what was set aside is not counted yet, and may be a delete of any message
+	return nil
 }
 
-// The live edit path initializes the snapshot once, then uses only atomics. Queue writes update
-// delete presence under the same mutex; drain passes refresh it, including operator recovery.
+// The live edit path takes the snapshot once, then uses what is in memory. Queue writes note their
+// deletes under the same mutex; drain passes refresh it, including operator recovery.
 func (r *messageReconciler) ensureReconciliationState() error {
 	r.mu.Lock()
 	ready := r.stateReady
@@ -730,7 +803,8 @@ func (r *messageReconciler) legacyQuarantineHasDelete(path string, ctx context.C
 func (r *messageReconciler) refreshReconciliationBlockedLocked(root, dir string) error {
 	var count int64
 	var first string
-	var deletes, legacy bool
+	var legacy, unread bool
+	waiting := map[string]bool{}
 	for _, path := range []string{root, dir} {
 		if err := func() error {
 			f, err := os.Open(path)
@@ -749,7 +823,10 @@ func (r *messageReconciler) refreshReconciliationBlockedLocked(root, dir string)
 					}
 					name := entry.Name()
 					if path == dir && strings.HasPrefix(name, "d-") && strings.HasSuffix(name, ".json") {
-						deletes = true
+						waiting[name] = true
+						if !r.knowDeleteLocked(path, name) {
+							unread = true
+						}
 					}
 					if path == root && name == messageReconciliationFile {
 						legacy = true
@@ -789,8 +866,13 @@ func (r *messageReconciler) refreshReconciliationBlockedLocked(root, dir string)
 			return err
 		}
 	}
+	for name := range r.deletes.files {
+		if !waiting[name] {
+			r.deletes.drop(name)
+		}
+	}
+	r.deletes.unread = unread
 	old := r.blocked.Swap(count)
-	r.deletes.Store(deletes)
 	r.legacy.Store(legacy)
 	r.stateReady = true
 	if count > 0 {
@@ -803,6 +885,20 @@ func (r *messageReconciler) refreshReconciliationBlockedLocked(root, dir string)
 		r.log().Info("discord: message reconciliation recovery state changed", "blocked", count)
 	}
 	return nil
+}
+
+// knowDeleteLocked notes the messages of a delete file found in the directory, and reports false when it cannot be
+// read. A file is read once: it never changes while it is there.
+func (r *messageReconciler) knowDeleteLocked(dir, name string) bool {
+	if r.deletes.files[name] != nil {
+		return true
+	}
+	item, err := readReconciliationItem(filepath.Join(dir, name))
+	if err != nil || !validReconciliationItem(item) {
+		return false
+	}
+	r.deletes.put(name, item.MessageIDs)
+	return true
 }
 
 // migrateLegacyReconciliation moves the events of the first file format into the directory, reading the
@@ -949,6 +1045,12 @@ func (r *messageReconciler) runReconciliationDrain(ctx context.Context) {
 		defer close(r.done)
 	}
 	defer recoverReconciliationPanic(r.log(), "drain", nil)
+	passed := sync.OnceFunc(func() {
+		if r.firstPass != nil {
+			close(r.firstPass)
+		}
+	})
+	defer passed()
 	delay := reconciliationDrainInitial
 	for ctx.Err() == nil {
 		// Notifications already queued are covered by this pass. Legacy records migrated by the
@@ -958,6 +1060,7 @@ func (r *messageReconciler) runReconciliationDrain(ctx context.Context) {
 		default:
 		}
 		err := runReconciliationStep(r.log(), "drain pass", r.drainMessageReconciliation)
+		passed()
 		if err == nil {
 			delay = reconciliationDrainInitial
 			if !r.waitReconciliationIdle(ctx) {
@@ -979,6 +1082,21 @@ func (r *messageReconciler) runReconciliationDrain(ctx context.Context) {
 		if delay *= 2; delay > reconciliationDrainMax {
 			delay = reconciliationDrainMax
 		}
+	}
+}
+
+// awaitFirstPass waits until the first pass has ended, for as long as a turn waits for a change at most. Until then the
+// application does not know the changes an earlier run put aside while it was closing, and holds nothing back for them.
+func (r *messageReconciler) awaitFirstPass(ctx context.Context) {
+	if r.firstPass == nil {
+		return
+	}
+	limit := time.NewTimer(store.ChangeWait)
+	defer limit.Stop()
+	select {
+	case <-r.firstPass:
+	case <-limit.C:
+	case <-ctx.Done():
 	}
 }
 
