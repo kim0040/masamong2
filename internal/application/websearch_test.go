@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -189,36 +190,26 @@ func TestQuoteFallsBackToSearchOutsideTheQuotePlan(t *testing.T) {
 // and the client retried it twice).
 func TestSlowSearchServiceIsPassedOver(t *testing.T) {
 	t.Parallel()
-	var slowHits atomic.Int32
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slowHits.Add(1)
-		// read the body so the server notices the caller hanging up; then hang until it does
-		_, _ = io.Copy(io.Discard, r.Body)
-		select {
-		case <-r.Context().Done():
-		case <-time.After(20 * time.Second):
-		}
-	}))
-	defer slow.Close()
+	slow := hungService(t, time.Minute, "") // hangs until the caller hangs up
 	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"organic":[{"title":"가평 캠핑장","link":"https://camp.example/1","snippet":"강 보이는 자리","position":1}]}`))
 	}))
 	defer fast.Close()
 	svc := setupSvc(t)
-	pointAt(t, svc, "tavily", slow.URL, "T_KEY", "key-k1")
+	pointAt(t, svc, "tavily", slow.srv.URL, "T_KEY", "key-k1")
 	pointAt(t, svc, "serper", fast.URL, "S_KEY", "key-k1")
+	st := application.SearchTimeForTest(svc, map[string]<-chan struct{}{"tavily": slow.asked})
 	for _, c := range []struct{ asked, limit string }{{"quick", "quick"}, {"", "standard"}, {"deep", "deep"}} {
 		restore := application.SetSearchDeadlineForTest(svc, c.limit, 150*time.Millisecond)
-		before := slowHits.Load()
-		started := time.Now()
+		before := slow.hits.Load()
 		res := out(t, svc, "search.web", map[string]any{"query": "캠핑", "depth": c.asked})
 		restore()
-		if took := time.Since(started); took > 3*time.Second {
-			t.Fatalf("depth %q: the slow service held the search for %v", c.asked, took)
+		if got, want := st.Given(), []string{"tavily 150ms", "serper 150ms"}; !slices.Equal(got, want) {
+			t.Fatalf("depth %q: the services were given %q, want %q", c.asked, got, want)
 		}
 		passed, _ := json.Marshal(res["passed_over"])
-		if res["provider"] != "serper" || slowHits.Load() != before+1 || !strings.Contains(string(passed), `"provider":"tavily"`) || !strings.Contains(string(passed), `"reason":"timeout"`) {
-			t.Fatalf("depth %q: the slow service must be tried once and passed over: %v (hits %d)", c.asked, res, slowHits.Load()-before)
+		if res["provider"] != "serper" || slow.hits.Load() != before+1 || !strings.Contains(string(passed), `"provider":"tavily"`) || !strings.Contains(string(passed), `"reason":"timeout"`) {
+			t.Fatalf("depth %q: the slow service must be tried once and passed over: %v (hits %d)", c.asked, res, slow.hits.Load()-before)
 		}
 	}
 }
@@ -252,23 +243,15 @@ func TestSearchNarrowsFreshnessWordsWithinTheDay(t *testing.T) {
 // service's own error still does.
 func TestSearchStopsWithTheTurnAndBlamesNoServiceForOurLimits(t *testing.T) {
 	t.Parallel()
-	var slowHits, nextHits atomic.Int32
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slowHits.Add(1)
-		_, _ = io.Copy(io.Discard, r.Body)
-		select {
-		case <-r.Context().Done():
-		case <-time.After(20 * time.Second):
-		}
-	}))
-	defer slow.Close()
+	var nextHits atomic.Int32
+	slow := hungService(t, time.Minute, "") // hangs until the caller hangs up
 	next := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nextHits.Add(1)
 		_, _ = w.Write([]byte(`{"organic":[{"title":"가평 캠핑장","link":"https://camp.example/1","snippet":"강 보이는 자리","position":1}]}`))
 	}))
 	defer next.Close()
 	svc := setupSvc(t)
-	pointAt(t, svc, "tavily", slow.URL, "T_KEY", "key-k1")
+	pointAt(t, svc, "tavily", slow.srv.URL, "T_KEY", "key-k1")
 	pointAt(t, svc, "serper", next.URL, "S_KEY", "key-k1")
 	lastError := func(id string) any {
 		h, _ := out(t, svc, "providers.list", nil)["health"].(map[string]any)[id].(map[string]any)
@@ -279,22 +262,22 @@ func TestSearchStopsWithTheTurnAndBlamesNoServiceForOurLimits(t *testing.T) {
 		return svc.Execute(ctx, action.Request{Action: "search.web", Input: raw, Locale: "en"})
 	}
 
+	// the turn ends while the slow service is being asked
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(150*time.Millisecond, cancel)
-	started := time.Now()
+	defer cancel()
+	go func() {
+		<-slow.asked
+		cancel()
+	}()
 	res := run(ctx)
-	if took := time.Since(started); took > 3*time.Second {
-		t.Fatalf("the cancelled turn held the search for %v", took)
-	}
-	if res.OK || nextHits.Load() != 0 || slowHits.Load() != 1 {
-		t.Fatalf("a cancelled turn must stop at the service it was waiting for: ok %v, next hits %d, slow hits %d", res.OK, nextHits.Load(), slowHits.Load())
+	if res.OK || nextHits.Load() != 0 || slow.hits.Load() != 1 {
+		t.Fatalf("a cancelled turn must stop at the service it was waiting for: ok %v, next hits %d, slow hits %d", res.OK, nextHits.Load(), slow.hits.Load())
 	}
 	if e := lastError("tavily"); e != nil {
 		t.Fatalf("the cancelled call went into the service's health: %v", e)
 	}
 
-	restore := application.SetSearchDeadlineForTest(svc, "standard", 150*time.Millisecond)
-	defer restore()
+	application.SearchTimeForTest(svc, map[string]<-chan struct{}{"tavily": slow.asked, "serper": slow.asked})
 	res = run(context.Background())
 	if !res.OK || res.Output["provider"] != "serper" || nextHits.Load() != 1 {
 		t.Fatalf("our own limit hands over to the next service: %+v", res)
@@ -303,7 +286,7 @@ func TestSearchStopsWithTheTurnAndBlamesNoServiceForOurLimits(t *testing.T) {
 		t.Fatalf("our own time limit went into the service's health: %v", e)
 	}
 	// both services cut off by our limit: the last one's timeout is not recorded either
-	pointAt(t, svc, "serper", slow.URL, "S_KEY", "key-k1")
+	pointAt(t, svc, "serper", slow.srv.URL, "S_KEY", "key-k1")
 	if res = run(context.Background()); res.OK {
 		t.Fatalf("both services timed out: %+v", res)
 	}
@@ -313,7 +296,6 @@ func TestSearchStopsWithTheTurnAndBlamesNoServiceForOurLimits(t *testing.T) {
 
 	// a service that answers with an error is recorded — as its class and HTTP status: the service's
 	// own words and the request's address never reach the answer or the health card
-	restore()
 	serviceWords := "service-words-the-key-was-refused"
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)

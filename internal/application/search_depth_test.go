@@ -348,9 +348,10 @@ func TestSearchUsesServiceTextBeforeFetching(t *testing.T) {
 }
 
 type slowSearch struct {
-	hits atomic.Int32
-	srv  *httptest.Server
-	h    atomic.Pointer[http.HandlerFunc]
+	hits  atomic.Int32
+	asked chan struct{} // one signal a request
+	srv   *httptest.Server
+	h     atomic.Pointer[http.HandlerFunc]
 }
 
 // set replaces how the server answers (a race-free swap while it runs).
@@ -358,7 +359,7 @@ func (s *slowSearch) set(h http.HandlerFunc) { s.h.Store(&h) }
 
 // newSlowSearch serves a Serper-shaped answer after delay (status 200) or the status alone; it counts hits.
 func newSlowSearch(t *testing.T, delay time.Duration, status int, title, link string) *slowSearch {
-	s := &slowSearch{}
+	s := &slowSearch{asked: make(chan struct{}, 64)}
 	s.set(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		select {
@@ -374,6 +375,10 @@ func newSlowSearch(t *testing.T, delay time.Duration, status int, title, link st
 	})
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.hits.Add(1)
+		select {
+		case s.asked <- struct{}{}:
+		default:
+		}
 		(*s.h.Load())(w, r)
 	}))
 	t.Cleanup(s.srv.Close)

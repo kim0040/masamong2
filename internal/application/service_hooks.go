@@ -51,6 +51,19 @@ type serviceHooks struct {
 	chatDeadlines atomic.Pointer[map[string]time.Duration]
 	// search replaces defaultSearchLimits (features.go); a test may change it while the service runs.
 	search atomic.Pointer[searchLimits]
+	// turnLimit hears when a turn's own time limit starts, and when it ends (chat_turn.go).
+	turnLimit func(message string, ends time.Time)
+	// backfillPoll is how often a people backfill polls its batches (people_backfill_run.go); 0 = one minute.
+	backfillPoll time.Duration
+	// backfillWindowLines is the merged-line limit of a backfill's window (people_backfill.go); 0 =
+	// peoplebackfill.MaxWindowLines.
+	backfillWindowLines int
+	// backfillOrigin is the one origin (scheme://host:port) a people backfill may reach besides Anthropic's own:
+	// a test's fake host. Nothing in config or input can set it.
+	backfillOrigin string
+	// backfillBuilt runs after a backfill window's prompt is built and before it is checked and sent
+	// (people_backfill_run.go).
+	backfillBuilt func(windowID string)
 	// kma replaces defaultKMALimits (kma_requests.go); a test may change it while the service runs.
 	kma atomic.Pointer[kmaLimits]
 	// fetchBase points TinyFish Fetch at a test server (registry.go); read when the fetcher is made.

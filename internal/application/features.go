@@ -719,6 +719,26 @@ type searchLimits struct {
 	fetchSoft time.Duration
 	// fetchHard is the longest the page reading of one search takes, by depth ("" is standard).
 	fetchHard map[string]time.Duration
+	// clock and within stand in for time.Now and context.WithTimeout while a search asks its services: a test
+	// checks what each of them is given instead of racing it. Production leaves both nil.
+	clock  func() time.Time
+	within func(ctx context.Context, id string, limit time.Duration) (context.Context, context.CancelFunc)
+}
+
+// now is the time a search's total is counted with.
+func (l *searchLimits) now() time.Time {
+	if l.clock != nil {
+		return l.clock()
+	}
+	return time.Now()
+}
+
+// ask bounds one service's call.
+func (l *searchLimits) ask(ctx context.Context, id string, limit time.Duration) (context.Context, context.CancelFunc) {
+	if l.within != nil {
+		return l.within(ctx, id, limit)
+	}
+	return context.WithTimeout(ctx, limit)
 }
 
 var defaultSearchLimits = &searchLimits{
@@ -815,7 +835,7 @@ func (s *Service) askService(ctx context.Context, id string, q websearch.Query, 
 	if want := websearch.Requests(kind, q.Depth, len(q.Extra)); want > 1 {
 		q.Requests += reg.reserveN(id, want-1)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, limit)
+	callCtx, cancel := s.searchLimits().ask(ctx, id, limit)
 	t.res, t.err = t.sr.Search(callCtx, q)
 	t.ours = callCtx.Err() != nil
 	t.timedOut = t.ours && ctx.Err() == nil
@@ -892,7 +912,7 @@ func (r *searchRun) absorb(t searchTry, more bool) bool {
 // searchMinLeft is left (an empty answer from the last service asked is then the search's answer).
 func (s *Service) searchSequential(ctx context.Context, order []string, q websearch.Query, depth string, run *searchRun) (searchTry, bool) {
 	limits := s.searchLimits()
-	end := time.Now().Add(limits.totalTimeout(depth))
+	end := limits.now().Add(limits.totalTimeout(depth))
 	for i, id := range order {
 		if err := ctx.Err(); err != nil {
 			// the turn has ended: the services left are not asked, and none of them is to blame
@@ -901,10 +921,10 @@ func (s *Service) searchSequential(ctx context.Context, order []string, q websea
 		}
 		limit := limits.timeout(s.Registry().Search[id].Kind(), depth)
 		if i > 0 {
-			limit = min(limit, time.Until(end))
+			limit = min(limit, end.Sub(limits.now()))
 		}
 		t := s.askService(ctx, id, q, limit)
-		more := i+1 < len(order) && time.Until(end) >= limits.minLeft
+		more := i+1 < len(order) && end.Sub(limits.now()) >= limits.minLeft
 		if run.absorb(t, more) {
 			return t, true
 		}

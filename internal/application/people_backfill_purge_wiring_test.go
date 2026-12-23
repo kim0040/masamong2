@@ -17,6 +17,7 @@ import (
 // The stored pilot answers of the paid backfill are a copy of what people said: a member's forget-all and a
 // withdrawal of memory consent purge that copy in the same transaction, through the real paths.
 func TestPeopleBackfillPilotPurgeIsWired(t *testing.T) {
+	t.Parallel()
 	h := newPBHost(t)
 	s := pbService(t, h, "anthropic")
 	pbSeed(t, s, 70)
@@ -83,6 +84,7 @@ func pbHasFact(t *testing.T, s *Service, runID, text string) bool {
 // withdrawal of profile consent by the person who said something, purge that copy in the same transaction
 // through the real paths; a fact the change does not touch stays.
 func TestTargetedCorrectionAndForgetPurgePilotCopy(t *testing.T) {
+	t.Parallel()
 	mina, joon := store.PersonRef("101"), store.PersonRef("102")
 	// a pilot fact of Mina about herself, and an unrelated one of Joon about himself
 	pick := func(t *testing.T, s *Service, runID string) (target, control episodes.PersonFact) {
@@ -174,6 +176,7 @@ func TestTargetedCorrectionAndForgetPurgePilotCopy(t *testing.T) {
 // a stored pilot fact about the member resting on the item's lines goes even when it says the fact in
 // other words than the item. A fact of the member on other lines, and one of someone else, stay.
 func TestCorrectionPurgesPilotFactsOfItsLines(t *testing.T) {
+	t.Parallel()
 	mina, joon := store.PersonRef("101"), store.PersonRef("102")
 	for _, how := range []string{"wrong", "forget"} {
 		t.Run(how, func(t *testing.T) {

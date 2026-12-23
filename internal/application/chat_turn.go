@@ -213,6 +213,10 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		var stopTurn context.CancelFunc
 		ctx, stopTurn = context.WithTimeout(ctx, in.TurnTimeout)
 		defer stopTurn()
+		if f := s.hooks.turnLimit; f != nil {
+			ends, _ := ctx.Deadline()
+			f(in.Message, ends)
+		}
 	}
 	// Looked at here and not when the message arrived: the wait for a place can take minutes, and two messages of a
 	// channel that both wait for a change keep their order.
