@@ -202,7 +202,7 @@ Code: [`internal/application/chat_turn_keep.go`](../../internal/application/chat
 | The whole turn, a timeout included | No silence: a short notice in the person's language |
 | Budget or limit reached | The remaining tools and the memory search are skipped. With the monthly budget spent the turn does not start and the person is told |
 | The room is backed up | A message past the waiting limit is skipped and the person is told |
-| Edits and deletes are backed up | While some are not yet applied, the memory and chat Actions that would read them are held briefly with a retry error |
+| Edits and deletes are backed up | Only turns and Actions of the rooms that could show the old words wait, up to 3 seconds. If the change is still not applied, a turn says replies are backed up and an Action refuses and says why. Every other room answers as usual ([memory.en.md](memory.en.md), section 6) |
 | The Discord connection | The first connect retries at growing intervals. A refused token stops at once and shows in the diagnosis |
 | A restart | No new turns; replies in progress get a moment to finish. A reply that could not finish leaves a "restarting" notice |
 | A panic inside the tool loop | Only that turn fails; the daemon keeps running (`internal/crash`) |

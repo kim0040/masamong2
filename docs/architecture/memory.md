@@ -164,7 +164,7 @@ L0은 [message-flow.md](message-flow.md)의 "문맥 읽기"에서 다룬다. 표
 <details>
 <summary><b>6. 삭제, 수정, 철회가 닿는 곳</b></summary>
 
-코드: [`internal/memory/store/privacy.go`](../../internal/memory/store/privacy.go), [`internal/memory/store/evidence_refs.go`](../../internal/memory/store/evidence_refs.go), [`internal/application/evidence_index.go`](../../internal/application/evidence_index.go) `kickRedaction`, [`internal/application/pending_events.go`](../../internal/application/pending_events.go) `startEventWorker`, Discord 쪽 조정 큐는 [`internal/connectors/discord/reconciliation.go`](../../internal/connectors/discord/reconciliation.go).
+코드: [`internal/memory/store/privacy.go`](../../internal/memory/store/privacy.go), [`internal/memory/store/evidence_refs.go`](../../internal/memory/store/evidence_refs.go), [`internal/application/evidence_index.go`](../../internal/application/evidence_index.go) `kickRedaction`, [`internal/application/pending_events.go`](../../internal/application/pending_events.go) `startEventWorker`, 반영 전의 변경은 [`internal/memory/store/waiting_changes.go`](../../internal/memory/store/waiting_changes.go)와 [`internal/application/waiting_changes.go`](../../internal/application/waiting_changes.go), Discord 쪽 조정 큐는 [`internal/connectors/discord/reconciliation.go`](../../internal/connectors/discord/reconciliation.go).
 
 원칙 세 가지:
 
@@ -183,6 +183,7 @@ L0은 [message-flow.md](message-flow.md)의 "문맥 읽기"에서 다룬다. 표
 - 에피소드의 숨긴 항목이 40% 이상이거나 결정 항목이 숨겨지면 원문에서 다시 만든다. 항목이 하나도 남지 않으면 에피소드를 지운다.
 - 답은 읽은 턴을 링크(`chat:<id>`)로 가리킨다. 삭제는 링크 한 단계만, 철회는 링크 사슬 전체를 따라간다.
 - 백그라운드 삭제 작업은 내구성이 있다(`redaction_jobs`). 처리 중 종료되면 다음 시작 때 이어서 끝낸다. 종료 중에 도착한 수정·삭제는 다음 시작 때 적용한다.
+- 수정·삭제는 데이터베이스에 쓰기 전에 파일(`pending-events/`)로 먼저 남는다. 반영될 때까지는 그 말을 보여 줄 수 있는 방만 멈춘다. 메시지가 올라온 방, 기억을 함께 쓰는 스레드와 부모 방, 그 방을 블록으로 연결한 방, 그 말을 읽은 답이 문맥에 남은 방이다. 보통의 변경은 턴이 최대 3초 기다렸다가 이어 가고, 거절된 변경은 간격을 늘려 가며 계속 다시 시도한다. 어느 방의 것인지 알 수 없으면 모든 방이 멈춘다([기억 운영 §17](../memory-operations.md)).
 - 사용 통계(`stats_daily`)는 하루 합계만 담아 삭제·철회 때 고치지 않는다.
 - 봇 자신의 답, 올려 둔 원본 파일, 이전에 만든 백업은 이 처리에서 다시 쓰지 않는다.
 

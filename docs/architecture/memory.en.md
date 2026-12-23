@@ -164,7 +164,7 @@ The detailed rules are in [memory operations §13 and §14](../memory-operations
 <details>
 <summary><b>6. How far a delete, an edit or a withdrawal reaches</b></summary>
 
-Code: [`internal/memory/store/privacy.go`](../../internal/memory/store/privacy.go), [`internal/memory/store/evidence_refs.go`](../../internal/memory/store/evidence_refs.go), [`internal/application/evidence_index.go`](../../internal/application/evidence_index.go) `kickRedaction`, [`internal/application/pending_events.go`](../../internal/application/pending_events.go) `startEventWorker`; the Discord-side reconciliation queue is in [`internal/connectors/discord/reconciliation.go`](../../internal/connectors/discord/reconciliation.go).
+Code: [`internal/memory/store/privacy.go`](../../internal/memory/store/privacy.go), [`internal/memory/store/evidence_refs.go`](../../internal/memory/store/evidence_refs.go), [`internal/application/evidence_index.go`](../../internal/application/evidence_index.go) `kickRedaction`, [`internal/application/pending_events.go`](../../internal/application/pending_events.go) `startEventWorker`; a change that is not applied yet is handled in [`internal/memory/store/waiting_changes.go`](../../internal/memory/store/waiting_changes.go) and [`internal/application/waiting_changes.go`](../../internal/application/waiting_changes.go); the Discord-side reconciliation queue is in [`internal/connectors/discord/reconciliation.go`](../../internal/connectors/discord/reconciliation.go).
 
 Three principles:
 
@@ -183,6 +183,7 @@ Three principles:
 - When 40% or more of an episode's items are hidden, or a decision item is, the episode is rebuilt from the raw messages. An episode with no item left is deleted.
 - A reply points at the turns it read by a link (`chat:<id>`). A delete follows one step of the link; a withdrawal follows the whole chain.
 - The background erasing is durable (`redaction_jobs`). If the service stops midway, the next start carries on. An edit or delete that arrives while the service is closing is applied at the next start.
+- An edit or a delete is first kept as a file (`pending-events/`), before the database is written. Until it is applied, only the rooms that could show the old words stop: the room of the message, the threads and the parent room that share its memory, rooms with that room attached as a block, and rooms whose context holds a reply that read the message. For an ordinary change a turn waits up to 3 seconds and goes on; a refused one is tried again at growing intervals. If it is not known which room a change is about, every room stops ([memory operations §17](../memory-operations.md)).
 - Usage statistics (`stats_daily`) hold only daily totals, so they are not rewritten on a delete or a withdrawal.
 - The bot's own replies, uploaded source files and backups made earlier are not rewritten by this process.
 

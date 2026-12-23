@@ -483,3 +483,41 @@ Deletes are applied successfully or their failed intents saved to the queue befo
 ```json
 {"operation":"delete","guild_id":"example-guild","channel_id":"example-channel","message_ids":["example-message"],"at":"2026-01-01T00:00:00Z"}
 ```
+
+### 데이터베이스가 아직 받지 않은 편집·삭제 (`pending-events/source-change/`)
+
+편집·삭제는 데이터베이스에 쓰기 전에 `<데이터베이스 폴더>/pending-events/source-change/`에 파일 하나로 먼저 남는다. 위의 큐는 Discord 연결 쪽에 따로 있고, 실패한 변경을 이 단계로 다시 넘긴다. 보통 몇 밀리초 안에 반영되고 파일은 지워진다. 그때까지 데이터베이스에는 예전 말이 남아 있으므로, 그 말을 보여 줄 수 있는 곳만 멈춘다.
+
+- **멈추는 곳**: 메시지가 올라온 방, 그 방과 기억을 함께 쓰는 스레드·부모 방, 그 방을 기억 블록으로 연결한 방, 그 메시지를 읽은 답이 대화 문맥에 남아 있는 방이다. 그 방들의 대화, 기억 검색, 콘솔 보기만 멈추고 다른 방은 평소처럼 답한다. 다른 방에서 사람을 물을 때는 멈춘 방에서 기억한 것만 빼고 답한다. 콘솔의 대화 기록 목록도 멈춘 방의 턴을 빼고 그 사실을 알린다.
+- **기다림**: 막 반영하고 있는 변경은 최대 3초 기다렸다가 이어서 답한다. 그래도 끝나지 않으면 "대화가 밀리고 있다"고 안내한다.
+- **데이터베이스가 거절한 변경**: 파일 이름을 `.json.failed`로 바꿔 두고 1분, 5분, 30분 뒤, 그다음부터는 1시간마다 다시 시도한다. 서비스를 다시 시작하면 바로 모두 시도한다. 스스로 버리지 않으며, 같은 폴더의 다른 변경을 막지 않는다. 늦게 반영되는 옛 편집은 그 뒤에 들어온 편집이나 삭제를 되돌리지 않는다. 저장하지 못한 새 메시지(`pending-events/capture/`)도 같은 간격으로 다시 시도하지만 방을 멈추지는 않는다.
+- **알림**: 거절된 변경이 있거나 1분 넘게 반영되지 않는 변경이 있으면 콘솔 홈, 운영자 DM, `masamong doctor`(`waiting_changes`)에 건수·시작 시각·방 수가 나온다. 이름, ID, 내용은 나오지 않는다. 마지막 하나가 반영되면 저절로 사라진다. 이유는 로그의 `memory: events could not be applied; they are kept and tried again later`에 있다(가득 찬 디스크, 손상된 색인 등). 원인을 고친 뒤 콘솔 **로그·진단 → 상태 점검**의 **지금 다시 시도**나 `masamong memory changes retry`로 기다리지 않고 다시 시도할 수 있다.
+- **백업**: 기다리는 변경이 있는 동안에는 새 수동 백업(`backup.create`)을 만들지 않는다. 사본에는 예전 말이 남고, 지워야 한다는 표시는 남지 않기 때문이다. 백업 목록·검증·복원은 그대로 쓸 수 있다. 복원해도 이 폴더는 그대로 있으므로, 다음 시작 때 기다리던 변경을 복원한 데이터베이스에 적용한다.
+
+읽을 수 없는 파일은 어느 방의 것인지 알 수 없으므로 **모든 방**이 멈춘다. 이때는 운영자가 해결해야 한다. 파일에는 개인정보가 있을 수 있으므로 내용을 로그나 지원 요청에 복사하지 않는다.
+
+1. 파일을 열어 알아볼 수 있는 ID를 찾고, 파일 이름은 그대로 둔 채 내용을 아래 형식의 올바른 JSON 하나로 고친다. 편집이었는지 확실하지 않으면 삭제로 적는다. 그 메시지를 기억에서 지우는 쪽이 안전하다.
+2. **지금 다시 시도**를 눌러 파일이 폴더에서 사라졌는지 확인한다.
+3. 아무것도 알아볼 수 없으면 파일 이름의 앞 숫자(1970년부터 센 나노초)로 변경이 들어온 때를 알 수 있다. 그 무렵의 대화를 확인해 필요한 기억을 지운 뒤, 파일을 `pending-events/source-change/resolved/`로 옮긴다. 옮기는 즉시 방들이 다시 답한다. 확인하지 않고 옮기면 지워야 할 말이 기억에 남는다. `resolved/`의 파일은 자동으로 지워지지 않는다.
+
+### Edits and deletions the database does not hold yet (`pending-events/source-change/`)
+
+An edit or a deletion is first written as one file in `<database folder>/pending-events/source-change/`, before the database is touched. The queue above is separate, on the Discord side, and hands a change that failed to this step again. A change is usually applied within milliseconds and the file is removed. Until then the database still holds the old words, so only what could show them stops.
+
+- **What stops**: the room of the message, the threads and the parent room that share its memory, rooms that have that room attached as a memory block, and rooms whose conversation still holds a reply that read the message. Only the conversations, the memory search and the console views of those rooms stop; every other room answers as usual. When someone is asked about in another room, only what is remembered from a stopped room is left out. The console's list of conversations leaves those turns out too, and says so.
+- **The wait**: a turn that meets a change which is just being applied waits up to 3 seconds for it and then answers. If it is still not done, the person is told that replies are backed up.
+- **A change the database refused**: the file is renamed to `.json.failed` and tried again after 1, 5 and 30 minutes, then every hour; a restart tries them all at once. It is never dropped by itself and does not hold up the other changes in the folder. An old edit that is applied late does not undo an edit or a deletion that came after it. New messages that could not be stored (`pending-events/capture/`) are tried again at the same pace, but stop no room.
+- **The notice**: when a change was refused, or waits longer than a minute, the console's Home, the operators' direct message and `masamong doctor` (`waiting_changes`) show how many wait, since when and in how many rooms, never a name, an ID or any text. It goes away by itself with the last one. The log line `memory: events could not be applied; they are kept and tried again later` says why (a full disk, a damaged index, and so on). Once the cause is fixed, **Try again now** under **Logs & diagnostics → Health check**, or `masamong memory changes retry`, tries them without waiting.
+- **Backups**: no new manual backup (`backup.create`) is made while a change waits: the copy would hold the old words with nothing that says they are to go. Listing, verifying and restoring backups still work. A restore leaves this folder as it is, so the waiting changes are applied to the restored database at the next start.
+
+A file that cannot be read does not say which room it is about, so **every room** stops, and the operator has to settle it. The file may hold private data; do not paste it into logs or support requests.
+
+1. Open the file, look for IDs you can recognise, and replace its content with one valid JSON object as below, keeping the file name. If you are not sure it was an edit, write a deletion: removing the message from memory is the safe side.
+2. Press **Try again now** and check that the file is gone from the folder.
+3. If nothing in it can be recognised, the number at the start of the file name (nanoseconds since 1970) tells when the change arrived. Look at the conversations of that time and delete what has to go from memory, then move the file to `pending-events/source-change/resolved/`. The rooms answer again at once. Moving it without looking leaves words in memory that should be gone. Files in `resolved/` are not removed automatically.
+
+아래 값은 모두 가짜다. 편집이면 `"operation":"edit"`과 새 본문 `"content"`를 쓴다. / All values below are fictitious. An edit has `"operation":"edit"` and the new text in `"content"`.
+
+```json
+{"guild":"example-guild","channel":"example-channel","messages":["example-message"],"operation":"delete","at":"2026-01-01T00:00:00Z"}
+```

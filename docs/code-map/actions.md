@@ -78,6 +78,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | memory.blocks.prepare | executable | external_write | `memory blocks prepare` | `/blocks` | [memory_blocks.go · prepareMemoryBlock](../../internal/application/memory_blocks.go) |
 | memory.blocks.show | executable | read | `memory blocks show` | `/blocks` | [memory_blocks.go · memoryBlocks](../../internal/application/memory_blocks.go) |
 | memory.blocks.update | executable | internal_write | `memory blocks update` | `/blocks` | [memory_blocks.go · updateMemoryBlock](../../internal/application/memory_blocks.go) |
+| memory.changes.retry | executable | internal_write | `memory changes retry` | `/logs` | [waiting_changes_ops.go · changesRetry](../../internal/application/waiting_changes_ops.go) |
 | memory.episodes.extract | executable | external_write | `memory episodes extract` | `/blocks` | [episodes_actions.go · episodesExtract](../../internal/application/episodes_actions.go) |
 | memory.episodes.forget | executable | internal_write | `memory episodes forget` | `/memory` | [episodes_actions.go · episodesForget](../../internal/application/episodes_actions.go) |
 | memory.episodes.list | executable | read | `memory episodes list` | `/memory` | [episodes_actions.go · episodesList](../../internal/application/episodes_actions.go) |

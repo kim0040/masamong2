@@ -16,6 +16,7 @@
 | autostart | — |
 | backfill | — |
 | backup | — |
+| changes | — |
 | channels | — |
 | cli | — |
 | common | — |
