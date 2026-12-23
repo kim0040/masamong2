@@ -46,7 +46,7 @@
 | `memory_rooms` | 방 목록(플랫폼, 모음, 라벨, 시간대 없는 시각의 기준) | 가져오기, 수집 | 원문 메타 |
 | `memory_observations` | 원문 관찰: 방, 원래 메시지 ID, 작성자 라벨·계정, 본문, 시각, 종류 | `Engine.Capture`, 가져오기, 꺼진 동안 채우기 | **원문** |
 | `memory_observation_aliases` | 같은 관찰의 다른 ID(카카오 재가져오기, 형식 간 가져오기) | 가져오기 | 원문 메타 |
-| `message_kept_revisions`, `memory_revision_sequence` | 수정의 순서(늦게 도착한 옛 수정을 거절하기 위한 기록) | `Engine.Edit` | 원문 메타 |
+| `message_kept_revisions`, `memory_revision_sequence` | 수정의 순서(늦게 도착한 옛 수정을 거절하기 위한 기록) | `Engine.Edit`, `Engine.Capture` | 원문 메타 |
 | `memory_leaves` | 조각: 방, 레시피, 포함한 관찰 ID들, 본문, 요약, 임베딩 공간, leaf 벡터, 요약 벡터 | 색인(`Engine.IndexRooms`) | 파생 |
 | `memory_leaf_sync` | 방별 leaf 맞추기 체크포인트 | 색인 | 파생 |
 | `memory_message_vectors` | 메시지 단위 벡터 | 색인 | 파생 |

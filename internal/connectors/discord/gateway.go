@@ -765,8 +765,12 @@ func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit 
 			out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
 			continue
 		}
-		out = append(out, application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
-			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot})
+		read := application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
+			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot}
+		if m.EditedTimestamp != nil {
+			read.EditedAt = *m.EditedTimestamp
+		}
+		out = append(out, read)
 	}
 	return out, nil
 }

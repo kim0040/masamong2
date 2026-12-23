@@ -39,6 +39,10 @@ type Observation struct {
 	LegacyID string
 	// IdentityID is a versioned row identity shared by CSV and offline raw imports.
 	IdentityID string
+	// EditedAt is the author's last edit this copy of the message has the words of (RFC 3339 with nanoseconds); "" when
+	// there is none, or when that is not known. No older words are stored over a newer edit, and no older edit goes over
+	// these words.
+	EditedAt string
 }
 
 // Eligible reports whether the observation enters leaves/embeddings/search: human text with a body

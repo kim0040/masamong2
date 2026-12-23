@@ -201,6 +201,9 @@ func (s *Service) MessageEdited(guildID, channelID, messageID, content string, a
 	}
 	s.flights.edited(messageID, content, at) // before the intent: see turnFlights
 	s.liveEdit(guildID, channelID, messageID, content)
+	if err := eng.EditWaiting(messageID, content, at); err != nil {
+		s.Log.Warn("memory: an edited message that was not stored yet will be missing", "err", err)
+	}
 	// The intent is on disk, and holds back what reads this room, before anything here waits for the database's writer.
 	err = s.queueSourceChange(guildID, channelID, []string{messageID}, "edit", content, at)
 	s.dropReminderContextMessages([]string{messageID}) // a reminder's copy would keep the old words

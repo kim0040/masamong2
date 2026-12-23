@@ -46,7 +46,7 @@ Only the tables each area turns on are drawn; the folded sections below list the
 | `memory_rooms` | The rooms (platform, collection, label, the zone for times without one) | Imports, capture | Raw metadata |
 | `memory_observations` | Raw observations: room, original message ID, author label and account, text, time, kind | `Engine.Capture`, imports, the catch-up after downtime | **Raw** |
 | `memory_observation_aliases` | Other IDs of the same observation (a KakaoTalk file imported again, imports across formats) | Imports | Raw metadata |
-| `message_kept_revisions`, `memory_revision_sequence` | The order of edits (so a late, older edit can be refused) | `Engine.Edit` | Raw metadata |
+| `message_kept_revisions`, `memory_revision_sequence` | The order of edits (so a late, older edit can be refused) | `Engine.Edit`, `Engine.Capture` | Raw metadata |
 | `memory_leaves` | Leaves: room, recipe, the observation IDs inside, text, summary, embedding space, leaf vector, summary vector | Indexing (`Engine.IndexRooms`) | Derived |
 | `memory_leaf_sync` | The per-room checkpoint of leaf cutting | Indexing | Derived |
 | `memory_message_vectors` | Per-message vectors | Indexing | Derived |

@@ -50,6 +50,7 @@ Code: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memor
 
 - **Storing is separate from embedding.** Without a model, or with a provider down, raw messages and lexical search still work.
 - **An edit does not overwrite.** A changed text is kept as a revision.
+- **Edited before it is stored**: a message that was written while the bot was away, or that waits because the database is busy, is stored with the words of its last edit. A copy older than the edit is refused, by the edit time Discord gives; a copy that does not say when it was edited is refused too. A deleted message stays out.
 - **Only what people wrote becomes memory.** The bot's own words, system markers and lines without a time are not indexed.
 - **Consent**: messages of someone who withdrew memory consent are not stored. Once they agree again, what they write from that moment on is. When a message was written is read from its Discord ID, not from its arrival, and a message without such a time is not stored. A block stops reactions, not storage.
 - **Memory blocks**: a block is the unit that manages the raw messages of one room and what was built from them. Attaching a block to a channel only widens what that channel may search; no message moves and no people are merged ([memory block contract](../rag/memory-blocks.md), Korean).

@@ -169,6 +169,7 @@ type HistoryMessage struct
   field AuthorName string
   field Bot bool
   field Content string
+  field EditedAt time.Time
   field ID string
   field Unreadable bool
 type ImagePoster interface

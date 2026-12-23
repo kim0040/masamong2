@@ -136,7 +136,7 @@ func live(t *testing.T, s *Service, msgs ...HistoryMessage) {
 		t.Fatal(err)
 	}
 	for _, m := range msgs {
-		if _, err := eng.Capture(engine.LiveMessage{GuildID: awayGuild, ChannelID: awayChannel, MessageID: m.ID, AuthorID: m.AuthorID, AuthorName: m.AuthorName, Content: m.Content, At: m.At}); err != nil {
+		if _, err := eng.Capture(engine.LiveMessage{GuildID: awayGuild, ChannelID: awayChannel, MessageID: m.ID, AuthorID: m.AuthorID, AuthorName: m.AuthorName, Content: m.Content, At: m.At, EditedAt: m.EditedAt}); err != nil {
 			t.Fatal(err)
 		}
 	}

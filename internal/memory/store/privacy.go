@@ -71,7 +71,7 @@ func MigratePrivacy(db *storage.Store) error {
 		`CREATE TRIGGER IF NOT EXISTS privacy_settled_insert AFTER INSERT ON privacy_tombstones BEGIN DELETE FROM privacy_settled WHERE source_id=NEW.source_id; END`,
 		`CREATE TRIGGER IF NOT EXISTS privacy_settled_update AFTER UPDATE ON privacy_tombstones BEGIN DELETE FROM privacy_settled WHERE source_id=NEW.source_id; END`,
 		// the newest edit that left a message's words as they were (KeepMessageWords): no tombstone, nothing changed,
-		// but an older edit arriving late is still older than it
+		// but an older edit arriving late is still older than it; or the edit a message already had when it was stored
 		`CREATE TABLE IF NOT EXISTS message_kept_revisions(native_id TEXT PRIMARY KEY, at TEXT NOT NULL)`,
 	} {
 		if _, err := db.DB.Exec(q); err != nil {
@@ -447,8 +447,8 @@ func KeepMessageWords(tx *sql.Tx, native, content, at string, windowSame bool) (
 	return err == nil, err
 }
 
-// recordKeptRevision remembers the newest revision that kept the words. A channel without capture has no other place
-// for it, and with capture the revision checks read the tombstone first and find none.
+// recordKeptRevision remembers the newest revision that kept the words, or that a stored copy came with. A channel without
+// capture has no other place for it, and with capture the revision checks read the tombstone first and find none.
 func recordKeptRevision(tx *sql.Tx, native, at string) error {
 	if parsed, err := time.Parse(time.RFC3339Nano, at); err == nil {
 		at = parsed.UTC().Format("2006-01-02T15:04:05.000000000Z")
@@ -812,6 +812,31 @@ func MessageBlocked(tx *sql.Tx, native, account string) (bool, error) {
 		return n > 0, err
 	}
 	return AccountBlocked(tx, native, account)
+}
+
+// copyBlocked is MessageBlocked for a copy of a message that is about to be stored and has the words of its author's edit
+// at edited (RFC 3339, "" when it does not say). An edit's tombstone keeps the words from before the edit out, and a copy at
+// least as new as the edit has none of them: it was read after it, or was given its words while it waited. revision is then
+// what the row says it was edited at, so that it counts as up to date (ObservationCurrent). A deletion is final.
+func copyBlocked(tx *sql.Tx, native, account, edited string) (revision string, blocked bool, err error) {
+	var raw string
+	var erased bool
+	err = tx.QueryRow(`SELECT t.at,EXISTS(SELECT 1 FROM privacy_tombstones e WHERE e.kind='erased' AND e.source_id=t.source_id)
+		FROM privacy_tombstones t WHERE t.kind='message' AND t.source_id=? AND t.source_id<>''`, native).Scan(&raw, &erased)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return "", false, err
+	default:
+		changed, errChanged := time.Parse(time.RFC3339Nano, raw)
+		holds, errHolds := time.Parse(time.RFC3339Nano, edited)
+		if erased || errChanged != nil || errHolds != nil || holds.Before(changed) {
+			return "", true, nil
+		}
+		revision = edited
+	}
+	blocked, err = AccountBlocked(tx, native, account)
+	return revision, blocked, err
 }
 
 // When a person withdraws their consent, their account gets a tombstone. It refuses what they wrote up to its time,

@@ -494,10 +494,10 @@ func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation
 			return err
 		}
 		ins := `INSERT INTO memory_observations(observation_id, platform, collection, source_room, room, native_message_id, actor_label,
-			actor_account, content, parsed_time, record_kind, imported_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`
+			actor_account, content, parsed_time, record_kind, imported_at, edited_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`
 		if s.tidb() {
 			ins = `INSERT IGNORE INTO memory_observations(observation_id, platform, collection, source_room, room, native_message_id, actor_label,
-			actor_account, content, parsed_time, record_kind, imported_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`
+			actor_account, content, parsed_time, record_kind, imported_at, edited_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
 		}
 		stmt, err := tx.PrepareContext(ctx, ins)
 		if err != nil {
@@ -530,9 +530,10 @@ func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation
 				res.Skipped++
 				continue
 			}
+			revision := ""
 			if !s.tidb() && o.Platform == "discord" {
-				blocked, err := MessageBlocked(tx, o.NativeMessageID, o.ActorAccount)
-				if err != nil {
+				var blocked bool
+				if revision, blocked, err = copyBlocked(tx, o.NativeMessageID, o.ActorAccount, o.EditedAt); err != nil {
 					return err
 				}
 				if blocked {
@@ -573,12 +574,20 @@ func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation
 				native = o.NativeMessageID
 			}
 			r, err := stmt.ExecContext(ctx, o.ObservationID, o.Platform, o.Collection, o.SourceRoom, m.Room, native, m.ActorLabel,
-				m.ActorAccount, o.Content, o.ParsedTime, o.RecordKind, ts)
+				m.ActorAccount, o.Content, o.ParsedTime, o.RecordKind, ts, revision)
 			if err != nil {
 				return err
 			}
 			if n, _ := r.RowsAffected(); n > 0 {
 				res.Inserted++
+				if !s.tidb() && o.Platform == "discord" {
+					// an older edit still to be applied does not go over these words (currentMessageRevision)
+					if _, err := time.Parse(time.RFC3339Nano, o.EditedAt); err == nil {
+						if err := recordKeptRevision(tx, o.NativeMessageID, o.EditedAt); err != nil {
+							return err
+						}
+					}
+				}
 				if !s.tidb() && o.Platform == "discord" && o.RecordKind == corpus.HumanText && m.ActorAccount != "" {
 					nameSources = append(nameSources, o.ObservationID)
 				}

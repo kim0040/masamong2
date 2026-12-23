@@ -13,6 +13,7 @@ import (
 	"masamong/internal/errcode"
 	"masamong/internal/features/privacy"
 	"masamong/internal/memory/engine"
+	"masamong/internal/memory/store"
 )
 
 // Catching up on Discord messages posted while the bot was away (docs/wiki/보류-중인-결정 #7). Live
@@ -26,6 +27,7 @@ import (
 type HistoryMessage struct {
 	ID, AuthorID, AuthorName, Content string
 	At                                time.Time
+	EditedAt                          time.Time // its author's last edit; zero when there is none
 	Bot                               bool
 	Unreadable                        bool // the connector could not decode it: only its ID is known
 }
@@ -235,7 +237,8 @@ func (s *Service) backfillChannel(ctx context.Context, eng *engine.Engine, h Dis
 		s.moveGap(room, from, read)
 		return out, used, err
 	}
-	agreed := map[string]time.Time{}
+	agreed, again := map[string]time.Time{}, false
+pages:
 	for used < t.pages {
 		if !s.roomCapturesNow(t.guildID, t.channelID) {
 			out.Skipped = "capture_off" // switched off during the run
@@ -260,12 +263,20 @@ func (s *Service) backfillChannel(ctx context.Context, eng *engine.Engine, h Dis
 			}
 			if wanted {
 				stored, err := eng.Capture(engine.LiveMessage{GuildID: t.guildID, ChannelID: t.channelID, MessageID: m.ID, AuthorID: m.AuthorID,
-					AuthorName: m.AuthorName, Content: m.Content, At: m.At})
+					AuthorName: m.AuthorName, Content: m.Content, At: m.At, EditedAt: m.EditedAt})
 				if err != nil {
 					return fail(err)
 				}
 				if stored {
 					out.Stored++
+				} else if !again {
+					// edited since Discord put this page together: from here on it is read once more, with the new words
+					if again, err = store.EditSuperseded(ctx, s.Store.Reader(), m.ID, m.EditedAt); err != nil {
+						return fail(err)
+					}
+					if again {
+						continue pages
+					}
 				}
 			}
 			out.Read++
