@@ -110,11 +110,25 @@ func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool,
 	return out, rows.Err()
 }
 
-// SaveLeafVector stores a leaf vector (float16) for the space. A vector from another space is moved to
-// the embedding cache first (switching the model back reuses it without paying again), and the
-// leaf's summary vector, which belongs to the old space, is dropped so the next pass re-embeds it.
-func (s *Store) SaveLeafVector(id, space string, vec []byte, expectedBody ...string) error {
+// ErrTooLate is a result that was not stored, because nobody wanted it any more when its turn came.
+var ErrTooLate = errors.New("memory: the result is of no use any more")
+
+// writeWanted runs a write unless wanted (nil: always) says no. It is asked when nobody else can write: a result that was
+// of use when it arrived may have waited for the database until something newer was stored.
+func (s *Store) writeWanted(wanted func() bool, write func(*sql.Tx) error) error {
 	return s.DB.WithWriter(func(tx *sql.Tx) error {
+		if wanted != nil && !wanted() {
+			return ErrTooLate
+		}
+		return write(tx)
+	})
+}
+
+// SaveLeafVector stores a leaf vector (float16) for the space, if it is still wanted (writeWanted). A vector from another
+// space is moved to the embedding cache first (switching the model back reuses it without paying again), and the
+// leaf's summary vector, which belongs to the old space, is dropped so the next pass re-embeds it.
+func (s *Store) SaveLeafVector(wanted func() bool, id, space string, vec []byte, expectedBody ...string) error {
+	return s.writeWanted(wanted, func(tx *sql.Tx) error {
 		_, err := s.saveLeafVectorTx(tx, id, space, vec, expectedBody)
 		return err
 	})
@@ -251,9 +265,9 @@ func (s *Store) Spaces() ([]string, error) {
 	return out, rows.Err()
 }
 
-// SaveSummary stores a summary and (optionally) its vector.
-func (s *Store) SaveSummary(id, summary string, vec []byte, expectedBody ...string) error {
-	return s.DB.WithWriter(func(tx *sql.Tx) error {
+// SaveSummary stores a summary and (optionally) its vector, if they are still wanted (writeWanted).
+func (s *Store) SaveSummary(wanted func() bool, id, summary string, vec []byte, expectedBody ...string) error {
+	return s.writeWanted(wanted, func(tx *sql.Tx) error {
 		_, err := s.saveSummaryTx(tx, id, summary, vec, expectedBody)
 		return err
 	})

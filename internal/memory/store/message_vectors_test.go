@@ -46,7 +46,7 @@ func saveAll(t *testing.T, st *Store, ps []PendingMessage, space string) int {
 	for i, p := range ps {
 		items[i] = MessageVector{ObservationID: p.ObservationID, Space: space, TextHash: p.TextHash, Vec: vecOf(0.5)}
 	}
-	n, err := st.SaveMessageVectors(items)
+	n, err := st.SaveMessageVectors(nil, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestSavedMessageVectorIsTheQuantisedRowAndNotCached(t *testing.T) {
 	for i, p := range ps {
 		items[i] = MessageVector{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: raw}
 	}
-	if n, err := st.SaveMessageVectors(items); err != nil || n != 8 {
+	if n, err := st.SaveMessageVectors(nil, items); err != nil || n != 8 {
 		t.Fatalf("%d %v", n, err)
 	}
 	if n := countCache(t, st); n != 0 {

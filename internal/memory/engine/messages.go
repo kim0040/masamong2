@@ -269,11 +269,11 @@ queue:
 				vecs[i] = store.MessageVector{ObservationID: p.ObservationID, Space: space, TextHash: p.TextHash,
 					Vec: search.EncodeQuantizedRow(fitMessageVec(res.Vectors[i], dims))}
 			}
-			if e.messagesSuperseded(space) {
+			saved, err := e.Store.SaveMessageVectors(func() bool { return !e.messagesSuperseded(space) }, vecs)
+			if errors.Is(err, store.ErrTooLate) {
 				late.Store(true)
 				return
 			}
-			saved, err := e.Store.SaveMessageVectors(vecs)
 			if err != nil {
 				storeFailed.Store(true) // the messages stay pending and are embedded again on a later pass
 			}

@@ -61,7 +61,7 @@ func TestSyncLeavesEqualBodyRefreshesObservationIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	firstID := LeafID(r.Version(), obs[0].SourceRoom, obs[0].ObservationID)
-	if err := st.SaveLeafVector(firstID, "synthetic-space", []byte{1, 2}); err != nil {
+	if err := st.SaveLeafVector(nil, firstID, "synthetic-space", []byte{1, 2}); err != nil {
 		t.Fatal(err)
 	}
 	late := mk(3, at.Add(30*time.Second))

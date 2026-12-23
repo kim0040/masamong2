@@ -37,7 +37,7 @@ func TestSameSecondEditsNeverRestoreOldEvidence(t *testing.T) {
 		if err := e.Store.DB.DB.QueryRow(`SELECT leaf_id,body FROM memory_leaves WHERE room=? AND recipe=?`, room, e.Settings.Recipe.Version()).Scan(&id, &body); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.Store.SaveLeafVector(id, e.EmbedSpace(), search.EncodeFloat16(vecFor(body)), body); err != nil {
+		if err := e.Store.SaveLeafVector(nil, id, e.EmbedSpace(), search.EncodeFloat16(vecFor(body)), body); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.Reload(); err != nil {
@@ -120,7 +120,7 @@ func TestSearchHoldingAnOldIndexStaysGuardedAfterReload(t *testing.T) {
 		if err := e.Store.DB.DB.QueryRow(`SELECT leaf_id,body FROM memory_leaves WHERE room=? AND recipe=?`, room, e.Settings.Recipe.Version()).Scan(&id, &body); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.Store.SaveLeafVector(id, e.EmbedSpace(), search.EncodeFloat16(vecFor(body)), body); err != nil {
+		if err := e.Store.SaveLeafVector(nil, id, e.EmbedSpace(), search.EncodeFloat16(vecFor(body)), body); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.Reload(); err != nil {

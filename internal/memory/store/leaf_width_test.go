@@ -17,7 +17,7 @@ func TestLeafVectorDimsAndWidthPendingUseOnlyActiveRecipe(t *testing.T) {
 		t.Fatalf("fixture leaves=%d err=%v", len(ps), err)
 	}
 	for i, p := range ps {
-		if err := st.SaveLeafVector(p.LeafID, msgSpace, search.EncodeFloat16(make([]float32, 256+256*i)), p.Body); err != nil {
+		if err := st.SaveLeafVector(nil, p.LeafID, msgSpace, search.EncodeFloat16(make([]float32, 256+256*i)), p.Body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,7 +38,7 @@ func TestLeafVectorDimsAndWidthPendingUseOnlyActiveRecipe(t *testing.T) {
 	if err != nil || len(repair) != 1 || !repair[0].NeedLeaf || !repair[0].RefreshLeaf {
 		t.Fatalf("width mismatch must enter pending: %+v %v", repair, err)
 	}
-	if err := st.SaveLeafVector(repair[0].LeafID, msgSpace, search.EncodeFloat16(make([]float32, 512)), repair[0].Body); err != nil {
+	if err := st.SaveLeafVector(nil, repair[0].LeafID, msgSpace, search.EncodeFloat16(make([]float32, 512)), repair[0].Body); err != nil {
 		t.Fatal(err)
 	}
 	// A different archived recipe has a different width but must neither hold messages nor be repaired.

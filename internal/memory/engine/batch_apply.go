@@ -256,6 +256,11 @@ func (e *Engine) apply(ctx context.Context, plan *BatchPlan, group int, outcomes
 				return store.BatchPlanRecord{}, err
 			}
 		}
+		if e.retired.Load() {
+			// replaced while the transaction waited for the database: the next engine applies the group, and knows which
+			// results are still of use
+			return store.BatchPlanRecord{}, errRetired
+		}
 		return planRecord(&stored)
 	})
 	if err != nil {

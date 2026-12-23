@@ -148,6 +148,12 @@ func (e *Engine) superseded(space string) bool {
 	return e.inUse().EmbedSpace() != space
 }
 
+// wanted is the opposite of superseded, for a write: the store asks it once the write has the database for itself. Whatever
+// the new model stored before that is not replaced, and what it stores later replaces what is written now.
+func (e *Engine) wanted(space string) func() bool {
+	return func() bool { return !e.superseded(space) }
+}
+
 // messagesSuperseded is superseded for message vectors, which have a width of their own and can be switched off.
 func (e *Engine) messagesSuperseded(space string) bool {
 	next := e.inUse()

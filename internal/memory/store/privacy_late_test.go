@@ -39,7 +39,7 @@ func TestLateSummaryCacheAndLeafSyncCannotRestoreDeletedText(t *testing.T) {
 	if _, err := st.DeleteMessages("discord", []string{o.NativeMessageID}, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveSummary(leaf, "late private summary", nil, body); err != nil {
+	if err := st.SaveSummary(nil, leaf, "late private summary", nil, body); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.PutSummaryText("late", leaf, body, "late cache text"); err != nil {

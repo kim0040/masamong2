@@ -35,7 +35,7 @@ func TestFallbackSummariesAreNotCleared(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.SaveSummary(leaf, opening, []byte{1, 2}, body); err != nil {
+	if err := st.SaveSummary(nil, leaf, opening, []byte{1, 2}, body); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.PutSummaryText("stand-in", leaf, body, opening); err != nil {
@@ -59,7 +59,7 @@ func TestFallbackSummariesAreNotCleared(t *testing.T) {
 		t.Fatalf("the real summary replaces the cached stand-in: %q %v", v, ok)
 	}
 
-	if err := st.SaveSummary(leaf, "주말 캠핑 약속", []byte{1, 2}, body); err != nil {
+	if err := st.SaveSummary(nil, leaf, "주말 캠핑 약속", []byte{1, 2}, body); err != nil {
 		t.Fatal(err)
 	}
 	rerun()

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"sync/atomic"
@@ -441,6 +442,9 @@ func TestAppliedBatchResultsAreFoundWithTheNextBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.Refresh(); err != nil { // the room was cut for the first time
+		t.Fatal(err)
+	}
 	fb.set(openai.BatchDone)
 	if err := e.WaitBatch(context.Background(), &plan, nil); err != nil {
 		t.Fatal(err)
@@ -453,6 +457,132 @@ func TestAppliedBatchResultsAreFoundWithTheNextBuild(t *testing.T) {
 	}
 	if info, err := e.Refresh(); info == nil || err != nil || len(e.Index().Leaves) != before+2 {
 		t.Fatalf("%d pieces, want %d (%v)", len(e.Index().Leaves), before+2, err)
+	}
+}
+
+// repeatedPiece stores a piece of eight messages, always with the same text.
+func repeatedPiece(t *testing.T, e *Engine, room string, first int, at time.Time) {
+	t.Helper()
+	var said []corpus.Observation
+	for i := range 8 {
+		said = append(said, obs(room, first+i, "철수", "캠핑 가자는 말을 또 했다", at))
+	}
+	if _, err := e.Store.InsertObservations(said, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A batch preparation stores what it takes from another piece with the same text before it sends anything. When nothing is
+// left to send, the live pass after it finds no work, and the index has to be built all the same.
+func TestWhatABatchPreparationReusedIsSearched(t *testing.T) {
+	const room = "discord:1:10"
+	fastBatch(t)
+	e, _ := newEngine(t, false)
+	at := time.Now().Add(-48 * time.Hour)
+	repeatedPiece(t, e, room, 10, at)
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil || len(e.Index().Leaves) != 1 {
+		t.Fatal(err, len(e.Index().Leaves))
+	}
+	repeatedPiece(t, e, room, 20, at)
+	e.EmbedBatcher = newFakeBatch(openai.BatchEmbed)
+	plan, rep, err := e.PrepareBatch(context.Background(), room, BatchOptions{}, nil)
+	if err != nil || rep.FromCache != 1 || len(plan.Groups) != 0 {
+		t.Fatalf("%+v %+v %v", rep, plan, err)
+	}
+	if live, err := e.RunUnbatched(context.Background(), room, BatchOptions{}, plan, nil); err != nil || live.Reload == nil || len(e.Index().Leaves) != 2 {
+		t.Fatalf("%d pieces are searched, want 2 (%+v %v)", len(e.Index().Leaves), live, err)
+	}
+	if _, rep, err = e.PrepareBatch(context.Background(), room, BatchOptions{}, nil); err != nil || rep.FromCache != 0 || !e.current() {
+		t.Fatalf("a preparation that stored nothing asks for a build: %+v %v", rep, err)
+	}
+}
+
+// A pass that takes over another piece's vector and then fails to store its summary has changed the piece as well.
+func TestAReuseThatFailsHalfwayIsFoundWithTheNextBuild(t *testing.T) {
+	const room = "discord:1:10"
+	e, _ := newEngine(t, true)
+	at := time.Now().Add(-48 * time.Hour)
+	repeatedPiece(t, e, room, 10, at)
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	repeatedPiece(t, e, room, 20, at)
+	if _, err := e.Store.DB.DB.Exec(`CREATE TRIGGER disk_full BEFORE UPDATE OF summary ON memory_leaves BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err == nil {
+		t.Fatal("the pass went through")
+	}
+	if info, err := e.Refresh(); info == nil || err != nil || len(e.Index().Leaves) != 2 {
+		t.Fatalf("%d pieces are searched, want 2 (%v)", len(e.Index().Leaves), err)
+	}
+}
+
+// The piece a pass selected may get its vector from the new model before the pass takes one from the cache, where the old
+// model's vector is by then.
+func TestAReusedVectorIsNotStoredOverTheNewModels(t *testing.T) {
+	const room = "discord:1:10"
+	old, _ := newEngine(t, false)
+	seedLeaves(t, old, room, 0, 1, 24*time.Hour)
+	if _, err := old.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m := old.Models
+	m.Embed = "new-embed"
+	next := New(old.Store, old.LLM, m, old.Settings)
+	next.Replace(old)
+	if rep, err := next.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil || rep.LeafVectors != 1 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	pending, err := old.Store.PendingAtWidth([]string{room}, old.EmbedSpace(), false, 0, 0, old.Settings.Recipe.Version())
+	if err != nil || len(pending) != 1 {
+		t.Fatal(pending, err)
+	}
+	var rep IndexReport
+	if need, err := old.reuseLeaves(pending, old.EmbedSpace(), 0, &rep); !errors.Is(err, errRetired) || len(need) > 0 || rep.FromCache > 0 {
+		t.Fatalf("%v %+v %v", need, rep, err)
+	}
+	if _, err := next.Reload(); err != nil || len(next.Index().Leaves) != 1 {
+		t.Fatalf("%d pieces are searched, want 1 (%v)", len(next.Index().Leaves), err)
+	}
+}
+
+// A batch's results are written in one go. When the engine is replaced while they wait for the database, the next one applies
+// them: it knows which of them are still of use.
+func TestABatchIsNotAppliedByAReplacedEngine(t *testing.T) {
+	fastBatch(t)
+	e, _ := newEngine(t, false)
+	seedBatchRoom(t, e, batchRoom, 16, 0) // two pieces
+	fb := newFakeBatch(openai.BatchEmbed)
+	e.EmbedBatcher = fb
+	plan, _, err := e.PrepareBatch(context.Background(), batchRoom, BatchOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb.set(openai.BatchDone)
+	if err := e.WaitBatch(context.Background(), &plan, nil); err != nil {
+		t.Fatal(err)
+	}
+	next := New(e.Store, e.LLM, e.Models, e.Settings)
+	next.EmbedBatcher = fb
+	beforeApplyCommit = func() error { next.Replace(e); return nil }
+	t.Cleanup(func() { beforeApplyCommit = nil })
+	if a, err := e.ApplyBatch(context.Background(), &plan); !errors.Is(err, errRetired) || a.Saved != 0 {
+		t.Fatalf("%+v %v", a, err)
+	}
+	beforeApplyCommit = nil
+	if n := countLeaves(t, e, `leaf_vec IS NOT NULL`); n != 0 {
+		t.Fatalf("%d pieces have a vector", n)
+	}
+	again, ok, err := next.LoadBatchPlan(batchRoom)
+	if err != nil || !ok || again.SpentUSD != 0 {
+		t.Fatalf("%+v %v %v", again, ok, err)
+	}
+	if err := next.WaitBatch(context.Background(), &again, nil); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := next.ApplyBatch(context.Background(), &again); err != nil || a.Saved != 2 {
+		t.Fatalf("%+v %v", a, err)
 	}
 }
 

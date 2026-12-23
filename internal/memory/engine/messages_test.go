@@ -227,7 +227,7 @@ func TestMessageVectorsOffIsInvisible(t *testing.T) {
 	for i, p := range pend {
 		vecs[i] = store.MessageVector{ObservationID: p.ObservationID, Space: e.MessageSpace(), TextHash: p.TextHash, Vec: search.EncodeQuantizedRow(vecFor(p.Text))}
 	}
-	if n, err := e.Store.SaveMessageVectors(vecs); err != nil || n != seededEligible {
+	if n, err := e.Store.SaveMessageVectors(nil, vecs); err != nil || n != seededEligible {
 		t.Fatalf("%d %v", n, err)
 	}
 	if _, err := e.Reload(); err != nil || e.Index().HasMessageVectors() {

@@ -206,7 +206,7 @@ func syntheticRoot(root string) error {
 		return err
 	}
 	for _, l := range lv {
-		if err := st.SaveLeafVector(l.id, space, search.EncodeFloat16(gateVector(l.body))); err != nil {
+		if err := st.SaveLeafVector(nil, l.id, space, search.EncodeFloat16(gateVector(l.body))); err != nil {
 			return err
 		}
 	}

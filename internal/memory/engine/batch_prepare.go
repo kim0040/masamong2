@@ -59,6 +59,12 @@ func (e *Engine) PrepareBatch(ctx context.Context, room string, opts BatchOption
 	if progress == nil {
 		progress = func(string, int, int) {}
 	}
+	defer func() {
+		// nothing is built here, and the pass that ends the preparation may find nothing left to do
+		if indexChanged(rep) {
+			e.noteStored()
+		}
+	}()
 	if p, ok, err := e.LoadBatchPlan(room); err != nil || ok {
 		return done(p, err)
 	}
@@ -443,8 +449,9 @@ func (e *Engine) probeSummary(ctx context.Context, leaves []store.PendingLeaf, p
 	if logged == nil {
 		summary := normalizeSummary(res.Content, p.Body)
 		_ = e.Store.PutSummaryText(store.CacheKey(e.Models.Summary, "summary-text", p.Body), p.LeafID, p.Body, summary)
-		if e.Store.SaveSummary(p.LeafID, summary, nil, p.Body) == nil {
+		if e.Store.SaveSummary(e.wanted(e.EmbedSpace()), p.LeafID, summary, nil, p.Body) == nil {
 			plan.Summaries++
+			e.noteStored()
 		}
 	}
 	return leaves[1:], nil

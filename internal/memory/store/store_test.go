@@ -118,7 +118,7 @@ func TestSyncLeavesStableIDsAndChanges(t *testing.T) {
 	if len(p) != 2 {
 		t.Fatalf("pending %d", len(p))
 	}
-	if err := st.SaveLeafVector(p[0].LeafID, "space", []byte{0, 0}); err != nil {
+	if err := st.SaveLeafVector(nil, p[0].LeafID, "space", []byte{0, 0}); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = st.Pending([]string{"discord:1:2"}, "space", false, 0)

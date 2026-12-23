@@ -52,7 +52,7 @@ func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 	}
 	v := make([]float32, next.MsgVecs.Dims)
 	v[0] = 1
-	if n, err := e.Store.SaveMessageVectors([]store.MessageVector{{ObservationID: id, Space: e.MessageSpace(), TextHash: store.MessageTextHash(store.MessageText(label, content)), Vec: search.EncodeQuantizedRow(v)}}); err != nil || n != 1 {
+	if n, err := e.Store.SaveMessageVectors(nil, []store.MessageVector{{ObservationID: id, Space: e.MessageSpace(), TextHash: store.MessageTextHash(store.MessageText(label, content)), Vec: search.EncodeQuantizedRow(v)}}); err != nil || n != 1 {
 		t.Fatalf("%d %v", n, err)
 	}
 	info, err = e.Reload()

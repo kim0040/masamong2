@@ -248,7 +248,7 @@ func TestRebuildReusesUnchangedRows(t *testing.T) {
 	if err := e.Store.DB.DB.QueryRow(`SELECT leaf_id FROM memory_leaves WHERE summary_vec IS NOT NULL LIMIT 1`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Store.SaveSummary(id, "다른 요약", nil); err != nil {
+	if err := e.Store.SaveSummary(nil, id, "다른 요약", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Reload(); err != nil {

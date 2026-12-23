@@ -94,7 +94,7 @@ func TestPendingCountMatchesListAcrossUnicodeAndOverlappingLeaves(t *testing.T) 
 		t.Fatal("empty eligible fixture")
 	}
 	p := pending[0]
-	if _, err := st.SaveMessageVectors([]MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: search.EncodeQuantizedRow([]float32{1, 0})}}); err != nil {
+	if _, err := st.SaveMessageVectors(nil, []MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: search.EncodeQuantizedRow([]float32{1, 0})}}); err != nil {
 		t.Fatal(err)
 	}
 	check()
@@ -116,7 +116,7 @@ func TestMessageMetadataDoesNotLoadVectorBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range pending {
-		if _, err := st.SaveMessageVectors([]MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: search.EncodeQuantizedRow([]float32{1, 0})}}); err != nil {
+		if _, err := st.SaveMessageVectors(nil, []MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: search.EncodeQuantizedRow([]float32{1, 0})}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -151,7 +151,7 @@ func TestMessageVectorSnapshotKeepsMetadataAndBytesTogether(t *testing.T) {
 	changed := search.EncodeQuantizedRow([]float32{0, 1})
 	save := func(raw []byte) {
 		t.Helper()
-		if _, err := st.SaveMessageVectors([]MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: raw}}); err != nil {
+		if _, err := st.SaveMessageVectors(nil, []MessageVector{{ObservationID: p.ObservationID, Space: msgSpace, TextHash: p.TextHash, Vec: raw}}); err != nil {
 			t.Fatal(err)
 		}
 	}

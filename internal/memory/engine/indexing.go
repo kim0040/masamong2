@@ -530,30 +530,43 @@ func (e *Engine) syncLeaves(room string, tz *time.Location) (store.SyncStats, er
 // leaves that still need a paid embedding.
 func (e *Engine) reuseLeaves(pending []store.PendingLeaf, space string, leafDims int, rep *IndexReport) ([]store.PendingLeaf, error) {
 	var needEmbed []store.PendingLeaf
+	take := func(p store.PendingLeaf, vec []byte) error {
+		err := e.Store.SaveLeafVector(e.wanted(space), p.LeafID, space, vec, p.Body)
+		if err == nil {
+			rep.FromCache++ // counted at once: what follows may fail, and the piece has changed
+		}
+		return tooLateRetired(err)
+	}
 	for _, p := range pending {
 		if !p.NeedLeaf {
 			continue
 		}
 		if l, ok := e.Store.LeafWithBody(p.Body, space, p.LeafID); ok && !p.RefreshLeaf && reusableLeafWidth(l.LeafVec, leafDims) {
-			if err := e.Store.SaveLeafVector(p.LeafID, space, l.LeafVec, p.Body); err != nil {
+			if err := take(p, l.LeafVec); err != nil {
 				return needEmbed, err
 			}
 			if l.Summary != "" && len(l.SummaryVec) == len(l.LeafVec) {
-				if err := e.Store.SaveSummary(p.LeafID, l.Summary, l.SummaryVec, p.Body); err != nil {
-					return needEmbed, err
+				if err := e.Store.SaveSummary(e.wanted(space), p.LeafID, l.Summary, l.SummaryVec, p.Body); err != nil {
+					return needEmbed, tooLateRetired(err)
 				}
 			}
-			rep.FromCache++
 		} else if v, ok := e.cachedDocument(p.Body); ok && !p.RefreshLeaf && reusableLeafWidth(v, leafDims) {
-			if err := e.Store.SaveLeafVector(p.LeafID, space, v, p.Body); err != nil {
+			if err := take(p, v); err != nil {
 				return needEmbed, err
 			}
-			rep.FromCache++
 		} else {
 			needEmbed = append(needEmbed, p)
 		}
 	}
 	return needEmbed, nil
+}
+
+// tooLateRetired says of a refused write why it was refused: the engine was replaced.
+func tooLateRetired(err error) error {
+	if errors.Is(err, store.ErrTooLate) {
+		return errRetired
+	}
+	return err
 }
 
 // pendingLeafDims repairs non-MRL widths against a leaf result, or the most common stored width
@@ -770,17 +783,18 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 			}
 			b.add(res.CostUSD, 0.00002*float64(len(texts)))
 			e.spend("embed", res.CostUSD, 0.00002*float64(len(texts)))
-			if e.superseded(space) {
-				late.Store(true)
-				return
-			}
 			// stored on the leaf only: the cache keeps a vector once its leaf moves to another space
 			saved := 0
 			for i, p := range bt {
 				v := e.fitDims(res.Vectors[i])
 				e.observeLeafWidth(len(v))
 				search.Normalize(v)
-				if err := e.Store.SaveLeafVector(p.LeafID, space, search.EncodeFloat16(v), p.Body); err != nil {
+				err := e.Store.SaveLeafVector(e.wanted(space), p.LeafID, space, search.EncodeFloat16(v), p.Body)
+				if errors.Is(err, store.ErrTooLate) {
+					late.Store(true)
+					break
+				}
+				if err != nil {
 					storeFailed.Store(true) // the leaf stays pending and is embedded again on a later pass
 					continue
 				}
@@ -967,10 +981,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 					res, err := e.embedDocs(ctx, []string{summary}, 0.000003)
 					if err != nil {
 						failed.Store(true)
-						if e.superseded(space) {
-							return // the leaf may have a summary with a vector by now
-						}
-						if err := e.Store.SaveSummary(p.LeafID, summary, nil, p.Body); err != nil {
+						if err := e.Store.SaveSummary(e.wanted(space), p.LeafID, summary, nil, p.Body); err != nil && !errors.Is(err, store.ErrTooLate) {
 							storeFailed.Store(true)
 						}
 						return
@@ -985,11 +996,11 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 				summaryVecs[summary] = vec
 				vecMu.Unlock()
 			}
-			if e.superseded(space) {
+			switch err := e.Store.SaveSummary(e.wanted(space), p.LeafID, summary, vec, p.Body); {
+			case errors.Is(err, store.ErrTooLate):
 				late.Store(true) // the sentence itself is in the cache for the engine in use
 				return
-			}
-			if err := e.Store.SaveSummary(p.LeafID, summary, vec, p.Body); err != nil {
+			case err != nil:
 				storeFailed.Store(true)
 				return
 			}

@@ -310,13 +310,13 @@ func (s *Store) MessageVectorSpaces() (map[string]int, error) {
 }
 
 // SaveMessageVectors stores message vectors (search.EncodeQuantizedRow bytes), replacing a message's
-// earlier one. They go only to this table, never to the embedding cache. A vector is kept only
-// if its message still exists and still reads as the text it was made from: one edited, erased or
-// blocked while the embedding was in flight is dropped, so a slow embedding can never bring erased text
-// back. It returns how many were stored.
-func (s *Store) SaveMessageVectors(items []MessageVector) (int, error) {
+// earlier one, if they are still wanted (writeWanted). They go only to this table, never to the embedding
+// cache. A vector is kept only if its message still exists and still reads as the text it was made from:
+// one edited, erased or blocked while the embedding was in flight is dropped, so a slow embedding can never
+// bring erased text back. It returns how many were stored.
+func (s *Store) SaveMessageVectors(wanted func() bool, items []MessageVector) (int, error) {
 	saved := 0
-	err := s.DB.WithWriter(func(tx *sql.Tx) error {
+	err := s.writeWanted(wanted, func(tx *sql.Tx) error {
 		var err error
 		saved, err = s.saveMessageVectorsTx(tx, items)
 		return err
