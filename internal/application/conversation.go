@@ -137,6 +137,11 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 				// complete request the turn reader cleared, with its direct sources.
 				l.Text = req.content
 				req.used = true
+			} else if req != nil && req.picture != "" && l.RevisedAt.IsZero() && !strings.Contains(l.Text, req.picture) {
+				// A line of the window is the member's own words. What the picture showed was only in the
+				// request the bot answered: without it "that's wrong" is about a picture nobody remembers.
+				l.Text += " " + req.picture
+				req.used = true
 			}
 			context = append(context, l)
 		}
@@ -263,9 +268,9 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 			case "user":
 				requests[t.NativeID] = true
 				// a request the bot answered was said to it, however it was called
-				if len(t.DerivedFrom) > 0 {
+				if picture := describedPicture(t.Content); len(t.DerivedFrom) > 0 || picture != "" {
 					_, raw := byID[t.NativeID]
-					derived[t.NativeID] = &derivedRequest{content: t.Content, sources: t.SourceIDs, used: !raw}
+					derived[t.NativeID] = &derivedRequest{content: t.Content, sources: t.SourceIDs, used: !raw, picture: picture}
 				}
 				l, exists := byID[t.NativeID]
 				if !exists {
@@ -419,7 +424,26 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 type derivedRequest struct {
 	content string
 	sources []string
-	used    bool // this line got its words from the stored turn
+	picture string // the description of its pictures, in its brackets (describedPicture)
+	used    bool   // this line got words from the stored turn
+}
+
+// describedPicture is the description of a request's pictures as the turn wrote it behind the member's words
+// (visionState.tag, whichever language it was in), or "". A description holds no brackets of its own
+// (flatDescription), so it ends at the first closing one.
+func describedPicture(content string) string {
+	for _, tag := range lang.Available() {
+		open, _, _ := strings.Cut(lang.For(tag).VisionText().Described, "{description}")
+		if open == "" {
+			continue
+		}
+		if i := strings.LastIndex(content, open); i >= 0 {
+			if n := strings.IndexByte(content[i:], ']'); n > len(open) {
+				return content[i : i+n+1]
+			}
+		}
+	}
+	return ""
 }
 
 // postedFor maps the bot's posted messages among ids to the request their turn answered (the turn's own message),
