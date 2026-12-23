@@ -52,6 +52,7 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	}
 	defer done()
 	if s.turnRefused(ctx, in) {
+		s.noteHeldBack(in, time.Now())
 		return chat.Result{}, ErrChatBusy
 	}
 	if in.GuildID == "" {
@@ -83,7 +84,8 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	}
 	res, err := s.chatTurn(ctx, in)
 	if errors.Is(err, errTurnHeldBack) {
-		return res, ErrChatBusy // like a refusal above: nothing was read or spent, and the database may be what is busy
+		s.noteHeldBack(in, started) // like a refusal above: nothing was read or spent, and the database may be what is busy
+		return res, ErrChatBusy
 	}
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
 		return res, err

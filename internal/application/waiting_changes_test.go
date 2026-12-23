@@ -81,6 +81,19 @@ func wantTurns(t *testing.T, svc *application.Service, answered map[string]bool)
 	}
 }
 
+// wantHeldBack waits for the record of the one turn asked for in a channel, which a change held back: it says that, and
+// has no words.
+func wantHeldBack(t *testing.T, svc *application.Service, channel string) {
+	t.Helper()
+	var outcome, body string
+	testutil.WaitFor(t, 5*time.Second, "the turn's record", func() bool {
+		return svc.Store.Reader().QueryRow(`SELECT outcome, body FROM turn_log WHERE channel_id=?`, channel).Scan(&outcome, &body) == nil
+	})
+	if outcome != "limited" || !strings.Contains(body, `"held_back":true`) || strings.Contains(body, "question") {
+		t.Errorf("recorded as %q: %s", outcome, body)
+	}
+}
+
 func TestAChangeThatFailedHoldsBackItsRoomOnly(t *testing.T) {
 	t.Parallel()
 	svc, p := editSvc(t)
@@ -91,11 +104,26 @@ func TestAChangeThatFailedHoldsBackItsRoomOnly(t *testing.T) {
 	if p.sawSince(calls, "the old words") {
 		t.Error("the deleted words reached a model")
 	}
+	wantHeldBack(t, svc, "c")
 	allow()
 	if err := svc.MessagesDeleted("g", "c", []string{"secret"}); err != nil {
 		t.Fatal(err)
 	}
 	wantTurns(t, svc, map[string]bool{"c": true, "b": true})
+}
+
+// The person hears at once that there is no answer: the record waits for a busy database by itself.
+func TestAHeldBackTurnDoesNotWaitForItsRecord(t *testing.T) {
+	t.Parallel()
+	svc, _ := editSvc(t)
+	postLine(t, svc, "c", "secret", "the old words")
+	failDeletion(t, svc, "c", "secret")
+	release := holdWriter(t, svc)
+	if err := ask(svc, "c", "q"); !errors.Is(err, application.ErrChatBusy) {
+		t.Fatal(err)
+	}
+	release()
+	wantHeldBack(t, svc, "c")
 }
 
 // Direct messages are rooms like any other: spared by a change elsewhere, and closed by one of their own.
@@ -266,8 +294,7 @@ func applying(t *testing.T, svc *application.Service, channel string) (finish fu
 	}
 }
 
-// A person does not wait longer than three seconds for a change. The turn that gave up asked no model and is not in the
-// console's list: nothing was read, and the database can be what is slow.
+// A person does not wait longer than three seconds for a change. The turn that gave up asked no model.
 func TestATurnWaitsThreeSecondsAtMost(t *testing.T) {
 	t.Parallel()
 	svc, p := editSvc(t)
@@ -286,10 +313,7 @@ func TestATurnWaitsThreeSecondsAtMost(t *testing.T) {
 	if n := p.calls(); n != 0 {
 		t.Errorf("the refused turn asked a model %d times", n)
 	}
-	var recorded int
-	if err := svc.Store.Reader().QueryRow(`SELECT COUNT(*) FROM turn_log`).Scan(&recorded); err != nil || recorded != 0 {
-		t.Errorf("%d turns are recorded (%v), want none", recorded, err)
-	}
+	wantHeldBack(t, svc, "c")
 	finish()
 	testutil.WaitFor(t, 5*time.Second, "the change to be applied", func() bool { return !svc.Store.HasPendingEvents("source-change") })
 	if err := ask(svc, "c", "again"); err != nil {
