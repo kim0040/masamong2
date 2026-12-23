@@ -192,7 +192,7 @@ func (s *Service) recordChatTurn(ctx context.Context, in ChatInput, res *chat.Re
 	}
 	s.recordTurn(TurnRecord{ID: res.TurnID, GuildID: in.GuildID, ChannelID: in.ChannelID, SpeakerID: in.SpeakerID, Outcome: outcome, Tools: names, Hits: len(res.Hits),
 		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, ReadAsOf: in.readAsOf, Fragments: in.Fragments, Body: body,
-		Trigger: in.made.trigger, AnswerChars: answerChars(*res, outcome)})
+		Trigger: in.made.trigger, AnswerChars: answerChars(*res, outcome), FirstMS: res.Timing["first_send"]})
 }
 
 // chatTurn runs one turn's stages in order: wait for the channel (enterTurn), admit the turn (admitTurn),
@@ -204,7 +204,9 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
 		return chat.Result{}, errors.New("channel_id and message required")
 	}
+	waited := in.step("queue_wait")
 	release, queueWait, err := s.enterTurn(ctx, in)
+	waited()
 	if err != nil {
 		return chat.Result{}, err
 	}
@@ -237,7 +239,9 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	var images []chat.Image
 	if in.vision != nil {
 		// the pictures the bot was called with: fetched now, looked at by the answer model or described
+		looked := in.step("pictures")
 		images, t.visionCost, err = s.prepareVision(ctx, &in, t.doc, t.llm, t.voice.Pack)
+		looked()
 		if err != nil {
 			return chat.Result{CostUSD: t.visionCost}, err
 		}
@@ -246,6 +250,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		}
 	}
 	res, err := rt.Answer(ctx, s.turnRequest(in, t, images))
+	joinSteps(&res, in)
 	s.noteAnswer(ctx, &in, t, &res, queueWait)
 	if err != nil {
 		return res, err
@@ -261,7 +266,10 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if in.Deliver != nil {
 		s.delivering.Store(in.turnID, &d.rejected)
 		defer s.delivering.Delete(in.turnID)
+		sent := in.step("send")
 		said = deliverTurn(ctx, in, &res, &d)
+		sent()
+		joinSteps(&res, in)
 	}
 	noteOffer()
 	s.afterDelivery(in, t, said)

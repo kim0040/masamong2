@@ -21,6 +21,7 @@ import (
 type turnMade struct {
 	trigger string
 	with    map[string]any // nil when the turn ended before it had a persona
+	steps   []chat.Span    // what the turn did before and after the runtime made the answer (step)
 }
 
 // triggerScheduled is the trigger of a task's run (runTask); every other turn has turnTrigger's.
@@ -57,6 +58,8 @@ var addedColumnFill = map[string]string{
 	"turn_log.trigger_kind": `UPDATE turn_log SET trigger_kind='scheduled' WHERE body<>'{}' AND json_valid(body) AND json_extract(body, '$.scheduled') IS NOT NULL`,
 	"turn_log.answer_chars": `UPDATE turn_log SET answer_chars=LENGTH(json_extract(body, '$.answer'))
 		WHERE outcome='answered' AND body<>'{}' AND json_valid(body) AND COALESCE(json_extract(body, '$.answer'), '')<>''`,
+	"turn_log.first_ms": `UPDATE turn_log SET first_ms=json_extract(body, '$.timing_ms.first_send')
+		WHERE body<>'{}' AND json_valid(body) AND json_extract(body, '$.timing_ms.first_send')>0`,
 }
 
 // textMark tells two texts apart without repeating them.

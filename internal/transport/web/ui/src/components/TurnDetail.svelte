@@ -6,6 +6,8 @@
   import Status from './Status.svelte'
   import Button from './Button.svelte'
   import JsonView from './JsonView.svelte'
+  import TimingBars from './TimingBars.svelte'
+  import { timingOf, timingLabel } from '../lib/timing'
   import TurnMark from './TurnMark.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
@@ -33,10 +35,20 @@
     const head = v.mode === 'native' ? t('turns.vision.native', { n: v.images ?? 0 }) : v.mode === 'described' ? t('turns.vision.described', { n: v.images ?? 0, model: v.model ?? '' }) : t('turns.vision.skipped')
     return why ? `${head} · ${why}` : head
   }
-  // from the person's last message to the first words: the turn's own clock starts after the wait for more messages
-  const hold = $derived(Number(b.timing_ms?.hold ?? 0))
-  const firstWords = $derived(Number(b.timing_ms?.first_send ?? 0))
-  const tokens = (c: any) => `${num(c.prompt_tokens)} / ${num(c.completion_tokens)} / ${num(c.cached_tokens)}`
+  // where the time went, from the person's last message on
+  const time = $derived(timingOf(b, turn.latency_ms))
+  const timeLine = $derived.by(() => {
+    if (!time) return ''
+    const parts = time.first ? [t('timing.first', { ms: ms(time.first) })] : []
+    if (time.longest) parts.push(t('timing.longest', { step: timingLabel(time.longest.name, t, has, toolName), ms: ms(time.longest.end - time.longest.start) }))
+    if (time.waitedOn) parts.push(t(`timing.waited.${time.waitedOn}`))
+    return parts.join(' ')
+  })
+  const tokens = (c: any) => {
+    const cached = Number(c.cached_tokens ?? 0)
+    const line = t('turns.calls.tokens', { in: num(c.prompt_tokens), out: num(c.completion_tokens) })
+    return cached > 0 ? `${line} · ${t('turns.calls.cached', { n: num(cached), pct: Math.round((100 * cached) / Math.max(1, c.prompt_tokens)) })}` : line
+  }
   const tone = $derived(outcomeTone(turn.outcome))
   const labHref = $derived(`/lab?guild=${encodeURIComponent(turn.guild_id)}&channel=${encodeURIComponent(turn.channel_id)}&q=${encodeURIComponent(b.message ?? '')}`)
 </script>
@@ -55,6 +67,13 @@
   {#if b.body_free}<p class="small muted">{t(`turns.body_free.${b.body_free}`)}</p>{/if}
   {#if b.held_back}<p class="small">{t('turns.change_pending')}</p>{/if}
   {#if b.name_call?.decision}<p class="small">{t('turns.name_call_line', { decision: t(`turns.name_call.${b.name_call.decision}`) })}{#if b.name_call.tone} · {t(`turns.tone.${b.name_call.tone}`)}{/if}</p>{/if}
+
+  {#if time}
+    <details class="time">
+      <summary><span class="small">{timeLine}</span></summary>
+      <TimingBars {time} />
+    </details>
+  {/if}
 
   <ol class="tl">
     <li>
@@ -107,7 +126,7 @@
     {/if}
     <li>
       <span class="dot accent"><I.Bot size={14} aria-hidden="true" /></span>
-      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}{#if hold > 0 && firstWords > 0}<p class="xs muted">{t('turns.waited', { total: ms(hold + firstWords), hold: ms(hold) })}</p>{/if}<TurnMark {turn} {onmark} /></div>
+      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}<TurnMark {turn} {onmark} /></div>
     </li>
     {#if llm.length}
       <li>
@@ -118,7 +137,7 @@
             {#each llm as c}
               <li>
                 <div class="row small"><span class="chip">{t(`role.${c.role}`)}</span><span class="mono break">{c.model}</span>{#if c.upstream}<span class="chip mono" title={t('turns.calls.upstream_hint')}>{c.upstream}</span>{/if}{#if c.fallback}<span class="chip warn">{t('turns.calls.fallback')}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)} · {usd(c.cost_usd, 4)}</span></div>
-                <div class="row xs muted"><span class="num" title={t('turns.calls.tokens_hint')}>{t('turns.calls.tokens')} {tokens(c)}</span>{#if c.reasoning_tokens > 0}<span class="num" title={t('turns.calls.thinking_hint')}>{t('turns.calls.thinking', { n: num(c.reasoning_tokens) })}</span>{/if}{#if c.class === 'canceled'}<span class="chip">{t('turns.calls.given_up')}</span>{:else if c.class}<span class="chip err">{cls(c.class)}</span>{:else if c.finish_reason}<span>{c.finish_reason}</span>{/if}</div>
+                <div class="row xs muted"><span class="num" title={t('turns.calls.tokens_hint')}>{tokens(c)}</span>{#if c.reasoning_tokens > 0}<span class="num" title={t('turns.calls.thinking_hint')}>{t('turns.calls.thinking', { n: num(c.reasoning_tokens) })}</span>{/if}{#if c.class === 'canceled'}<span class="chip">{t('turns.calls.given_up')}</span>{:else if c.class}<span class="chip err">{cls(c.class)}</span>{:else if c.finish_reason}<span>{c.finish_reason}</span>{/if}</div>
               </li>
             {/each}
           </ul>
@@ -234,6 +253,13 @@
   h3 {
     font-size: var(--text-sm);
     padding-top: 4px;
+  }
+  .time summary {
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .time[open] summary {
+    margin-bottom: 6px;
   }
   .msg {
     white-space: pre-wrap;

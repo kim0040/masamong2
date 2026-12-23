@@ -32,6 +32,8 @@
   import { readPick, writePick, keepKnown, resolveChannel, browserStorage } from '../lib/labpick'
   import { useRooms } from '../lib/rooms.svelte'
   import PlanSimulator from '../components/PlanSimulator.svelte'
+  import TimingBars from '../components/TimingBars.svelte'
+  import { timingOf, type Timing } from '../lib/timing'
   import { personaOptionsFor } from '../lib/persona'
   import * as I from '../lib/icons'
 
@@ -44,7 +46,7 @@
   const reviews = resource<any>('lab.reviews', () => ({ limit: 300 }), { live: ['audit'] })
   const d = $derived(motionAllowed() ? 1 : 0)
 
-  type LabTurn = { id: number; side: 'A' | 'B'; kind: 'chat' | 'search'; ranking: string; q: string; speaker: string; answer?: string; evidence: any[]; tools?: any[]; plan?: any; retrieval?: any; timing?: Record<string, number>; cost?: number; rag?: string; error?: string; verdict?: string; pending: boolean; channel?: string; rooms?: string[] }
+  type LabTurn = { id: number; side: 'A' | 'B'; kind: 'chat' | 'search'; ranking: string; q: string; speaker: string; answer?: string; evidence: any[]; tools?: any[]; plan?: any; retrieval?: any; time?: Timing | null; ms?: number; cost?: number; rag?: string; error?: string; verdict?: string; pending: boolean; channel?: string; rooms?: string[] }
   let tab = $state(route.query.get('tab') ?? 'chat')
   let kind = $state<'chat' | 'search'>(route.query.get('persona') ? 'chat' : 'search')
   let channelKey = $state(route.query.get('guild') && route.query.get('channel') ? `${route.query.get('guild')}:${route.query.get('channel')}` : '')
@@ -134,7 +136,7 @@
           const r = await call('chat.respond', { guild_id: g, channel_id: c, message: q, speaker: x.speaker, ranking, detail: 'true', ...(persona ? { persona_ref: persona } : {}) })
           x.pending = false
           if (!r.ok) x.error = r.error?.message
-          else Object.assign(x, { answer: r.output.answer, evidence: r.output.evidence ?? [], tools: r.output.tools, plan: r.output.plan, retrieval: r.output.retrieval, timing: r.output.timing_ms, cost: r.output.cost_usd, rag: r.output.rag_state })
+          else Object.assign(x, { answer: r.output.answer, evidence: r.output.evidence ?? [], tools: r.output.tools, plan: r.output.plan, retrieval: r.output.retrieval, time: timingOf(r.output, r.output.total_ms), ms: r.output.total_ms, cost: r.output.cost_usd, rag: r.output.rag_state })
         } else {
           const input: any = { query: q, ranking, top_k: 8 }
           if (roomsSel.length) input.rooms = roomsSel
@@ -167,7 +169,6 @@
     } else toast('error', r.error?.message ?? '')
   }
   const totalCost = $derived(turns.reduce((a, x) => a + (x.cost ?? 0), 0))
-  const totalMs = (tm?: Record<string, number>) => Object.values(tm ?? {}).reduce((a, b) => a + b, 0)
 
   // batch re-search of the review set (free: search only, no model call)
   let batch = $state<{ q: string; a: number; b: number; topA?: string; topB?: string }[]>([])
@@ -291,7 +292,7 @@
                   <div class="meta xs">
                     {#if compare}<span class="chip accent">{tr.side}</span>{/if}
                     <span class="chip">{t(`lab.rank.${tr.ranking}`)}</span>
-                    {#if tr.pending}<Status tone="busy" label={t('lab.thinking')} size="sm" />{:else if tr.error}<Status tone="danger" label={t('common.failed')} size="sm" />{:else}<span class="muted num">{t('lab.hits_n', { n: tr.evidence.length })}{#if tr.kind === 'chat'}{' · '}{ms(totalMs(tr.timing))} · {usd(tr.cost)}{/if}</span>{/if}
+                    {#if tr.pending}<Status tone="busy" label={t('lab.thinking')} size="sm" />{:else if tr.error}<Status tone="danger" label={t('common.failed')} size="sm" />{:else}<span class="muted num">{t('lab.hits_n', { n: tr.evidence.length })}{#if tr.kind === 'chat'}{' · '}{ms(tr.ms)} · {usd(tr.cost)}{/if}</span>{/if}
                   </div>
                   {#if tr.pending}
                     <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -330,13 +331,7 @@
             {#key selected.id}
               <div class="stack" in:fade={{ duration: 160 * d }}>
                 <div class="row xs"><span class="chip">{selected.kind === 'chat' ? t('lab.kind.chat') : t('lab.kind.search')}</span><span class="chip">{t(`lab.rank.${selected.ranking}`)}</span>{#if selected.rag}<span class="chip">{stateLabel(selected.rag)}</span>{/if}</div>
-                {#if selected.timing}
-                  <div class="timing">
-                    {#each Object.entries(selected.timing) as [k, v]}
-                      <div class="tbar"><span class="xs muted">{t(`lab.timing.${k}`)}</span><span class="track"><span style:width="{Math.max(4, (100 * v) / Math.max(1, totalMs(selected.timing)))}%"></span></span><span class="xs num">{ms(v)}</span></div>
-                    {/each}
-                  </div>
-                {/if}
+                {#if selected.time}<div><TimingBars time={selected.time} /></div>{/if}
                 {#if selected.plan}
                   <div>
                     <div class="section-title">{t('lab.diag.plan')}</div>
@@ -715,36 +710,6 @@
   }
   .hint {
     padding: 0 var(--s-4) var(--s-3);
-  }
-  .timing {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .tbar {
-    display: grid;
-    grid-template-columns: 70px 1fr 64px;
-    align-items: center;
-    gap: 8px;
-  }
-  .track {
-    height: 6px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  .track span {
-    display: block;
-    height: 100%;
-    background: var(--chart-2);
-    border-radius: inherit;
-    animation: bar-in 500ms var(--ease) both;
-    transform-origin: left;
-  }
-  @keyframes bar-in {
-    from {
-      transform: scaleX(0);
-    }
   }
   .hit {
     padding: 10px 12px;

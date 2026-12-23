@@ -276,12 +276,15 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			}
 			ci.DraftRules = &v
 		}
+		began := time.Now()
 		out, err := s.ChatTurn(ctx, ci)
 		if err != nil {
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		res := map[string]any{"answer": out.Answer, "rag_state": out.RagState, "hits": len(out.Hits),
-			"intent": out.Intent, "retrieval": out.Retrieve, "timing_ms": out.Timing, "cost_usd": out.CostUSD, "tools": out.Tools}
+			"intent": out.Intent, "retrieval": out.Retrieve, "timing_ms": out.Timing, "cost_usd": out.CostUSD, "tools": out.Tools,
+			// the steps of timing_ms overlap: total_ms is what the turn took, and the spans say when each of them ran
+			"total_ms": int(time.Since(began).Milliseconds()), "spans": out.Spans, "waited_on": out.WaitedOn}
 		if boolVal(in, "detail") {
 			res["evidence"] = hitBrief(out.Hits)
 			res["plan"] = out.Plan

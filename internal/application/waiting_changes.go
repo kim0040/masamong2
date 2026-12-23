@@ -60,8 +60,9 @@ func (s *Service) awaitTurnChanges(ctx context.Context, in ChatInput, left *time
 	if s.Store == nil {
 		return nil
 	}
-	started := time.Now()
+	started, waited := time.Now(), in.step("change_wait")
 	ok := store.AwaitChanges(ctx, s.Store, *left, s.turnReads(in.GuildID, in.ChannelID))
+	waited()
 	*left = max(0, *left-time.Since(started))
 	switch {
 	case ok:

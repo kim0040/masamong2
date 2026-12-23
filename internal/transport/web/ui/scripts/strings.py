@@ -644,7 +644,18 @@ add("lab", {
     "batch_run": ("비교 실행", "Run comparison"), "batch_none": ("아직 비교를 실행하지 않았습니다.", "No comparison run yet."), "top_a": ("A 1순위", "A top hit"), "top_b": ("B 1순위", "B top hit"),
 })
 add("lab.rank", {"auto": ("자동", "Auto"), "hybrid": ("단어·의미 검색", "Lexical + vector"), "rerank": ("재정렬", "Rerank"), "heuristic": ("규칙 가산(실험)", "Heuristic (experimental)")})
-add("lab.timing", {"plan": ("판단", "Plan"), "tools": ("도구", "Tools"), "memory": ("기억 검색", "Memory"), "answer": ("답변", "Answer")})
+# the steps of a reply (internal/application turn_timing.go and internal/chat spans.go); a test holds that every one has a name
+add("timing", {
+    "hold": ("이어지는 메시지 기다림", "Waiting for more messages"), "hold_first": ("첫 메시지부터 기다린 시간", "Since the first of the messages"), "queue_wait": ("차례를 기다림", "Waiting for its turn"),
+    "change_wait": ("수정·삭제 반영을 기다림", "Waiting for an edit or deletion"), "name_call": ("부른 말인지 판단", "Was the bot called?"), "references": ("앞 대화 고르기", "Choosing earlier messages"),
+    "room_memory": ("방 기억 읽기", "Reading the room's memory"), "explicit_memory": ("기억 요청 확인", "Checking for a request to remember"), "pictures": ("사진 준비", "Preparing the pictures"),
+    "plan": ("판단", "Planning"), "planner": ("판단", "Planning"), "tool_loop": ("도구 고르기와 실행", "Choosing and running tools"), "tools": ("도구 실행", "Running tools"), "tool": ("도구: {tool}", "Tool: {tool}"),
+    "memory": ("기억 검색", "Memory search"), "answer": ("답변 쓰기", "Writing the answer"), "send": ("보내기", "Sending"), "first_send": ("첫 메시지까지", "Until the first message"), "post_send": ("보낸 뒤 정리", "Work after sending"),
+    "first": ("첫 메시지까지 {ms}.", "First message after {ms}."), "longest": ("가장 오래 걸린 단계: {step} {ms}.", "Longest step: {step}, {ms}."),
+    "waited.loop": ("답변은 도구 실행이 끝나기를 기다렸습니다.", "The answer waited for the tools."), "waited.planner": ("답변은 판단이 끝나기를 기다렸습니다.", "The answer waited for the plan."),
+    "overlap": ("겹친 막대는 동시에 진행한 단계입니다.", "Steps whose bars overlap ran at the same time."), "line": ("세로선은 첫 메시지가 보인 때입니다.", "The vertical line is when the first message appeared."),
+    "col.step": ("단계", "Step"), "col.start": ("시작", "Started after"), "col.took": ("걸린 시간", "Took"),
+})
 add("lab.verdict", {"good": ("좋음", "Good"), "bad": ("나쁨", "Bad"), "unsure": ("모르겠음", "Unsure")})
 add("memory", {
     "title": ("기억 탐색", "Memory"), "desc": ("봇이 기억하는 대화를 직접 검색하고 검색 근거 원문을 확인합니다.", "Search what the bot remembers and read the source text."),
@@ -781,7 +792,7 @@ add("turns", {
 # call ledgers, delivery and context choice shown with a turn (all body-free)
 add("turns", {
     "step.calls": ("모델 호출 {n}회", "{n} model calls"), "step.tool_calls": ("도구 호출 기록 {n}건", "{n} tool call records"), "step.delivery": ("Discord 전송", "Discord delivery"),
-    "calls.fallback": ("대체 모델", "stand-in model"), "calls.given_up": ("필요 없어 취소", "not needed, canceled"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
+    "calls.fallback": ("대체 모델", "stand-in model"), "calls.given_up": ("필요 없어 취소", "not needed, canceled"), "calls.tokens": ("토큰 입력 {in}, 출력 {out}", "tokens: {in} in, {out} out"), "calls.cached": ("입력 중 {n}개({pct}%)는 캐시", "{n} of the input ({pct}%) from the cache"),
     "calls.thinking": ("생각에 쓴 토큰 {n}", "thinking tokens {n}"),
     "calls.thinking_hint": ("모델이 답을 쓰기 전에 생각하는 데 쓴 토큰입니다. 보이지 않지만 시간과 비용이 듭니다. 공급자가 알려 줄 때만 나옵니다.", "Tokens the model spent thinking before it wrote the answer. You do not see them, but they take time and money. Shown only when the provider reports them."),
     "calls.upstream_hint": ("이 호출을 실제로 처리한 곳", "The host that really served this call"),
@@ -797,7 +808,6 @@ add("turns", {
     "body_free.off": ("이 방의 대화 기록이 '끔'이라 메시지와 답변은 저장하지 않았습니다. 시간·도구·비용·결과만 남아 있습니다.", "This room's conversation log is Off, so the message and answer were not stored. Only timing, tools, cost and outcome remain."),
     "body_free.body_free": ("예전 기록입니다. 그때는 봇에게 한 말이 아니면 메시지를 저장하지 않았습니다. 지금은 이 방의 기록 설정을 따릅니다.", "An older record: back then a message not said to the bot was not stored. Now it follows this room's log setting."),
     "no_text": ("내용 저장 안 함", "Text not kept"), "no_message": ("메시지 없음", "No message"),
-    "waited": ("마지막 메시지를 보낸 뒤 첫 답까지 {total}. 이어서 보내는 메시지를 기다린 {hold} 포함.", "The first words came {total} after the last message; {hold} of that was the wait for more messages."),
     "held_messages": ("이어서 보낸 메시지 {n}개를 모아 한 번에 답했습니다.", "{n} messages sent in a row were answered as one."),
     "change_pending": ("수정되거나 삭제된 메시지가 아직 데이터베이스에 반영되지 않아 답하지 않은 대화입니다. 이때 받은 메시지는 저장하지 않습니다.", "Not answered, because an edited or deleted message had not reached the database yet. The message received then is not stored."),
     "name_call_line": ("이름 호출 판단: {decision}", "Name-call check: {decision}"),
