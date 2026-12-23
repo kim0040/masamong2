@@ -232,6 +232,9 @@ func migrateAdmin(st *storage.Store) error {
 			if _, err := st.DB.Exec("ALTER TABLE " + c.table + " ADD COLUMN " + c.col + " " + def); err != nil {
 				return fmt.Errorf("admin tables: add %s.%s: %w", c.table, c.col, err)
 			}
+			if fill := addedColumnFill[c.table+"."+c.col]; fill != "" && st.IsSQLite() {
+				_, _ = st.DB.Exec(fill) // a value that cannot be told any more stays at its default
+			}
 		}
 	}
 	for _, q := range []string{`CREATE INDEX IF NOT EXISTS idx_turn_log_speaker ON turn_log(speaker_ref)`,

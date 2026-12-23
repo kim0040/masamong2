@@ -68,3 +68,61 @@ func TestStatsKeepTheLengthOfAnswers(t *testing.T) {
 		t.Fatalf("every turn is still counted: %d", n)
 	}
 }
+
+// The turns from before the two columns get what their details still tell, once, when the columns are added; everything
+// else about them stays as it was.
+func TestAddedTurnColumnsAreFilledFromTheDetails(t *testing.T) {
+	t.Parallel()
+	st := bareStore(t)
+	if err := migrateAdmin(st); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.DB.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`ALTER TABLE turn_log DROP COLUMN trigger_kind`)
+	exec(`ALTER TABLE turn_log DROP COLUMN answer_chars`)
+	rows := map[string]struct {
+		outcome, body, trigger string
+		chars                  int
+	}{
+		"answered":  {"answered", `{"message":"안녕","answer":"내일은 맑아요"}`, "", 7},
+		"scheduled": {"answered", `{"scheduled":{"reminder_id":"r1"},"answer":"정리했어요"}`, "scheduled", 5},
+		"failed":    {"error", `{"answer":"","error":"timeout"}`, "", 0},
+		"no-words":  {"answered", `{"body_free":"off"}`, "", 0}, // a room that keeps none
+		"blanked":   {"answered", `{}`, "", 0},                  // older than the details are kept
+		"broken":    {"answered", `not json`, "", 0},
+	}
+	for id, r := range rows {
+		exec(`INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, body) VALUES(?, '2026-12-01T00:00:00Z', '2026-12-01', 9, 'g', 'c', ?, ?)`, id, r.outcome, r.body)
+	}
+	check := func(when string) {
+		t.Helper()
+		for id, want := range rows {
+			var trigger, body string
+			var chars int
+			if err := st.DB.QueryRow(`SELECT trigger_kind, answer_chars, body FROM turn_log WHERE id=?`, id).Scan(&trigger, &chars, &body); err != nil {
+				t.Fatal(err)
+			}
+			if trigger != want.trigger || chars != want.chars || body != want.body {
+				t.Errorf("%s, %s: trigger %q, %d characters, detail %q; want %q, %d, %q", when, id, trigger, chars, body, want.trigger, want.chars, want.body)
+			}
+		}
+	}
+	if err := migrateAdmin(st); err != nil {
+		t.Fatal(err)
+	}
+	check("after the upgrade")
+	exec(`INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, body) VALUES('later', '2026-12-02T00:00:00Z', '2026-12-02', 9, 'g', 'c', 'answered', '{"answer":"긴 답"}')`)
+	if err := migrateAdmin(st); err != nil { // every later start
+		t.Fatal(err)
+	}
+	check("after another start")
+	var chars int
+	if err := st.DB.QueryRow(`SELECT answer_chars FROM turn_log WHERE id='later'`).Scan(&chars); err != nil || chars != 0 {
+		t.Fatalf("the details are read once, not at every start: %d, %v", chars, err)
+	}
+}

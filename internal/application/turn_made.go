@@ -51,6 +51,14 @@ func madeWith(revision int, doc config.Document, pack *lang.Pack, personaRef, pe
 	return map[string]any{"version": Version, "config": revision, "pack": pack.Tag + ":" + packHash(pack), "persona": personaRef + ":" + textMark(persona), "effort": effort}
 }
 
+// addedColumnFill is what a new column can still be told from the records there are, once, when it is added: the turns
+// of the last month have their detail. Only the new column is written.
+var addedColumnFill = map[string]string{
+	"turn_log.trigger_kind": `UPDATE turn_log SET trigger_kind='scheduled' WHERE body<>'{}' AND json_valid(body) AND json_extract(body, '$.scheduled') IS NOT NULL`,
+	"turn_log.answer_chars": `UPDATE turn_log SET answer_chars=LENGTH(json_extract(body, '$.answer'))
+		WHERE outcome='answered' AND body<>'{}' AND json_valid(body) AND COALESCE(json_extract(body, '$.answer'), '')<>''`,
+}
+
 // textMark tells two texts apart without repeating them.
 func textMark(text string) string {
 	sum := sha256.Sum256([]byte(text))
