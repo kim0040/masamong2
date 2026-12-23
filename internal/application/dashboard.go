@@ -81,7 +81,7 @@ func (s *Service) readDashboard(ctx context.Context, req action.Request, db *sto
 	lap.mark("ping_discord")
 
 	d.today = s.Clock.Now().In(s.instanceZone()).Format("2006-01-02")
-	if rows, err := db.DB.Query(`SELECT outcome, COUNT(*) FROM turn_log WHERE lab=0 AND day=? GROUP BY outcome`, d.today); err != nil {
+	if rows, err := db.Reader().Query(`SELECT outcome, COUNT(*) FROM turn_log WHERE lab=0 AND day=? GROUP BY outcome`, d.today); err != nil {
 		readFailed("turns", err)
 	} else {
 		for rows.Next() {
@@ -99,14 +99,14 @@ func (s *Service) readDashboard(ctx context.Context, req action.Request, db *sto
 	// the third result only says whether a memory engine exists to count spend: without one nothing was spent
 	d.byKind, d.spent, _ = s.monthSpend()
 	spendDay := s.Clock.Now().UTC().Format("2006-01-02") // memory_spend days are UTC (store.AddSpend)
-	if err := db.DB.QueryRow(`SELECT COALESCE(SUM(usd),0) FROM memory_spend WHERE day=?`, spendDay).Scan(&d.spentToday); err != nil {
+	if err := db.Reader().QueryRow(`SELECT COALESCE(SUM(usd),0) FROM memory_spend WHERE day=?`, spendDay).Scan(&d.spentToday); err != nil {
 		readFailed("spend", err)
 	}
 	d.spentToday = s.spendAfterResetDay(spendDay, d.spentToday)
 	d.budget = parseUSD(s.Doc().Limits.MonthlyBudgetUSD, 0)
 	lap.mark("turns_spend")
 
-	if rows, err := db.DB.Query(`SELECT id, type, status, checkpoint, updated_at FROM jobs WHERE status IN ('pending','retry_wait','running','leased','paused','failed') ORDER BY updated_at DESC LIMIT 20`); err != nil {
+	if rows, err := db.Reader().Query(`SELECT id, type, status, checkpoint, updated_at FROM jobs WHERE status IN ('pending','retry_wait','running','leased','paused','failed') ORDER BY updated_at DESC LIMIT 20`); err != nil {
 		readFailed("jobs", err)
 	} else {
 		for rows.Next() {
@@ -127,7 +127,7 @@ func (s *Service) readDashboard(ctx context.Context, req action.Request, db *sto
 	}
 	if s.toolUsage() != nil {
 		day, _ := s.toolDay()
-		if rows, err := db.DB.Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope='all' ORDER BY n DESC LIMIT 6`, day); err != nil {
+		if rows, err := db.Reader().Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope='all' ORDER BY n DESC LIMIT 6`, day); err != nil {
 			readFailed("tools", err)
 		} else {
 			for rows.Next() {
@@ -272,7 +272,7 @@ func (s *Service) checklist(db *storage.Store, memCounts map[string]int) []map[s
 	num := func(q string, args ...any) int {
 		var n int
 		// a failed count leaves the item unchecked; the dashboard's own reads report a broken database
-		_ = db.DB.QueryRow(q, args...).Scan(&n)
+		_ = db.Reader().QueryRow(q, args...).Scan(&n)
 		return n
 	}
 	llmReady := false

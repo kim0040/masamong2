@@ -175,7 +175,7 @@ func (s *Service) namesUnanswered(g, c string) (n int, err error) {
 		return 0, err
 	}
 	since := s.Clock.Now().UTC().AddDate(0, 0, -whyNameDays).Format(time.RFC3339)
-	err = db.DB.QueryRow(`SELECT COUNT(*) FROM conversation_log WHERE guild_id=? AND channel_id=? AND created_at>=? AND kind=? AND decision=?`,
+	err = db.Reader().QueryRow(`SELECT COUNT(*) FROM conversation_log WHERE guild_id=? AND channel_id=? AND created_at>=? AND kind=? AND decision=?`,
 		g, c, since, convNameCall, convNameOff).Scan(&n)
 	return n, err
 }
