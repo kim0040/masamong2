@@ -1,5 +1,5 @@
 # The test gate. It runs in two sizes so a push gets a quick answer:
-#   push / pull request -> the quick gate: go vet + go test (+ noweb), the sandbox-vs-Go parity check (make parity),
+#   push / pull request -> the quick gate: go vet + go test (+ the packages the noweb tag changes), the sandbox-vs-Go parity check (make parity),
 #                          and the console check only when the console or its strings changed, the license audit
 #                          only when dependencies changed.
 #                          Windows and macOS verification run on every push/PR; a newer push cancels the older run.
@@ -10,6 +10,7 @@ name: ci
 on:
   # docs-only changes skip the gate: the wiki workflow runs doccheck on docs/** and the READMEs
   push:
+    branches: ["**"] # not tags: a tag's gate is the one inside release.yml
     paths-ignore: ["docs/**", "**.md"]
   pull_request:
     paths-ignore: ["docs/**", "**.md"]
@@ -20,7 +21,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  # called from release.yml, github.workflow is that workflow: its gate and a run of this file never cancel each other
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 env:
   # push/PR to a branch is the quick gate; anything else (schedule, manual, release tag) is the full one
@@ -64,7 +66,9 @@ jobs:
       - name: noweb build
         run: |
           go vet -tags noweb ./cmd/... ./internal/transport/web/...
-          go test -tags noweb ./... -count=1 -timeout 30m
+          # only these packages are built differently with the tag; the full gate runs the whole suite with it
+          if [ "$FULL" = true ]; then set -- ./...; else set -- ./cmd/... ./internal/cli/... ./internal/transport/web/...; fi
+          go test -tags noweb "$@" -count=1 -timeout 30m
           go build -tags noweb -o /dev/null ./cmd/masamong
           go build -tags noweb -o /dev/null ./cmd/masamongd
       - name: every release platform builds
