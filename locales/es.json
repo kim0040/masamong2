@@ -1090,6 +1090,7 @@
   "reminders.too_far": "No se pueden crear recordatorios con más de un año de antelación.",
   "reminders.confirm_title": "¿Fijar este recordatorio?",
   "reminders.pick_time": "¿A qué hora te refieres? Elige una.",
+  "reminders.owner_only": "Solo {name} puede usar estos botones.",
   "reminders.field.when": "Cuándo",
   "reminders.field.where": "Dónde",
   "reminders.approx_time": "No se indicó una hora exacta, así que se eligió esta. Pídemelo otra vez con una hora si no es correcta.",

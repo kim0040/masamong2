@@ -1041,7 +1041,7 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 	parts := strings.Split(data.CustomID, ":")
 	ictx := InvokeContext{ChannelID: i.ChannelID, GuildID: i.GuildID, UserID: actorID(i.Interaction), Locale: localeOf(i.Interaction),
 		Manager: interactionManager(i.Interaction), UserName: interactionName(i.Interaction)}
-	ictx.Private = true // button answers are ephemeral (polls set their own visibility below)
+	ictx.Private = true // button answers are ephemeral (polls and decisions set their own visibility below)
 	if parts[0] == "fb" {
 		g.handleRateComponent(s, i, parts)
 		return
@@ -1079,15 +1079,22 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 		return
 	}
 	parts, ictx = dmButtonGuild(parts, ictx) // a personal card's button pressed in a DM (private_cards.go)
+	decides := decisionButton(parts)
+	ictx.Private = !decides || !roomSees(i)
 	req, ok := featureButton(parts, ictx, "dc:"+i.ID)
 	if !ok {
 		return
 	}
-	// feature buttons may call a model (a fortune): acknowledge now, answer privately when done
+	// feature buttons may call a model (a fortune): acknowledge now, answer privately when done. A decision is
+	// shown on the card itself (card_press.go).
+	ack := &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral}}
+	if decides {
+		ack = &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredMessageUpdate}
+	}
 	ackCtx, cancelAck := context.WithTimeout(g.runCtx(), 2500*time.Millisecond)
 	defer cancelAck()
-	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral}}, discordgo.WithContext(ackCtx)); err != nil {
+	if err := s.InteractionRespond(i.Interaction, ack, discordgo.WithContext(ackCtx)); err != nil {
 		g.log.Warn("discord: button ack failed", "err", err)
 		return
 	}
@@ -1096,12 +1103,16 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 		defer cancel()
 		res := g.svc.Execute(ctx, req)
 		r := g.renderInvoked(res, Command{Name: parts[0], Action: req.Action}, ictx)
+		final, cancelFinal := g.finalContext(base)
+		defer cancelFinal()
+		if decides {
+			g.showDecision(final, s, i, res, r, ictx)
+			return
+		}
 		edit := &discordgo.WebhookEdit{Embeds: ptrEmbeds(r.Embeds()), AllowedMentions: noMentions}
 		if r.Components != nil {
 			edit.Components = dmRefresh(r.Components, i.GuildID, ictx) // a DM press keeps the server (private_cards.go)
 		}
-		final, cancelFinal := g.finalContext(base)
-		defer cancelFinal()
 		if _, err := s.InteractionResponseEdit(i.Interaction, edit, discordgo.WithContext(final)); err != nil {
 			g.log.Warn("discord: button response failed", "err", err)
 		}
@@ -1337,6 +1348,9 @@ func featureButton(parts []string, ictx InvokeContext, requestID string) (action
 		case "join":
 			act, in = "reminders.propose", map[string]any{"offer_id": parts[2]}
 		}
+		if len(parts) == 4 && parts[3] == "list" {
+			in["list"] = true
+		}
 	default:
 		if b, ok := extraButtons[parts[0]]; ok {
 			act, in, ok = b(parts)
@@ -1348,7 +1362,7 @@ func featureButton(parts []string, ictx InvokeContext, requestID string) (action
 		}
 	}
 	return action.Request{RequestID: requestID, Action: act, Input: mustJSON(in), Locale: ictx.Locale,
-		Invoker: &action.Invoker{Via: "command", GuildID: ictx.GuildID, ChannelID: ictx.ChannelID, UserID: ictx.UserID, Private: ictx.GuildID == "", Name: ictx.UserName}}, true
+		Invoker: &action.Invoker{Via: "command", GuildID: ictx.GuildID, ChannelID: ictx.ChannelID, UserID: ictx.UserID, Private: ictx.Private || ictx.GuildID == "", Name: ictx.UserName}}, true
 }
 
 // extraButtons are the feature button families (feature -> parser); the parsers live next to their

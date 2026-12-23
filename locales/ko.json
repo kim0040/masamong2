@@ -1092,6 +1092,7 @@
   "reminders.too_far": "1년보다 먼 일정은 예약할 수 없어요.",
   "reminders.confirm_title": "이 알림을 예약할까요?",
   "reminders.pick_time": "어느 시간인가요? 눌러서 고르세요.",
+  "reminders.owner_only": "버튼은 {name}님만 누를 수 있어요.",
   "reminders.field.when": "언제",
   "reminders.field.where": "받을 곳",
   "reminders.approx_time": "시각을 말하지 않으셔서 이 시각으로 잡았어요. 다른 시각이 좋으면 시각을 넣어 다시 말해 주세요.",

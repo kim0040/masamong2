@@ -209,7 +209,7 @@ func (s *Service) whenText(locale string, t time.Time, loc *time.Location) strin
 
 func (s *Service) remindersPropose(req action.Request) action.Result {
 	in := inputMap(req)
-	userID, private, ok := fortuneInvoker(req)
+	userID, _, ok := fortuneInvoker(req)
 	title := s.msg(req, "reminders.title")
 	if !ok {
 		return action.Fail(req, errcode.InvalidInput, "reminders.discord_only", s.msg(req, "reminders.discord_only"), nil)
@@ -232,8 +232,8 @@ func (s *Service) remindersPropose(req action.Request) action.Result {
 	vague := false // nothing was said about what to remind: the conversation it came from may say
 	r := reminder{ID: newID("rm_"), OwnerID: userID, OwnerName: clip(req.Invoker.Name, 80), GuildID: req.Invoker.GuildID, ChannelID: req.Invoker.ChannelID,
 		Timezone: loc.String(), Locale: req.Locale, Status: reminderProposed, Version: 1}
-	if private {
-		r.GuildID, r.ChannelID = "", "" // asked in DMs: it can only go back there
+	if r.GuildID == "" {
+		r.ChannelID = "" // asked in DMs: it can only go back there
 	}
 	if offerID := strVal(in, "offer_id", ""); offerID != "" {
 		o, ok := s.reminderOffer(offerID)
@@ -312,14 +312,14 @@ func (s *Service) remindersPropose(req action.Request) action.Result {
 	}
 	if r.Kind == reminderKindTask {
 		// a task stands on its own (it runs with no conversation): no lines are kept with it
-		return s.taskProposed(req, r, private, now)
+		return s.taskProposed(req, r, now)
 	}
 	s.keepReminderContext(req, in, r.ID, vague)
 	out := map[string]any{"status": reminderProposed, "reminder": r}
 	if r.Repeat != nil {
 		out["repeat_text"] = s.repeatText(req.Locale, s.ruleAt(r, 0), r)
 	}
-	return action.WithCard(action.OK(req, out), s.proposalCard(req, r, private))
+	return action.WithCard(action.OK(req, out), s.proposalCard(req, r))
 }
 
 func (s *Service) activeReminders(userID string) int {
@@ -364,10 +364,11 @@ func (s *Service) saveReminder(r reminder, insert bool, expectedVersion int, exp
 	})
 }
 
-// proposalCard asks the person to pick a time (when the words allow two) and where the reminder goes.
-func (s *Service) proposalCard(req action.Request, r reminder, private bool) action.Card {
+// proposalCard asks the person to pick a time (when the words allow two) and where the reminder goes. A card the
+// whole room sees says whose it is.
+func (s *Service) proposalCard(req action.Request, r reminder) action.Card {
 	loc := s.reminderLoc(r)
-	card := action.Card{Title: s.msg(req, "reminders.confirm_title"), Text: r.Content, Tone: "neutral", Ephemeral: true}
+	card := action.Card{Title: s.msg(req, "reminders.confirm_title"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardNext}
 	if len(r.Candidates) > 1 {
 		card.Footer = s.msg(req, "reminders.pick_time")
 		for i, c := range r.Candidates {
@@ -390,11 +391,14 @@ func (s *Service) proposalCard(req action.Request, r reminder, private bool) act
 			card.Footer = s.msg(req, "reminders.approx_time")
 		}
 		card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:dm:" + r.ID, Label: s.msg(req, "reminders.button.dm"), Style: "primary"})
-		if !private && r.ChannelID != "" {
+		if r.ChannelID != "" {
 			card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:here:" + r.ID, Label: s.msg(req, "reminders.button.here"), Style: "secondary"})
 		}
 	}
 	card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:cancel:" + r.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"})
+	if inv := req.Invoker; inv != nil && inv.GuildID != "" && !inv.Private && r.OwnerName != "" {
+		card.Footer = strings.TrimSpace(card.Footer + "\n" + s.msg(req, "reminders.owner_only", "name", r.OwnerName))
+	}
 	return card
 }
 
@@ -409,21 +413,38 @@ func (s *Service) proposalCard(req action.Request, r reminder, private bool) act
 // {op: reschedule, id, text}            new time words: proposed again, confirmed again
 // {op: pause, id} · {op: resume, id}    a repeating reminder: stop firing / start again from now
 // {op: list}                            my reminders that are still to come
-// cancel, pause and resume on a repeating reminder apply to the whole series.
+// cancel, pause and resume on a repeating reminder apply to the whole series; with list: true (a button of the list
+// card) their answer is the list as it is now, under a line saying what was done.
 // Console:
 // {op: list, guild_id?, channel_id?, user_id?, status?}
 // {op: cancel, id} · {op: pause, id} · {op: resume, id}
 func (s *Service) remindersUpdate(req action.Request) action.Result {
 	in := inputMap(req)
 	op := strVal(in, "op", "list")
-	userID, private, fromDiscord := fortuneInvoker(req)
+	userID, _, fromDiscord := fortuneInvoker(req)
 	if !fromDiscord {
 		return s.remindersConsole(req, in, op)
 	}
-	title := s.msg(req, "reminders.title")
 	if op == "list" {
 		return s.myReminders(req, userID)
 	}
+	res := s.changeReminder(req, in, op, userID)
+	if done, ok := res.Output["card"].(action.Card); ok && res.OK && boolVal(in, "list") {
+		if list, ok := s.myReminders(req, userID).Output["card"].(action.Card); ok {
+			line := done.Text
+			if done.Pressed == action.CardDone {
+				line = strings.TrimSuffix(done.Title, ".") + " · " + clip(done.Text, 160)
+			}
+			list.Text, list.Pressed = strings.TrimSpace(line+"\n"+list.Text), action.CardDone
+			res.Output["card"] = list
+		}
+	}
+	return res
+}
+
+// changeReminder does what a button or a command says about one of the person's own reminders.
+func (s *Service) changeReminder(req action.Request, in map[string]any, op, userID string) action.Result {
+	title := s.msg(req, "reminders.title")
 	if (op == "pick" || op == "confirm" || op == "reschedule") && req.Invoker.Via != "command" {
 		// agreeing to a time is the person's own press of a button (or a command): a model in a chat turn
 		// that read the proposal's id must not set the reminder for them
@@ -466,7 +487,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 			s.Log.Error("reminders: proposal update failed", "err", err)
 			return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
 		}
-		return action.WithCard(action.OK(req, map[string]any{"status": reminderProposed, "reminder": r}), s.proposalCard(req, r, private || r.ChannelID == ""))
+		return action.WithCard(action.OK(req, map[string]any{"status": reminderProposed, "reminder": r}), s.proposalCard(req, r))
 	case "confirm":
 		dest := strVal(in, "destination", "dm")
 		if r.Status != reminderProposed || len(r.Candidates) != 1 || (dest != "dm" && dest != "channel") || (dest == "channel" && r.ChannelID == "") {
@@ -488,7 +509,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 			out["repeat_text"] = text
 		}
 		return action.WithCard(action.OK(req, out), action.Card{
-			Title: s.msg(req, "reminders.set_title"), Text: r.Content, Ephemeral: true, Fields: fields,
+			Title: s.msg(req, "reminders.set_title"), Text: r.Content, Ephemeral: true, Fields: fields, Pressed: action.CardDone,
 			Buttons: []action.CardButton{{ID: "remind:cancel:" + r.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"}},
 		})
 	case "cancel":
@@ -499,7 +520,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 			return s.reminderStateCard(req, r)
 		}
 		return action.WithCard(action.OK(req, map[string]any{"status": reminderCancelled, "name": r.Content, "changed": true}),
-			action.Card{Title: s.msg(req, "reminders.cancelled"), Text: r.Content, Tone: "neutral", Ephemeral: true})
+			action.Card{Title: s.msg(req, "reminders.cancelled"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardDone})
 	case "pause":
 		if r.Repeat == nil {
 			return action.WithCard(action.OK(req, map[string]any{"status": "not_repeating"}),
@@ -509,7 +530,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 			return s.reminderStateCard(req, r)
 		}
 		return action.WithCard(action.OK(req, map[string]any{"status": reminderPaused, "name": r.Content, "changed": true}),
-			action.Card{Title: s.msg(req, "reminders.paused"), Text: r.Content, Tone: "neutral", Ephemeral: true,
+			action.Card{Title: s.msg(req, "reminders.paused"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardDone,
 				Buttons: []action.CardButton{{ID: "remind:resume:" + r.ID, Label: s.msg(req, "reminders.button.resume"), Style: "primary"}}})
 	case "resume":
 		if r.Repeat == nil || r.Status != reminderPaused {
@@ -518,7 +539,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 		switch next, state := s.resumeReminder(r); state {
 		case "ok":
 			return action.WithCard(action.OK(req, map[string]any{"status": reminderScheduled, "name": r.Content, "changed": true, "next": s.whenText(req.Locale, next, loc)}),
-				action.Card{Title: s.msg(req, "reminders.resumed"), Text: r.Content, Tone: "neutral", Ephemeral: true,
+				action.Card{Title: s.msg(req, "reminders.resumed"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardDone,
 					Fields: []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.whenText(req.Locale, next, loc), Inline: true}}})
 		case "over":
 			return action.WithCard(action.OK(req, map[string]any{"status": "series_over"}),
@@ -556,7 +577,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 			s.Log.Error("reminders: reschedule save failed", "err", err)
 			return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
 		}
-		return action.WithCard(action.OK(req, map[string]any{"status": reminderProposed, "reminder": r}), s.proposalCard(req, r, private || r.ChannelID == ""))
+		return action.WithCard(action.OK(req, map[string]any{"status": reminderProposed, "reminder": r}), s.proposalCard(req, r))
 	}
 	return action.Fail(req, errcode.InvalidInput, "generic.error", s.msg(req, "generic.error"), nil)
 }
@@ -629,8 +650,11 @@ func (s *Service) cancelReminder(r reminder) bool {
 
 // reminderStateCard answers a press on a reminder that has moved on (already set, sent, cancelled).
 func (s *Service) reminderStateCard(req action.Request, r reminder) action.Result {
-	return action.WithCard(action.OK(req, map[string]any{"status": r.Status, "reminder": r}),
-		action.Card{Title: s.msg(req, "reminders.title"), Text: s.msg(req, "reminders.state."+r.Status), Tone: "neutral", Ephemeral: true})
+	card := action.Card{Title: s.msg(req, "reminders.state."+r.Status), Text: r.Content, Tone: "neutral", Ephemeral: true}
+	if r.Status != reminderProposed { // one that still waits keeps its buttons
+		card.Pressed = action.CardDone
+	}
+	return action.WithCard(action.OK(req, map[string]any{"status": r.Status, "reminder": r}), card)
 }
 
 func (s *Service) myReminders(req action.Request, userID string) action.Result {
@@ -661,14 +685,14 @@ func (s *Service) myReminders(req action.Request, userID string) action.Result {
 		}
 		card.Fields = append(card.Fields, action.CardField{Name: when, Value: value})
 		if i < 5 {
-			card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:cancel:" + r.ID,
+			card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:cancel:" + r.ID + ":list",
 				Label: s.msg(req, "reminders.button.cancel_n", "n", i+1), Style: "secondary"})
 			if r.Repeat != nil && r.Status != reminderProposed {
 				id, key := "remind:pause:"+r.ID, "reminders.button.pause_n"
 				if r.Status == reminderPaused {
 					id, key = "remind:resume:"+r.ID, "reminders.button.resume_n"
 				}
-				card.Buttons = append(card.Buttons, action.CardButton{ID: id, Label: s.msg(req, key, "n", i+1), Style: "secondary"})
+				card.Buttons = append(card.Buttons, action.CardButton{ID: id + ":list", Label: s.msg(req, key, "n", i+1), Style: "secondary"})
 			}
 		}
 	}

@@ -1091,6 +1091,7 @@
   "reminders.too_far": "1年以上先のリマインダーは設定できません。",
   "reminders.confirm_title": "このリマインダーを設定しますか？",
   "reminders.pick_time": "どの時刻のことですか？1つ選んでください。",
+  "reminders.owner_only": "ボタンを押せるのは{name}さんだけです。",
   "reminders.field.when": "いつ",
   "reminders.field.where": "どこで",
   "reminders.approx_time": "時刻が指定されなかったため、この時刻を選びました。違う場合は時刻を添えてもう一度頼んでください。",

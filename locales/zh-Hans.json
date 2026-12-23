@@ -1090,6 +1090,7 @@
   "reminders.too_far": "无法设置一年以后的提醒。",
   "reminders.confirm_title": "设置这个提醒？",
   "reminders.pick_time": "你指的是哪个时间？请选一个。",
+  "reminders.owner_only": "只有 {name} 可以使用这些按钮。",
   "reminders.field.when": "时间",
   "reminders.field.where": "位置",
   "reminders.approx_time": "没有给出具体时刻，因此选了这个时间。如果不正确，请带上时间再问一次。",

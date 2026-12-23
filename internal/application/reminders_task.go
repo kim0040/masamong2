@@ -72,13 +72,13 @@ func (s *Service) activeTasks(userID string) int {
 
 // taskProposed sets a task saved as proposed: at once when its time is clear, else it waits for the
 // person to pick one of the times on the card. A chat answer gets no card; it says what was set.
-func (s *Service) taskProposed(req action.Request, r reminder, private bool, now time.Time) action.Result {
+func (s *Service) taskProposed(req action.Request, r reminder, now time.Time) action.Result {
 	if len(r.Candidates) != 1 {
 		out := map[string]any{"status": reminderProposed, "kind": reminderKindTask, "reminder": r, "needs": "pick_time"}
-		return action.WithCard(action.OK(req, out), s.proposalCard(req, r, private))
+		return action.WithCard(action.OK(req, out), s.proposalCard(req, r))
 	}
 	dest := "channel"
-	if private || r.GuildID == "" || r.ChannelID == "" {
+	if r.GuildID == "" || r.ChannelID == "" {
 		dest = "dm" // asked in DMs: it goes back there
 	}
 	set, first, refused := s.setReminder(req, r, dest, now)

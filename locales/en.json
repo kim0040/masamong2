@@ -1090,6 +1090,7 @@
   "reminders.too_far": "Reminders more than a year ahead are not possible.",
   "reminders.confirm_title": "Set this reminder?",
   "reminders.pick_time": "Which time do you mean? Pick one.",
+  "reminders.owner_only": "Only {name} can use these buttons.",
   "reminders.field.when": "When",
   "reminders.field.where": "Where",
   "reminders.approx_time": "No clock time was given, so this time was chosen. Ask again with a time if it is wrong.",
