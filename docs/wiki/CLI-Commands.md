@@ -43,15 +43,16 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 
 | Command | What it does |
 |---|---|
-| `masamong open` | Start (or reuse) the daemon and open the console in a browser. If the service is already starting, it waits until the console answers (up to 10 minutes) |
-| `masamong start` | Start the daemon only (for servers). It waits for the console like `open` |
+| `masamong open` | Start (or reuse) the daemon and open the console in a browser. If the service is already starting, it waits until the console answers (up to 10 minutes). On a server reached over SSH it also gives the `masamong connect` command for your own computer |
+| `masamong setup` | First setup without the console; it says which language, time zone and disaster alerts it chose. Without options: English, UTC and disaster alerts off. For example `masamong --locale ko setup --timezone Asia/Seoul --instance name` |
+| `masamong start` | Start the daemon only (for servers). It waits for the console like `open`. When another program holds the configured port it says so, with the port it took instead (`open` and `status` too) |
 | `masamong status` | Running state (service PID and supervisor PID `supervisor_pid`). In maintenance mode JSON includes `maintenance:true` and a one-line `message`; human output shows that same message. While the service is starting or ending and its console does not answer, it says so (in JSON `running:false` with `starting:true` and a one-line `message`) |
 | `masamong restart` | Restart |
 | `masamong stop` | Stop (finishes replies and jobs in progress and waits for the process to end, up to 40 seconds). On Windows it also closes this data folder's tray icon; if the tray cannot close, it warns and still stops the service. While the service is still starting, it says that it cannot be stopped yet and exits with code 1. A service that runs with its console turned off takes no commands: `stop` says so, also with code 1, and you end it where it was started (its service manager, or `Ctrl+C` in its terminal) |
 | `masamong connect user@host` | Open a remote server's console through an SSH tunnel |
 | `masamong tray` | Menu bar / notification area icon |
-| `masamong autostart on` / `off` | Start at login and boot |
-| `masamong doctor` | Diagnostics (keys, providers, Discord, permissions, storage, time zones). During Discord startup it reports `pending / gateway_connecting` until READY/RESUMED; while the first connection is being retried it includes the attempt count, last error and next try, and permanent failures such as a rejected token stop retrying. Data-folder warnings appear as `data_folder_warnings` and a `data_folder` attention item. With a restore, reset or update waiting to finish, it says what happened and lists the commands that can work, each with what it does (in JSON, the maintenance fields below). A restore made while the service was stopped has `waiting_for_start:true` until `masamong start` loads it |
+| `masamong autostart on` / `off` | Start at login and boot. On a Linux server where the bot would stop when you log out, it tells you to run `loginctl enable-linger` (`notice` in JSON) |
+| `masamong doctor` | Diagnostics (keys, providers, Discord, permissions, storage, time zones). On a terminal it says what needs attention, the worst first; `--all` adds the table of every check. JSON has every item and the same list as `problems`. During Discord startup it reports `pending / gateway_connecting` until READY/RESUMED; while the first connection is being retried it includes the attempt count, last error and next try, and permanent failures such as a rejected token stop retrying. Data-folder warnings appear as `data_folder_warnings` and a `data_folder` attention item. With a restore, reset or update waiting to finish, it says what happened and lists the commands that can work, each with what it does (in JSON, the maintenance fields below). A restore made while the service was stopped has `waiting_for_start:true` until `masamong start` loads it |
 | `masamong admin open` | Print a link that signs in to the running console once, within 2 minutes. It opens no browser and starts nothing; `masamong open` does both |
 | `masamong admin token` | Print the console sign-in token (the file `admin/web-token` in the data folder) |
 | `masamong admin token rotate` | Issue a new sign-in token and print it. The old token, links that carry it, unused one-time links and every console sign-in stop working at once; the tray icon and other `masamong` commands read the new token by themselves |
@@ -79,6 +80,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `channels configure --guild_id G --id C --respond mention ...` | Room policy |
 | `channels view show/attach/detach --guild_id G --channel_id C --block_id B` | Attach memory blocks to a room |
 | `channels permissions --guild_id G --channel_id C` | Check the bot's permissions |
+| `channels why --guild_id G --channel_id C` | Why the bot does not answer in this room (checks the room's settings only, no model call) |
 | `channels invite` | Invite link |
 | `channels ops-log` | Room setting history |
 
@@ -146,7 +148,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `jobs list/get/watch/cancel/retry` | Background jobs |
 | `backup create/list/verify/restore/delete` | Backups |
 | `schedules list` · `schedules run` | Scheduled tasks |
-| `storage status` | Storage (SQLite; `storage migrate` was disabled with TiDB) |
+| `storage status` | Storage: location, rows per table, disk use and free space; `--counts false` skips the rows (SQLite; `storage migrate` was disabled with TiDB) |
 | `migration apply --path V1.db [--confirm true]` | Import the previous bot's personal settings (plan, then import) |
 | `audit` | Audit log |
 | `alerts status` · `alerts test` | Operator alerts (Discord DM): status and a test |

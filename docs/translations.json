@@ -65,8 +65,8 @@
       "docs/architecture/system.md": "0ddcc4b8b290907e"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "7b326fc54411835d",
-      "docs/wiki/CLI-명령어.md": "864c0d9d5c03dc11"
+      "docs/wiki/CLI-Commands.md": "362e8d530d72a9a3",
+      "docs/wiki/CLI-명령어.md": "aa452a38bc24dab3"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "366b93c849372443",
@@ -81,8 +81,8 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "090c2c7a92fad465",
-      "docs/wiki/관리-콘솔.md": "cdb9d7bdaed35857"
+      "docs/wiki/Admin-Console.md": "77f8f0310f8cb256",
+      "docs/wiki/관리-콘솔.md": "4fdbfd5b1f82d9dd"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
@@ -101,8 +101,8 @@
       "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "a456540e19dca80b",
-      "docs/wiki/문제-해결.md": "1d4172f2449a0151"
+      "docs/wiki/Troubleshooting.md": "0dcd16203b09dbd3",
+      "docs/wiki/문제-해결.md": "7555361adaa49c1f"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
@@ -133,8 +133,8 @@
       "docs/wiki/언어-설정.md": "a3c9ff0790320b61"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "f3d865bba222fee1",
-      "docs/wiki/저장소와-백업.md": "964a021873b7e4a7"
+      "docs/wiki/Storage-and-Backup.md": "fb63d0a2a005024a",
+      "docs/wiki/저장소와-백업.md": "e60907a7a26f2960"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

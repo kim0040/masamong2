@@ -33,6 +33,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | channels.view.attach | executable | internal_write | `channels view attach` | `/rooms` | [channels.go · channelsViewAttach](../../internal/application/channels.go) |
 | channels.view.detach | executable | internal_write | `channels view detach` | `/rooms` | [channels.go · channelsViewDetach](../../internal/application/channels.go) |
 | channels.view.show | executable | read | `channels view show` | `/rooms` | [channels.go · channelsViewShow](../../internal/application/channels.go) |
+| channels.why | executable | read | `channels why` | `/rooms` | [channel_why.go · channelsWhy](../../internal/application/channel_why.go) |
 | chat.respond | executable | external_read | `chat` | `/lab` | [memory.go · memoryActions](../../internal/application/memory.go) |
 | config.apply | executable | internal_write | `config apply` | `/settings` | [config_actions.go · configApply](../../internal/application/config_actions.go) |
 | config.changes | executable | read | `config changes` | `/settings` | [config_actions.go · configChangesAction](../../internal/application/config_actions.go) |
@@ -47,7 +48,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | config.snapshots | executable | read | `config snapshots` | `/settings` | [ops_extra.go · snapshotsAction](../../internal/application/ops_extra.go) |
 | config.validate | executable | read | `config validate` | `/settings` | [config_actions.go · configDiff](../../internal/application/config_actions.go) |
 | conversation.log | executable | read | `conversation log` | `/rooms` | [conversation_view.go · conversationLog](../../internal/application/conversation_view.go) |
-| dashboard.overview | executable | read | `dashboard` | `/` | [admin.go · dashboardOverview](../../internal/application/admin.go) |
+| dashboard.overview | executable | read | `dashboard` | `/` | [dashboard.go · dashboardOverview](../../internal/application/dashboard.go) |
 | disasters.alerts | executable | read | `disasters alerts` | `/tools` | [disaster_alerts.go · disasterAlertsStatus](../../internal/application/disaster_alerts.go) |
 | disasters.query | executable | external_read | `disasters` | `/tools` | [features.go · disasters](../../internal/application/features.go) |
 | discord.check | executable | internal_write | `discord check` | `/connections` | [discord_check.go · discordCheck](../../internal/application/discord_check.go) |
