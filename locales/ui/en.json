@@ -4113,6 +4113,7 @@
   "tour.tools.2.body": "Point at a web API and the bot can use it in conversations.",
   "tour.tools.2.title": "New tool, no code",
   "tray.autostart": "Start at login",
+  "tray.busy": "Masamong · starting or stopping…",
   "tray.down": "Masamong · stopped",
   "tray.open": "Open console",
   "tray.pause": "Pause replies",

@@ -1539,7 +1539,7 @@ add("tour", {
     "maint.2.title": ("백업 및 데이터 복원", "Backups and restore"), "maint.2.body": ("무결성 검증을 거친 뒤 안전하게 데이터를 복원합니다. 복원 직전의 현재 상태는 안전 복사본으로 자동 보존됩니다.", "Verified before restoring; the state before is kept as a safety backup."),
 })
 add("tray", {
-    "tooltip": ("Masamong", "Masamong"), "starting": ("Masamong · 시작하는 중…", "Masamong · starting…"), "running": ("Masamong · 정상 실행 중", "Masamong · running"),
+    "tooltip": ("Masamong", "Masamong"), "starting": ("Masamong · 시작하는 중…", "Masamong · starting…"), "busy": ("Masamong · 시작하거나 종료하는 중…", "Masamong · starting or stopping…"), "running": ("Masamong · 정상 실행 중", "Masamong · running"),
     "paused": ("Masamong · 응답 일시 중지됨", "Masamong · replies paused"), "down": ("Masamong · 중지됨", "Masamong · stopped"),
     
     "setup": ("Masamong · 초기 설정이 필요합니다", "Masamong · setup needed"),

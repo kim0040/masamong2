@@ -239,6 +239,25 @@ function Get-InstanceRoots($Processes) {
   return @($roots)
 }
 
+# The status of an instance once it runs or is stopped. A service that is still starting (a migration, an
+# unfinished restore) cannot take a stop request, and ending it by force would cut that work off, so it is
+# waited for. Versions that do not report this state are taken as they are.
+function Get-SettledStatus([string]$Cli, [string]$Root, [int]$WaitSeconds = 600) {
+  $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+  $told = $false
+  while ($true) {
+    $statusText = (Invoke-Masamong $Cli @('--output', 'json', '--data-root', $Root, 'status') | Out-String).Trim()
+    $status = $statusText | ConvertFrom-Json -ErrorAction Stop
+    if ($status.output.starting -ne $true) { return $status }
+    if ([DateTime]::UtcNow -ge $deadline) { throw "Masamong is still starting for data root '$Root'. Wait until it is up, then run this again." }
+    if (-not $told) {
+      Write-Host "Masamong is still starting for data root '$Root'. Waiting until it is up..."
+      $told = $true
+    }
+    Start-Sleep -Milliseconds 500
+  }
+}
+
 # Stops every Masamong instance that runs from InstallDir. RunningRoots is filled from a complete status
 # snapshot before the first stop, so a failure partway through still leaves an exact restart list.
 function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic.List[string]]$RunningRoots, [switch]$RemoveAutostart) {
@@ -251,8 +270,7 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
   $RunningRoots.Clear()
   foreach ($root in $roots) {
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-    $statusText = (Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'status') | Out-String).Trim()
-    $status = $statusText | ConvertFrom-Json -ErrorAction Stop
+    $status = Get-SettledStatus $cli $root
     if ($status.output.running -eq $true) { $RunningRoots.Add($root) }
   }
 

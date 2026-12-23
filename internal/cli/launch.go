@@ -3,12 +3,16 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"time"
 
 	"masamong/internal/action"
+	"masamong/internal/errcode"
+	"masamong/internal/i18n"
 	"masamong/internal/launcher"
 	"masamong/internal/transport/web"
 	"masamong/internal/tray"
@@ -16,6 +20,23 @@ import (
 
 // stopTray is replaced in tests.
 var stopTray = launcher.StopTray
+
+// openWait and openMaxWait are launcher.Options' waits for start and open; 0 = its defaults. Tests shorten them.
+var openWait, openMaxWait time.Duration
+
+// notReady is the answer of a command that needs the console of a service which holds its data folder but does
+// not answer: it is still starting, or ending (launcher.ErrStarting). Nobody is told to wait where that does not
+// help.
+func notReady(act, key, dataRoot, locale string) action.Result {
+	args := map[string]any{"starting": true}
+	if !web.Embedded() || !launcher.MayBeStarting(dataRoot) {
+		key, args = "features.reason.unavailable", nil
+	}
+	res := action.Fail(action.Request{Action: act, RequestID: "cli"}, errcode.IO, key,
+		i18n.New().T(locale, key, "command", launcher.CommandFor(dataRoot, "stop")), args)
+	res.Error.Retryable = args != nil
+	return res
+}
 
 // onceLink makes a link that signs in to the console at bind once, within two minutes.
 func onceLink(dataRoot, bind string) (string, error) {
@@ -80,8 +101,28 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		}
 		return 0
 	}
+	// a service that is still starting, or just ending, did not fail: the answer says so and sets starting
+	starting := func(e *action.Error) bool { return e.Args["starting"] == true }
+	startingKey := "daemon.starting"
+	if act == "launcher.stop" {
+		startingKey = "daemon.starting_stop"
+	}
 	fail := func(err error) action.Result {
+		if errors.Is(err, launcher.ErrStarting) {
+			if res := notReady(act, startingKey, root, opt.Locale); starting(res.Error) {
+				return res
+			}
+		}
 		return action.Result{OK: false, Action: act, Error: &action.Error{Code: "IO", Message: err.Error()}}
+	}
+	openOptions := func(noBrowser bool) launcher.Options {
+		o := launcher.Options{DataRoot: root, NoBrowser: noBrowser, Log: progress, OnceURL: onceURL, Token: token, Wait: openWait, MaxWait: openMaxWait,
+			// on stderr for scripts too: `masamong connect` on another computer shows it from there
+			Waiting: func() { fmt.Fprintln(stderr, i18n.New().T(opt.Locale, "daemon.starting_wait")) }}
+		if !web.Embedded() {
+			o.MaxWait, o.Waiting = 1, nil // no console will answer, however long it takes
+		}
+		return o
 	}
 	withTray := func() {
 		// the icon comes with the console on a desktop; `--no-tray` skips it
@@ -92,17 +133,25 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 
 	switch act {
 	case "launcher.stop":
+		notStopped := func(err error) action.Result {
+			res := fail(err)
+			res.Output = map[string]any{"stopped": false, "starting": starting(res.Error), "data_root": root}
+			return res
+		}
+		if _, ok := launcher.ReadInfo(root); !ok && launcher.MayBeStarting(root) { // the icon stays as well
+			return emit(notStopped(launcher.ErrStarting), "")
+		}
 		// the icon is a courtesy: the service is stopped even when the icon cannot be closed
 		if err := stopTray(root); err != nil {
 			fmt.Fprintf(stderr, "masamong stop: the notification-area icon could not be closed (%v); stopping the service anyway\n", err)
 		}
 		tok, err := token()
 		if err != nil {
-			return emit(fail(err), "")
+			return emit(notStopped(err), "")
 		}
 		stopped, err := launcher.Stop(ctx, root, tok, "cli")
 		if err != nil {
-			return emit(fail(err), "")
+			return emit(notStopped(err), "")
 		}
 		msg := "masamong was not running"
 		if stopped {
@@ -128,14 +177,15 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		act = "launcher.start" // not running: start it
 		fallthrough
 	case "launcher.start", "launcher.open":
-		res, err := launcher.Open(ctx, launcher.Options{DataRoot: root, NoBrowser: act == "launcher.start" || flag("no_browser"), Log: progress, OnceURL: onceURL, Token: token})
-		out := action.Result{OK: err == nil, Action: act, Output: map[string]any{"url": res.URL, "bind": res.Bind, "started": res.Started,
+		res, err := launcher.Open(ctx, openOptions(act == "launcher.start" || flag("no_browser")))
+		out := action.Result{OK: err == nil, Action: act, Output: map[string]any{"url": res.URL, "bind": res.Bind, "started": res.Started, "starting": false,
 			"browser_opened": res.Browser, "data_root": res.DataRoot, "log_file": res.LogFile, "maintenance": res.Maintenance}}
 		if res.Maintenance {
 			out.Output["message"] = "masamong is stopped for maintenance"
 		}
 		if err != nil {
-			out.Error = &action.Error{Code: "IO", Message: err.Error()}
+			out.Error = fail(err).Error
+			out.Output["starting"] = starting(out.Error)
 			return emit(out, "")
 		}
 		withTray()
@@ -154,7 +204,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		return emit(out, human)
 	case "launcher.status":
 		info, ok := launcher.ReadInfo(root)
-		out := map[string]any{"running": false, "data_root": root, "autostart": launcher.AutostartStatus(root).Enabled, "maintenance": false}
+		out := map[string]any{"running": false, "starting": false, "data_root": root, "autostart": launcher.AutostartStatus(root).Enabled, "maintenance": false}
 		if ok {
 			if h, err := launcher.Health(ctx, info.Bind); err == nil {
 				out["running"], out["bind"], out["pid"], out["version"], out["started"], out["ready"] = true, info.Bind, info.PID, info.Version, info.Started, h["ready"]
@@ -188,12 +238,16 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 					human += " — replies are paused"
 				}
 			}
+		} else if web.Embedded() && launcher.MayBeStarting(root) {
+			// "not running" would make somebody start it again, or end it in the middle of a migration
+			human = i18n.New().T(opt.Locale, "daemon.starting")
+			out["starting"], out["message"] = true, human
 		}
 		return emit(action.Result{OK: true, Action: act, Output: out}, human)
 	case "launcher.tray":
 		if !tray.Supported() {
 			// no icon in this build or session: behave like start
-			res, err := launcher.Open(ctx, launcher.Options{DataRoot: root, NoBrowser: true, Log: progress, OnceURL: onceURL, Token: token})
+			res, err := launcher.Open(ctx, openOptions(true))
 			if err != nil {
 				return emit(fail(err), "")
 			}

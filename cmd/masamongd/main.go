@@ -269,7 +269,8 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 		}
 	}
 	if web.Embedded() {
-		// written once the console listens, with the address it really got
+		// written once the console listens, with the address it really got; without one when it is turned off, so
+		// that nobody takes this service for one that is still starting
 		srv.OnListen = func(addr string) {
 			_ = launcher.WriteInfo(dataRoot, launcher.DaemonInfo{PID: os.Getpid(), Supervisor: supervisor, Bind: addr,
 				Started: time.Now().UTC().Format(time.RFC3339), Version: application.Version})

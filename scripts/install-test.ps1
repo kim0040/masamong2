@@ -266,6 +266,37 @@ try {
     $starts = @($script:installTestCalls | Where-Object { $_ -match '--data-root .* start$' })
     Check ($starts.Count -eq 2 -and ($starts -join ' ') -match [regex]::Escape($rootOne) -and ($starts -join ' ') -match [regex]::Escape($rootTwo)) "each custom root is started and health-checked with --data-root (calls: $($starts -join ' | '))"
 
+    # --- a service that is still starting is waited for, not ended in the middle of its work ---
+    $slowDir = Join-Path $tmp 'transaction-slow-start'
+    New-Item -ItemType Directory -Path $slowDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $slowDir 'masamong.exe') -Value 'cli'
+    $script:installTestProcesses = @(
+      [pscustomobject]@{ ExecutablePath = Join-Path $slowDir 'masamongd.exe'; CommandLine = "masamongd.exe --data-root `"$rootOne`"" })
+    $script:installTestStartingAnswers = 2
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestCalls.Add(($Arguments -join ' '))
+      if ($Arguments -contains 'status') {
+        if ($script:installTestStartingAnswers -gt 0) {
+          $script:installTestStartingAnswers--
+          return '{"output":{"running":false,"starting":true}}'
+        }
+        return '{"output":{"running":true,"starting":false}}'
+      }
+      if ($Arguments -contains 'stop') { $script:installTestProcesses = @() }
+      return '{"ok":true}'
+    }
+    $slowRoots = New-Object 'System.Collections.Generic.List[string]'
+    $script:installTestCalls = New-Object 'System.Collections.Generic.List[string]'
+    Stop-InstalledPrograms $slowDir $slowRoots
+    $slowStops = @($script:installTestCalls | Where-Object { $_ -match '--data-root .* stop$' })
+    Check ($slowRoots.Count -eq 1 -and $slowRoots.Contains($rootOne) -and $slowStops.Count -eq 1) "a service that is starting is stopped once it is up (calls: $($script:installTestCalls -join ' | '))"
+    $script:installTestStartingAnswers = 1000
+    $slowMessage = ''
+    try { $null = Get-SettledStatus (Join-Path $slowDir 'masamong.exe') $rootOne 1 } catch { $slowMessage = $_.Exception.Message }
+    Check ($slowMessage -match 'still starting') 'a service that never comes up ends the wait with a reason'
+    Remove-Variable installTestStartingAnswers -Scope Script -ErrorAction SilentlyContinue
+
     $partialDir = Join-Path $tmp 'transaction-partial-stop'
     New-Item -ItemType Directory -Path $partialDir | Out-Null
     Set-Content -LiteralPath (Join-Path $partialDir 'masamong.exe') -Value 'old-cli'

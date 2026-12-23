@@ -43,11 +43,11 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 
 | Command | What it does |
 |---|---|
-| `masamong open` | Start (or reuse) the daemon and open the console in a browser |
-| `masamong start` | Start the daemon only (for servers) |
-| `masamong status` | Running state (service PID and supervisor PID `supervisor_pid`). In maintenance mode JSON includes `maintenance:true` and a one-line `message`; human output shows that same message |
+| `masamong open` | Start (or reuse) the daemon and open the console in a browser. If the service is already starting, it waits until the console answers (up to 10 minutes) |
+| `masamong start` | Start the daemon only (for servers). It waits for the console like `open` |
+| `masamong status` | Running state (service PID and supervisor PID `supervisor_pid`). In maintenance mode JSON includes `maintenance:true` and a one-line `message`; human output shows that same message. While the service is starting or ending and its console does not answer, it says so (in JSON `running:false` with `starting:true` and a one-line `message`) |
 | `masamong restart` | Restart |
-| `masamong stop` | Stop (finishes replies and jobs in progress and waits for the process to end, up to 40 seconds). On Windows it also closes this data folder's tray icon; if the tray cannot close, it warns and still stops the service |
+| `masamong stop` | Stop (finishes replies and jobs in progress and waits for the process to end, up to 40 seconds). On Windows it also closes this data folder's tray icon; if the tray cannot close, it warns and still stops the service. While the service is still starting, it says that it cannot be stopped yet and exits with code 1 |
 | `masamong connect user@host` | Open a remote server's console through an SSH tunnel |
 | `masamong tray` | Menu bar / notification area icon |
 | `masamong autostart on` / `off` | Start at login and boot |

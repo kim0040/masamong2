@@ -549,6 +549,9 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 	}
 	if act == "admin.token.rotate" {
 		tok, err := rotateAdminToken(ctx, opt.DataRoot)
+		if errors.Is(err, launcher.ErrStarting) {
+			return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
+		}
 		if tok == "" {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -567,8 +570,7 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 	if launcher.Running(opt.DataRoot, "daemon.lock") {
 		info, ok := launcher.ReadInfo(opt.DataRoot)
 		if !ok {
-			fmt.Fprintln(stderr, i18n.New().T(opt.Locale, "features.reason.unavailable"))
-			return 1
+			return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
 		}
 		bind = info.Bind
 	} else {
@@ -615,6 +617,9 @@ func adminLink(ctx context.Context, act string, opt Options, stdout, stderr io.W
 		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "daemon.open_first",
 			text.T(opt.Locale, "daemon.open_first", "command", launcher.CommandFor(opt.DataRoot, "open")), nil))
 	}
+	if errors.Is(err, launcher.ErrStarting) {
+		return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
+	}
 	if err != nil {
 		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "", err.Error(), nil))
 	}
@@ -642,7 +647,7 @@ func rotateAdminToken(ctx context.Context, dataRoot string) (string, error) {
 	if launcher.Running(dataRoot, "daemon.lock") {
 		info, ok := launcher.ReadInfo(dataRoot)
 		if !ok {
-			return "", errors.New("masamong is running but its console address is not recorded yet; try again in a moment")
+			return "", launcher.ErrStarting
 		}
 		old, err := web.ReadToken(dataRoot)
 		if err != nil {

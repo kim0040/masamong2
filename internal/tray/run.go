@@ -10,6 +10,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/systray"
@@ -58,6 +59,7 @@ type state int
 
 const (
 	stateDown   state = iota
+	stateBusy         // the service holds its data folder, but its console does not answer: it starts or ends
 	stateOK           // running and answering
 	stateSetup        // running, but the first-run setup is not finished
 	statePaused       // running with every reply paused
@@ -68,10 +70,11 @@ type trayApp struct {
 	tx  map[string]string
 	ctx context.Context
 
-	mu     sync.Mutex // ensure/refresh run on their own goroutines
-	client *launcher.Client
-	bind   string
-	paused bool
+	mu      sync.Mutex // ensure/refresh run on their own goroutines
+	client  *launcher.Client
+	bind    string
+	paused  bool
+	opening atomic.Bool // a click on "open" waits for the console, which can take minutes while the service starts
 
 	status, open, pause, restart, autostart, stop, quit *systray.MenuItem
 }
@@ -98,7 +101,7 @@ func icoFromPNG(png []byte) []byte {
 func (t *trayApp) setIcon(st state) {
 	switch runtime.GOOS {
 	case "darwin":
-		icon := map[state][]byte{stateOK: iconNormal, statePaused: iconPaused, stateDown: iconError, stateSetup: iconWarn}[st]
+		icon := map[state][]byte{stateOK: iconNormal, stateBusy: iconNormal, statePaused: iconPaused, stateDown: iconError, stateSetup: iconWarn}[st]
 		systray.SetTemplateIcon(icon, icon)
 	case "windows":
 		systray.SetIcon(icoFromPNG(iconApp))
@@ -135,7 +138,7 @@ func (t *trayApp) openOptions(browser bool) launcher.Options {
 func (t *trayApp) ensure(browser bool) {
 	res, err := launcher.Open(t.ctx, t.openOptions(browser))
 	if err != nil {
-		t.show(stateDown)
+		t.show(t.silent())
 		return
 	}
 	t.mu.Lock()
@@ -171,15 +174,24 @@ func (t *trayApp) newClient(bind, token string) *launcher.Client {
 	return c
 }
 
+// silent is the state of a service whose console does not answer. After an update or a restore it can be starting
+// for minutes: shown as stopped, somebody would start it again or end it by force.
+func (t *trayApp) silent() state {
+	if launcher.MayBeStarting(t.o.DataRoot) {
+		return stateBusy
+	}
+	return stateDown
+}
+
 func (t *trayApp) refresh() {
 	bind, client := t.conn()
 	if bind == "" || client == nil {
-		t.show(stateDown)
+		t.show(t.silent())
 		return
 	}
 	h, err := launcher.Health(t.ctx, bind)
 	if err != nil {
-		t.show(stateDown)
+		t.show(t.silent())
 		return
 	}
 	if h["ready"] == false {
@@ -199,15 +211,20 @@ func (t *trayApp) refresh() {
 func (t *trayApp) show(st state) {
 	t.mu.Lock()
 	t.paused = st == statePaused
-	if st == stateDown {
+	if st == stateDown || st == stateBusy {
 		t.bind, t.client = "", nil
 	}
 	t.mu.Unlock()
 	t.setIcon(st)
 	switch st {
-	case stateDown:
-		t.status.SetTitle(t.s("down"))
-		t.open.SetTitle(t.s("start"))
+	case stateDown, stateBusy:
+		if st == stateDown {
+			t.status.SetTitle(t.s("down"))
+			t.open.SetTitle(t.s("start"))
+		} else {
+			t.status.SetTitle(t.s("busy"))
+			t.open.SetTitle(t.s("open"))
+		}
 		t.pause.Disable()
 		t.restart.Disable()
 		t.stop.Disable()
@@ -240,7 +257,12 @@ func (t *trayApp) loop() {
 		case <-tick.C:
 			go t.refresh()
 		case <-t.open.ClickedCh:
-			go t.ensure(true)
+			if t.opening.CompareAndSwap(false, true) { // further clicks would each open a page of their own at the end
+				go func() {
+					defer t.opening.Store(false)
+					t.ensure(true)
+				}()
+			}
 		case <-t.pause.ClickedCh:
 			_, client := t.conn()
 			t.mu.Lock()
@@ -273,7 +295,7 @@ func (t *trayApp) loop() {
 				if tok, err := t.o.Token(); err == nil {
 					_, _ = launcher.Stop(t.ctx, t.o.DataRoot, tok, "tray")
 				}
-				t.show(stateDown)
+				t.show(t.silent())
 			}()
 		case <-t.quit.ClickedCh:
 			// closes only the icon: the service keeps running (Stop Masamong ends it)
