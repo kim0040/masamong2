@@ -1261,11 +1261,10 @@ func (s *Service) deleteMemoryBlock(req action.Request, in map[string]any) actio
 		}
 		cancel()
 	}
-	removed, err := eng.Store.DeleteRoom(b.SourceRoom)
+	removed, err := s.forgetRoom(eng, b.SourceRoom)
 	if err != nil && !errors.Is(err, store.ErrNoRoom) {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	s.restartCatchUp(b.SourceRoom)
 	s.dropPreparedBlocks(b.SourceRoom)
 	_ = s.kvDelete(blockMetaKey(b.SourceRoom))
 	s.noteHeldWork([]string{b.SourceRoom}, engine.IndexReport{})

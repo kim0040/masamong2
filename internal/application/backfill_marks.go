@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"maps"
 	"strings"
 	"sync"
@@ -42,9 +44,13 @@ type catchUpRoom struct {
 
 // catchUpState is the catch-up's bookkeeping in this process.
 type catchUpState struct {
-	// mu orders the changes that come from outside a run (settings, a lost or resumed connection), and has a run wait
-	// for the marks of the loss before it.
+	// mu orders the changes that come from outside a run (settings, a lost or resumed connection, the deletion of a
+	// room's memory) and the steps of the runs (whileCurrent), and has a run wait for the marks of the loss before it.
 	mu sync.Mutex
+	// ended counts for each room how often its memory was deleted or its capture switched off. A run that began before
+	// is over for the room: the messages it holds were posted before, too. A restart ends every run, so this is not
+	// stored. Guarded by mu.
+	ended map[string]int
 	// warned holds the rooms whose unread gap is in the log already.
 	warned sync.Map
 	// stop ends the retries of the last run after a connect.
@@ -60,6 +66,26 @@ func (c *catchUpState) retry(stop context.CancelFunc) {
 		c.stop()
 	}
 	c.stop = stop
+}
+
+// end ends the runs on a room; the caller holds mu.
+func (c *catchUpState) end(room string) {
+	if c.ended == nil {
+		c.ended = map[string]int{}
+	}
+	c.ended[room]++
+}
+
+// whileCurrent takes one step of a run that began when the room's runs had been ended so many times. It reports false,
+// and does nothing, when the run is over. What ends a run waits for the step, and never for a request to Discord.
+func (s *Service) whileCurrent(room string, began int, step func()) bool {
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	if s.catchUp.ended[room] != began || !s.capturesRoom(room) {
+		return false
+	}
+	step()
+	return true
 }
 
 // DiscordSession is implemented by a gateway that knows which session delivers its messages.
@@ -159,6 +185,9 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 		switch {
 		case !captures:
 			is = catchUpRoom{Off: true}
+			if !was.Off {
+				s.catchUp.end(room)
+			}
 		case was.Off:
 			var err error
 			if is, err = s.startsNow(ctx, room); err != nil {
@@ -243,7 +272,6 @@ func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
 	if len(from) == 0 {
 		return nil
 	}
-	// what is written is decided in the transaction: a run may close a channel's older gap at the same moment (closeGap)
 	return s.changeCatchUp(func(rooms map[string]catchUpRoom) {
 		if _, ok := s.Discord().(DiscordSession); ok {
 			if live, _ := s.liveSince(lost); live {
@@ -297,20 +325,57 @@ func anyRoom(rooms map[string]catchUpRoom, is func(catchUpRoom) bool) bool {
 	return false
 }
 
-// restartCatchUp forgets what a room missed: its stored messages were deleted on purpose, so nothing posted before
-// that is read back into it.
-func (s *Service) restartCatchUp(room string) {
-	if s.Store == nil || !strings.HasPrefix(room, "discord:") {
-		return
-	}
+// forgetRoom deletes what is stored of a room, on purpose. So nothing posted before is stored in it again: not by a run
+// that reads it right now, not by a later one, and not from the messages that wait for another try.
+func (s *Service) forgetRoom(eng *engine.Engine, room string) (removed int, err error) {
 	s.catchUp.mu.Lock()
 	defer s.catchUp.mu.Unlock()
+	if err := s.dropWaitingCaptures(room); err != nil {
+		s.Log.Warn("memory: messages of a deleted room still wait to be stored", "err", err)
+	}
+	removed, err = eng.Store.DeleteRoom(room)
+	if err == nil || errors.Is(err, store.ErrNoRoom) {
+		s.catchUp.end(room)
+		s.restartCatchUpLocked(room)
+	}
+	return removed, err
+}
+
+// dropWaitingCaptures gives up the messages of a room that could not be stored yet (engine.Engine.CaptureContext).
+func (s *Service) dropWaitingCaptures(room string) error {
+	events, err := s.Store.WaitingEvents("capture")
+	for _, event := range events {
+		var m engine.LiveMessage
+		if json.Unmarshal(event.Payload, &m) != nil || engine.RoomKey(m.GuildID, m.ChannelID) != room {
+			continue
+		}
+		// done without storing anything; if the worker is storing it right now, that ends first
+		err = errors.Join(err, s.Store.ResumeEvent("capture", event.ID),
+			s.Store.ApplyEvent(context.Background(), "capture", event.ID, func() error { return nil }))
+	}
+	return err
+}
+
+// restartCatchUpLocked forgets what a channel missed until now; the caller holds mu.
+func (s *Service) restartCatchUpLocked(room string) {
+	if !strings.HasPrefix(room, "discord:") {
+		return
+	}
+	live, lost := s.liveSince(time.Now())
 	is, err := s.startsNow(context.Background(), room)
 	if err == nil {
 		err = s.changeCatchUp(func(rooms map[string]catchUpRoom) {
-			if !rooms[room].Off {
-				rooms[room] = is
+			was := rooms[room]
+			if was.Off {
+				return
 			}
+			if was.From != "" && !live { // the bot is away: what is posted from now on until it is back is still missing
+				is.From = is.On
+				if !lost.IsZero() {
+					is.Lost = lost.UnixNano()
+				}
+			}
+			rooms[room] = is
 		})
 	}
 	if err != nil {

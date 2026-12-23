@@ -221,7 +221,10 @@ func (s *Service) catchUpOn(ctx context.Context, trigger string, targets []catch
 func (s *Service) backfillChannel(ctx context.Context, eng *engine.Engine, h DiscordHistory, t catchUpTarget, cutoff string) (out BackfillChannel, used int, err error) {
 	out = BackfillChannel{GuildID: t.guildID, ChannelID: t.channelID}
 	room := engine.RoomKey(t.guildID, t.channelID)
+	s.catchUp.mu.Lock()
+	began := s.catchUp.ended[room]
 	from, marked, err := s.catchUpFrom(ctx, room)
+	s.catchUp.mu.Unlock()
 	if err != nil {
 		out.Skipped = err.Error()
 		return out, 0, err
@@ -232,24 +235,32 @@ func (s *Service) backfillChannel(ctx context.Context, eng *engine.Engine, h Dis
 	}
 	after := laterID(from, cutoff)
 	read := from // the channel is complete up to here
+	// over ends a run that has nothing more to do here (whileCurrent): what is left of its page is not stored
+	over := func() (BackfillChannel, int, error) {
+		if !s.capturesRoom(room) {
+			out.Skipped = "capture_off" // switched off during the run
+		}
+		return out, used, nil
+	}
 	fail := func(err error) (BackfillChannel, int, error) {
+		if !s.whileCurrent(room, began, func() { s.moveGap(room, from, read) }) {
+			return over()
+		}
 		out.Skipped = err.Error()
-		s.moveGap(room, from, read)
 		return out, used, err
 	}
 	agreed, again := map[string]time.Time{}, false
 pages:
 	for used < t.pages {
-		if !s.roomCapturesNow(t.guildID, t.channelID) {
-			out.Skipped = "capture_off" // switched off during the run
-			return out, used, nil
+		if !s.whileCurrent(room, began, func() {}) {
+			return over()
 		}
 		used++
 		asked := time.Now()
 		batch, err := h.History(ctx, t.channelID, after, 100)
 		if errors.Is(err, ErrChannelGone) {
 			out.Skipped = err.Error()
-			s.dropGap(room)
+			s.whileCurrent(room, began, func() { s.dropGap(room) })
 			return out, used, nil
 		}
 		if err != nil {
@@ -262,8 +273,13 @@ pages:
 				return fail(err)
 			}
 			if wanted {
-				stored, err := eng.Capture(engine.LiveMessage{GuildID: t.guildID, ChannelID: t.channelID, MessageID: m.ID, AuthorID: m.AuthorID,
-					AuthorName: m.AuthorName, Content: m.Content, At: m.At, EditedAt: m.EditedAt})
+				var stored bool
+				if !s.whileCurrent(room, began, func() {
+					stored, err = eng.Capture(engine.LiveMessage{GuildID: t.guildID, ChannelID: t.channelID, MessageID: m.ID, AuthorID: m.AuthorID,
+						AuthorName: m.AuthorName, Content: m.Content, At: m.At, EditedAt: m.EditedAt})
+				}) {
+					return over()
+				}
 				if err != nil {
 					return fail(err)
 				}
@@ -288,7 +304,7 @@ pages:
 		}
 		if len(batch) < 100 {
 			if marked {
-				s.closeGap(room, from, read, asked)
+				s.whileCurrent(room, began, func() { s.closeGap(room, from, read, asked) })
 			}
 			if out.Read == 0 {
 				// read from where capture was switched on, and nothing was said since
@@ -299,11 +315,13 @@ pages:
 			return out, used, nil
 		}
 		if marked {
-			s.moveGap(room, from, read)
+			s.whileCurrent(room, began, func() { s.moveGap(room, from, read) })
 		}
 	}
+	if !s.whileCurrent(room, began, func() { s.moveGap(room, from, read) }) {
+		return over()
+	}
 	out.Truncated = true
-	s.moveGap(room, from, read)
 	return out, used, nil
 }
 
