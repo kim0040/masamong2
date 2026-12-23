@@ -483,9 +483,9 @@
           {/each}
         </ul>
         <div style:margin-top="12px">
-          <Popover width={320} align="start">
+          <Popover label={t('room.attach')} width={320} align="start">
             {#snippet trigger({ toggle, expanded, id })}
-              <Button size="sm" icon={I.Plus} onclick={toggle} aria-expanded={expanded} aria-controls={id} disabled={!attachable.length}>{t('room.attach')}</Button>
+              <Button size="sm" icon={I.Plus} onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" disabled={!attachable.length}>{t('room.attach')}</Button>
             {/snippet}
             {#snippet children({ close })}
               <ul class="menu">

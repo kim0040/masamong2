@@ -321,9 +321,9 @@
                     <span class="chip accent" class:stale={a.stale}>{#if a.stale}{t('connect.stale')}{:else}<a href={blockHref(a.source_room)}>{a.label}</a>{/if}
                       <button type="button" class="x" aria-label={t('connect.detach', { block: a.label || t('connect.stale') })} onclick={() => detachFrom(c, a)}><I.X size={12} /></button></span>
                   {/each}
-                  <Popover width={300} align="start">
+                  <Popover label={t('connect.add_to', { channel: names.channel(c.name, c.channel_id).label })} width={300} align="start">
                     {#snippet trigger({ toggle, expanded, id })}
-                      <button type="button" class="add" onclick={toggle} aria-expanded={expanded} aria-controls={id} disabled={!attachable(c).length}><I.Plus size={13} aria-hidden="true" />{t('connect.add')}</button>
+                      <button type="button" class="add" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" disabled={!attachable(c).length}><I.Plus size={13} aria-hidden="true" />{t('connect.add')}</button>
                     {/snippet}
                     {#snippet children({ close })}
                       <div class="menu-h">{t('connect.add_to', { channel: names.channel(c.name, c.channel_id).label })}</div>

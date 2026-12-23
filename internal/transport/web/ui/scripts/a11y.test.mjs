@@ -62,3 +62,10 @@ test('a refused submit moves to the wrong box, and required boxes say so', () =>
   for (const f of ['pages/ToolNew', 'pages/Rooms', 'pages/Persona', 'components/ImportWizard', 'components/ToolInputs']) assert.match(file(`${f}.svelte`), /aria-required=\{required\}/, f)
   assert.match(file('components/SchemaField.svelte'), /\.inp\[aria-invalid='true'\]/)
 })
+
+test('a popover is a named dialog that closes when the focus leaves it', () => {
+  const src = file('components/Popover.svelte')
+  assert.match(src, /onfocusout=\{focusout\}/)
+  assert.match(src, /role="dialog" aria-label=\{label\}/)
+  for (const f of ['components/TopBar', 'pages/Blocks', 'pages/Room']) for (const m of file(`${f}.svelte`).matchAll(/<Popover\b[^>]*/g)) assert.match(m[0], /label=/, f)
+})
