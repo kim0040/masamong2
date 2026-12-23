@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -80,7 +81,7 @@ func newStreamHost(t *testing.T, api API, write func(n int, body map[string]any,
 		write(n, body, w, r)
 	}))
 	t.Cleanup(srv.Close)
-	c := providers.NewClient(20*time.Second, nil)
+	c := providers.NewClient(20*time.Second, slog.New(slog.DiscardHandler))
 	c.Sleep = func(context.Context, time.Duration) error { return nil }
 	a := New(c, srv.URL+"/v1", testCred(t))
 	a.API = api

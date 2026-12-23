@@ -7,7 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"masamong/internal/errclass"
 	"masamong/internal/providers"
@@ -52,17 +56,23 @@ func (r ChatRequest) streamable() bool {
 type streamed struct {
 	a     *Adapter
 	req   ChatRequest
+	at    time.Time // when it was asked, for the price
+	gen   uint64    // the generation a lesson of this call is kept under (keepLesson)
 	parts answerParts
 	came  bool // the host answers with a stream
 	whole bool // the stream came to its end: the model or the host said that this was all
+	clean bool // and so did the connection
+	// lost is what the answers cost that broke off and were taken back: they are paid for like the one that came
+	lost ChatResult
 }
 
 // listen prepares req for an answer that may be streamed; nil when it may not.
-func (a *Adapter) listen(req ChatRequest) *streamed {
+func (a *Adapter) listen(req ChatRequest, at time.Time) *streamed {
 	if !req.streamable() {
 		return nil
 	}
-	return &streamed{a: a, req: req}
+	_, gen := a.shapeAt(req)
+	return &streamed{a: a, req: req, at: at, gen: gen}
 }
 
 // unless is st, or nil when the answer is not to be streamed after all.
@@ -80,9 +90,39 @@ func (a *Adapter) streamFields(p map[string]any, req ChatRequest, sh shape) {
 		return
 	}
 	p["stream"] = true
-	if a.API != APIOpenRouter {
+	if a.API != APIOpenRouter && !sh.NoStreamOptions {
 		p["stream_options"] = map[string]any{"include_usage": true}
 	}
+}
+
+var (
+	namesStream = regexp.MustCompile(`\bstream(s|ed|ing|able)?\b`) // not stream_options, not upstream
+	namesField  = regexp.MustCompile(`reasoning|effort|thinking|temperature|max_tokens|max_completion_tokens|output_config`)
+)
+
+// streamRefused reads from a refusal of a streamed request what to leave out: the count of tokens, or streaming itself.
+// A host that names no field at all may mean it too: without it the request is the one that every host took before.
+func streamRefused(resp *providers.Response, err error, sh shape) (shape, bool) {
+	if resp == nil || resp.Status < 400 || resp.Status >= 500 && resp.Status != http.StatusNotImplemented {
+		return sh, false
+	}
+	switch errclass.FromStatus(resp.Status) {
+	case errclass.Auth, errclass.Quota, errclass.RateLimited, errclass.Timeout:
+		return sh, false
+	}
+	said := strings.ToLower(string(resp.Body))
+	switch {
+	case !sh.NoStreamOptions && (strings.Contains(said, "stream_options") || strings.Contains(said, "include_usage")):
+		sh.NoStreamOptions = true
+	case namesStream.MatchString(said):
+		sh.NoStream = true
+	case errclass.FromStatus(resp.Status) == errclass.BadRequest && !namesField.MatchString(said) &&
+		slices.Contains([]errclass.Class{errclass.BadRequest, errclass.Unsupported, errclass.Unknown}, errclass.Of(err)):
+		sh.NoStream = true
+	default:
+		return sh, false
+	}
+	return sh, true
 }
 
 // post sends one written chat request, whose answer may be a stream when st is set.
@@ -108,6 +148,7 @@ func (s *streamed) readFrom(r io.Reader, begun func()) error {
 		}
 		return done
 	})
+	s.clean = err == nil
 	if s.whole = s.parts.ended(); s.whole {
 		return nil // everything had been said when the connection failed
 	}
@@ -119,8 +160,36 @@ func (s *streamed) again() bool {
 	if !s.req.Sink.Void() {
 		return false
 	}
+	if s.came {
+		out, _ := s.parsed(nil)
+		s.price(&out)
+		s.lost = addUsage(ChatResult{PromptTokens: out.PromptTokens, CompletionTokens: out.CompletionTokens, CachedTokens: out.CachedTokens,
+			CacheWriteTokens: out.CacheWriteTokens, ReasoningTokens: out.ReasoningTokens, CostUSD: out.CostUSD, CostEstimated: out.CostEstimated}, s.lost)
+	}
 	s.came = false
 	return true
+}
+
+// counted reports whether the host said what the answer used. A stream that breaks off, or that is ended here, does not:
+// at most it says what it had used until then.
+func (s *streamed) counted(out ChatResult) bool {
+	return out.CostUSD != nil || s.whole && out.PromptTokens+out.CompletionTokens > 0
+}
+
+// price sets what an answer that came as a stream cost. Where the host did not say what it used the length of the texts
+// does, with the thinking that could be heard: rather too much than too little, for the budget must hold. For an error
+// before the first word nothing is assumed: only what the host said counts.
+func (s *streamed) price(out *ChatResult) {
+	written := s.parts.written()
+	if !s.counted(*out) && (written != "" || s.parts.failure() == nil) {
+		if out.PromptTokens == 0 { // Anthropic says it before it writes
+			for _, m := range s.req.Messages {
+				out.PromptTokens += EstimateTokens(m.Content)
+			}
+		}
+		out.CompletionTokens = max(out.CompletionTokens, EstimateTokens(written))
+	}
+	s.a.estimateWrittenAt(&out.CostUSD, &out.CostEstimated, s.req.Model, out.PromptTokens, out.CachedTokens, out.CacheWriteTokens, out.CompletionTokens, s.at)
 }
 
 // streaming reports that the answer in hand came as a stream, whole or not.
@@ -142,17 +211,27 @@ func (s *streamed) parsed(broke error) (ChatResult, error) {
 	return out, err
 }
 
-// done is the outcome of a call somebody listened to. When it failed what was heard is void, and forgotten here too,
-// unless a part has been passed on.
+// done is the outcome of a call somebody listened to, with what the answers before it cost. When it failed, what was heard
+// is void, and forgotten here too, unless a part has been passed on. A host that ends a stream in order but does not say
+// what the answer used is asked without streaming from then on: the bot would spend without counting.
 func (s *streamed) done(out ChatResult, err error) (ChatResult, error) {
-	if !s.streaming() || err == nil {
+	switch {
+	case s == nil:
 		return out, err
-	}
-	if s.req.Sink.Void() {
+	case !s.came:
+	case err == nil:
+		if s.clean && !s.counted(out) {
+			s.a.keepLesson(s.req, s.gen, shape{}, shape{NoStream: true}, true)
+		}
+		s.price(&out)
+	case s.req.Sink.Void():
+		s.price(&out)
 		out.Content, out.Message = "", nil
-		return out, err
+	default:
+		s.price(&out)
+		err = &brokenOff{cause: err}
 	}
-	return out, &brokenOff{cause: err}
+	return addUsage(out, s.lost), err
 }
 
 // cutError is the error of an answer that ended in the middle, that of a connection which failed there.

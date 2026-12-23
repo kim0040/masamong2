@@ -19,6 +19,8 @@ type answerParts interface {
 	// body is the answer so far; failure is the error the host reported in the stream, as an answer of its own (nil: none).
 	body() []byte
 	failure() []byte
+	// written is everything the model has written as far as it could be heard, its thinking included: that is paid for too.
+	written() string
 }
 
 func newParts(api API) answerParts {
@@ -33,7 +35,7 @@ func newParts(api API) answerParts {
 type chatParts struct {
 	model, upstream, usage, failed json.RawMessage
 	finish                         string
-	text                           strings.Builder
+	text, thought                  strings.Builder
 	done                           bool
 }
 
@@ -80,9 +82,13 @@ func (p *chatParts) add(name string, data []byte) (string, bool) {
 		}
 		var m struct {
 			Content json.RawMessage `json:"content"`
+			// the model's thinking, under the name one host or another gives it
+			Reasoning json.RawMessage `json:"reasoning"`
+			Thinking  json.RawMessage `json:"reasoning_content"`
 		}
 		_ = json.Unmarshal(piece, &m)
 		added += contentText(m.Content)
+		p.thought.WriteString(cmp.Or(decode.Str(m.Reasoning), decode.Str(m.Thinking)))
 		p.finish = cmp.Or(decode.Str(c.Finish), p.finish)
 		keep(&p.failed, c.Error)
 	}
@@ -105,6 +111,8 @@ func (p *chatParts) body() []byte {
 }
 
 func (p *chatParts) failure() []byte { return failureBody(p.failed) }
+
+func (p *chatParts) written() string { return p.thought.String() + p.text.String() }
 
 // anthropicParts are the events of a Messages stream.
 type anthropicParts struct {
@@ -243,6 +251,18 @@ func (p *anthropicParts) body() []byte {
 }
 
 func (p *anthropicParts) failure() []byte { return failureBody(p.failed) }
+
+func (p *anthropicParts) written() string {
+	var all strings.Builder
+	for _, b := range p.blocks {
+		for _, field := range []string{"thinking", "text", "input"} {
+			if text := b.added[field]; text != nil {
+				all.WriteString(text.String())
+			}
+		}
+	}
+	return all.String()
+}
 
 // says reports a field with something in it.
 func says(raw json.RawMessage) bool {

@@ -1074,7 +1074,7 @@ func addUsage(next, out ChatResult) ChatResult {
 
 func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (ChatResult, error) {
 	requestedAt := time.Now()
-	st := a.listen(req)
+	st := a.listen(req, requestedAt)
 	if st != nil && !st.again() { // an answer before this one was passed on: there must be no second one
 		return ChatResult{}, ErrBrokenOff
 	}
@@ -1084,7 +1084,7 @@ func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (Ch
 	case st.streaming():
 		out, err = st.parsed(err)
 	case err != nil:
-		return ChatResult{}, err
+		return st.done(ChatResult{}, err)
 	case st != nil:
 		out, err = a.parseMislabelled(resp.ContentType, resp.Body)
 	default:
@@ -1098,7 +1098,7 @@ func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (Ch
 		out.ThinkingBound = true
 	}
 	// a refused answer or a provider's failure inside a 200 answer is still billed
-	if err == nil || errors.Is(err, ErrRefused) || out.PromptTokens+out.CompletionTokens > 0 {
+	if !st.streaming() && (err == nil || errors.Is(err, ErrRefused) || out.PromptTokens+out.CompletionTokens > 0) {
 		a.estimateWrittenAt(&out.CostUSD, &out.CostEstimated, req.Model, out.PromptTokens, out.CachedTokens, out.CacheWriteTokens, out.CompletionTokens, requestedAt)
 	}
 	return st.done(out, err)
