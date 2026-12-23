@@ -320,6 +320,7 @@ type Service struct
   method (*Service) DeclineThread(guildID string, channelID string, callerID string)
   method (*Service) DeliverReplyContinuation(ctx context.Context, guildID string, channelID string, headID string, send func() (string, []string, []int)) error
   method (*Service) Discord() DiscordInfo
+  method (*Service) DiscordChanged()
   method (*Service) DiscordResumed(ctx context.Context, lost time.Time)
   method (*Service) Doc() masamong/internal/config.Document
   method (*Service) DrainRedactions(ctx context.Context) error

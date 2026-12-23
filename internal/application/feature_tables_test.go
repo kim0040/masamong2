@@ -85,9 +85,10 @@ func TestRegisteredFeatureTablesExist(t *testing.T) {
 
 // Not a table of this database, so the source scan below leaves it alone.
 var notFeatureTables = map[string]string{
-	"sqlite_master":      "SQLite's own catalog",
-	"json_each":          "SQLite's table-valued function",
-	"information_schema": "TiDB-only size query (backup.go), behind the disabled TiDB backend",
+	"sqlite_master":         "SQLite's own catalog",
+	"json_each":             "SQLite's table-valued function",
+	"pragma_freelist_count": "SQLite's table-valued function",
+	"information_schema":    "TiDB-only size query (backup.go), behind the disabled TiDB backend",
 }
 
 // Every table the code of this package reads or writes exists on a freshly opened instance. This is
