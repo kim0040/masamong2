@@ -760,17 +760,19 @@ func (s *Service) TurnStopCue(guildID, channelID, text string) bool {
 
 // decideThreadOffer scores the caller's conversation after a reply (before it is delivered) and keeps an
 // offer for the gateway when the score reaches threadOfferScore. Every offer and every reason not to
-// offer once the score was reached is logged (conversation_log).
-func (s *Service) decideThreadOffer(in ChatInput, pol config.ChannelPolicy, res chat.Result, attribution map[string]any) {
+// offer once the score was reached is logged (conversation_log). A reason not to is logged by note, which the
+// caller runs after the delivery: nothing in it needs the row, and the reply must not wait for the database.
+func (s *Service) decideThreadOffer(in ChatInput, pol config.ChannelPolicy, res chat.Result, attribution map[string]any) (note func()) {
+	note = func() {}
 	mode := pol.Conversation.Thread
 	if mode == "" {
 		mode = config.ThreadModes[0]
 	}
 	if in.DryRun || in.Proactive || in.GuildID == "" || in.ChannelID == "" || in.SpeakerID == "" || strings.TrimSpace(res.Answer) == "" {
-		return
+		return note
 	}
 	if s.threadParent(in.ChannelID) != "" {
-		return // already in a thread
+		return note // already in a thread
 	}
 	now := s.Clock.Now()
 	key := in.GuildID + ":" + in.ChannelID + ":" + in.SpeakerID
@@ -793,9 +795,10 @@ func (s *Service) decideThreadOffer(in ChatInput, pol config.ChannelPolicy, res 
 	t.sweepTracks(now)
 	answer := len([]rune(res.Answer))
 	tr.chars += answer
+	chars := tr.chars
 	excluded, _ := attribution["excluded"].(int)
 	busy := busyLines(s.liveLines(in.GuildID, in.ChannelID), now)
-	score := offerSignals{turns: recent, chars: tr.chars, answer: answer, tools: len(res.Tools), excluded: excluded, busy: busy}.score()
+	score := offerSignals{turns: recent, chars: chars, answer: answer, tools: len(res.Tools), excluded: excluded, busy: busy}.score()
 	ch := in.GuildID + ":" + in.ChannelID
 	// A channel whose last offers were all passed over rests (thread_backoff.go). That reads the log, so it
 	// is read outside the lock, and only for a conversation that would otherwise be offered one.
@@ -815,14 +818,15 @@ func (s *Service) decideThreadOffer(in ChatInput, pol config.ChannelPolicy, res 
 	}
 	t.mu.Unlock()
 	if decision == "" {
-		return
+		return note
 	}
-	id := s.logConversation(convDecision{Guild: in.GuildID, Channel: in.ChannelID, Message: in.MessageID, Author: in.SpeakerID,
+	row := convDecision{Guild: in.GuildID, Channel: in.ChannelID, Message: in.MessageID, Author: in.SpeakerID,
 		Kind: convThread, Decision: decision, Mode: mode, Score: float64(score),
-		Features: map[string]any{"turns": recent, "chars": tr.chars, "answer": answer, "tools": len(res.Tools), "busy": busy}})
+		Features: map[string]any{"turns": recent, "chars": chars, "answer": answer, "tools": len(res.Tools), "busy": busy}}
 	if decision != "offer" && decision != "auto" {
-		return
+		return func() { s.logConversation(row) }
 	}
+	id := s.logConversation(row)
 	voice := s.voiceFor(in.GuildID, pol)
 	th := voice.Pack.Thread
 	s.threads.pending.Store(in.turnID, ThreadOffer{Auto: decision == "auto", Text: th.Offer, Open: th.Open, Stay: th.Stay,
@@ -834,6 +838,7 @@ func (s *Service) decideThreadOffer(in ChatInput, pol config.ChannelPolicy, res 
 		}
 		return true
 	})
+	return note
 }
 
 // ThreadOfferFailed gives back an offer that was never shown (the reply or the edit failed), so it does

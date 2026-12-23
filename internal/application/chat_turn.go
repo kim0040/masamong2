@@ -248,13 +248,14 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if in.vision != nil {
 		s.notePartialVision(&in, in.vision)
 	}
-	s.decideThreadOffer(in, t.pol, res, in.context)
+	noteOffer := s.decideThreadOffer(in, t.pol, res, in.context)
 	var d turnDelivery
 	if in.Deliver != nil {
 		s.delivering.Store(in.turnID, &d.rejected)
 		defer s.delivering.Delete(in.turnID)
 		said = deliverTurn(ctx, in, &res, &d)
 	}
+	noteOffer()
 	s.afterDelivery(in, t, said)
 	s.keepTurn(ctx, in, t, res, said, &d)
 	s.logTurn(in, res)

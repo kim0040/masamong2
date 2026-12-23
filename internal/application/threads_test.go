@@ -158,9 +158,15 @@ func TestThreadOffMakesNoOfferButRecordsIt(t *testing.T) {
 			id := string(rune('0' + i))
 			svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: "uc", AuthorName: "Chris",
 				Content: "@마사몽 제주 일정", At: time.Now(), Mentions: []string{"bot"}})
+			recorded := len(svc.ConversationLogForTest("thread"))
 			res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: id,
 				Message: "@마사몽 제주 일정", Speaker: "Chris", SpeakerID: "uc",
-				Deliver: func(_ context.Context, r chat.Result) string { return r.Answer }})
+				Deliver: func(_ context.Context, r chat.Result) string {
+					if mode == "off" && len(svc.ConversationLogForTest("thread")) != recorded {
+						t.Error("the reply waited for the record of a thread that is not offered")
+					}
+					return r.Answer
+				}})
 			if err != nil {
 				t.Fatal(err)
 			}
