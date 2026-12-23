@@ -297,6 +297,109 @@ try {
     Check ($slowMessage -match 'still starting') 'a service that never comes up ends the wait with a reason'
     Remove-Variable installTestStartingAnswers -Scope Script -ErrorAction SilentlyContinue
 
+    # --- an installed version from before the starting state: its service is known by the process ---
+    # installTestAnswers holds one status after the other (the last one stays); a process that is ended by force is noted
+    $olderCli = Join-Path $slowDir 'masamong.exe'
+    $service = [pscustomobject]@{ ProcessId = 41; ExecutablePath = Join-Path $slowDir 'masamongd.exe'; CommandLine = "masamongd.exe --web --data-root `"$rootOne`"" }
+    $supervisor = [pscustomobject]@{ ProcessId = 40; ExecutablePath = $service.ExecutablePath; CommandLine = "masamongd.exe --supervise --data-root `"$rootOne`" --web" }
+    $icon = [pscustomobject]@{ ProcessId = 42; ExecutablePath = $olderCli; CommandLine = "`"masamong.exe`" `"--data-root`" `"$rootOne`" `"tray`"" }
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestCalls.Add(($Arguments -join ' '))
+      if ($Arguments -contains 'status') {
+        $answer = $script:installTestAnswers[0]
+        if ($script:installTestAnswers.Count -gt 1) { $script:installTestAnswers.RemoveAt(0) }
+        return '{"output":' + $answer + '}'
+      }
+      if ($Arguments -contains 'stop') { $script:installTestProcesses = @() }
+      return '{"ok":true}'
+    }
+    Set-Item Function:\Stop-Process -Value {
+      param([int]$Id, [switch]$Force)
+      $script:installTestEnded.Add($Id)
+      $script:installTestProcesses = @($script:installTestProcesses | Where-Object { $_.ProcessId -ne $Id })
+    }
+    function Reset-InstallTest($Processes, [string[]]$Answers) {
+      $script:installTestProcesses = @($Processes)
+      $script:installTestAnswers = New-Object 'System.Collections.Generic.List[string]'
+      foreach ($answer in $Answers) { $script:installTestAnswers.Add($answer) }
+      $script:installTestCalls = New-Object 'System.Collections.Generic.List[string]'
+      $script:installTestEnded = New-Object 'System.Collections.Generic.List[int]'
+    }
+    function Get-InstallTestStops { return @($script:installTestCalls | Where-Object { $_ -match ' stop$' }).Count }
+
+    Reset-InstallTest @($supervisor, $service) @('{"running":false}', '{"running":false}', '{"running":true}')
+    $olderRoots = New-Object 'System.Collections.Generic.List[string]'
+    Stop-InstalledPrograms $slowDir $olderRoots
+    Check ($olderRoots.Contains($rootOne) -and (Get-InstallTestStops) -eq 1 -and $script:installTestEnded.Count -eq 0) "a starting service of an older version is stopped once it is up (calls: $($script:installTestCalls -join ' | '))"
+
+    Reset-InstallTest @($service) @('{"running":false}')
+    $olderMessage = ''
+    try { $null = Get-SettledStatus $olderCli $rootOne 1 } catch { $olderMessage = $_.Exception.Message }
+    Check ($olderMessage -match 'still starting' -and $olderMessage -match 'console turned off') "a service of an older version that never comes up ends the wait with a reason ($olderMessage)"
+    $env:MASAMONG_DATA_ROOT = $rootOne
+    $script:installTestProcesses = @([pscustomobject]@{ ProcessId = 43; ExecutablePath = $service.ExecutablePath; CommandLine = 'masamongd.exe --web' })
+    $olderMessage = ''
+    try { $null = Get-SettledStatus $olderCli $rootOne 1 } catch { $olderMessage = $_.Exception.Message }
+    Check ($olderMessage -match 'still starting') 'a service whose command line names no folder counts for the default one'
+    $env:MASAMONG_DATA_ROOT = Join-Path $tmp 'missing-default-root'
+    Check ((Get-SettledStatus $olderCli $rootTwo 1).output.running -eq $false) 'the service of another data folder is not waited for'
+
+    Reset-InstallTest @($icon, $supervisor) @('{"running":false}')
+    Stop-InstalledPrograms $slowDir $olderRoots -GraceSeconds 1
+    Check ($olderRoots.Count -eq 0 -and ($script:installTestEnded -join ',') -eq '42,40' -and (Get-InstallTestStops) -eq 0) "an icon without a service, or a supervisor between two starts, does not hold an update up (calls: $($script:installTestCalls -join ' | '))"
+
+    # --- by force ends only what was asked to stop ---
+    Reset-InstallTest @($supervisor, $service) @('{"running":false,"starting":false}', '{"running":false,"starting":true}', '{"running":true,"starting":false}')
+    Stop-InstalledPrograms $slowDir $olderRoots -GraceSeconds 1
+    Check ($olderRoots.Count -eq 1 -and $olderRoots.Contains($rootOne) -and (Get-InstallTestStops) -eq 1 -and $script:installTestEnded.Count -eq 0) "a service that starts in the meantime is asked once it is up, not ended by force (calls: $($script:installTestCalls -join ' | '))"
+    Reset-InstallTest @($supervisor, $service, $icon) @('{"running":true,"starting":false}')
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      if ($Arguments -contains 'status') { return '{"output":{"running":true,"starting":false}}' }
+      return '{"ok":true}' # it takes the request and does not end
+    }
+    Stop-InstalledPrograms $slowDir $olderRoots -GraceSeconds 1
+    Check ($script:installTestEnded.Count -eq 3) 'a service that does not end after it was asked to is ended, as before'
+
+    # --- without masamong.exe nothing can be asked: only a service that is up has left its record ---
+    $bareDir = Join-Path $tmp 'transaction-no-cli'
+    New-Item -ItemType Directory -Path $bareDir | Out-Null
+    $bare = [pscustomobject]@{ ProcessId = 46; ExecutablePath = Join-Path $bareDir 'masamongd.exe'; CommandLine = $service.CommandLine }
+    Reset-InstallTest @($bare) @('{"running":true}')
+    $bareMessage = ''
+    try { Stop-InstalledPrograms $bareDir $olderRoots -GraceSeconds 1 } catch { $bareMessage = $_.Exception.Message }
+    Check ($bareMessage -match 'still starting' -and $script:installTestEnded.Count -eq 0) "without masamong.exe a starting service is not ended by force ($bareMessage)"
+    Set-Content -LiteralPath (Join-Path $rootOne 'daemon.json') -Value '{}'
+    Stop-InstalledPrograms $bareDir $olderRoots -GraceSeconds 1
+    Remove-Item -LiteralPath (Join-Path $rootOne 'daemon.json')
+    Check ($script:installTestEnded.Count -eq 1 -and $script:installTestCalls.Count -eq 0) 'without masamong.exe a service that is up is ended, as before'
+
+    # --- a service without its console takes no stop request: it is refused before anything is stopped ---
+    Reset-InstallTest @($service) @('{"running":true,"starting":false,"console":false}')
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestCalls.Add(($Arguments -join ' '))
+      if ($Arguments -contains 'status') { return '{"output":{"running":true,"starting":false,"console":false}}' }
+      return '{"ok":true}'
+    }
+    $consoleMessage = ''
+    try { Stop-InstalledPrograms $slowDir $olderRoots -RemoveAutostart -GraceSeconds 1 } catch { $consoleMessage = $_.Exception.Message }
+    $consoleChanges = @($script:installTestCalls | Where-Object { $_ -notmatch ' status$' })
+    Check ($consoleMessage -match 'console turned off' -and $olderRoots.Count -eq 0 -and $consoleChanges.Count -eq 0 -and $script:installTestEnded.Count -eq 0) "a service without its console is refused with a reason ($consoleMessage; calls: $($script:installTestCalls -join ' | '))"
+
+    # --- the processes of this installation, an icon that was started at login (every argument in quotes) among them ---
+    Set-Item Function:\Get-CimInstance -Value {
+      return @($script:installTestProcesses)
+    }
+    $script:installTestProcesses = @($supervisor, $service, $icon,
+      [pscustomobject]@{ ProcessId = 44; ExecutablePath = $olderCli; CommandLine = 'masamong.exe status' },
+      [pscustomobject]@{ ProcessId = 45; ExecutablePath = 'C:\elsewhere\masamongd.exe'; CommandLine = 'masamongd.exe --web' })
+    $listed = @(& $oldGetProcesses $olderCli (Join-Path $slowDir 'masamongd.exe') | ForEach-Object { $_.ProcessId })
+    Check (($listed -join ',') -eq '40,41,42') "the services and icons of this installation are found (got: $($listed -join ', '))"
+    Check (@(Get-InstanceRoots @($icon)) -contains $rootOne) 'the data folder of an icon that was started at login is read'
+    Remove-Item Function:\Get-CimInstance, Function:\Stop-Process, Function:\Reset-InstallTest, Function:\Get-InstallTestStops
+
     $partialDir = Join-Path $tmp 'transaction-partial-stop'
     New-Item -ItemType Directory -Path $partialDir | Out-Null
     Set-Content -LiteralPath (Join-Path $partialDir 'masamong.exe') -Value 'old-cli'
@@ -337,6 +440,7 @@ try {
     Set-Item Function:\Add-UserPathEntry -Value $oldAddPath
     Set-Item Function:\Invoke-Masamong -Value $oldInvoke
     Set-Item Function:\Get-InstalledProcesses -Value $oldGetProcesses
+    foreach ($name in @('Get-CimInstance', 'Stop-Process')) { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     Remove-Item Env:MASAMONG_DATA_ROOT -ErrorAction SilentlyContinue
   }
 

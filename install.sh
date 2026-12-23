@@ -136,15 +136,21 @@ fi
 # and a program that is not installed yet must not migrate the live database
 MASAMONG_DATA_ROOT="$tmp/no-data" "$tmp/masamong" version --output json >/dev/null 2>&1 || die "the new masamong does not run on this computer"
 
-# an update keeps the running service alive: new files replace the old ones by rename, then it restarts
-running=0
-starting=0
-if [ -x "$bindir/masamong" ]; then
+# what the installed program knows of the service: running, no-console (it runs with its console turned off, so
+# commands cannot reach it), starting, stopped, or unknown
+service_state() {
 	case "$("$bindir/masamong" status --output json 2>/dev/null || true)" in
-	*'"running":true'*) running=1 ;;
-	*'"starting":true'*) starting=1 ;;
+	*'"console":false'*) echo no-console ;;
+	*'"running":true'*) echo running ;;
+	*'"starting":true'*) echo starting ;;
+	*'"starting":false'*) echo stopped ;;
+	*) echo unknown ;; # an older version calls a service that is still starting "not running"
 	esac
-fi
+}
+
+# an update keeps the running service alive: new files replace the old ones by rename, then it restarts
+service=stopped
+if [ -x "$bindir/masamong" ]; then service=$(service_state); fi
 mkdir -p "$bindir" || die "cannot create $bindir"
 for b in masamong masamongd; do
 	chmod 755 "$tmp/$b"
@@ -168,12 +174,14 @@ for notice in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do
 	[ -n "$source_file" ] && [ -f "$source_file" ] && cp "$source_file" "$docdir/$notice"
 done
 
-if [ "$running" = 1 ]; then
+if [ "$service" = unknown ]; then service=$(service_state); fi # the new version can tell
+case "$service" in
+running)
 	"$bindir/masamong" restart --output json >/dev/null 2>&1 && say "restarted the running service with the new version" ||
-		say "the service is still running the old version: run 'masamong restart'"
-elif [ "$starting" = 1 ]; then
-	say "the service is still starting with the old version: run 'masamong restart' once it is up"
-fi
+		say "the service is still running the old version: run 'masamong restart'" ;;
+starting) say "the service is still starting with the old version: run 'masamong restart' once it is up" ;;
+no-console) say "the service is still running the old version, and its console is turned off: restart it where it was started (its service manager, for example systemctl, or Ctrl+C in its terminal)" ;;
+esac
 
 # desktop entries: a Linux desktop gets a launcher, macOS can get Masamong.app
 if [ "$os" = linux ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && [ -f "$here/packaging/linux/masamong.desktop" ]; then
