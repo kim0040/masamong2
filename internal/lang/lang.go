@@ -88,7 +88,8 @@ func (p *Pack) VisionText() Vision {
 // Time is how people say when, for reminders and plans (internal/features/reminders reads it). Forms
 // made only of digits (2026-10-03, 10/3, 15:30) are read in code for every language; these are the
 // words and patterns around them. Patterns are Go regular expressions matched against lower-cased
-// text, with named groups: h, m, half (hours), mo, mon, d (dates), n, unit (in/after), ampm.
+// text, with named groups: h, m, m2, half, before, ampm (hours), mo, mon, d, y (dates), n, unit, half, half2, sum
+// (in/after). The text of a group pre or post has to stand around the words but is not read with them.
 type Time struct {
 	RelativeDays map[string]int    `json:"relative_days"` // today 0, tomorrow 1, ...
 	Weekdays     [7][]string       `json:"weekdays"`      // Sunday first: each day's words
@@ -107,6 +108,28 @@ type Time struct {
 	PlanWords    []string          `json:"plan_words"`    // words of making plans (meet, let's go): a plan candidate
 	Question     []string          `json:"question"`      // words that make a sentence a question besides "?"
 	Recall       []string          `json:"recall"`        // words of asking the group's memory (when did we, who said)
+
+	// What follows is optional: a pack without it reads less, never something else.
+	Noon         []string            `json:"noon,omitempty"`          // beside an hour: around noon (점심 1시 is 13:00)
+	Night        []string            `json:"night,omitempty"`         // beside an hour: 12 is midnight and 1 is after it (밤 12시)
+	Dawn         []string            `json:"dawn,omitempty"`          // beside an hour: the small hours; today's are the coming ones once they have passed (오늘 새벽 4시)
+	Before       []string            `json:"before,omitempty"`        // patterns: how long before the time said (10분 전에 알려줘), groups as in after
+	DayHalves    map[string]string   `json:"day_halves,omitempty"`    // a relative day that says the half of the day too: 明晚 -> night
+	WeekdayShort [7][]string         `json:"weekday_short,omitzero"`  // short words, read right beside a time or in a repetition: fri
+	WeekdayRange []string            `json:"weekday_range,omitempty"` // between two weekdays: from the one to the other
+	WeeksAhead   map[string]int      `json:"weeks_ahead,omitempty"`   // before a weekday, besides this_week and next_week: 다다음주 -> 2
+	WeekAfter    map[string]int      `json:"week_after,omitempty"`    // the same said after the weekday: friday next week
+	MonthsAhead  map[string]int      `json:"months_ahead,omitempty"`  // this month 0, next month 1
+	YearsAhead   map[string]int      `json:"years_ahead,omitempty"`   // this year 0, next year 1
+	Weekend      []string            `json:"weekend,omitempty"`       // the weekend: its Saturday
+	MonthEnd     []string            `json:"month_end,omitempty"`     // patterns of a month's last day
+	SameTime     []string            `json:"same_time,omitempty"`     // the clock time it is now: 이맘때
+	Numbers      map[string]float64  `json:"numbers,omitempty"`       // number words: one 1, half 0.5, a quarter (of an hour) 15
+	Amounts      []string            `json:"amounts,omitempty"`       // one amount in the group sum of an in/after pattern (n, unit, half)
+	Repeat       map[string][]string `json:"repeat,omitempty"`        // patterns of a repetition by kind (see reminders.repeatKinds)
+	During       []string            `json:"during,omitempty"`        // with a repetition: how long it goes on (n, unit)
+	UntilBefore  []string            `json:"until_before,omitempty"`  // with a repetition, before a day: its last one (until)
+	UntilAfter   []string            `json:"until_after,omitempty"`   // the same after a day: 까지
 }
 
 // Conversation prompts: which earlier lines a call points at, whether a message with the bot's name is

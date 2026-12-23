@@ -7,10 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/config"
 	"masamong/internal/errcode"
+	"masamong/internal/features/reminders"
 	"masamong/internal/lang"
 	"masamong/internal/tools"
 )
@@ -291,6 +293,7 @@ func TestExamplesAreInTheirLanguagesOwnWords(t *testing.T) {
 	example := regexp.MustCompile("\\{/([a-z-]+)\\} ([^\\s`<>()]+)(?: ([^\\s`<>()]+))?")
 	second := regexp.MustCompile("`/`([^`]+)`") // "{/admin} pause`/`resume`"
 	seen := 0
+	times, repeats := map[string]int{}, map[string]int{}
 	for _, locale := range s.I18n.Locales() {
 		// the words of a command by what they stand for: verb, mode, scope ...
 		words := map[string]map[string]string{}
@@ -327,6 +330,18 @@ func TestExamplesAreInTheirLanguagesOwnWords(t *testing.T) {
 				continue // agreed to as they are
 			}
 			for _, m := range example.FindAllStringSubmatch(text, -1) {
+				if m[1] == "remind" { // what follows is a time and what to remind, in words this language's readers understand
+					said, _, _ := strings.Cut(text[strings.Index(text, m[0])+len("{/remind} "):], "`")
+					pack, ok := lang.Get(locale)
+					w, err := reminders.Parse(said, time.Date(2026, 9, 28, 10, 0, 0, 0, time.UTC), time.UTC, pack.Time, reminders.Options{})
+					if !ok || err != nil || w.Rest == "" || strings.ContainsAny(w.Rest, "0123456789") {
+						t.Errorf("%s: %s shows %q, which reads as %+v (%v)", locale, key, said, w, err)
+					}
+					times[locale]++
+					if w.Repeat != nil {
+						repeats[locale]++
+					}
+				}
 				verbs := words[m[1]+" verb"]
 				if verbs == nil {
 					continue // it takes free text
@@ -356,6 +371,11 @@ func TestExamplesAreInTheirLanguagesOwnWords(t *testing.T) {
 					check(key, text, words["admin verb"], m[1])
 				}
 			}
+		}
+	}
+	for _, locale := range s.I18n.Locales() {
+		if times[locale] < 3 || repeats[locale] == 0 {
+			t.Errorf("%s: %d examples of a time, %d of them of a repetition", locale, times[locale], repeats[locale])
 		}
 	}
 	if seen < 150 {

@@ -3,6 +3,7 @@
   import { resource } from '../lib/resource.svelte'
   import { num } from '../lib/format'
   import { turnsHref } from '../lib/turnlist'
+  import * as I from '../lib/icons'
   import Segmented from './Segmented.svelte'
   import Button from './Button.svelte'
 
@@ -38,8 +39,8 @@
     {:else if total === 0}
       <span class="small muted">{t('turns.fbs.none')}</span>
     {:else}
-      <a class="num" href={turnsHref('good', days)} aria-label={t('turns.fbs.show_good', { n: good })}>👍 {num(good)}</a>
-      <a class="num bad" href={turnsHref('bad', days)} aria-label={t('turns.fbs.show_bad', { n: bad })}>👎 {num(bad)}</a>
+      <a class="num" href={turnsHref('good', days)} aria-label={t('turns.fbs.show_good', { n: num(good) })}><I.ThumbsUp size={14} aria-hidden="true" /> {num(good)}</a>
+      <a class="num bad" href={turnsHref('bad', days)} aria-label={t('turns.fbs.show_bad', { n: num(bad) })}><I.ThumbsDown size={14} aria-hidden="true" /> {num(bad)}</a>
       <span class="small muted num">{t('turns.fbs.share', { pct: Math.round((100 * good) / total) })}</span>
       {#if reasons.length}
         <span class="xs muted">{t('turns.fbs.reasons')}</span>

@@ -519,7 +519,11 @@
       "today": 0,
       "tomorrow": 1,
       "tmrw": 1,
-      "yesterday": -1
+      "yesterday": -1,
+      "the day after tomorrow": 2,
+      "day after tomorrow": 2,
+      "tmr": 1,
+      "tmw": 1
     },
     "weekdays": [
       [
@@ -553,15 +557,22 @@
     "am": [
       "am",
       "a.m.",
-      "in the morning"
+      "in the morning",
+      "this morning",
+      "morning"
     ],
     "pm": [
       "pm",
       "p.m.",
       "in the afternoon",
+      "this afternoon",
+      "afternoon",
       "in the evening",
+      "this evening",
+      "evening",
       "at night",
-      "tonight"
+      "tonight",
+      "night"
     ],
     "day_parts": {
       "morning": "08:00",
@@ -624,18 +635,28 @@
       ]
     ],
     "hours": [
-      "\\b(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\s*(?P<ampm>a\\.?m\\.?|p\\.?m\\.?)(?:\\s|$|[,.!?])",
-      "\\bat\\s+(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\b"
+      "(?P<pre>^|[^\\d:])(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\s*(?P<ampm>a\\.?m\\.?|p\\.?m\\.?)(?P<post>\\s|$|[,.!?])",
+      "\\b(?P<h>one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*(?P<ampm>a\\.?m\\.?|p\\.?m\\.?)(?P<post>\\s|$|[,.!?])",
+      "\\b(?P<half>half)\\s+past\\s+(?P<h>\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b",
+      "\\b(?:a\\s+)?(?P<m>quarter|five|ten|twenty(?:-five)?|\\d{1,2})\\s+past\\s+(?P<h>\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b",
+      "\\b(?:a\\s+)?(?P<m>quarter|five|ten|twenty(?:-five)?)\\s+(?P<before>to|before)\\s+(?P<h>\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b",
+      "\\b(?:at\\s+)?(?P<h>\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*o\\s*['’]?\\s*clock\\b",
+      "\\bat\\s+(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\b",
+      "(?P<pre>^|[^\\d:])(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?(?P<post>\\s+(?:in\\s+the\\s+(?:morning|afternoon|evening)|at\\s+night)\\b)",
+      "\\bat\\s+(?P<h>one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?P<post>\\s*$|\\s*[,.!?]|\\s+(?:in\\s+the|at\\s+night|tomorrow|today|tonight|on|to|every|sharp)\\b)"
     ],
     "dates": [
-      "\\b(?P<mon>[a-z]{3,9})\\.?\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)?\\b",
-      "\\b(?P<d>\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?P<mon>[a-z]{3,9})\\b"
+      "\\b(?P<mon>[a-z]{3,9})\\.?\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(?P<y>20\\d{2}))?\\b",
+      "\\b(?P<d>\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?P<mon>[a-z]{3,9})(?:,?\\s+(?P<y>20\\d{2}))?\\b"
     ],
     "day_of_month": [
-      "\\bthe\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)\\b"
+      "\\b(?:on\\s+)?the\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)\\b",
+      "\\bon\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)\\b"
     ],
     "after": [
-      "\\bin\\s+(?P<n>\\d+)\\s*(?P<unit>minutes?|mins?|hours?|hrs?|days?|weeks?)\\b"
+      "\\bin\\s+(?P<sum>(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?(?:\\s*(?:,|and\\b)?\\s*(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?)*)",
+      "\\b(?P<sum>(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?(?:\\s*(?:,|and\\b)?\\s*(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?)*)\\s+(?:from\\s+now|later)\\b",
+      "\\bin\\s+(?P<sum>\\d+\\s*h(?:\\s*\\d+\\s*m)?|\\d+\\s*m)\\b"
     ],
     "units": {
       "minute": "minute",
@@ -649,7 +670,13 @@
       "day": "day",
       "days": "day",
       "week": "week",
-      "weeks": "week"
+      "weeks": "week",
+      "month": "month",
+      "months": "month",
+      "year": "year",
+      "years": "year",
+      "h": "hour",
+      "m": "minute"
     },
     "fillers": [
       "remind",
@@ -663,7 +690,9 @@
       "that",
       "of",
       "by",
-      "again"
+      "again",
+      "from",
+      "starting"
     ],
     "plan_words": [
       "meet",
@@ -694,6 +723,171 @@
       "last time",
       "back when",
       "did we"
+    ],
+    "noon": [
+      "noon"
+    ],
+    "night": [
+      "at night",
+      "tonight",
+      "night"
+    ],
+    "before": [
+      "\\b(?P<sum>(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?(?:\\s*(?:,|and\\b)?\\s*(?:\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\b(?:\\s+and\\s+a\\s+half\\b)?)*)\\s+(?:before(?:hand)?|ahead|early|earlier|in\\s+advance)\\b(?:\\s+(?:of\\s+)?(?:the|my|our)(?P<post>\\s+\\x00))?"
+    ],
+    "weekday_short": [
+      [
+        "sun"
+      ],
+      [
+        "mon"
+      ],
+      [
+        "tue",
+        "tues"
+      ],
+      [
+        "wed"
+      ],
+      [
+        "thu",
+        "thur",
+        "thurs"
+      ],
+      [
+        "fri"
+      ],
+      [
+        "sat"
+      ]
+    ],
+    "weekday_range": [
+      "to",
+      "through",
+      "thru",
+      "-",
+      "–",
+      "~"
+    ],
+    "week_after": {
+      "this week": 0,
+      "next week": 1,
+      "next": 1,
+      "the week after next": 2,
+      "week after next": 2
+    },
+    "months_ahead": {
+      "this month": 0,
+      "next month": 1
+    },
+    "years_ahead": {
+      "this year": 0,
+      "next year": 1
+    },
+    "weekend": [
+      "weekend"
+    ],
+    "month_end": [
+      "\\b(?:on\\s+)?(?:the\\s+)?(?:last\\s+day|end)\\s+of\\s+(?:the\\s+month|(?P<post>(?:this|next)\\s+month))\\b"
+    ],
+    "same_time": [
+      "at this time",
+      "at the same time",
+      "this time",
+      "same time"
+    ],
+    "numbers": {
+      "a": 1,
+      "an": 1,
+      "one": 1,
+      "two": 2,
+      "three": 3,
+      "four": 4,
+      "five": 5,
+      "six": 6,
+      "seven": 7,
+      "eight": 8,
+      "nine": 9,
+      "ten": 10,
+      "eleven": 11,
+      "twelve": 12,
+      "fifteen": 15,
+      "quarter": 15,
+      "twenty": 20,
+      "twenty-five": 25,
+      "thirty": 30,
+      "forty": 40,
+      "forty-five": 45,
+      "half a": 0.5,
+      "half an": 0.5,
+      "a couple": 2,
+      "a couple of": 2
+    },
+    "amounts": [
+      "(?P<n>\\d+(?:\\.\\d+)?|half\\s+an?|a\\s+couple(?:\\s+of)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|an?)\\s*(?:(?P<half>and\\s+a\\s+half)\\s+)?(?P<unit>minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|h|m)\\b(?:\\s+(?P<half2>and\\s+a\\s+half)\\b)?",
+      "(?P<n>\\d+)\\s*(?P<unit>h|m)"
+    ],
+    "repeat": {
+      "hours": [
+        "\\bevery\\s+(?P<n>\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*(?:hours?|hrs?)\\b",
+        "\\b(?:every\\s+hour|hourly)\\b"
+      ],
+      "two_days": [
+        "\\bevery\\s+(?:other|second)\\s+day\\b",
+        "\\bevery\\s+(?:2|two)\\s+days\\b"
+      ],
+      "weekdays": [
+        "\\b(?:every|each)\\s+(?:weekday|working\\s+day|work\\s*day)\\b",
+        "\\b(?:on\\s+)?weekdays\\b"
+      ],
+      "weekends": [
+        "\\b(?:every|each)\\s+weekend\\b",
+        "\\b(?:on\\s+)?weekends\\b"
+      ],
+      "weekly": [
+        "\\b(?:every|each)\\s+(?:week\\s+on\\s+)?(?P<days>(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)(?:\\s*(?:,\\s*and|,|/|&|and|to|through|thru|-|–|~)\\s*(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat))*)\\b",
+        "\\bweekly\\s+on\\s+(?P<days>(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)(?:\\s*(?:,\\s*and|,|/|&|and|to|through|thru|-|–|~)\\s*(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat))*)\\b",
+        "\\b(?:on\\s+)?(?P<days>(?:sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays)(?:\\s*(?:,\\s*and|,|/|&|and|to|through|thru|-|–|~)\\s*(?:sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays))*)\\b",
+        "\\b(?:every|each|once\\s+a)\\s+week\\b",
+        "\\bweekly\\s*$",
+        "\\bweekly(?P<post>\\s+at\\b)"
+      ],
+      "days": [
+        "\\b(?:from\\s+)?(?P<days>(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)(?:\\s*(?:,\\s*and|,|/|&|and|to|through|thru|-|–|~)\\s*(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat))+)\\b",
+        "\\b(?P<days>(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)(?:\\s+(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)){2,})\\b"
+      ],
+      "month_end": [
+        "\\b(?:on\\s+)?the\\s+last\\s+day\\s+of\\s+(?:every|each)\\s+month\\b",
+        "\\b(?:every|each)\\s+month\\s+on\\s+the\\s+last\\s+day\\b"
+      ],
+      "monthly": [
+        "\\b(?:every|each)\\s+month\\s+on\\s+the\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)?\\b",
+        "\\b(?:on\\s+)?the\\s+(?P<d>\\d{1,2})(?:st|nd|rd|th)?\\s+(?:day\\s+)?of\\s+(?:every|each)\\s+month\\b",
+        "\\b(?:every|each|once\\s+a)\\s+month\\b",
+        "\\bmonthly\\s*$",
+        "\\bmonthly(?P<post>\\s+at\\b)"
+      ],
+      "daily": [
+        "\\b(?:every\\s*day|each\\s+day|once\\s+a\\s+day)\\b",
+        "\\b(?:every|each)\\s+(?:(?P<am>morning)|(?P<pm>afternoon|evening)|(?P<night>night))\\b",
+        "\\bdaily\\s*$",
+        "\\bdaily(?P<post>\\s+at\\b)"
+      ],
+      "other": [
+        "\\bevery\\s+(?:other|second|2nd|third|3rd)(?P<post>\\s+(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)\\b)",
+        "\\bevery\\s+(?:\\d+|other|second|two|three|four|five|six|ten|few)\\s*(?:minutes?|mins?|days?|weeks?|months?|years?)\\b",
+        "\\bevery\\s+(?:minute|year)\\b",
+        "\\b(?:biweekly|fortnightly|yearly|annually)\\b"
+      ]
+    },
+    "during": [
+      "\\bfor\\s+(?:the\\s+next\\s+)?(?P<n>\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|an?)\\s+(?P<unit>days?|weeks?|months?)\\b"
+    ],
+    "until_before": [
+      "until",
+      "till",
+      "til",
+      "through"
     ]
   },
   "conversation": {

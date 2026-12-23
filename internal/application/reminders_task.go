@@ -301,6 +301,9 @@ func (s *Service) reminderBriefs(req action.Request, list []reminder) []map[stri
 		}
 		if r.Repeat != nil {
 			b["repeat"] = s.repeatText(req.Locale, *r.Repeat, r)
+			if lost := s.lastLost(req, r); lost != "" {
+				b["last_time"] = lost
+			}
 		}
 		out = append(out, b)
 	}

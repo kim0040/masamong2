@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +44,42 @@ func ruleJSON(r *reminders.Rule) string {
 		return ""
 	}
 	return string(b)
+}
+
+// repeatWords puts the repetition the words of the time ask for ("평일 아침 7시", "매달 25일") into the fields of a
+// request: all of it when no repetition was given, else what was left out of it. The given one counts when the two
+// differ, except that weekdays in the words are more exact than "daily".
+func repeatWords(in map[string]any, said *reminders.Repeat) map[string]any {
+	if said == nil {
+		return in
+	}
+	kind := strings.ToLower(strVal(in, "repeat", said.Kind))
+	if kind == reminders.RepeatDaily && said.Kind == reminders.RepeatWeekly {
+		kind = said.Kind
+	}
+	if kind != said.Kind {
+		return in
+	}
+	out := map[string]any{}
+	maps.Copy(out, in)
+	out["repeat"] = kind
+	if len(said.Weekdays) > 0 && strVal(in, "weekdays", "") == "" {
+		days := make([]string, 0, len(said.Weekdays))
+		for _, d := range said.Weekdays {
+			days = append(days, strconv.Itoa(d))
+		}
+		out["weekdays"] = strings.Join(days, ",")
+	}
+	if said.Day > 0 && intVal(in, "day", 0) == 0 {
+		out["day"] = said.Day
+	}
+	if said.Every > 0 && intVal(in, "every", 0) == 0 {
+		out["every"] = said.Every
+	}
+	if !said.Until.IsZero() && strVal(in, "until", "") == "" {
+		out["until"] = said.Until.Format(time.DateOnly)
+	}
+	return out
 }
 
 // applyRepeat reads the repetition asked for into r. It returns a refusal card for a repetition that
@@ -103,11 +141,12 @@ func (s *Service) applyRepeat(req action.Request, in map[string]any, r *reminder
 	if n := intVal(in, "count", 0); n > 1 || (n == 1 && r.Kind != reminderKindTask) {
 		r.RepeatMax = min(n, 366)
 	}
+	stored := r.Repeat != nil // a series given another rule is already among those counted
 	r.Repeat = &rule
 	if _, err := s.ruleAt(*r, 0).Normalize(); err != nil {
 		return refuse("bad_repeat", "reminders.repeat_invalid")
 	}
-	if status, key, n := s.repeatCapRefusal(*r, false); status != "" {
+	if status, key, n := s.repeatCapRefusal(*r, stored); status != "" {
 		return refuse(status, key, "n", n)
 	}
 	return nil

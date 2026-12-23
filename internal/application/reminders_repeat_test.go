@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -405,6 +406,121 @@ func TestRescheduleKeepsTheRepetition(t *testing.T) {
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.dmCount() != 1 || remDue(t, svc, id) != "2026-09-30T10:00:00Z" {
 		t.Fatalf("%d sent, due %s", gw.dmCount(), remDue(t, svc, id))
+	}
+}
+
+// "매일", "평일", "매달 25일" in the words of the time set a repetition: a reminder that came once is not what was asked.
+func TestTheWordsOfTheTimeSetTheRepetition(t *testing.T) {
+	t.Parallel()
+	now, _ := repSeoulNow()
+	svc, _ := remindSvc(t, now)
+	for _, c := range []struct {
+		in           map[string]any
+		status, name string
+		when, repeat string // the fields of the card; "" for a reminder that comes once
+	}{
+		{map[string]any{"text": "매일 오전 9시 스트레칭"}, "proposed", "스트레칭", "9월 29일 (화) 09:00", "매일 09:00"},
+		{map[string]any{"text": "매주 월수금 저녁 7시 운동"}, "proposed", "운동", "9월 28일 (월) 19:00", "매주 월, 수, 금 19:00"},
+		{map[string]any{"text": "매달 25일 오전 10시 월세"}, "proposed", "월세", "10월 25일 (일) 10:00", "매월 25일 10:00"},
+		{map[string]any{"text": "2시간마다 물 마시기"}, "proposed", "물 마시기", "9월 28일 (월) 12:00", "2시간마다"},
+		{map[string]any{"text": "12월 31일까지 매일 오전 9시 운동"}, "proposed", "운동", "9월 29일 (화) 09:00", "매일 09:00 · 2026-12-31까지"},
+		{map[string]any{"text": "3일마다 물 주기"}, "bad_repeat", "", "", ""},
+		// /remind and the chat tool give the time and what to remind apart
+		{map[string]any{"when": "평일 오전 7시", "what": "기상", "repeat": "daily"}, "proposed", "기상", "9월 29일 (화) 07:00", "매주 월, 화, 수, 목, 금 07:00"},
+		{map[string]any{"when": "매일 오전 9시", "what": "약", "repeat": "weekly", "weekdays": "mon,wed"}, "proposed", "약", "9월 30일 (수) 09:00", "매주 월, 수 09:00"},
+		{map[string]any{"when": "매주 일요일 오전 10시", "what": "등산", "repeat": "weekly"}, "proposed", "등산", "10월 4일 (일) 10:00", "매주 일 10:00"},
+		{map[string]any{"when": "매일 오전 9시", "what": "약", "repeat": "none"}, "proposed", "약", "9월 29일 (화) 09:00", ""},
+		{map[string]any{"when": "오전 9시", "what": "매일 하는 운동"}, "proposed", "매일 하는 운동", "9월 29일 (화) 09:00", ""},
+		{map[string]any{"when": "내일", "what": "오후 3시 회의"}, "proposed", "오후 3시 회의", "9월 29일 (화) 15:00", ""},
+		{map[string]any{"when": "내일", "what": "매주 보는 드라마"}, "proposed", "매주 보는 드라마", "9월 29일 (화) 09:00", ""},
+	} {
+		r := asKo(svc, "reminders.propose", c.in, inChannel("u1"))
+		if r.Output["status"] != c.status {
+			t.Errorf("%v: %+v", c.in, r.Output)
+			continue
+		}
+		if c.status != "proposed" {
+			continue
+		}
+		got := card(t, r)
+		fields := map[string]string{}
+		for _, f := range got.Fields {
+			fields[f.Name] = f.Value
+		}
+		if got.Text != c.name || fields["언제"] != c.when || fields["반복"] != c.repeat {
+			t.Errorf("%v: %q %v", c.in, got.Text, fields)
+		}
+	}
+}
+
+func TestReschedulingWithARepetitionReplacesIt(t *testing.T) {
+	t.Parallel()
+	now, _ := repSeoulNow()
+	svc, _ := remindSvc(t, now)
+	inv := inChannel("u1")
+	id := setSeries(t, svc, "u1", map[string]any{"when": "8am", "what": "pill", "repeat": "daily"})
+	r := as(svc, "reminders.update", map[string]any{"op": "reschedule", "id": id, "text": "every friday at 7pm until december 31"}, inv)
+	if r.Output["status"] != "proposed" {
+		t.Fatalf("reschedule: %+v", r.Output)
+	}
+	const want = "Every Fri at 19:00 · until 2026-12-31"
+	if c := card(t, r); len(c.Fields) != 2 || c.Fields[1].Value != want {
+		t.Fatalf("the new repetition is not stated: %+v", c.Fields)
+	}
+	if c := card(t, as(svc, "reminders.update", map[string]any{"op": "confirm", "id": id, "destination": "dm"}, inv)); len(c.Fields) != 3 || c.Fields[2].Value != want {
+		t.Fatalf("set: %+v", c.Fields)
+	}
+	if got := remDue(t, svc, id); got != "2026-10-02T10:00:00Z" {
+		t.Fatalf("due after the change: %s", got)
+	}
+	if r := as(svc, "reminders.update", map[string]any{"op": "reschedule", "id": id, "text": "today at 9am"}, inv); r.Output["status"] != "past" {
+		t.Fatalf("a time that is over: %+v", r.Output)
+	}
+}
+
+// A series goes on after an occurrence that did not come: the list says so until the next one came.
+func TestTheListSaysThatTheLastOccurrenceDidNotCome(t *testing.T) {
+	t.Parallel()
+	now, seoul := repSeoulNow()
+	svc, gw := remindSvc(t, now)
+	setSeries(t, svc, "u1", map[string]any{"when": "8am", "what": "pill", "repeat": "daily"})
+	at := func(day, hour, minute int) {
+		remAt(svc, time.Date(2026, 9, day, hour, minute, 5, 0, seoul))
+		application.DeliverRemindersForTest(svc, context.Background())
+	}
+	last := func() string {
+		t.Helper()
+		lines := strings.Split(card(t, asKo(svc, "reminders.update", map[string]any{"op": "list"}, inChannel("u1"))).Fields[0].Value, "\n")
+		if len(lines) < 2 || lines[1] != "매일 08:00" {
+			t.Fatalf("the series: %q", lines)
+		}
+		return strings.Join(lines[2:], "\n")
+	}
+	if got := last(); got != "" {
+		t.Fatalf("before the first: %q", got)
+	}
+	gw.failDM = fmt.Errorf("%w: 403", application.ErrNotDelivered)
+	at(29, 8, 0)
+	if got := last(); !strings.HasPrefix(got, "지난번 알림은 보내지 못했어요. Discord가 메시지를 받지 않았어요.") {
+		t.Fatalf("refused: %q", got)
+	}
+	gw.failDM = errors.New("connection reset")
+	at(30, 8, 0)
+	if got := last(); !strings.Contains(got, "갔는지 확실하지 않아요") {
+		t.Fatalf("cut off: %q", got)
+	}
+	briefs, _ := asKo(svc, "reminders.update", map[string]any{"op": "list"}, &action.Invoker{Via: "chat", GuildID: "g", ChannelID: "c", UserID: "u1"}).Output["reminders"].([]map[string]any)
+	if len(briefs) != 1 || briefs[0]["last_time"] == nil {
+		t.Fatalf("for an answer: %+v", briefs)
+	}
+	gw.failDM = nil
+	at(31, 8, 0)
+	if got := last(); got != "" {
+		t.Fatalf("after one that came: %q", got)
+	}
+	at(32, 15, 0)
+	if got := last(); got != "지난번 알림은 보내지 못했어요. 그 시각에 봇이 꺼져 있었어요." {
+		t.Fatalf("while the bot was off: %q", got)
 	}
 }
 

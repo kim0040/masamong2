@@ -193,7 +193,7 @@ func (s *Service) weatherFor(ctx context.Context, req action.Request) action.Res
 	}
 	if s.Registry().OpenMeteo == nil {
 		return action.OK(req, map[string]any{"region": region, "status": "unconfigured", "live": false, "source": "none",
-			"message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "open_meteo"))})
+			"message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "openmeteo"))})
 	}
 	if gridErr == nil {
 		return s.weatherGlobal(ctx, req, region, &g, day)

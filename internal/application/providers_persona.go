@@ -71,7 +71,7 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 		return s.providerAdd(req, in)
 	case "providers.remove":
 		id := strVal(in, "id", "")
-		return s.mutateConfig(req, func(d *config.Document) error {
+		res := s.mutateConfig(req, func(d *config.Document) error {
 			p, ok := d.Providers[id]
 			if !ok {
 				return fmt.Errorf("unknown provider %s", id)
@@ -97,6 +97,10 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 			delete(d.Providers, id)
 			return nil
 		})
+		if res.OK { // one added later under the same name starts clean, not with this one's refused key
+			s.providerForgotten(id)
+		}
+		return res
 	case "models.recommend":
 		return s.modelsRecommend(ctx, req, in)
 	case "models.embed_width":

@@ -84,6 +84,16 @@ func (s *Service) keyReplaced(id string) {
 	}
 }
 
+// providerForgotten drops what is known about a provider that was removed.
+func (s *Service) providerForgotten(id string) {
+	if s.Store == nil || s.practice {
+		return
+	}
+	s.stateLocks.providerHealth.Lock()
+	defer s.stateLocks.providerHealth.Unlock()
+	_ = s.kvDelete("provider:" + id)
+}
+
 // providerHealth returns every provider's health with the key file's age.
 func (s *Service) providerHealth() map[string]ProviderHealth {
 	out := map[string]ProviderHealth{}

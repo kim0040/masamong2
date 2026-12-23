@@ -11,6 +11,7 @@ import (
 	"masamong/internal/config"
 	"masamong/internal/fsutil"
 	"masamong/internal/providers"
+	"masamong/internal/providers/websearch"
 )
 
 // Before the first setup there is nothing to judge, and "all clear" would be wrong.
@@ -161,6 +162,41 @@ func TestARefusedKeyStaysRefused(t *testing.T) {
 		}
 		if n := told(); n != step.told {
 			t.Errorf("%s: told %d times, want %d", step.name, n, step.told)
+		}
+	}
+}
+
+// A provider added again after it was removed does not start with the refused key of the one before.
+func TestARemovedProviderIsForgotten(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	do := func(act, in string) {
+		t.Helper()
+		if out := s.Execute(context.Background(), action.Request{Action: act, Input: json.RawMessage(in)}); !out.OK {
+			t.Fatalf("%s: %+v", act, out.Error)
+		}
+	}
+	s.noteProvider("tavily", &providers.Error{Status: 401})
+	if h := s.providerHealth()["tavily"]; !h.Rejected {
+		t.Fatalf("a refused key: %+v", h)
+	}
+	do("providers.remove", `{"id":"tavily"}`)
+	do("providers.add", `{"kind":"tavily"}`)
+	if h := s.providerHealth()["tavily"]; h.Rejected || h.LastError != "" {
+		t.Fatalf("after it was added again: %+v", h)
+	}
+}
+
+// The services a member's card names are called as in the console, not by their id.
+func TestServicesInCardsHaveNames(t *testing.T) {
+	for _, locale := range uiCatalog().Locales() {
+		for _, id := range append([]string{"kma", "openmeteo", "finnhub", "kakao", "jina", "exchangerate"}, websearch.Kinds...) {
+			if id == "kakao_search" {
+				id = "kakao" // a provider's id, as in the search order
+			}
+			if got := providerName(locale, id); got == id {
+				t.Errorf("%s: %s has no name", locale, id)
+			}
 		}
 	}
 }

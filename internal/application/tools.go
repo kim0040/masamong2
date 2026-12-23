@@ -426,7 +426,7 @@ func (s *Service) turnTool(in ChatInput, v chat.Voice, via string) chat.ToolRunn
 		raw, _ := json.Marshal(p)
 		ctx = withChatOrigin(ctx, chatOrigin{MessageID: in.MessageID, TurnEnded: in.turnEnded, TurnTimeout: in.TurnTimeout}) // where and when a background picture is posted (imagequeue.go)
 		res = s.Execute(ctx, action.Request{Action: tool, Input: raw, Locale: v.Pack.Tag, RequestID: "chat",
-			Invoker: &action.Invoker{Via: via, GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID}})
+			Invoker: &action.Invoker{Via: via, GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID, Name: in.Speaker}})
 		out = chatView(res)
 		if out.Tool == "" {
 			out.Tool = tool

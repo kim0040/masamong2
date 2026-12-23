@@ -47,7 +47,6 @@ var serviceLiterals = map[string]literalSites{
 	"internal/application/ledger_tool_loop_internal_test.go":  {1, "tool-loop params in the ledger: no fields"},
 	"internal/application/log_level_test.go":                  {1, "log level change: Log only"},
 	"internal/application/logring_redact_internal_test.go":    {2, "log ring redaction: no fields"},
-	"internal/application/preferences_internal_test.go":       {1, "quietUntil arithmetic: no fields"},
 	"internal/application/pricing_override_test.go":           {2, "price list ends and a kept promotional end: Clock only"},
 	"internal/application/privacy_security_test.go":           {1, "HTTP tool credential scrubbing: Log only"},
 	"internal/application/provider_result_internal_test.go":   {1, "provider result shows class and status only: I18n only"},
@@ -164,8 +163,9 @@ func TestServiceLiteralListHasReasons(t *testing.T) {
 	}
 	// 3 production sites, 1 in the tray tests, 38 in this package's tests (E7 review F4: 30 at the
 	// start of E7, then 5 in the log-ring and practice registry tests of the final review round, then
-	// 1 for the kept promotional price end in v1.11.1, then 2 for KMA's answer times)
-	if total != 42 {
-		t.Errorf("the list holds %d sites; the pinned count is 42: change it here with the reason", total)
+	// 1 for the kept promotional price end in v1.11.1, then 2 for KMA's answer times, less 1 for quietUntil,
+	// which is tested on a real service now)
+	if total != 41 {
+		t.Errorf("the list holds %d sites; the pinned count is 41: change it here with the reason", total)
 	}
 }

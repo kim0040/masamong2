@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -256,27 +257,18 @@ func (s *Service) remindersPropose(req action.Request) action.Result {
 				action.Card{Title: title, Text: s.msg(req, "reminders.past"), Tone: "warn", Ephemeral: true})
 		}
 	} else {
-		text := strings.TrimSpace(strVal(in, "text", ""))
-		when, what := strings.TrimSpace(strVal(in, "when", "")), strings.TrimSpace(strVal(in, "what", ""))
-		if text == "" {
-			text = strings.TrimSpace(when + " " + what)
-		}
-		if text == "" {
+		text, when, what := strVal(in, "text", ""), strVal(in, "when", ""), strVal(in, "what", "")
+		if text+when+what == "" {
 			return action.WithCard(action.OK(req, map[string]any{"status": "help"}),
 				action.Card{Title: title, Text: s.msg(req, "reminders.help"), Tone: "neutral", Ephemeral: true})
 		}
-		pack := lang.For(req.Locale, s.Doc().I18n.DefaultLocale)
-		w, err := reminders.Parse(text, now, loc, pack.Time, reminders.Options{DefaultTime: s.toolString("reminders.propose", "default_time", "09:00")})
+		w, err := s.readWhen(req.Locale, text, when, what, now, loc)
 		if err != nil {
-			key := "reminders.no_time"
-			if errors.Is(err, reminders.ErrPast) {
-				key = "reminders.past"
-			} else if errors.Is(err, reminders.ErrInvalidDate) {
-				key = "reminders.invalid_date"
-			}
-			return action.WithCard(action.OK(req, map[string]any{"status": strings.TrimPrefix(key, "reminders.")}),
-				action.Card{Title: title, Text: s.msg(req, key) + "\n" + s.msg(req, "reminders.help"), Tone: "warn", Ephemeral: true})
+			status := whenProblem(err)
+			return action.WithCard(action.OK(req, map[string]any{"status": status}),
+				action.Card{Title: title, Text: s.msg(req, "reminders."+status) + "\n" + s.msg(req, "reminders.help"), Tone: "warn", Ephemeral: true})
 		}
+		in = repeatWords(in, w.Repeat)
 		content := what
 		if content == "" {
 			content = w.Rest
@@ -327,6 +319,37 @@ func (s *Service) remindersPropose(req action.Request) action.Result {
 	return action.WithCard(action.OK(req, out), s.proposalCard(req, r))
 }
 
+// readWhen reads the time asked for: from one text that says everything, or from the words for the time and those for
+// what to remind. The words for the time are read alone when they have a time of day, else together with the others
+// ("내일" and "3시 회의"). A repetition counts only where the time is said: "매일 하는 운동" is what to remind.
+func (s *Service) readWhen(locale, text, when, what string, now time.Time, loc *time.Location) (reminders.When, error) {
+	words := lang.For(locale, s.Doc().I18n.DefaultLocale).Time
+	opt := reminders.Options{DefaultTime: s.toolString("reminders.propose", "default_time", "09:00")}
+	if text != "" || when == "" || what == "" {
+		return reminders.Parse(cmp.Or(text, when, what), now, loc, words, opt)
+	}
+	alone, err := reminders.Parse(when, now, loc, words, opt)
+	if err == nil && (alone.Repeat != nil || alone.Candidates[0].Precision != reminders.DayOnly) {
+		return alone, nil
+	}
+	opt.Once = true
+	if both, e := reminders.Parse(when+" "+what, now, loc, words, opt); e == nil {
+		return both, nil
+	}
+	return alone, err
+}
+
+// whenProblem is the status of a time that cannot be used; the text "reminders.<status>" says it.
+func whenProblem(err error) string {
+	switch {
+	case errors.Is(err, reminders.ErrPast):
+		return "past"
+	case errors.Is(err, reminders.ErrInvalidDate):
+		return "invalid_date"
+	}
+	return "no_time"
+}
+
 func (s *Service) activeReminders(userID string) int {
 	db, err := s.adminDB()
 	if err != nil {
@@ -353,8 +376,9 @@ func (s *Service) saveReminder(r reminder, insert bool, expectedVersion int, exp
 			return err
 		}
 		res, err := tx.Exec(`UPDATE reminders SET destination=?, content=?, original_text=?, candidates=?, precision=?, due_at=?, status=?, version=?,
-			attempts=?, error=?, repeat_rule=?, updated_at=? WHERE id=? AND version=? AND status=?`,
-			r.Destination, r.Content, r.Original, string(cands), r.Precision, r.DueAt, r.Status, r.Version, r.Attempts, r.Error, ruleJSON(r.Repeat), now, r.ID, expectedVersion, expectedStatus)
+			attempts=?, error=?, repeat_rule=?, repeat_until=?, updated_at=? WHERE id=? AND version=? AND status=?`,
+			r.Destination, r.Content, r.Original, string(cands), r.Precision, r.DueAt, r.Status, r.Version, r.Attempts, r.Error, ruleJSON(r.Repeat), r.RepeatUntil, now,
+			r.ID, expectedVersion, expectedStatus)
 		if err != nil {
 			return err
 		}
@@ -555,23 +579,20 @@ func (s *Service) changeReminder(req action.Request, in map[string]any, op, user
 		if r.Status != reminderProposed && r.Status != reminderScheduled && r.Status != reminderPaused {
 			return s.reminderStateCard(req, r)
 		}
-		pack := lang.For(req.Locale, s.Doc().I18n.DefaultLocale)
-		w, err := reminders.Parse(strVal(in, "text", ""), now, loc, pack.Time, reminders.Options{DefaultTime: s.toolString("reminders.propose", "default_time", "09:00")})
+		w, err := s.readWhen(req.Locale, strVal(in, "text", ""), "", "", now, loc)
 		if err != nil {
-			message := "reminders.no_time"
-			status := "no_time"
-			if errors.Is(err, reminders.ErrInvalidDate) {
-				message = "reminders.invalid_date"
-				status = "invalid_date"
-			}
+			status := whenProblem(err)
 			return action.WithCard(action.OK(req, map[string]any{"status": status}),
-				action.Card{Title: title, Text: s.msg(req, message), Tone: "warn", Ephemeral: true})
+				action.Card{Title: title, Text: s.msg(req, "reminders."+status), Tone: "warn", Ephemeral: true})
 		}
 		// a new time is a new agreement: it waits for confirmation again
 		expectedVersion, expectedStatus := r.Version, r.Status
 		r.Candidates, r.Precision, r.Original, r.Status, r.DueAt, r.Version = nil, w.Candidates[0].Precision, clip(w.Matched, 120), reminderProposed, "", r.Version+1
 		for _, c := range w.Candidates {
 			r.Candidates = append(r.Candidates, c.At)
+		}
+		if refused := s.applyRepeat(req, repeatWords(nil, w.Repeat), &r, loc, now); refused != nil {
+			return *refused
 		}
 		if err := s.saveReminder(r, false, expectedVersion, expectedStatus); err != nil {
 			if errors.Is(err, errReminderChanged) {
@@ -694,6 +715,9 @@ func (s *Service) myReminders(req action.Request, userID string) action.Result {
 				when[0] = s.msg(req, "reminders.state.paused_label")
 			}
 			when = append(when, s.repeatText(req.Locale, *r.Repeat, r))
+			if lost := s.lastLost(req, r); lost != "" {
+				when = append(when, lost)
+			}
 		case r.Status == reminderScheduled && len(r.Candidates) == 1:
 			when[0] = s.cardTime(&card, req.Locale, r.Candidates[0], s.reminderLoc(r))
 		}
@@ -750,6 +774,19 @@ func (s *Service) notDelivered(userID, scope string, args []any, limit int) []re
 	}
 	slices.SortStableFunc(list, func(a, b reminder) int { return b.wasDue().Compare(a.wasDue()) })
 	return list[:min(limit, len(list))]
+}
+
+// lastLost says that the last occurrence of a series that goes on did not come, or may not have, and why; "" when it came.
+func (s *Service) lastLost(req action.Request, r reminder) string {
+	switch {
+	case r.Repeat == nil || r.Error == "" || r.Status != reminderScheduled && r.Status != reminderPaused:
+		return ""
+	case strings.HasPrefix(r.Error, "skipped: "): // skipSeries
+		return s.msg(req, "reminders.last_lost", "why", s.msg(req, "reminders.why.missed"))
+	case strings.HasPrefix(r.Error, ErrNotDelivered.Error()):
+		return s.msg(req, "reminders.last_lost", "why", s.msg(req, "reminders.why."+notDeliveredWhy(r)))
+	}
+	return s.msg(req, "reminders.last_unsure")
 }
 
 func (s *Service) listReminders(where string, args []any, limit int) ([]reminder, error) {
