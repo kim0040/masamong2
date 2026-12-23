@@ -1358,6 +1358,7 @@ add("", {
     "conv.outcome_hint": ("그 뒤 일어난 일", "What happened next"),
     "conv.o.retagged": ("다시 태그함", "Tagged the bot again"),
     "conv.o.retagged_after_answer": ("답한 뒤 다시 태그함", "Tagged the bot again after an answer"),
+    "conv.o.called_after_would": ("답이 없자 다시 태그함", "Tagged the bot again when no answer came"),
     "conv.d.name_call.bot": ("봇에게 한 말", "To the bot"),
     "conv.d.name_call.about_bot": ("봇 이야기", "About the bot"),
     "conv.d.name_call.unsure": ("애매함", "Unsure"),

@@ -975,6 +975,7 @@
   "conv.o.reacted": "Solo un emoji",
   "conv.o.retagged": "Volvieron a etiquetar",
   "conv.o.retagged_after_answer": "Volvieron a etiquetar tras una respuesta",
+  "conv.o.called_after_would": "Volvieron a etiquetar al no recibir respuesta",
   "conv.outcome_hint": "Lo que pasó después",
   "conv.reply_shape": "Cómo se envían las respuestas",
   "conv.reply_shape.bubbles": "Burbujas cortas (predeterminado)",

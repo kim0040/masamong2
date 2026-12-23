@@ -975,6 +975,7 @@
   "conv.o.reacted": "只加了表情",
   "conv.o.retagged": "再次标记机器人",
   "conv.o.retagged_after_answer": "回答后再次标记机器人",
+  "conv.o.called_after_would": "没有得到回应，再次标记机器人",
   "conv.outcome_hint": "之后发生的事",
   "conv.reply_shape": "回复发送方式",
   "conv.reply_shape.bubbles": "分成短消息（默认）",

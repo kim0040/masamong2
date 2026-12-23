@@ -1147,6 +1147,7 @@
   "conv.name_call.always": "이름이 들어가면 항상",
   "conv.name_call.hint": "태그나 답장 없이 봇 이름만 들어간 메시지를 어떻게 볼지 정합니다. 기본은 작은 모델이 \"봇에게 한 말\"인지 \"봇 이야기\"인지 가르고, 애매하면 조용히 있습니다.",
   "conv.name_call.off": "이름만으로는 부르지 않음",
+  "conv.o.called_after_would": "답이 없자 다시 태그함",
   "conv.o.not_addressed": "봇에게 한 말이 아님",
   "conv.o.reacted": "이모지만 남김",
   "conv.o.retagged": "다시 태그함",

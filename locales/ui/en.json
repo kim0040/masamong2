@@ -1147,6 +1147,7 @@
   "conv.name_call.always": "Always when the name appears",
   "conv.name_call.hint": "Sets how a message that only says the bot's name (no mention, no reply) is read. By default a small model tells \"talking to the bot\" from \"talking about the bot\", and the bot stays quiet when unsure.",
   "conv.name_call.off": "Never from the name alone",
+  "conv.o.called_after_would": "Tagged the bot again when no answer came",
   "conv.o.not_addressed": "Not said to the bot",
   "conv.o.reacted": "Only an emoji",
   "conv.o.retagged": "Tagged the bot again",

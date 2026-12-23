@@ -158,14 +158,15 @@ func (s *Service) implicitObserve(m ObservedMessage) {
 	}
 }
 
-// followSkippedJustNow reads (never changes) whether the follow-up window left this person's untagged
-// message alone a moment ago. NoteDirectCall, which settles that skip's outcome, runs after Observe.
+// followSkippedJustNow reads (never changes) whether this person's untagged message was left alone a moment
+// ago: skipped by the follow-up window, or not answered because the window is off. NoteDirectCall, which
+// settles its outcome, runs after Observe.
 func (s *Service) followSkippedJustNow(key string, now time.Time) bool {
 	f := &s.follow
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w := f.wins[key]
-	return w != nil && !w.lastSkip.IsZero() && now.Sub(w.lastSkip) <= followRetagWindow
+	return w != nil && (withinRetag(w.lastSkip, now) || withinRetag(w.lastWould, now))
 }
 
 // implicitWrite notes a signal on a turn, in the background and only for a person feedback may be kept for.

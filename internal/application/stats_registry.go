@@ -636,7 +636,7 @@ var statsRegistry = func() []statsMetric {
 			Dims: []statsDim{
 				closedDim("kind", []string{convNameCall, convFollow, convThread, convBackoff, convBanter}, nil),
 				openDim("decision", statsConvDecisions, foldConvDecision),
-				closedDim("outcome", []string{"none", "retagged", "retagged_after_answer", threadOutcomeNotShown}, map[string]string{"": "none"}),
+				closedDim("outcome", []string{"none", "retagged", "retagged_after_answer", "called_after_would", threadOutcomeNotShown}, map[string]string{"": "none"}),
 			}, Vals: []string{"cost_usd"}, Export: member},
 
 		{Name: "reminders.status", Group: statsGroupReminders, Kind: statsDerived, Doc: "reminders and scheduled tasks by status and lateness",

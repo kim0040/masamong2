@@ -975,6 +975,7 @@
   "conv.o.reacted": "絵文字のみ",
   "conv.o.retagged": "再びタグ付け",
   "conv.o.retagged_after_answer": "回答後に再びタグ付け",
+  "conv.o.called_after_would": "返答がなく、再びタグ付け",
   "conv.outcome_hint": "その後に起きたこと",
   "conv.reply_shape": "返答の送り方",
   "conv.reply_shape.bubbles": "短い吹き出しに分けて(既定)",
