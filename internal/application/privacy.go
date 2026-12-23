@@ -212,7 +212,7 @@ func (s *Service) setConsentAsked(userID, scope, status, via string, asked time.
 			return privacy.State{}, err
 		}
 	}
-	now := s.Clock.Now().UTC().Format(time.RFC3339)
+	now := store.ConsentTime(s.Clock.Now())
 	err = db.WithWriter(func(tx *sql.Tx) error {
 		if scope == privacy.Memory && status == privacy.Withdrawn {
 			if err := s.withdrawalIntent(tx, userID); err != nil {
@@ -228,7 +228,7 @@ func (s *Service) setConsentAsked(userID, scope, status, via string, asked time.
 		}
 		granted, withdrawn := "", ""
 		if status == privacy.Granted {
-			granted = asked.UTC().Format(time.RFC3339)
+			granted = store.ConsentTime(asked)
 		} else {
 			withdrawn = now
 		}

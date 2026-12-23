@@ -137,6 +137,32 @@ func TestNothingIsStoredWhileAPersonDoesNotConsent(t *testing.T) {
 	}
 }
 
+// A consent counts from the moment it was given, one that an earlier release wrote down in whole seconds from the end of
+// its second. Such a time comes after those of its second as text, too.
+func TestAConsentCountsFromItsMoment(t *testing.T) {
+	second := time.Date(2026, 12, 1, 10, 0, 3, 0, time.UTC)
+	at := func(ms int) time.Time { return second.Add(time.Duration(ms) * time.Millisecond) }
+	for _, c := range []struct {
+		stored string
+		until  int // the last millisecond from which nothing is stored
+	}{
+		{ConsentTime(at(400)), 400},
+		{ConsentTime(second), 0},
+		{"2026-12-01T10:00:03Z", 999},
+		{"2026-12-01T19:00:03+09:00", 999},
+		{"2026-12-01T10:00:03.4+00:00", 400},
+	} {
+		since, err := AgreedSince(c.stored)
+		consent := memoryConsent{again: true, since: since}
+		if err != nil || !consent.refuses(messageAt(at(c.until))) || consent.refuses(messageAt(at(c.until+1))) {
+			t.Errorf("%s counts from %v (%v), want the end of millisecond %d", c.stored, since, err, c.until)
+		}
+	}
+	if whole := second.Format(time.RFC3339); ConsentTime(at(999)) >= whole || whole >= ConsentTime(at(1000)) {
+		t.Error("the two forms are not in order as text")
+	}
+}
+
 // Once a person who agreed again is reopened, what is about them is kept again, except by a turn that began before: it may
 // have read what is gone. A new withdrawal closes them again.
 func TestAReopenedPersonRefusesOnlyTurnsFromBefore(t *testing.T) {

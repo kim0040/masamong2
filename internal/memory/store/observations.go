@@ -472,7 +472,7 @@ func readMemoryConsent(ctx context.Context, tx *sql.Tx, account string) (memoryC
 		return memoryConsent{}, nil
 	}
 	c := memoryConsent{withdrawn: status == "withdrawn", again: withdrawn != ""}
-	c.since, _ = time.Parse(time.RFC3339, granted)
+	c.since, _ = AgreedSince(granted)
 	return c, err
 }
 
@@ -482,8 +482,7 @@ func (c memoryConsent) refuses(native string) bool {
 	if c.withdrawn || !c.again {
 		return c.withdrawn
 	}
-	written, ok := MessageTime(native)
-	return !ok || c.since.IsZero() || written.Before(c.since)
+	return c.since.IsZero() || !WrittenAfter(native, c.since)
 }
 
 func (s *Store) insertObservations(ctx context.Context, obs []corpus.Observation, merge map[string]string) (InsertResult, error) {

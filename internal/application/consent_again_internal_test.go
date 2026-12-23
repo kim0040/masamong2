@@ -379,6 +379,50 @@ func TestAnAgreementUnderAnEarlierReleaseCounts(t *testing.T) {
 	}
 }
 
+// A new consent counts from the moment it was given, within its second too, and also when retention has taken the
+// withdrawal's tombstone. An earlier release wrote down the second only: nothing written in that is stored.
+func TestANewConsentCountsFromItsMoment(t *testing.T) {
+	t.Parallel()
+	for _, seconds := range []bool{false, true} {
+		t.Run("written in whole seconds="+strconv.FormatBool(seconds), func(t *testing.T) {
+			t.Parallel()
+			s, g := awayService(t)
+			second := time.Now().Add(-time.Minute).Truncate(time.Second)
+			at := func(ms int) time.Time { return second.Add(time.Duration(ms) * time.Millisecond) }
+			says := func(ms int, words string) HistoryMessage {
+				return HistoryMessage{ID: snowflakeAt(at(ms)), AuthorID: againUser, AuthorName: "member", Content: words, At: at(ms)}
+			}
+			first := says(-5000, "words of the first period")
+			live(t, s, first)
+			loseConnection(s, g)
+			decideAt(t, s, "withdraw", at(100))
+			began := time.Now()
+			decideAt(t, s, "grant", at(600))
+			st, err := s.consentState(againUser, privacy.Memory)
+			if err != nil || st.GrantedAt != store.ConsentTime(at(600)) {
+				t.Errorf("the consent of %v is stored as %+v (%v)", at(600), st, err)
+			}
+			if recorded, err := time.Parse(time.RFC3339Nano, st.UpdatedAt); err != nil || recorded.Before(began) {
+				t.Errorf("recorded at %s, before it was given (%v)", st.UpdatedAt, err)
+			}
+			erasuresDone(t, s)
+			gap, since, next := says(200, "words without consent"), says(700, "words after agreeing again"), says(1000, "words of the next second")
+			later, want := `DELETE FROM privacy_tombstones;`, []HistoryMessage{since, next}
+			if seconds {
+				later += `UPDATE consent_state SET granted_at='` + second.UTC().Format(time.RFC3339) + `'`
+				want = want[1:]
+			}
+			if _, err := s.Store.DB.Exec(later); err != nil {
+				t.Fatal(err)
+			}
+			g.post(first, gap, since, next)
+			newSession(g)
+			connectRun(t, s)
+			remembers(t, s, want...)
+		})
+	}
+}
+
 // What the bot notes about a person who agreed again rests on what was said since then, not on what others said of them
 // before: that was erased with the rest.
 func TestNotesAboutAPersonStartWithTheNewConsent(t *testing.T) {

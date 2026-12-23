@@ -338,11 +338,11 @@ func (s *Service) wantsHistory(m HistoryMessage, agreed map[string]time.Time) (b
 			return false, err
 		}
 		if st.WithdrawnAt != "" {
-			since, _ = time.Parse(time.RFC3339, st.GrantedAt)
+			since, _ = store.AgreedSince(st.GrantedAt)
 		}
 		agreed[m.AuthorID] = since
 	}
-	return !m.At.Before(since), nil
+	return since.IsZero() || m.At.After(since), nil
 }
 
 // BackfillAfterConnect is what the gateway runs when a new session is ready.
