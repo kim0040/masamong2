@@ -51,6 +51,7 @@ func runPrefix(t *testing.T, svc *application.Service, ictx InvokeContext, text 
 	if !ok {
 		t.Fatalf("%q is not a command", text)
 	}
+	ictx.Typed = true
 	res := svc.Execute(context.Background(), requestFor(cmd, opts, ictx, "dc:test"))
 	r := Render(shippedCatalog(), res, cmd, ictx.Locale)
 	checkRendered(t, text, r)

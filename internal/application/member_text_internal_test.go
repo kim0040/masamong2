@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -244,5 +245,61 @@ func TestARoomThatSavesNothingSaysWhoCanChangeThat(t *testing.T) {
 	})
 	if got := text("summaries.channel", true); !strings.Contains(got, "콘솔") {
 		t.Errorf("an operator: %q", got)
+	}
+}
+
+// A text names a command as {/reminders}: written out it would be wrong for whoever cannot type "!" commands, or
+// typed one when all others see slash commands. Left as they are: the consent notices, whose wording belongs to
+// a policy version, and the texts that send people to a slash command because its answer is private.
+func TestTextsNameCommandsByTheirToken(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	private := []string{"fortune.private_only", "fortune.register_first", "fortune.more_private", "notices.private_only", "notices.register_first.school"}
+	for _, locale := range lang.Available() {
+		var words []string
+		for key, text := range s.I18n.Prefixed(locale, "discord.command.") {
+			if name, field, _ := strings.Cut(key, "."); !strings.Contains(field, ".") && (field == "name" || field == "aliases") && name != "" {
+				for _, w := range strings.Split(text, ",") {
+					if w = strings.TrimSpace(w); w != "" {
+						words = append(words, regexp.QuoteMeta(w))
+					}
+				}
+			}
+		}
+		if len(words) < 30 {
+			t.Fatalf("%s: %d command words", locale, len(words))
+		}
+		slices.SortFunc(words, func(a, b string) int { return len(b) - len(a) })
+		typed := regexp.MustCompile(`(?:^|[\s\x60("'])[!/](?:` + strings.Join(words, "|") + `)(?:$|[\s\x60)."',])`)
+		for key, text := range s.I18n.Prefixed(locale, "") {
+			if strings.HasPrefix(key, "privacy.") && strings.HasSuffix(key, ".notice") || slices.Contains(private, key) {
+				continue
+			}
+			if m := typed.FindString(text); m != "" {
+				t.Errorf("%s: %s writes the command %q out: %s", locale, key, m, text)
+			}
+		}
+	}
+}
+
+// The command a sentence names is the one the reader can use, also in a failure the card fills in again.
+func TestCommandsInTextsFollowHowTheyWereAsked(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	inv := &action.Invoker{Via: "command", GuildID: statusGuild, ChannelID: statusChannel, UserID: statusUser}
+	req := action.Request{Locale: "ko", Invoker: inv}
+	typed := s.refuse(req, errcode.InvalidInput, "reminders.too_many", "n", 20).Error
+	inv.Slash = true
+	slash := s.refuse(req, errcode.InvalidInput, "reminders.too_many", "n", 20).Error
+	for want, e := range map[string]*action.Error{"`!알림목록`": typed, "`/알림목록`": slash} {
+		if !strings.Contains(e.Message, want) || !strings.Contains(e.Message, "20개") {
+			t.Errorf("want %s: %s", want, e.Message)
+		}
+		if "`"+anyString(e.Args["/reminders"])+"`" != want {
+			t.Errorf("the card fills the sentence from %v", e.Args)
+		}
+	}
+	if text := s.I18n.T("ko", "updates.announce.dm_footer"); !strings.Contains(text, "`/업데이트`") {
+		t.Errorf("a post nobody asked for: %s", text)
 	}
 }

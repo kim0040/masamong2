@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -140,5 +141,34 @@ func TestKoreanCoversEnglish(t *testing.T) {
 	c := New()
 	if missing := c.MissingKeys("ko"); len(missing) != 0 {
 		t.Fatalf("ko catalog missing keys: %v", missing)
+	}
+}
+
+// A command named in a text is written as the caller says, else as the slash command in the text's language.
+func TestCommandsNamedInTexts(t *testing.T) {
+	c := New()
+	if err := c.LoadFS(fstest.MapFS{
+		"en.json": {Data: []byte(`{"x":"{n} left. Use {/reminders} or {/no-such}."}`)},
+		"ko.json": {Data: []byte(`{"x":"{n}개 남음. {/reminders} 또는 {/no-such}"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.CommandsIn("x"); !slices.Equal(got, []string{"reminders", "no-such"}) {
+		t.Errorf("commands %v", got)
+	}
+	for _, x := range []struct {
+		locale, want string
+		args         []any
+	}{
+		{"ko", "2개 남음. /알림목록 또는 /no-such", []any{"n", 2}},
+		{"ko", "2개 남음. !알림목록 또는 /no-such", []any{"n", 2, "/reminders", "!알림목록"}},
+		{"en", "2 left. Use /reminders or /no-such.", []any{"n", 2}},
+		{"ja", "2 left. Use /リマインダー or /no-such.", []any{"n", 2}},
+	} {
+		if got := c.T(x.locale, "x", x.args...); got != x.want {
+			t.Errorf("%s: %q, want %q", x.locale, got, x.want)
+		}
+	}
+	if c.LoadFS(fstest.MapFS{"ko.json": {Data: []byte(`{"x":"{n}개 남음. {/no-such}"}`)}}) == nil {
+		t.Error("a translation that names other commands was accepted")
 	}
 }

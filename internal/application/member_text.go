@@ -92,6 +92,15 @@ func (s *Service) commandWord(req action.Request, name string) string {
 	return d.CommandPrefix + s.commandAlias(req.Locale, name)
 }
 
+// commandArgs are the commands named in key's text, each with the word this person calls it by (commandWord).
+func (s *Service) commandArgs(req action.Request, key string) []any {
+	var args []any
+	for _, name := range s.I18n.CommandsIn(key) {
+		args = append(args, "/"+name, s.commandWord(req, name))
+	}
+	return args
+}
+
 // commandAlias is the first word that runs the command after the prefix. The words an operator sets replace
 // those of the first command on a tool (discord.PrefixTable).
 func (s *Service) commandAlias(locale, name string) string {

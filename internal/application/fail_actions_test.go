@@ -117,7 +117,7 @@ func TestProviderOwnRefusalsAreCatalogSentences(t *testing.T) {
 	s := &Service{I18n: i18n.New()}
 	req := action.Request{Action: "web.read", Locale: "en"}
 	res := s.providerResult(req, "tavily", fmt.Errorf("%w: %s %d/%d", errQuota, "tavily", 50, 50))
-	assertPlainArgs(t, s, res, errcode.BudgetExceeded, "provider.quota", []any{"provider", "tavily"}, "daily quota reached", "50/50", `"detail"`)
+	assertPlainArgs(t, s, res, errcode.BudgetExceeded, "provider.quota", []any{"provider", "Tavily (AI search)"}, "daily quota reached", "50/50", `"detail"`)
 	res = s.providerResult(req, "jina", websearch.ErrNotPublic)
 	assertPlain(t, s, res, errcode.InvalidInput, "web.not_public", "not a public web address")
 }

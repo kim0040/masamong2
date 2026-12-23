@@ -3,6 +3,7 @@
 package i18n
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -92,7 +93,8 @@ func (c *Catalog) LoadFS(fsys fs.FS) error {
 }
 
 // T resolves key for locale. args are name/value pairs substituted into {name} placeholders.
-// Unresolved placeholders are removed so a template never leaks to the screen.
+// Unresolved placeholders are removed so a template never leaks to the screen. A command named in the text,
+// {/reminders}, is written as args say, else as its slash command in locale.
 func (c *Catalog) T(locale, key string, args ...any) string {
 	locale = Normalize(locale)
 	c.mu.RLock()
@@ -106,11 +108,33 @@ func (c *Catalog) T(locale, key string, args ...any) string {
 	if text == "" {
 		text = c.msgs["en"]["generic.error"]
 	}
+	for _, name := range commandsIn(text) {
+		word := "discord.command." + name + ".name"
+		args = append(args[:len(args):len(args)], "/"+name, "/"+cmp.Or(c.msgs[locale][word], c.msgs["en"][word], name))
+	}
 	c.mu.RUnlock()
 	if text == "" {
 		text = "An error occurred."
 	}
 	return Fill(text, args...)
+}
+
+// CommandsIn lists the commands key's text names ({/reminders}), for a caller that knows how the reader calls them.
+func (c *Catalog) CommandsIn(key string) []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return commandsIn(c.msgs["en"][key])
+}
+
+func commandsIn(text string) []string {
+	if !strings.Contains(text, "{/") {
+		return nil
+	}
+	var names []string
+	for _, m := range commandPattern.FindAllStringSubmatch(text, -1) {
+		names = append(names, m[1])
+	}
+	return names
 }
 
 // Lookup returns key's text in exactly this locale (no fallback), for callers that build per-locale
@@ -289,7 +313,10 @@ func asciiLetters(s string) bool {
 	return true
 }
 
-var placeholderPattern = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
+var (
+	commandPattern     = regexp.MustCompile(`\{/([a-z][a-z-]*)\}`)
+	placeholderPattern = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}|` + commandPattern.String())
+)
 
 // SamePlaceholders compares names AND multiplicity, ignoring JSON braces and
 // schema examples such as {"key":...} or {...} rather than treating them as arguments.

@@ -823,8 +823,9 @@ func (s *Service) usage(req action.Request) action.Result {
 // Msg exposes the catalog to transports for chrome text (nav labels, headings).
 func (s *Service) Msg(locale, key string, args ...any) string { return s.I18n.T(locale, key, args...) }
 
+// msg is a text of the catalog for the person who asked: commands it names are written the way they call them.
 func (s *Service) msg(req action.Request, key string, args ...any) string {
-	return s.I18n.T(req.Locale, key, args...)
+	return s.I18n.T(req.Locale, key, append(args[:len(args):len(args)], s.commandArgs(req, key)...)...)
 }
 
 // ---------------------------------------------------------------------------
