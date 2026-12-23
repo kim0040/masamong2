@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"masamong/internal/errclass"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"masamong/internal/action"
+	"masamong/internal/errclass"
 	"masamong/internal/errcode"
 	"masamong/internal/features/reminders"
 	"masamong/internal/lang"
@@ -675,7 +676,42 @@ func (s *Service) myReminders(req action.Request, userID string) action.Result {
 	if req.Invoker != nil && req.Invoker.Via == "chat" {
 		out = map[string]any{"reminders": s.reminderBriefs(req, list)} // the answer needs names and times, not ids of people
 	}
+	if lost := s.notDelivered(userID, scope, args, min(notDeliveredShown, 25-len(list))); len(lost) > 0 {
+		briefs := make([]map[string]any, len(lost))
+		for i, r := range lost {
+			key := "reminders.not_delivered"
+			if r.Status == reminderUnknown {
+				key = "reminders.maybe_delivered"
+			}
+			when, why := s.whenText(req.Locale, r.wasDue(), s.reminderLoc(r)), s.msg(req, "reminders.why."+notDeliveredWhy(r))
+			card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, key, "when", when), Value: clip(r.Content, 160) + "\n" + why})
+			briefs[i] = map[string]any{"name": clip(r.Content, 120), "was_due": when, "why": why}
+		}
+		out["not_delivered"] = briefs
+	}
 	return action.WithCard(action.OK(req, out), card)
+}
+
+const (
+	notDeliveredShown = 5
+	notDeliveredDays  = 7
+)
+
+// notDelivered is the person's reminders of the last days that never came or may not have come, the newest
+// first. Until they are seen here the person thinks they are still set.
+func (s *Service) notDelivered(userID, scope string, args []any, limit int) []reminder {
+	if limit <= 0 {
+		return nil
+	}
+	since := s.Clock.Now().AddDate(0, 0, -notDeliveredDays).UTC().Format(time.RFC3339)
+	list, err := s.listReminders(`owner_id=? AND status IN ('failed','missed','unknown') AND updated_at>=?`+scope,
+		append([]any{userID, since}, args...), 200)
+	if err != nil {
+		s.Log.Error("reminders: undelivered list read failed", "err", err)
+		return nil
+	}
+	slices.SortStableFunc(list, func(a, b reminder) int { return b.wasDue().Compare(a.wasDue()) })
+	return list[:min(limit, len(list))]
 }
 
 func (s *Service) listReminders(where string, args []any, limit int) ([]reminder, error) {
@@ -952,9 +988,36 @@ func (s *Service) deliverRows(ctx context.Context, due []reminder, now time.Time
 				}
 			}
 		}
+		if errors.Is(err, ErrDMClosed) {
+			s.tellDMClosed(ctx, r, req, poster)
+		}
 		if s.reminderEnded(r.ID) {
 			s.dropReminderContext(r.ID)
 		}
 		s.emit("reminders", r.ID, nil)
+	}
+}
+
+// tellDMClosed says in the room where a reminder was asked for that its DM could not be sent: nothing else would
+// tell the person. The reminder's text is not shown (they chose a DM), nobody is called, and one line a day is
+// enough.
+func (s *Service) tellDMClosed(ctx context.Context, r reminder, req action.Request, poster ChannelPoster) {
+	if r.GuildID == "" || r.OwnerName == "" || poster == nil || s.Paused(r.GuildID, r.ChannelID) || s.ChannelPolicyFor(r.GuildID, r.ChannelID).Respond == "off" {
+		return
+	}
+	db, err := s.adminDB()
+	if err != nil {
+		return
+	}
+	var told int
+	since := s.Clock.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND channel_id=? AND id<>? AND error='dm_closed' AND updated_at>=?`,
+		r.OwnerID, r.ChannelID, r.ID, since).Scan(&told); err != nil || told > 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, reminderSendTimeout)
+	defer cancel()
+	if _, err := poster.PostChannel(ctx, r.ChannelID, "", s.msg(req, "reminders.dm_closed_here", "name", r.OwnerName), nil); err != nil {
+		s.Log.Warn("reminders: the closed DM could not be told in the room", "reminder", r.ID, "err", err)
 	}
 }

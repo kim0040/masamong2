@@ -73,6 +73,33 @@ func oneOffOutcome(err error, attempts int) reminderOutcome {
 	return reminderOutcomeUnknown
 }
 
+// wasDue is when a reminder that has ended should have come. Quiet hours and retries move due_at, and that of a
+// series is already its next time (unless this one was missed before it was sent).
+func (r reminder) wasDue() time.Time {
+	at := r.DueAt
+	switch {
+	case r.Repeat != nil && r.Status != reminderMissed && r.SendingAt != "":
+		at = r.SendingAt
+	case r.Repeat == nil && len(r.Candidates) == 1:
+		return r.Candidates[0]
+	}
+	t, _ := time.Parse(time.RFC3339, at)
+	return t
+}
+
+// notDeliveredWhy names why a reminder did not come: reminders.why.<reason>.
+func notDeliveredWhy(r reminder) string {
+	switch {
+	case r.Status == reminderMissed, r.Status == reminderUnknown:
+		return r.Status
+	case r.Error == "dm_closed":
+		return r.Error
+	case r.Error == errTaskHeld.Error():
+		return "held"
+	}
+	return "refused"
+}
+
 // reminderRetryDelay is the wait before the next try after attempts refused sends.
 func reminderRetryDelay(attempts int) time.Duration {
 	return time.Duration(attempts*attempts) * time.Minute

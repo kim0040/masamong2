@@ -351,6 +351,95 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 	}
 }
 
+// A reminder that did not come is not gone without a word: its owner sees it in their list for a week with the
+// reason, and when their DMs were closed one line in the room where they asked for it says so, without its text.
+func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
+	t.Parallel()
+	seoul, _ := time.LoadLocation("Asia/Seoul")
+	now := time.Date(2026, 9, 28, 10, 0, 0, 0, seoul)
+	svc, gw := remindSvc(t, now)
+	inv := inChannel("u1")
+	set := func(text string, at *action.Invoker) {
+		t.Helper()
+		r := asKo(svc, "reminders.propose", map[string]any{"text": text}, at)
+		if r := asKo(svc, "reminders.update", map[string]any{"op": "confirm", "id": reminderID(t, r), "destination": "dm"}, at); r.Output["status"] != "scheduled" {
+			t.Fatalf("confirm %s: %+v", text, r)
+		}
+	}
+	deliver := func(after time.Duration) {
+		svc.Clock = clock.Fixed{T: now.Add(after)}
+		application.DeliverRemindersForTest(svc, context.Background())
+	}
+	list := func(at *action.Invoker) (fields []string, briefs []map[string]any) {
+		t.Helper()
+		r := asKo(svc, "reminders.update", map[string]any{"op": "list"}, at)
+		if !r.OK {
+			t.Fatalf("list: %+v", r.Error)
+		}
+		for _, f := range card(t, r).Fields {
+			fields = append(fields, f.Name+"\n"+f.Value)
+		}
+		briefs, _ = r.Output["not_delivered"].([]map[string]any)
+		return fields, briefs
+	}
+
+	set("5분 뒤 병원 예약 전화", inv)
+	set("6분 뒤 약 먹기", inv)
+	gw.failDM = application.ErrDMClosed
+	deliver(7 * time.Minute)
+	if gw.postCount() != 1 || !strings.HasPrefix(gw.posts[0], "c: 철수님, ") || !strings.Contains(gw.posts[0], "`/알림목록`") || strings.Contains(gw.posts[0], "병원") || strings.Contains(gw.posts[0], "약 ") {
+		t.Fatalf("the room is told once a day, without what it was about: %q", gw.posts)
+	}
+	fields, _ := list(inv)
+	if len(fields) != 2 || !strings.Contains(fields[0], "10:06") || !strings.Contains(fields[0], "보내지 못했어요") || !strings.Contains(fields[0], "약 먹기") || !strings.Contains(fields[1], "DM이 닫혀 있었어요") {
+		t.Fatalf("the list, the newest first: %q", fields)
+	}
+
+	// what the person asked for in their DMs is told nowhere, and a paused room is left alone
+	set("40분 뒤 가스 확인", &action.Invoker{Via: "command", ChannelID: "dm", UserID: "u1", Name: "철수", Private: true})
+	set("40분 뒤 창문 닫기", inRoom("other", "u2"))
+	if r := exec(svc, "runtime.pause", map[string]any{"scope": "channel", "guild_id": "g", "channel_id": "other"}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	deliver(48 * time.Minute)
+	if gw.postCount() != 1 {
+		t.Fatalf("told where it should not be: %q", gw.posts)
+	}
+
+	// why it did not come is said for every way it can go wrong
+	gw.failDM = errors.New("connection reset")
+	set("10분 뒤 빨래", inv)
+	deliver(time.Hour)
+	set("10분 뒤 산책", inv)
+	deliver(5 * time.Hour)
+	fields, _ = list(inv)
+	if all := strings.Join(fields, "\n"); len(fields) != 5 || !strings.Contains(fields[0], "봇이 꺼져 있었어요") || !strings.Contains(fields[1], "확실하지 않아요") || !strings.Contains(all, "가스 확인") {
+		t.Fatalf("missed and unknown: %q", fields)
+	}
+
+	// an answer in a room speaks of that room's reminders only, by name and time
+	chat := func(channel string) *action.Invoker {
+		return &action.Invoker{Via: "chat", GuildID: "g", ChannelID: channel, UserID: "u1", Name: "철수"}
+	}
+	if _, briefs := list(chat("elsewhere")); briefs != nil {
+		t.Fatalf("another room's: %+v", briefs)
+	}
+	if _, briefs := list(chat("c")); len(briefs) != 4 || briefs[0]["name"] != "산책" || briefs[0]["why"] == "" || briefs[0]["was_due"] == "" || len(briefs[0]) != 3 {
+		t.Fatalf("this room's: %+v", briefs)
+	}
+
+	svc.Clock = clock.Fixed{T: now.AddDate(0, 0, 8)}
+	if fields, _ := list(inv); len(fields) != 0 {
+		t.Fatalf("after a week: %q", fields)
+	}
+}
+
+func inRoom(channel, user string) *action.Invoker {
+	inv := inChannel(user)
+	inv.ChannelID = channel
+	return inv
+}
+
 func TestReminderCancelRescheduleAndLimits(t *testing.T) {
 	t.Parallel()
 	seoul, _ := time.LoadLocation("Asia/Seoul")
