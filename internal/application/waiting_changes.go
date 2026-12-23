@@ -39,7 +39,7 @@ func (s *Service) turnRefused(ctx context.Context, in ChatInput) bool {
 	return s.Store != nil && store.LookAtChanges(ctx, s.Store, s.turnReads(in.GuildID, in.ChannelID)) == store.ChangesRefused
 }
 
-// errTurnHeldBack is ErrChatBusy for a turn that a change held back before it did anything.
+// errTurnHeldBack is ErrChatBusy for a turn that a change held back before it read anything.
 var errTurnHeldBack = errors.New("chat: a changed message is not in the database yet")
 
 // noteHeldBack records a turn that a waiting change held back since started, so the turn log says why somebody got no
@@ -54,8 +54,8 @@ func (s *Service) noteHeldBack(in ChatInput, started time.Time) {
 	s.ownedGo("held back turn", func(context.Context) { s.recordTurn(t) })
 }
 
-// awaitTurnChanges lets a turn go on once no change waits that touches what it reads. left is what remains of the time
-// the turn may wait for changes in all (store.ChangeWait).
+// awaitTurnChanges lets a turn go on once no change waits that touches what it reads, else it is errTurnHeldBack. left
+// is what remains of the time the turn may wait for changes in all (store.ChangeWait).
 func (s *Service) awaitTurnChanges(ctx context.Context, in ChatInput, left *time.Duration) error {
 	if s.Store == nil {
 		return nil
@@ -69,7 +69,7 @@ func (s *Service) awaitTurnChanges(ctx context.Context, in ChatInput, left *time
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	return ErrChatBusy
+	return errTurnHeldBack
 }
 
 // changeBarrier holds an Action back while a change waits that touches what the Action shows or copies; nil lets it

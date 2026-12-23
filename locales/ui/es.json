@@ -4113,7 +4113,7 @@
   "turns.memory_error.index_not_ready": "La memoria no estaba lista (el bot acababa de arrancar o se estaba aplicando una edición o un borrado), así que la respuesta se hizo sin ella",
   "turns.memory_error.error": "La búsqueda en la memoria falló, así que la respuesta se hizo sin memoria",
   "turns.rerank_error": "El modelo de reordenación no respondió, así que los recuerdos mantuvieron su primer orden",
-  "turns.waited": "Las primeras palabras llegaron {total} después del mensaje, incluidos {hold} de espera por más mensajes.",
+  "turns.waited": "Las primeras palabras llegaron {total} después del último mensaje, incluidos {hold} de espera por más mensajes.",
   "turns.held_messages": "{n} mensajes seguidos se respondieron como uno solo.",
   "turns.change_pending": "Sin responder, porque un mensaje editado o borrado aún no había llegado a la base de datos. El mensaje recibido en ese momento no se guarda.",
   "conv.d.thread.skip_backoff": "En pausa: las ofertas recientes se ignoraron",

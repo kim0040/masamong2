@@ -4362,7 +4362,7 @@
   "turns.vision.reason.unsupported_format": "unsupported format",
   "turns.vision.reason.webp_too_large": "large WebP cannot be shrunk",
   "turns.vision.skipped": "The picture was not looked at",
-  "turns.waited": "The first words came {total} after the message; {hold} of that was the wait for more messages.",
+  "turns.waited": "The first words came {total} after the last message; {hold} of that was the wait for more messages.",
   "usage.b.alert": "Budget warning at",
   "usage.b.alert_hint": "Warn when this share of the monthly budget is used",
   "usage.b.index": "Automatic indexing per day",

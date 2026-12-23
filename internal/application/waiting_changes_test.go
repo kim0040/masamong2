@@ -89,7 +89,7 @@ func wantHeldBack(t *testing.T, svc *application.Service, channel string) {
 	testutil.WaitFor(t, 5*time.Second, "the turn's record", func() bool {
 		return svc.Store.Reader().QueryRow(`SELECT outcome, body FROM turn_log WHERE channel_id=?`, channel).Scan(&outcome, &body) == nil
 	})
-	if outcome != "limited" || !strings.Contains(body, `"held_back":true`) || strings.Contains(body, "question") {
+	if outcome != "limited" || !strings.Contains(body, `"held_back":true`) || strings.Contains(body, `"message":`) {
 		t.Errorf("recorded as %q: %s", outcome, body)
 	}
 }
@@ -420,6 +420,7 @@ func TestAChangeWhileANameCallIsJudgedIsSeen(t *testing.T) {
 	if !errors.Is(err, application.ErrChatBusy) || len(after) != 0 {
 		t.Errorf("the turn went on reading: %v, %d more model calls", err, len(after))
 	}
+	wantHeldBack(t, svc, "c")
 }
 
 // While the conversation is read, a model may be asked what a call refers to. After a change that arrives during that

@@ -4113,7 +4113,7 @@
   "turns.memory_error.index_not_ready": "记忆尚未就绪（机器人刚启动，或正在处理消息的编辑或删除），因此在没有记忆的情况下作答",
   "turns.memory_error.error": "记忆搜索失败，因此在没有记忆的情况下作答",
   "turns.rerank_error": "重排模型未响应，因此沿用最初的顺序",
-  "turns.waited": "从发出消息到第一句回复用了 {total}，其中 {hold} 在等后续消息。",
+  "turns.waited": "从发出最后一条消息到第一句回复用了 {total}，其中 {hold} 在等后续消息。",
   "turns.held_messages": "把连续发送的 {n} 条消息合在一起回复了一次。",
   "turns.change_pending": "有一条被编辑或删除的消息尚未写入数据库，所以没有回复。当时收到的消息不会保存。",
   "conv.d.thread.skip_backoff": "暂停中：最近的提议被忽略",

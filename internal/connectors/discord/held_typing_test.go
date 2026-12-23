@@ -85,12 +85,34 @@ func TestTypingWhileAMessageIsHeld(t *testing.T) {
 			for _, m := range c.msgs {
 				m.Content = strings.ReplaceAll(m.Content, name, g.svc.Doc().BotNames()[0])
 				g.onMessage(nil, m)
+				g.inflight.Wait()
 			}
 			if shown := shownFor(t, g, c.msgs[0]) != nil; shown != c.shown {
 				t.Fatalf("typing shown: %v, want %v", shown, c.shown)
 			}
 			if c.shown {
 				waitTyping(t, fake, "c")
+			}
+		})
+	}
+}
+
+// Where the bot does not answer at the moment, nothing says that an answer is coming.
+func TestNoTypingWhereNothingIsAnswered(t *testing.T) {
+	for what, off := range map[string]action.Request{
+		"paused":               {Action: "runtime.pause", Input: testutil.MustJSON(t, map[string]any{"guild_id": "g", "channel_id": "c"})},
+		"replies switched off": {Action: "config.patch", Input: testutil.MustJSON(t, map[string]any{"ops": []any{map[string]any{"path": []any{"tools", "chat.respond", "enabled"}, "value": false}}})},
+	} {
+		t.Run(what, func(t *testing.T) {
+			g, _, _ := heldGateway(t, nil)
+			if res := g.svc.Execute(context.Background(), off); !res.OK {
+				t.Fatalf("%+v", res.Error)
+			}
+			m := mention("m1", "u", "내일 날씨 어때?")
+			g.onMessage(nil, m)
+			g.inflight.Wait()
+			if shownFor(t, g, m) != nil {
+				t.Fatal("typing for a message that gets no answer")
 			}
 		})
 	}

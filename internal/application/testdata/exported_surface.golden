@@ -285,6 +285,7 @@ type Service struct
   field Log *log/slog.Logger
   field Store *masamong/internal/storage.Store
   field WebBuild bool
+  method (*Service) AnswersHere(guildID string, channelID string, userID string) bool
   method (*Service) Backfill(ctx context.Context, trigger string, guildID string, channelID string) (BackfillReport, error)
   method (*Service) BackfillAfterConnect(ctx context.Context)
   method (*Service) Blocked(userID string) bool

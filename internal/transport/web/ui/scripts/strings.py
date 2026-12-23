@@ -797,7 +797,7 @@ add("turns", {
     "body_free.off": ("이 방의 대화 기록이 '끔'이라 메시지와 답변은 저장하지 않았습니다. 시간·도구·비용·결과만 남아 있습니다.", "This room's conversation log is Off, so the message and answer were not stored. Only timing, tools, cost and outcome remain."),
     "body_free.body_free": ("예전 기록입니다. 그때는 봇에게 한 말이 아니면 메시지를 저장하지 않았습니다. 지금은 이 방의 기록 설정을 따릅니다.", "An older record: back then a message not said to the bot was not stored. Now it follows this room's log setting."),
     "no_text": ("내용 저장 안 함", "Text not kept"), "no_message": ("메시지 없음", "No message"),
-    "waited": ("메시지를 보낸 뒤 첫 답까지 {total}. 이어서 보내는 메시지를 기다린 {hold} 포함.", "The first words came {total} after the message; {hold} of that was the wait for more messages."),
+    "waited": ("마지막 메시지를 보낸 뒤 첫 답까지 {total}. 이어서 보내는 메시지를 기다린 {hold} 포함.", "The first words came {total} after the last message; {hold} of that was the wait for more messages."),
     "held_messages": ("이어서 보낸 메시지 {n}개를 모아 한 번에 답했습니다.", "{n} messages sent in a row were answered as one."),
     "change_pending": ("수정되거나 삭제된 메시지가 아직 데이터베이스에 반영되지 않아 답하지 않은 대화입니다. 이때 받은 메시지는 저장하지 않습니다.", "Not answered, because an edited or deleted message had not reached the database yet. The message received then is not stored."),
     "name_call_line": ("이름 호출 판단: {decision}", "Name-call check: {decision}"),

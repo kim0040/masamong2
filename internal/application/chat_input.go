@@ -343,6 +343,12 @@ func (s *Service) chatGate(in ChatInput) error {
 	return nil
 }
 
+// AnswersHere reports whether a message of this person gets an answer here at the moment (chatOpen). It can read the
+// database.
+func (s *Service) AnswersHere(guildID, channelID, userID string) bool {
+	return s.chatOpen(ChatInput{GuildID: guildID, ChannelID: channelID, SpeakerID: userID}) == nil
+}
+
 // chatOpen is chatGate without taking a turn from the limits: paused, switched off here, or over the
 // monthly budget.
 func (s *Service) chatOpen(in ChatInput) error {

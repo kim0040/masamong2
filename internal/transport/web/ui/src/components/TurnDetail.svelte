@@ -59,7 +59,7 @@
   <ol class="tl">
     <li>
       <span class="dot"><I.MessageSquareText size={14} aria-hidden="true" /></span>
-      <div><h3>{t('turns.step.message')}</h3><p class="speaker small muted">{b.speaker} · <a href="/rooms/{turn.guild_id}/{turn.channel_id}">{names.name(`discord:${turn.guild_id}:${turn.channel_id}`).label}</a></p><p class="msg">{#if b.message}{b.message}{:else}<span class="muted">{t(b.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</p>{#if b.held_messages > 1}<p class="xs muted">{t('turns.held_messages', { n: b.held_messages })}</p>{/if}{#if b.vision}<p class="xs muted">{visionLine(b.vision)}</p>{/if}</div>
+      <div><h3>{t('turns.step.message')}</h3><p class="speaker small muted">{b.speaker} · <a href="/rooms/{turn.guild_id}/{turn.channel_id}">{names.name(`discord:${turn.guild_id}:${turn.channel_id}`).label}</a></p><p class="msg">{#if b.message}{b.message}{:else}<span class="muted">{t(b.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</p>{#if b.held_messages > 1 && turn.outcome === 'answered'}<p class="xs muted">{t('turns.held_messages', { n: b.held_messages })}</p>{/if}{#if b.vision}<p class="xs muted">{visionLine(b.vision)}</p>{/if}</div>
     </li>
     <li>
       <span class="dot"><I.Sparkles size={14} aria-hidden="true" /></span>

@@ -84,7 +84,7 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	}
 	res, err := s.chatTurn(ctx, in)
 	if errors.Is(err, errTurnHeldBack) {
-		s.noteHeldBack(in, started) // like a refusal above: nothing was read or spent, and the database may be what is busy
+		s.noteHeldBack(in, started) // like the refusal above: nothing was read, and the database may be what is busy
 		return res, ErrChatBusy
 	}
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
@@ -212,9 +212,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	// Looked at here and not when the message arrived: the wait for a place can take minutes, and two messages of a
 	// channel that both wait for a change keep their order.
 	changeWait := store.ChangeWait
-	if err := s.awaitTurnChanges(ctx, in, &changeWait); errors.Is(err, ErrChatBusy) {
-		return chat.Result{}, errTurnHeldBack
-	} else if err != nil {
+	if err := s.awaitTurnChanges(ctx, in, &changeWait); err != nil {
 		return chat.Result{}, err
 	}
 	if err := s.admitTurn(ctx, &in); err != nil {
