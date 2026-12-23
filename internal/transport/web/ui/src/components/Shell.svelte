@@ -33,7 +33,7 @@
   <div class="col">
     <!-- outside main: a banner and its buttons are not part of the page that was opened -->
     <Banners />
-    <main id="main" tabindex="-1" aria-label={pageName.value || undefined}>
+    <main id="main" tabindex="-1" aria-label={(!pageName.moving && pageName.value) || undefined}>
       <div class="page"><SectionTabs />{@render children()}</div>
     </main>
   </div>

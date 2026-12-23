@@ -57,6 +57,13 @@ function apply(url: URL) {
   else update()
 }
 
+// Back and Forward move to another page like a link does
+function traverse(url: URL) {
+  const moved = url.pathname !== route.path
+  apply(url)
+  if (moved) focusPage()
+}
+
 export function navigate(href: string, opts: { replace?: boolean } = {}) {
   const url = new URL(href, location.origin)
   if (url.origin !== location.origin) {
@@ -123,7 +130,7 @@ function continuePendingPop() {
     historyIndex = pending.previousIndex
     currentHref = pending.targetHref
     history.replaceState(stateAt(pending.previousIndex), '', pending.targetHref)
-    apply(new URL(pending.targetHref))
+    traverse(new URL(pending.targetHref))
     return
   }
   programmaticPop = { kind: 'approved', index: pending.targetIndex, href: pending.targetHref }
@@ -141,7 +148,7 @@ function onPopState(e: PopStateEvent) {
       currentHref = action.href
       pendingPop = null
       popPending = false
-      apply(url)
+      traverse(url)
     } else if (pendingPop) {
       pendingPop.restored = true
       continuePendingPop()
@@ -159,7 +166,7 @@ function onPopState(e: PopStateEvent) {
   const commit = () => {
     historyIndex = targetIndex ?? previousIndex
     currentHref = url.href
-    apply(url)
+    traverse(url)
   }
   const refuse = () => restoreTraversal(targetIndex, previousIndex, previousHref)
 

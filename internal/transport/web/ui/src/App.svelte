@@ -87,7 +87,8 @@
     const key = found?.pattern ?? '*'
     const load = found?.load ?? notFound
     const bare = found?.bare ?? false
-    const about = key + ' ' + JSON.stringify(params)
+    // another unknown address is another page too: it names itself again
+    const about = key + ' ' + JSON.stringify(found ? params : path)
     if (loaded.has(key)) {
       routeLoadFailed = false
       page = { C: loaded.get(key)!, params, bare, about }

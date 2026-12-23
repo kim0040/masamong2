@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { loadLib } from './lib-load.mjs'
 
 const pages = new URL('../src/pages/', import.meta.url)
 
@@ -48,7 +49,7 @@ const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8'
 
 test('the main area carries the page name, and banners are not inside it', () => {
   const shell = file('components/Shell.svelte')
-  assert.match(shell, /<main id="main"[^>]*aria-label=\{pageName\.value/)
+  assert.match(shell, /<main id="main"[^>]*aria-label=\{\(!pageName\.moving && pageName\.value\)/)
   assert.doesNotMatch(shell.slice(shell.indexOf('<main'), shell.indexOf('</main>')), /<Banners/)
 })
 
@@ -95,4 +96,50 @@ test('the room page keeps its tab in the address and its raw IDs behind a disclo
   assert.match(room, /setQuery\(\{ tab: cur \}\)/)
   assert.match(room, /<details class="ids">/)
   assert.doesNotMatch(room, /<code class="xs subtle">\{g\} \/ \{c\}<\/code>/)
+})
+
+test('after a move the main area is focused under the new page’s name, never the old one', async (tc) => {
+  tc.mock.timers.enable({ apis: ['setTimeout'] })
+  const heard = []
+  let focused = false
+  globalThis.__state = (v) => v
+  globalThis.__tick = () => Promise.resolve()
+  const cleanups = []
+  globalThis.__effect = (fn) => cleanups.push(fn())
+  const m = await loadLib('title.svelte.ts', [
+    ["import { tick, untrack } from 'svelte'", 'const tick = globalThis.__tick, untrack = (f) => f(), $state = globalThis.__state, $effect = globalThis.__effect'],
+    ["import { t } from './i18n.svelte'", 'const t = () => "app"'],
+  ])
+  const main = { blur: () => (focused = false), focus: () => { if (!focused) heard.push(m.pageName.moving ? undefined : m.pageName.value); focused = true } }
+  globalThis.document = { getElementById: () => main, title: '' }
+  const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve() }
+  const open = (name) => { const at = cleanups.length; m.useTitle(() => name); return () => cleanups.splice(at, 2).forEach((c) => c?.()) }
+
+  const closeHome = open('Home')
+  m.focusPage()
+  main.focus() // the closing menu or dialog gives it back while the old page is still there
+  focused = true
+  tc.mock.timers.tick(5000) // the page's code is slow
+  await settle()
+  assert.deepEqual(heard, [undefined], 'the old name is not said, and the wait does not end on the old page')
+  closeHome()
+  const closeTools = open('Tools')
+  await settle()
+  assert.deepEqual(heard, [undefined, 'Tools'])
+
+  // a page that names nothing still gets the focus
+  focused = false
+  m.focusPage()
+  closeTools()
+  tc.mock.timers.tick(1000)
+  await settle()
+  assert.equal(heard.length, 3)
+  delete globalThis.document
+})
+
+test('Back and Forward name the page like a link does, and the menu leaves the focus to that', () => {
+  const router = file('lib/router.svelte.ts')
+  assert.equal(router.match(/traverse\((url|new URL)/g).length, 4, 'the definition and the three ways back')
+  assert.match(router, /if \(moved\) focusPage\(\)/)
+  assert.doesNotMatch(file('components/Sidebar.svelte'), /main\?\.focus\(/)
 })
