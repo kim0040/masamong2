@@ -273,7 +273,7 @@ func loadOnly(root string) {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	fmt.Printf("load rooms=%d leaves=%d messages=%d message_vectors=%d seconds=%.2f heap_mb=%.1f gomaxprocs=%d\n", len(ix.RoomSigs),
-		len(ix.Leaves), len(ix.Messages), len(ix.MessageRows), took.Seconds(), float64(ms.HeapAlloc)/1e6, runtime.GOMAXPROCS(0))
+		len(ix.Leaves), len(ix.Messages), ix.MsgVecs.Rows(), took.Seconds(), float64(ms.HeapAlloc)/1e6, runtime.GOMAXPROCS(0))
 }
 
 func setup(root, rawPath, rooms, budget string) {
@@ -417,7 +417,7 @@ func searchEval(root, goldPath, outPath string, modes []string, workers int) {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	fmt.Printf("index leaves=%d messages=%d message_vectors=%d message_dims=%d message_space=%s heap_mb=%.1f\n", len(ix.Leaves), len(ix.Messages),
-		len(ix.MessageRows), ix.MsgVecs.Dims, ix.MessageSpace, float64(ms.HeapAlloc)/1e6)
+		ix.MsgVecs.Rows(), ix.MsgVecs.Dims, ix.MessageSpace, float64(ms.HeapAlloc)/1e6)
 	qs := loadGold(goldPath)
 	rows := make([]row, len(qs))
 	var wg sync.WaitGroup

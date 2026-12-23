@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"maps"
 	"slices"
 	"sort"
@@ -416,6 +415,14 @@ func (e *Engine) loadMessages(rooms []store.RoomStats) ([]corpus.Message, map[st
 		if err != nil {
 			return nil, nil, err
 		}
+		if prev != nil {
+			// most messages of a changed room are as they were: their texts are held once
+			for i, was := range samePlaces(prev.Messages, msgs) {
+				if was >= 0 && prev.Messages[was] == msgs[i] {
+					msgs[i] = prev.Messages[was]
+				}
+			}
+		}
 		// A cold load already has the complete ordered history. Return it directly
 		// instead of making one more full-size copy merely to join changed rooms.
 		if len(changed) == len(rooms) {
@@ -440,14 +447,6 @@ func (e *Engine) loadMessages(rooms []store.RoomStats) ([]corpus.Message, map[st
 		}
 	}
 	return out, sigs, nil
-}
-
-// leafStamp changes whenever a stored leaf's vectors can: new text, new summary, or a vector added,
-// dropped or re-embedded at another size. Equal stamps let a rebuild reuse the loaded rows.
-func leafStamp(l store.StoredLeaf) uint64 {
-	h := fnv.New64a()
-	fmt.Fprintf(h, "%s\x1f%s\x1f%d\x1f%d", l.BodyHash, l.Summary, l.LeafLen, l.SummaryLen)
-	return h.Sum64()
 }
 
 // EnsureLoaded builds the index if none is loaded. Callers that arrive while a build is running wait
@@ -564,15 +563,16 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	if e.Settings.ResidentRoomsForMeasurement != nil {
 		identityStarted = time.Now()
 	}
-	stored, err := e.Store.LoadLeafMeta(names, space, e.Settings.Recipe.Version())
-	if err != nil {
+	place := newLeafPlacer(msgs, e.idx.Load())
+	var stored []store.LeafMeta // kept only for the measurement, which places the leaves twice
+	take := place.add
+	if e.Settings.ResidentRoomsForMeasurement != nil {
+		take = func(l store.LeafMeta) { stored = append(stored, l) }
+	}
+	if err := e.Store.ScanLeafMeta(names, space, e.Settings.Recipe.Version(), take); err != nil {
 		return nil, err
 	}
-	var out []placedLeaf
-	stale, dims := 0, 0
-	if e.Settings.ResidentRoomsForMeasurement == nil {
-		out, stale, dims = placeLeafMeta(msgs, stored)
-	}
+	out, dims := place.leaves()
 	var identity *search.IdentityInputs
 	identityPrepare, identityRows := 0, 0
 	if e.Settings.ResidentRoomsForMeasurement != nil {
@@ -580,8 +580,12 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		globalPlaced, _, globalDims := placeLeafMeta(globalMsgs, stored)
-		dims = globalDims
+		global := newLeafPlacer(globalMsgs, nil)
+		for _, sl := range stored {
+			global.add(sl)
+		}
+		var globalPlaced []placedLeaf
+		globalPlaced, dims = global.leaves()
 		var eligible []leaves.Leaf
 		for _, p := range globalPlaced {
 			if p.vecLen == 2*dims {
@@ -604,14 +608,14 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 			}
 		}
 		rooms = resident
-		var residentMeta []store.StoredLeaf
 		for _, sl := range stored {
 			if want[sl.Room] {
-				residentMeta = append(residentMeta, sl)
+				place.add(sl)
 			}
 		}
-		out, stale, _ = placeLeafMeta(msgs, residentMeta)
+		out, _ = place.leaves()
 	}
+	stale := place.stale
 	if dims > 0 && !e.Models.EmbedTruncatable {
 		// Share the uniform-width resolver with messages. While mixed, leaf search retains
 		// its historical first-Start width and messages wait for leaf repair.
@@ -795,6 +799,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
+	ix.Warm()
 	rec.sample(StageBuild)
 	if e.reloadStopped("build") {
 		ix.Close() // in-memory databases: closed, not dropped
@@ -805,7 +810,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 		info["identity_prepare_us"], info["identity_input_rows"] = identityPrepare, identityRows
 	}
 	if e.Settings.MessageVectors {
-		loaded, err := e.loadMessageVectors(names, lv, e.idx.Load())
+		loaded, err := e.loadMessageVectors(names, lv, msgs, place.at, e.idx.Load())
 		if err == nil && loaded.matrix.Rows() > 0 {
 			err = ix.SetMessageVectors(loaded.matrix, loaded.rowOf, loaded.leafOf)
 		}
@@ -1486,43 +1491,4 @@ func setOf(ids []string) search.Set {
 		out[id] = struct{}{}
 	}
 	return out
-}
-
-type placedLeaf struct {
-	l             leaves.Leaf
-	sum           string
-	vecLen, svLen int
-	stamp         uint64
-}
-
-// placeLeafMeta is the shared eligibility/ordering path. Dimensions must be
-// selected before any resident-room filter, from the first globally placed row.
-func placeLeafMeta(msgs []corpus.Message, stored []store.StoredLeaf) ([]placedLeaf, int, int) {
-	pos := make(map[string]int, len(msgs))
-	for i, m := range msgs {
-		pos[m.ObservationID] = i
-	}
-	var out []placedLeaf
-	stale := 0
-	for _, sl := range stored {
-		if len(sl.ObservationIDs) == 0 {
-			stale++
-			continue
-		}
-		start, ok := pos[sl.ObservationIDs[0]]
-		end := start + len(sl.ObservationIDs)
-		if !ok || end > len(msgs) || msgs[end-1].ObservationID != sl.ObservationIDs[len(sl.ObservationIDs)-1] {
-			stale++ // messages were inserted inside the leaf since it was cut; a resync fixes it
-			continue
-		}
-		out = append(out, placedLeaf{l: leaves.Leaf{DocID: sl.LeafID, Kind: "leaf", Start: start, End: end, Body: sl.Body, Room: sl.Room,
-			ObservationIDs: sl.ObservationIDs, Speakers: sl.Speakers, N: len(sl.ObservationIDs)}, sum: sl.Summary,
-			vecLen: sl.LeafLen, svLen: sl.SummaryLen, stamp: leafStamp(sl)})
-	}
-	sort.Slice(out, func(a, b int) bool { return out[a].l.Start < out[b].l.Start })
-	dims := 0
-	if len(out) > 0 {
-		dims = out[0].vecLen / 2
-	}
-	return out, stale, dims
 }

@@ -111,7 +111,9 @@ func TestAPassShowsARoomAgainWhoseResyncFailed(t *testing.T) {
 func TestAPassTakesAnEditedLeafOutOfTheIndex(t *testing.T) {
 	e, room, now := longRoom(t)
 	indexed := func(id string) bool {
-		return slices.ContainsFunc(e.Index().Leaves, func(l leaves.Leaf) bool { return slices.Contains(l.ObservationIDs, id) })
+		return slices.ContainsFunc(e.Index().Leaves, func(l leaves.Leaf) bool {
+			return slices.Contains(slices.Collect(e.Index().LeafObservations(l)), id)
+		})
 	}
 	for i, change := range []func() (bool, error){
 		func() (bool, error) { return e.Edit("n3", "전혀 다른 말", now) },

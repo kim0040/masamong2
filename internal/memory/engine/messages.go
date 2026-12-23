@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"masamong/internal/crash"
+	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/leaves"
 	"masamong/internal/memory/search"
 	"masamong/internal/memory/store"
@@ -304,25 +305,35 @@ func messageInputs(bt []store.PendingMessage) []string {
 type loadedMessageVectors struct {
 	matrix              search.Matrix
 	rowOf, leafOf       []int32
-	rows                map[string]search.MessageVectorRow
+	rows                search.MessageRows
 	stale, reused, read int
 	streamed            int
 }
 
-func messageRow(v store.MessageVector) search.MessageVectorRow {
-	return search.MessageVectorRow{TextHash: v.TextHash, Label: v.Label, UpdatedAt: v.UpdatedAt,
-		Format: v.Format, Bytes: v.Bytes, Row: -1}
+// What loadMessageVectors writes at the place of a message without a row.
+const (
+	rowNone    int32 = -1 // no vector, or none that still describes the message
+	rowNotUsed int32 = -2 // the message is in no leaf of the index: its leaf is open, re-cut or not embedded
+)
+
+// vectorDims are the dimensions of a stored message vector by its size; 0 when it is not one.
+func vectorDims(v store.MessageVector) int {
+	switch {
+	case v.Format == store.MessageFormatInt8:
+		return v.Bytes - 4
+	case v.Format == store.MessageFormatFloat16 && v.Bytes%2 == 0:
+		return v.Bytes / 2
+	}
+	return 0
 }
 
-// loadMessageVectors builds the int8 message matrix for the leaves of an index under construction. The
-// matrix holds one row per stored message vector of the space whose message sits in one of lv's leaves,
-// in no particular order; rowOf and leafOf are the (message, leaf) pairs in the canonical order of
-// search.ProjectMessages — the leaf order, then the message order inside the leaf — so a message in
-// several leaves (overlapping recipes) is projected onto every one of them and ties are settled by that
-// order, never by observation ID. A vector that no longer describes its message (the scan joins the live
-// message and compares the speaker label it was made with) is dropped, so a vector never describes text
-// it was not made from, even behind a running engine's message snapshot. stale counts the dropped rows.
-func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *search.Index) (loadedMessageVectors, error) {
+// loadMessageVectors builds the int8 message matrix for the leaves of an index under construction, whose messages are
+// msgs and at gives the place of each by its id. The matrix holds one row per stored message vector of the space whose
+// message sits in one of lv's leaves, in no particular order; rowOf and leafOf are the pairs of search.ProjectMessages.
+// A vector that no longer describes its message (the scan joins the live message and compares the speaker label it was
+// made with) is dropped, so a vector never describes text it was not made from, even behind a running engine's message
+// snapshot. stale counts the dropped rows.
+func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, msgs []corpus.Message, at map[string]int, prev *search.Index) (loadedMessageVectors, error) {
 	var out loadedMessageVectors
 	expectedDims, _, err := e.messageVectorState()
 	if err != nil {
@@ -336,42 +347,45 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 	if err != nil || expected == 0 {
 		return out, err
 	}
-	if prev != nil && prev.MessageSpace != space {
-		prev = nil
+	rows := search.MessageRows{Row: make([]int32, len(msgs)), Stamp: make([]uint64, len(msgs))}
+	for i := range rows.Row {
+		rows.Row[i] = rowNotUsed
 	}
-	leafObs := make([][]string, len(lv))
-	inLeaf := make(map[string]struct{}, len(lv)*8)
-	for i, l := range lv {
-		leafObs[i] = l.ObservationIDs
-		for _, id := range l.ObservationIDs {
-			inLeaf[id] = struct{}{}
+	used := 0
+	for _, l := range lv {
+		for i := range search.LeafPlaces(l, at) {
+			if rows.Row[i] == rowNotUsed {
+				rows.Row[i] = rowNone
+				used++
+			}
 		}
 	}
-	if len(inLeaf) == 0 {
+	if used == 0 {
 		return out, nil
 	}
-	capacity := min(expected, len(inLeaf))
-	out.rows = make(map[string]search.MessageVectorRow, capacity)
-	var changed []string
-	coldLoaded := prev == nil
+	capacity := min(expected, used)
+	// place is where a stored vector's message is; -1 when the index does not use it
+	place := func(v store.MessageVector) int {
+		if i, ok := at[v.ObservationID]; ok && rows.Row[i] != rowNotUsed {
+			return i
+		}
+		return -1
+	}
+	put := func(i int, v store.MessageVector) { // its row is the next one of the matrix
+		rows.Row[i], rows.Stamp[i] = int32(out.matrix.Rows()), messageStamp(v)
+	}
+	coldLoaded := prev == nil || prev.MessageSpace != space
 	if coldLoaded {
 		// Cold loads have nothing to share: read bytes and identity in one live
 		// join instead of reading every identity twice. Keep only final int8 rows,
 		// never a history-sized BLOB map; the projection below preserves ties.
 		var scratch []float32
 		err = e.Store.ScanColdMessageVectors(rooms, space, func(v store.MessageVector) error {
-			if _, ok := inLeaf[v.ObservationID]; !ok {
+			i := place(v)
+			if i < 0 {
 				return nil
 			}
-			dims := 0
-			switch v.Format {
-			case store.MessageFormatInt8:
-				dims = v.Bytes - 4
-			case store.MessageFormatFloat16:
-				if v.Bytes%2 == 0 {
-					dims = v.Bytes / 2
-				}
-			}
+			dims := vectorDims(v)
 			if !v.Current || dims <= 0 {
 				out.stale++
 				return nil
@@ -388,8 +402,7 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 			if dims != out.matrix.Dims {
 				return errColdMessageDims
 			}
-			stamp := messageRow(v)
-			stamp.Row = int32(out.matrix.Rows())
+			put(i, v)
 			if v.Format == store.MessageFormatInt8 {
 				q, scale, _ := search.DecodeQuantizedRow(v.Vec, nil)
 				out.matrix.ShareRowQ(q, scale)
@@ -399,32 +412,32 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 				}
 				out.matrix.AppendQuantized(search.DecodeFloat16(v.Vec, scratch[:dims]))
 			}
-			out.rows[v.ObservationID] = stamp
 			out.read++
 			out.streamed++
 			return nil
 		})
 		if errors.Is(err, errColdMessageDims) {
-			out = loadedMessageVectors{rows: make(map[string]search.MessageVectorRow, capacity)}
+			out = loadedMessageVectors{}
+			for i, row := range rows.Row {
+				rows.Row[i], rows.Stamp[i] = min(row, rowNone), 0
+			}
 			coldLoaded = false
 			err = nil
 		}
 	}
 	if !coldLoaded {
+		var before []int32 // the places of msgs in the loaded index, when its rows can be shared
+		if prev != nil && prev.MessageSpace == space && len(prev.MessageRows.Row) == len(prev.Messages) {
+			before = samePlaces(prev.Messages, msgs)
+		}
+		var changed []string
 		err = e.Store.ReadMessageVectors(func(reader *store.MessageVectorReader) error {
 			err := reader.ScanMessageVectorMeta(rooms, space, func(v store.MessageVector) error {
-				if _, ok := inLeaf[v.ObservationID]; !ok {
-					return nil // its leaf is open, re-cut or not embedded
+				i := place(v)
+				if i < 0 {
+					return nil
 				}
-				var dims int
-				switch v.Format {
-				case store.MessageFormatInt8:
-					dims = v.Bytes - 4
-				case store.MessageFormatFloat16:
-					if v.Bytes%2 == 0 {
-						dims = v.Bytes / 2
-					}
-				}
+				dims := vectorDims(v)
 				if !v.Current || dims <= 0 {
 					out.stale++
 					return nil
@@ -436,23 +449,16 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 					out.stale++
 					return nil
 				}
-				stamp := messageRow(v)
-				if prev != nil && prev.MsgVecs.Dims == dims {
-					if old, ok := prev.MessageRows[v.ObservationID]; ok {
-						row := old.Row
-						old.Row = -1
-						if old == stamp {
-							q, scale := prev.MsgVecs.RowQ(int(row))
-							stamp = prev.MessageRows[v.ObservationID] // share its strings too
-							stamp.Row = int32(out.matrix.Rows())
-							out.matrix.ShareRowQ(q, scale)
-							out.rows[v.ObservationID] = stamp
-							out.reused++
-							return nil
-						}
+				if before != nil && before[i] >= 0 && prev.MsgVecs.Dims == dims {
+					row, stamp := prev.MessageRows.Row[before[i]], prev.MessageRows.Stamp[before[i]]
+					if row >= 0 && stamp == messageStamp(v) {
+						put(i, v)
+						out.matrix.ShareRowQ(prev.MsgVecs.RowQ(int(row)))
+						out.reused++
+						return nil
 					}
 				}
-				out.rows[v.ObservationID] = stamp
+				rows.Stamp[i] = messageStamp(v)
 				changed = append(changed, v.ObservationID)
 				return nil
 			})
@@ -468,31 +474,26 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 					return err
 				}
 				for _, id := range ids {
+					i := at[id]
 					v, ok := fetched[id]
-					stamp := out.rows[id]
-					if !ok || !v.Current || messageRow(v) != stamp {
-						delete(out.rows, id) // disappeared or changed since the metadata scan
+					if ok = ok && v.Current && messageStamp(v) == rows.Stamp[i]; ok && v.Format == store.MessageFormatInt8 {
+						var scale float32
+						if q8, scale, ok = search.DecodeQuantizedRow(v.Vec, q8); ok {
+							put(i, v)
+							out.matrix.AppendRowQ(q8, scale)
+						}
+					} else if ok {
+						if dims := out.matrix.Dims; cap(scratch) < dims {
+							scratch = make([]float32, dims)
+						}
+						put(i, v)
+						out.matrix.AppendQuantized(search.DecodeFloat16(v.Vec, scratch[:out.matrix.Dims]))
+					}
+					if !ok { // disappeared or changed since the metadata scan
+						rows.Stamp[i] = 0
 						out.stale++
 						continue
 					}
-					stamp.Row = int32(out.matrix.Rows())
-					if v.Format == store.MessageFormatInt8 {
-						var scale float32
-						q8, scale, ok = search.DecodeQuantizedRow(v.Vec, q8)
-						if !ok {
-							delete(out.rows, id)
-							out.stale++
-							continue
-						}
-						out.matrix.AppendRowQ(q8, scale)
-					} else {
-						dims := out.matrix.Dims
-						if cap(scratch) < dims {
-							scratch = make([]float32, dims)
-						}
-						out.matrix.AppendQuantized(search.DecodeFloat16(v.Vec, scratch[:dims]))
-					}
-					out.rows[id] = stamp
 					out.read++
 				}
 			}
@@ -502,14 +503,9 @@ func (e *Engine) loadMessageVectors(rooms []string, lv []leaves.Leaf, prev *sear
 	if err != nil {
 		return out, err
 	}
-	ids, leafOf := search.ProjectMessages(leafObs, func(id string) bool { _, ok := out.rows[id]; return ok })
-	out.leafOf = leafOf
-	out.rowOf = make([]int32, len(ids))
-	for k, id := range ids {
-		out.rowOf[k] = out.rows[id].Row
-	}
-	if len(out.rows) == 0 {
-		out.rows = nil
+	out.rowOf, out.leafOf = search.ProjectMessages(lv, at, rows.Row)
+	if out.matrix.Rows() > 0 {
+		out.rows = rows
 	}
 	return out, nil
 }

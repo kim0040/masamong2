@@ -82,7 +82,7 @@ func TestResyncOfABrokenRoomLeavesTheOthersAlone(t *testing.T) {
 		t.Fatalf("hits: %d in the broken room, %d in the other", hits(t, e, broken), hits(t, e, fine))
 	}
 	for _, l := range e.Index().Leaves {
-		if slices.Contains(l.ObservationIDs, broken+"#3") || slices.Contains(l.ObservationIDs, fine+"#3") {
+		if ids := slices.Collect(e.Index().LeafObservations(l)); slices.Contains(ids, broken+"#3") || slices.Contains(ids, fine+"#3") {
 			t.Fatal("the leaf with the edited message is still searched")
 		}
 	}

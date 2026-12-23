@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -522,7 +523,7 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 		ps.allowedObs = Set{}
 		for id := range scope {
 			if l, ok := ix.Leaf(id); ok {
-				for _, o := range l.ObservationIDs {
+				for o := range ix.LeafObservations(l) {
 					ps.allowedObs[o] = struct{}{}
 				}
 			}
@@ -552,7 +553,7 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 		p := packed[i]
 		h := Hit{Rank: i + 1, DocID: id, Room: l.Room, Platform: corpus.PlatformOfRoom(l.Room), Speakers: l.Speakers,
 			Excerpt: p.Excerpt, Summary: ix.summaryText[id], PackingStatus: p.Status, ObservationIDs: p.ObservationIDs,
-			VisibleObservationIDs: p.VisibleObservations, VisibleSpans: p.VisibleSpans, LeafObservationIDs: l.ObservationIDs,
+			VisibleObservationIDs: p.VisibleObservations, VisibleSpans: p.VisibleSpans, LeafObservationIDs: slices.Collect(ix.LeafObservations(l)),
 			MergedLeafIDs: mergeOf[id], Span: spanLabel(p, l)}
 		if h.PackingStatus == "" {
 			h.PackingStatus = statusInsuff
@@ -635,7 +636,7 @@ func contextOnlyDate(ix *Index, p Packed, l leaves.Leaf) string {
 		return ""
 	}
 	visible := setOf(p.VisibleObservations...)
-	for _, o := range l.ObservationIDs {
+	for o := range ix.LeafObservations(l) {
 		if visible.Has(o) {
 			return ""
 		}

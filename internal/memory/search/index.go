@@ -2,6 +2,7 @@ package search
 
 import (
 	"errors"
+	"iter"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -41,12 +42,11 @@ type Summary struct {
 	Text  string
 }
 
-// MessageVectorRow identifies the stored bytes behind an immutable message row. UpdatedAt also
-// detects re-embedding the same text: equal text alone does not promise identical provider output.
-type MessageVectorRow struct {
-	TextHash, Label, UpdatedAt string
-	Format, Bytes              int
-	Row                        int32
+// MessageRows says, by place in Index.Messages, which row of the message matrix is a message's vector. A stamp changes
+// whenever the stored vector can, so the next build of the same space shares the rows whose stamp is still the same.
+type MessageRows struct {
+	Row   []int32 // negative: the message has no vector in the index
+	Stamp []uint64
 }
 
 // Index is one loaded memory index: room-ordered messages, their leaves, vectors, lexical indexes
@@ -75,7 +75,6 @@ type Index struct {
 	identity  *identityTable
 	spkOrder  []string
 	spkLeaves map[string][]string
-	msgByObs  map[string]int
 
 	rules *textRules
 
@@ -97,7 +96,27 @@ type Index struct {
 	msgRow       []int32
 	msgLeaf      []int32
 	MessageSpace string
-	MessageRows  map[string]MessageVectorRow
+	MessageRows  MessageRows
+}
+
+// LeafObservations lists the messages of a leaf by id, in their order. They are the messages at its place in Messages,
+// and the leaf does not repeat them (its ObservationIDs is nil); a leaf that was stored with others keeps its own list.
+func (ix *Index) LeafObservations(l leaves.Leaf) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if l.ObservationIDs != nil {
+			for _, id := range l.ObservationIDs {
+				if !yield(id) {
+					return
+				}
+			}
+			return
+		}
+		for _, m := range ix.Messages[l.Start:l.End] {
+			if !yield(m.ObservationID) {
+				return
+			}
+		}
+	}
 }
 
 // SetMessageVectors attaches message vectors: m holds the rows and the pair k links row rowOf[k] of m to
@@ -304,6 +323,9 @@ func (ix *Index) roomLeaves(rooms ...string) Set {
 	return out
 }
 
+// Warm makes the tables the first search would otherwise wait for.
+func (ix *Index) Warm() { ix.lazy() }
+
 func (ix *Index) lazy() {
 	ix.once.Do(func() {
 		if ix.identity == nil {
@@ -316,12 +338,6 @@ func (ix *Index) lazy() {
 					ix.spkOrder = append(ix.spkOrder, sp)
 				}
 				ix.spkLeaves[sp] = append(ix.spkLeaves[sp], l.DocID)
-			}
-		}
-		ix.msgByObs = make(map[string]int, len(ix.Messages))
-		for i, m := range ix.Messages {
-			if _, ok := ix.msgByObs[m.ObservationID]; !ok && m.ObservationID != "" {
-				ix.msgByObs[m.ObservationID] = i
 			}
 		}
 		ix.lazyDone.Store(true)

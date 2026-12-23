@@ -10,6 +10,17 @@ import (
 	"masamong/internal/memory/store"
 )
 
+// messageRows are the rows of an index by message id.
+func messageRows(ix *search.Index) map[string]int {
+	rows := map[string]int{}
+	for i, row := range ix.MessageRows.Row {
+		if row >= 0 {
+			rows[ix.Messages[i].ObservationID] = int(row)
+		}
+	}
+	return rows
+}
+
 func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 	e, _ := messageEngine(t)
 	seed(t, e)
@@ -22,9 +33,13 @@ func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 		t.Fatalf("%v %v", info, err)
 	}
 	next := e.Index()
-	for id, old := range first.MessageRows {
-		a, sa := first.MsgVecs.RowQ(int(old.Row))
-		b, sb := next.MsgVecs.RowQ(int(next.MessageRows[id].Row))
+	now := messageRows(next)
+	if len(now) != seededEligible {
+		t.Fatalf("%d rows", len(now))
+	}
+	for id, old := range messageRows(first) {
+		a, sa := first.MsgVecs.RowQ(old)
+		b, sb := next.MsgVecs.RowQ(now[id])
 		if &a[0] != &b[0] || sa != sb {
 			t.Fatal("unchanged message row was copied")
 		}
@@ -44,8 +59,8 @@ func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 	if err != nil || info["message_vectors_reused"] != seededEligible-1 || info["message_vectors_read"] != 1 {
 		t.Fatalf("%v %v", info, err)
 	}
-	row := e.Index().MessageRows[id].Row
-	if math.Float64bits(e.Index().MsgVecs.Dot(int(row), v)) != math.Float64bits(float64(float32(1.0/127))*127) {
+	row := messageRows(e.Index())[id]
+	if math.Float64bits(e.Index().MsgVecs.Dot(row, v)) != math.Float64bits(float64(float32(1.0/127))*127) {
 		t.Fatal("changed bytes were not loaded")
 	}
 	fresh := New(e.Store, e.LLM, e.Models, e.Settings)
@@ -53,9 +68,9 @@ func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 	if _, err := fresh.Reload(); err != nil {
 		t.Fatal(err)
 	}
-	for id, r := range e.Index().MessageRows {
-		f := fresh.Index().MessageRows[id]
-		if e.Index().MsgVecs.Dot(int(r.Row), v) != fresh.Index().MsgVecs.Dot(int(f.Row), v) {
+	other := messageRows(fresh.Index())
+	for id, r := range messageRows(e.Index()) {
+		if e.Index().MsgVecs.Dot(r, v) != fresh.Index().MsgVecs.Dot(other[id], v) {
 			t.Fatal("incremental and fresh scores differ")
 		}
 	}
@@ -79,7 +94,7 @@ func TestReusedMessageRowsDropErasedEditedRenamedAndChangedSpace(t *testing.T) {
 			} // exercise a reused snapshot, not just a first load
 			const id = "discord:1:10#0"
 			old := e.Index()
-			if _, ok := old.MessageRows[id]; !ok {
+			if _, ok := messageRows(old)[id]; !ok {
 				t.Fatal("missing initial row")
 			}
 			switch mutation {
@@ -101,7 +116,7 @@ func TestReusedMessageRowsDropErasedEditedRenamedAndChangedSpace(t *testing.T) {
 			if _, err := e.Reload(); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := e.Index().MessageRows[id]; ok {
+			if _, ok := messageRows(e.Index())[id]; ok {
 				t.Fatal("invalidated message still has a scorable row")
 			}
 			// Old searches are allowed to finish on their immutable snapshot; the new one has no pair to it.

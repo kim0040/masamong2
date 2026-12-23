@@ -96,11 +96,24 @@ func (s *Store) loadMessageInputs(rooms []string, capacity int, identityOnly boo
 	}
 	defer rows.Close()
 	out := make([]corpus.Message, 0, max(0, capacity))
+	// a history names the same rooms and people in every row: one string each, not one per message
+	names := map[string]string{}
+	shared := func(s *string) {
+		if v, ok := names[*s]; ok {
+			*s = v
+		} else {
+			names[*s] = *s
+		}
+	}
 	for rows.Next() {
 		var m corpus.Message
 		if err := rows.Scan(&m.ObservationID, &m.Room, &m.RoomOriginal, &m.ActorLabel, &m.ActorAccount, &m.Content, &m.ParsedTime); err != nil {
 			return nil, err
 		}
+		shared(&m.Room)
+		shared(&m.RoomOriginal)
+		shared(&m.ActorLabel)
+		shared(&m.ActorAccount)
 		m.Content = strings.TrimSpace(m.Content)
 		out = append(out, m)
 	}
@@ -112,17 +125,20 @@ func (s *Store) loadMessageInputs(rooms []string, capacity int, identityOnly boo
 	// (not parsed timestamps) so naive times, merges and ties retain parity.
 	// WHY unstable sorting is safe: the unique observation_id makes these keys
 	// a total order, so stable sorting only adds work on shuffled cold histories.
-	slices.SortFunc(out, func(a, b corpus.Message) int {
-		if a.Room != b.Room {
-			return strings.Compare(a.Room, b.Room)
-		}
-		if a.ParsedTime != b.ParsedTime {
-			return strings.Compare(a.ParsedTime, b.ParsedTime)
-		}
-		if a.RoomOriginal != b.RoomOriginal {
-			return strings.Compare(a.RoomOriginal, b.RoomOriginal)
-		}
-		return strings.Compare(a.ObservationID, b.ObservationID)
-	})
+	slices.SortFunc(out, CompareMessages)
 	return out, nil
+}
+
+// CompareMessages is the order of LoadMessages: by room, stored time, source and id.
+func CompareMessages(a, b corpus.Message) int {
+	if a.Room != b.Room {
+		return strings.Compare(a.Room, b.Room)
+	}
+	if a.ParsedTime != b.ParsedTime {
+		return strings.Compare(a.ParsedTime, b.ParsedTime)
+	}
+	if a.RoomOriginal != b.RoomOriginal {
+		return strings.Compare(a.RoomOriginal, b.RoomOriginal)
+	}
+	return strings.Compare(a.ObservationID, b.ObservationID)
 }

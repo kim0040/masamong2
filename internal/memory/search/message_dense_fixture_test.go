@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"testing"
@@ -247,19 +248,9 @@ func TestMessageProjectionFixture(t *testing.T) {
 	if len(pr.Leaves) == 0 || len(pr.Cases) == 0 {
 		t.Fatal("the fixture has no projection section")
 	}
-	leafObs := make([][]string, len(pr.Leaves))
 	ix := &Index{}
-	for i, l := range pr.Leaves {
-		leafObs[i] = l.Observations
-		ix.Leaves = append(ix.Leaves, leaves.Leaf{DocID: l.Name})
-	}
-	ids, leafOf := ProjectMessages(leafObs, func(id string) bool { _, ok := pr.Vectors[id]; return ok })
-	var pairs [][2]string
-	for k, id := range ids {
-		pairs = append(pairs, [2]string{id, pr.Leaves[leafOf[k]].Name})
-	}
-	if !reflect.DeepEqual(pairs, pr.ExpectedPairs) {
-		t.Fatalf("pairs %v, want %v", pairs, pr.ExpectedPairs)
+	for _, l := range pr.Leaves {
+		ix.Leaves = append(ix.Leaves, leaves.Leaf{DocID: l.Name, ObservationIDs: l.Observations})
 	}
 	// the matrix rows in observation-ID order
 	var order []string
@@ -267,17 +258,28 @@ func TestMessageProjectionFixture(t *testing.T) {
 		order = append(order, id)
 	}
 	sort.Strings(order)
-	row := map[string]int32{}
 	mm := Matrix{Dims: len(pr.Vectors[order[0]])}
-	for i, id := range order {
+	for _, id := range order {
 		v := append([]float32(nil), pr.Vectors[id]...)
 		Normalize(v)
 		mm.Data = append(mm.Data, v...)
-		row[id] = int32(i)
 	}
-	rowOf := make([]int32, len(ids))
-	for k, id := range ids {
-		rowOf[k] = row[id]
+	place, rowAt := map[string]int{}, []int32{} // the messages in the order the leaves name them
+	for _, l := range pr.Leaves {
+		for _, id := range l.Observations {
+			if _, known := place[id]; !known {
+				place[id] = len(rowAt)
+				rowAt = append(rowAt, int32(slices.Index(order, id)))
+			}
+		}
+	}
+	rowOf, leafOf := ProjectMessages(ix.Leaves, place, rowAt)
+	var pairs [][2]string
+	for k, row := range rowOf {
+		pairs = append(pairs, [2]string{order[row], pr.Leaves[leafOf[k]].Name})
+	}
+	if !reflect.DeepEqual(pairs, pr.ExpectedPairs) {
+		t.Fatalf("pairs %v, want %v", pairs, pr.ExpectedPairs)
 	}
 	if err := ix.SetMessageVectors(mm, rowOf, leafOf); err != nil {
 		t.Fatal(err)
