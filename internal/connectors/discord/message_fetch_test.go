@@ -18,6 +18,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/chat"
 	"masamong/internal/config"
+	"masamong/internal/errclass"
 )
 
 // The bot fetches one message now and then: its own reply, to change the buttons under it, and the message a thread is
@@ -214,4 +215,15 @@ func TestAThreadIsNamedAfterAMessageThatAnswersACard(t *testing.T) {
 		t.Fatalf("the thread is called %q (%v)", thread.Name, err)
 	}
 	notesTheComponent(t, logs.String())
+}
+
+// Discord answers a send with the message, and the one it answers. The reply is there, so it counts as sent.
+func TestAReplyToACardCountsAsSent(t *testing.T) {
+	g, fake := gatewayWithFakeDiscord(t)
+	logs := debugLog(g)
+	fake.setResponse("/messages", http.StatusOK, quotesACard("sent", `"content":"an answer"`))
+	said, ids, rep := g.sendReply(context.Background(), g.sess, "g1", "c1", &discordgo.MessageReference{MessageID: "asked", ChannelID: "c1"}, "an answer")
+	if said != "an answer" || len(ids) != 1 || ids[0] != "sent" || rep.Sent != 1 || rep.Class != errclass.None {
+		t.Fatalf("the reply that was posted counts as %q, %v, %+v:\n%s", said, ids, rep, logs)
+	}
 }
