@@ -138,7 +138,7 @@ func (g *Gateway) startReconciliationDrain(ctx context.Context) {
 	}
 	r := g.reconciler()
 	r.ctx, r.cancel = context.WithCancel(ctx)
-	r.done = make(chan struct{})
+	r.done, r.firstPass = make(chan struct{}), make(chan struct{})
 	go r.runReconciliationDrain(r.ctx)
 }
 

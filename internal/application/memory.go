@@ -40,12 +40,15 @@ func uniqueStrings(in []string) []string {
 }
 
 // dbBlocks exposes stored rooms as memory blocks (attachable to channel views).
-func (s *Service) dbBlocks() []blocks.Block {
+func (s *Service) dbBlocks() []blocks.Block { return s.storedBlocks((*store.Store).Rooms) }
+
+// storedBlocks makes a block of each stored room, with the counts that list gives.
+func (s *Service) storedBlocks(list func(*store.Store) ([]store.RoomStats, error)) []blocks.Block {
 	eng, err := s.MemoryEngine()
 	if err != nil {
 		return nil
 	}
-	rooms, err := eng.Store.Rooms()
+	rooms, err := list(eng.Store)
 	if err != nil {
 		return nil
 	}
@@ -96,13 +99,7 @@ func (s *Service) channelRooms(guildID, channelID string) []string {
 			rooms = append(rooms, r)
 		}
 	}
-	pol := s.channelPolicy(guildID, channelID)
-	for _, id := range pol.RAGView.Blocks {
-		if b, ok := s.lookupBlock(id); ok && b.SourceRoom != "" {
-			rooms = append(rooms, b.SourceRoom)
-		}
-	}
-	return rooms
+	return append(rooms, s.blockRooms(s.channelPolicy(guildID, channelID).RAGView.Blocks)...)
 }
 
 func (s *Service) retrieveMode() retrieval.RankingMode {

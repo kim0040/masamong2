@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"masamong/internal/memory/corpus"
 	"masamong/internal/storage"
 )
 
@@ -34,6 +35,18 @@ type WaitingChange struct {
 
 // Known reports whether the change says which messages it is about.
 func (c WaitingChange) Known() bool { return c.Channel != "" && len(c.Messages) > 0 }
+
+// LiveCopies names the stored copies the capture makes of these messages of a channel or a thread (engine.Engine.capture),
+// whether they are there or not. An answer in another room knows a message by that name only, and the copy is gone once the
+// memory of its room was deleted.
+func LiveCopies(guild, channel string, messages []string) []string {
+	room := "discord:" + guildOr0(guild) + ":" + channel
+	copies := make([]string, len(messages))
+	for i, message := range messages {
+		copies[i] = corpus.DiscordLiveObservationID(room, message)
+	}
+	return copies
+}
 
 // WaitingChanges lists the changes that wait, oldest first. A directory that cannot be read counts as one change
 // nothing is known of.
@@ -102,38 +115,42 @@ func (a Affected) Sources() (ids []string, known bool) { return a.sources, !a.an
 // AffectedBy finds where the words of these changes can be read. What cannot be found out is taken for everywhere.
 func AffectedBy(tx *sql.Tx, changes []WaitingChange) Affected {
 	a := Affected{places: map[string]bool{}, turns: map[string]bool{}, guilds: map[string]bool{}}
+	var messages []string
 	for _, c := range changes {
 		if !c.Known() {
 			return Affected{any: true}
 		}
 		a.places[place(c.Channel)] = true
 		a.guilds[guildOr0(c.Guild)] = true
-		a.sources = append(a.sources, c.Messages...)
+		messages = append(messages, c.Messages...)
+		a.sources = append(a.sources, LiveCopies(c.Guild, c.Channel, c.Messages)...)
 	}
-	if len(a.sources) == 0 {
+	if len(messages) == 0 {
 		return a
 	}
-	if err := a.lookUp(tx); err != nil {
+	if err := a.lookUp(tx, messages); err != nil {
 		return Affected{any: true}
 	}
 	return a
 }
 
 // lookUp adds the places only the database knows of.
-func (a *Affected) lookUp(tx *sql.Tx) error {
-	messages, err := json.Marshal(a.sources)
+func (a *Affected) lookUp(tx *sql.Tx, changed []string) error {
+	messages, err := json.Marshal(changed)
 	if err != nil {
 		return err
 	}
 	// unique (platform, native_message_id): one indexed lookup for each message
+	var stored []string // an import gives its copies names of its own
 	err = eachPair(tx, func(id, room string) {
-		a.sources = append(a.sources, id)
+		stored = append(stored, id)
 		a.places[place(room)] = true
 		a.addGuild(room)
 	}, `SELECT observation_id,room FROM memory_observations WHERE platform='discord' AND native_message_id IN (SELECT value FROM json_each(?))`, string(messages))
 	if err != nil {
 		return err
 	}
+	a.sources = uniqueSources(changed, a.sources, stored)
 	readers, err := ChatReaders(tx, a.sources)
 	if err != nil {
 		return err
@@ -216,8 +233,10 @@ func LookAtChanges(ctx context.Context, db *storage.Store, touches func(Affected
 }
 
 // AwaitChanges reports whether a reader may go on: no waiting change touches what it is about to read. It waits up to
-// limit, within ctx, for a change that is just being applied, and not at all for one the database refused.
+// limit, within ctx, for a change that is just being applied, and not at all for one the database refused. The looks
+// count: they take long when the database is busy.
 func AwaitChanges(ctx context.Context, db *storage.Store, limit time.Duration, touches func(Affected) bool) bool {
+	started := time.Now()
 	var expired <-chan time.Time
 	for {
 		settled := db.EventsSettled() // before the look: a change settled in between is not missed
@@ -226,7 +245,7 @@ func AwaitChanges(ctx context.Context, db *storage.Store, limit time.Duration, t
 			return state == ChangesClear
 		}
 		if expired == nil {
-			timer := time.NewTimer(limit)
+			timer := time.NewTimer(limit - time.Since(started))
 			defer timer.Stop()
 			expired = timer.C
 		}

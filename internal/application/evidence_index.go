@@ -391,18 +391,45 @@ func anyOf(ss []string) []any {
 	return out
 }
 
+// storedAmong picks the observations that are stored. A job names the copy of a message whether it is there or not.
+func storedAmong(db *storage.Store, obs []string) ([]string, error) {
+	var out []string
+	for lo := 0; lo < len(obs); lo += redactChunk {
+		chunk := obs[lo:min(len(obs), lo+redactChunk)]
+		rows, err := db.Reader().Query(`SELECT observation_id FROM memory_observations WHERE observation_id IN (`+inList(len(chunk))+`)`, anyOf(chunk)...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out = append(out, id)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // leavesHolding lists the leaves that hold any of the observations: a substring scan for a few IDs,
-// one JSON pass for many.
+// one JSON pass for many. No leaf holds one that is not stored, so for a message nobody stored, as most deleted
+// ones are, the leaves are not read at all.
 func leavesHolding(db *storage.Store, obs []string) ([]string, error) {
-	if len(obs) == 0 {
-		return nil, nil
+	obs, err := storedAmong(db, obs)
+	if err != nil || len(obs) == 0 {
+		return nil, err
 	}
 	want := map[string]bool{}
 	for _, o := range obs {
 		want[o] = true
 	}
 	var rows *sql.Rows
-	var err error
 	if len(obs) <= 32 {
 		var cond []string
 		var args []any
@@ -649,8 +676,8 @@ func (s *Service) settleEdits(ctx context.Context, db *storage.Store, jobs, queu
 		return nil
 	}
 	type edit struct {
-		message string
-		leaves  []string
+		message        string
+		copies, leaves []string
 	}
 	var edits []edit
 	var last int64
@@ -669,7 +696,7 @@ func (s *Service) settleEdits(ctx context.Context, db *storage.Store, jobs, queu
 		if err != nil {
 			return err
 		}
-		edits = append(edits, edit{j.Messages[0], uniqueStrings(append(leaves, j.Leaves...))})
+		edits = append(edits, edit{j.Messages[0], j.Obs, uniqueStrings(append(leaves, j.Leaves...))})
 	}
 	if len(edits) == 0 {
 		return nil
@@ -685,6 +712,9 @@ func (s *Service) settleEdits(ctx context.Context, db *storage.Store, jobs, queu
 			if err != nil {
 				return err
 			}
+			// a copy that is not stored has a tombstone as well: a turn names it for any message it reads in its own channel,
+			// and the message may be stored later, with the new words
+			sources = append(sources, e.copies...)
 			for _, id := range sources {
 				ok = ok && !waiting[id]
 			}

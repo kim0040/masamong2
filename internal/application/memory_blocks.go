@@ -1261,11 +1261,10 @@ func (s *Service) deleteMemoryBlock(req action.Request, in map[string]any) actio
 		}
 		cancel()
 	}
-	removed, err := eng.Store.DeleteRoom(b.SourceRoom)
+	removed, err := s.forgetRoom(eng, b.SourceRoom)
 	if err != nil && !errors.Is(err, store.ErrNoRoom) {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	s.restartCatchUp(b.SourceRoom)
 	s.dropPreparedBlocks(b.SourceRoom)
 	_ = s.kvDelete(blockMetaKey(b.SourceRoom))
 	s.noteHeldWork([]string{b.SourceRoom}, engine.IndexReport{})
@@ -1590,7 +1589,26 @@ func (s *Service) lookupBlock(id string) (blocks.Block, bool) {
 // against them. A page that resolves every channel's attached blocks uses one: each fresh read counts
 // every stored room, about a second on a large memory.
 func (s *Service) blockLookup() func(id string) (blocks.Block, bool) {
-	stored := s.dbBlocks()
+	return s.lookupAmong(s.dbBlocks())
+}
+
+// blockRooms are the rooms of the blocks a view holds, the ones lookupBlock finds. A turn asks for them again and again
+// while a change waits, so nothing in the rooms is counted.
+func (s *Service) blockRooms(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	lookup := s.lookupAmong(s.storedBlocks((*store.Store).RoomNames))
+	var rooms []string
+	for _, id := range ids {
+		if b, ok := lookup(id); ok && b.SourceRoom != "" {
+			rooms = append(rooms, b.SourceRoom)
+		}
+	}
+	return rooms
+}
+
+func (s *Service) lookupAmong(stored []blocks.Block) func(id string) (blocks.Block, bool) {
 	declared := s.declaredDiscordBlocks()
 	// Display-name ties or renames must not rebuild aliases for unchanged IDs.
 	sort.Slice(declared, func(i, j int) bool { return declared[i].ID < declared[j].ID })

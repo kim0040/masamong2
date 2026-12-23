@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -175,6 +176,29 @@ func TestTheMessagesOwnRowIsAffectedWhereverItIs(t *testing.T) {
 	}
 }
 
+// An answer names the stored copy it read. It is found as well when the memory of the room, and the copy with it, was deleted.
+func TestAffectedFindsWhatWasReadFromDeletedMemory(t *testing.T) {
+	st := openStore(t)
+	observation := storeMessage(t, st, roomKey(changedChannel), changedMessage, nil)
+	if err := st.AppendChatTurns(roomKey(otherChannel), []ChatTurn{{Role: "assistant", Content: "the old words", NativeID: "100100000000001003", SourceIDs: []string{observation}}}, 40); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.DeleteRoom(roomKey(changedChannel)); err != nil || n != 1 {
+		t.Fatalf("%d messages deleted, %v", n, err)
+	}
+	queueChange(t, st, deletion(changedChannel, changedMessage))
+	a := affectedIn(t, st)
+	if !a.Turns(roomKey(otherChannel)) || a.Turns(roomKey(quietChannel)) {
+		t.Errorf("affected: %+v", a)
+	}
+	if ids, known := a.Sources(); !known || !slices.Contains(ids, observation) {
+		t.Errorf("sources %v, known=%v", ids, known)
+	}
+	if turns, err := st.RecentChatTurns(roomKey(otherChannel), 40); err != nil || len(turns) != 0 {
+		t.Errorf("%d turns are read, %v", len(turns), err)
+	}
+}
+
 // While a change that touches a conversation waits, that conversation is not read; the others are.
 func TestAConversationIsNotReadWhileItsChangeWaits(t *testing.T) {
 	st := openStore(t)
@@ -299,6 +323,12 @@ func TestAwaitChanges(t *testing.T) {
 		st, _ := setup(t)
 		timed(t, false, long/4, func() bool { return await(st, 50*time.Millisecond, changed) })
 		timed(t, false, long/4, func() bool { return await(st, 0, changed) })
+	})
+	t.Run("a first look that takes long", func(t *testing.T) {
+		st, _ := setup(t)
+		timed(t, false, 1900*time.Millisecond, func() bool {
+			return await(st, 1200*time.Millisecond, func(a Affected) bool { time.Sleep(time.Second); return changed(a) })
+		})
 	})
 	t.Run("others are settled all the time", func(t *testing.T) {
 		st, _ := setup(t)

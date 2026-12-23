@@ -384,6 +384,7 @@ func (s *Service) commitSourceChange(ctx context.Context, guildID, channelID str
 		if err != nil {
 			return err
 		}
+		stored := len(j.Obs)
 		obsJSON, _ := json.Marshal(j.Obs)
 		rows, err = tx.Query(`SELECT DISTINCT l.leaf_id FROM memory_leaves l,json_each(l.observation_ids) x WHERE x.value IN (SELECT value FROM json_each(?))`, string(obsJSON))
 		if err != nil {
@@ -402,12 +403,14 @@ func (s *Service) commitSourceChange(ctx context.Context, guildID, channelID str
 		if err != nil {
 			return err
 		}
+		// a copy that is gone counts too: what was made with it before the memory of the room was deleted names it
+		j.Obs = uniqueStrings(append(j.Obs, store.LiveCopies(guildID, channelID, messageIDs)...))
 		if err := s.enqueueRedactionTx(tx, j); err != nil {
 			return err
 		}
 		// a stored pilot answer of the paid backfill that cites these lines is purged now, not at apply: only
 		// the pilot windows holding them, and a failure there never holds back the deletion or the edit
-		return s.pbRecheckSoftTx(tx, guildID, "source_change", len(j.Obs), func() error { return s.pbRecheckLinesTx(tx, guildID, j.Obs) })
+		return s.pbRecheckSoftTx(tx, guildID, "source_change", stored, func() error { return s.pbRecheckLinesTx(tx, guildID, j.Obs) })
 	})
 	if err != nil {
 		return err

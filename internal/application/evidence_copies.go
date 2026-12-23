@@ -244,10 +244,10 @@ func (s *Service) reopenAgreed(ctx context.Context, db *storage.Store) error {
 			if err != nil {
 				return err
 			}
-			// an earlier release left the account's tombstone at the withdrawal, and wrote the new consent down to the second
+			// an earlier release left the account's tombstone at the withdrawal
 			before, _ := time.Parse(time.RFC3339Nano, until)
-			if again, err := time.Parse(time.RFC3339, granted); err == nil && before.Before(again) {
-				if err := store.AgreeAgain(tx, user, again.Add(time.Second-time.Millisecond)); err != nil {
+			if again, err := store.AgreedSince(granted); err == nil && before.Before(again) {
+				if err := store.AgreeAgain(tx, user, again); err != nil {
 					return err
 				}
 			}

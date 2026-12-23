@@ -8,12 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"masamong/internal/action"
+	"masamong/internal/config"
 	"masamong/internal/errcode"
+	"masamong/internal/memory/blocks"
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/search"
@@ -563,4 +566,68 @@ func TestTheWaitForChangesIsOneForTheWholeTurn(t *testing.T) {
 	if err := s.awaitTurnChanges(context.Background(), ChatInput{GuildID: "g", ChannelID: "b"}, &left); err != nil {
 		t.Errorf("another channel: %v", err)
 	}
+}
+
+// While a change waits, each look of a turn asks which rooms the turn reads. The rooms of its attached blocks are the ones
+// lookupBlock finds, whatever kind of block it is, and nothing in them is counted: that takes a second on a large memory.
+func TestALookFindsTheRoomsOfBlocksWithoutCounting(t *testing.T) {
+	t.Parallel()
+	const reader, quiet = "100100000000000302", "100100000000000303"
+	s := stillService(t)
+	msgs := said(3)
+	attach := func(ids ...string) {
+		awayConfig(t, s, func(d *config.Document) {
+			d.Guilds[awayGuild].Channels[reader] = config.ChannelPolicy{Respond: "mention", RAGView: config.MemoryView{Blocks: ids}}
+			d.Guilds[awayGuild].Channels[quiet] = config.ChannelPolicy{Respond: "mention"}
+		})
+	}
+	attach()
+	live(t, s, msgs...)
+	var ids []string
+	for _, dims := range []int{4096, 1024} { // the blocks keep their rooms under the IDs of the width before
+		widthConfig(t, s, "qwen/qwen3-embedding-8b", dims)
+		stored := s.dbBlocks()[0]
+		ids = append(ids, stored.ID)
+		for _, b := range s.declaredDiscordBlocks() {
+			if b.SourceRoom == engine.RoomKey(awayGuild, quiet) { // nothing is stored of it
+				ids = append(ids, b.ID)
+			}
+		}
+		// prepared under a width that no ID is kept for: one of the stored room, one of a room that is not stored
+		for _, room := range []string{stored.SourceRoom, "discord:prepared:" + strconv.Itoa(dims)} {
+			b := stored
+			b.SourceRoom, b.EmbeddingSpace = room, "qwen/qwen3-embedding-8b:"+strconv.Itoa(dims-1)+":l2"
+			b.ID = blocks.BlockID(b.Collection, b.SourceRoom, b.SegmentationVersion, b.EmbeddingSpace)
+			if err := s.savePreparedBlock(b); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, b.ID)
+		}
+	}
+	want := []string{engine.RoomKey(awayGuild, reader)}
+	for _, id := range ids {
+		b, ok := s.lookupBlock(id)
+		if !ok {
+			t.Fatalf("no block %s", id)
+		}
+		want = append(want, b.SourceRoom)
+	}
+	attach(append(ids, "0123456789abcdef", "no ID")...)
+	if _, err := s.Store.EnqueueEvent("source-change", redactionJob{Guild: awayGuild, Channel: awayChannel, Messages: []string{msgs[0].ID}, Operation: "delete", At: time.Now().UTC().Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	waiting := store.AffectedNow(context.Background(), s.Store)
+	rename := func(tables string) {
+		if _, err := s.Store.DB.Exec(tables); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename(`ALTER TABLE memory_leaves RENAME TO leaves_away; ALTER TABLE memory_observations RENAME TO observations_away`) // whoever counts fails
+	if got := s.channelRooms(awayGuild, reader); !slices.Equal(got, want) {
+		t.Errorf("the turn reads %q, want %q", got, want)
+	}
+	if !s.turnReads(awayGuild, reader)(waiting) {
+		t.Error("the look does not see that the turn reads the room of the change")
+	}
+	rename(`ALTER TABLE leaves_away RENAME TO memory_leaves; ALTER TABLE observations_away RENAME TO memory_observations`)
 }

@@ -907,6 +907,19 @@ func WrittenAfter(native string, t time.Time) bool {
 	return ok && at.After(t)
 }
 
+// ConsentTime is how the time of a person's decision about consent is written: as precise as the clock, in one width.
+func ConsentTime(at time.Time) string { return at.UTC().Format(tombstoneTime) }
+
+// AgreedSince reads the time a person agreed at. Only what was written after it counts (WrittenAfter). An earlier release
+// wrote it down in whole seconds, which does not say when in that second it was: it counts from the end of it.
+func AgreedSince(stored string) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339Nano, stored)
+	if err == nil && !strings.Contains(stored, ".") {
+		at = at.Add(time.Second - time.Millisecond) // the last one Discord can name in that second
+	}
+	return at, err
+}
+
 // AgreeAgain moves the account's tombstone to the moment the person agreed again, whichever of the two is later by the
 // clocks: from now on it refuses what they wrote up to then.
 func AgreeAgain(tx *sql.Tx, account string, at time.Time) error {
