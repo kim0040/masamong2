@@ -626,12 +626,21 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 // message it cannot decode. A message that cannot be read keeps its place, with only its ID if it has one, so a
 // full page still counts as full: a shorter one ends the catch-up.
 func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit int) ([]application.HistoryMessage, error) {
+	return g.historyPage(ctx, channelID, "after", afterID, limit)
+}
+
+// HistoryBefore reads the messages before beforeID in the same way (application.DiscordHistoryBefore).
+func (g *Gateway) HistoryBefore(ctx context.Context, channelID, beforeID string, limit int) ([]application.HistoryMessage, error) {
+	return g.historyPage(ctx, channelID, "before", beforeID, limit)
+}
+
+func (g *Gateway) historyPage(ctx context.Context, channelID, side, id string, limit int) ([]application.HistoryMessage, error) {
 	query := url.Values{}
 	if limit > 0 {
 		query.Set("limit", strconv.Itoa(limit))
 	}
-	if afterID != "" {
-		query.Set("after", afterID)
+	if id != "" {
+		query.Set(side, id)
 	}
 	endpoint := discordgo.EndpointChannelMessages(channelID)
 	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint+"?"+query.Encode(), nil, endpoint, discordgo.WithContext(ctx))

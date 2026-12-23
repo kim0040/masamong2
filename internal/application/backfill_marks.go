@@ -33,6 +33,9 @@ type catchUpRoom struct {
 	From string `json:"from,omitempty"`
 	// Lost is the lost connection that set From, in Unix nanoseconds: the same session, resumed, takes it back.
 	Lost int64 `json:"lost,omitempty"`
+	// Check is the newest message that was stored when the connection was lost, until it and those before it were
+	// compared with Discord's: people can have edited or deleted them since (missed_changes.go).
+	Check string `json:"check,omitempty"`
 	// Off means the channel does not capture.
 	Off bool `json:"off,omitempty"`
 	// On is when capture was switched on after it had been off, as a message ID. What was posted before is not read
@@ -194,7 +197,7 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 				return err
 			}
 		case !caughtUp:
-			is.From, is.Lost = "", 0
+			is.From, is.Lost, is.Check = "", 0, ""
 		}
 		if is.On != "" && idLess(is.On, oldest) {
 			is.On, is.OnLast = "", ""
@@ -255,13 +258,14 @@ func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
 	}
 	// the note may be late, after the next session stored its first messages: only what was there at the loss counts
 	before := snowflakeAt(lost)
-	from := map[string]string{}
+	from, stored := map[string]string{}, map[string]string{}
 	for _, t := range s.capturingChannels() {
 		room := engine.RoomKey(t[0], t[1])
 		newest, err := s.newestStored(ctx, room, before)
 		if err != nil {
 			return err
 		}
+		stored[room] = newest
 		if r := rooms[room]; r.On != "" && r.OnLast == newest {
 			newest = r.On
 		}
@@ -279,10 +283,17 @@ func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
 			}
 		}
 		for room, id := range from {
-			if r := rooms[room]; r.From == "" && !r.Off {
-				r.From, r.Lost = id, lost.UnixNano()
-				rooms[room] = r
+			r := rooms[room]
+			if r.Off {
+				continue
 			}
+			if r.From == "" || r.From != r.Check { // else nobody has read the last gap yet, and it goes on
+				r.Check = stored[room]
+			}
+			if r.From == "" {
+				r.From, r.Lost = id, lost.UnixNano()
+			}
+			rooms[room] = r
 		}
 	})
 }
@@ -307,7 +318,7 @@ func (s *Service) DiscordResumed(ctx context.Context, lost time.Time) {
 	if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
 		for room, r := range rooms {
 			if r.Lost == lost.UnixNano() {
-				r.From, r.Lost = "", 0
+				r.From, r.Lost, r.Check = "", 0, ""
 				rooms[room] = r
 			}
 		}
@@ -429,7 +440,24 @@ func (s *Service) closeGap(room, from, to string, asked time.Time) {
 
 // dropGap removes the mark of a channel Discord no longer has.
 func (s *Service) dropGap(room string) {
-	s.settleGap(room, "", func(r *catchUpRoom) { r.From, r.Lost = "", 0 })
+	s.settleGap(room, "", func(r *catchUpRoom) { r.From, r.Lost, r.Check = "", 0, "" })
+}
+
+// takeCheck hands out what is still to be compared in a channel ("" = nothing), once. began is for whileCurrent.
+func (s *Service) takeCheck(room string) (upTo string, began int) {
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	if rooms, err := s.catchUpRooms(); err != nil || rooms[room].Check == "" {
+		return "", 0
+	}
+	if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
+		r := rooms[room]
+		upTo, r.Check = r.Check, ""
+		rooms[room] = r
+	}); err != nil {
+		return "", 0 // it stays for the next run
+	}
+	return upTo, s.catchUp.ended[room]
 }
 
 // settleGap changes a room's entry after a run that started at from ("" = whatever the mark is). A channel that stopped

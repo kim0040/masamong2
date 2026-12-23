@@ -101,6 +101,8 @@ type DiscordHealthReporter interface
   method GatewayHealth() GatewayHealth
 type DiscordHistory interface
   method History(ctx context.Context, channelID string, afterID string, limit int) ([]HistoryMessage, error)
+type DiscordHistoryBefore interface
+  method HistoryBefore(ctx context.Context, channelID string, beforeID string, limit int) ([]HistoryMessage, error)
 type DiscordInfo interface
   method BotUser() (id string, name string)
   method Channels(guildID string) []ChannelInfo

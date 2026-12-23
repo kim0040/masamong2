@@ -49,8 +49,8 @@
       "docs/architecture/glossary.md": "5b8de1ada72af6b1"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "6004c0eccecc4969",
-      "docs/architecture/memory.md": "e5fcff036d587a8b"
+      "docs/architecture/memory.en.md": "8f0214d710d00927",
+      "docs/architecture/memory.md": "c94bbe1a5abeb553"
     },
     "docs/architecture/message-flow": {
       "docs/architecture/message-flow.en.md": "ac516c3f1333784b",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "bcdb31295c192cf7",
-      "docs/wiki/보안과-개인정보.md": "783217349fc0e12c"
+      "docs/wiki/Security-and-Privacy.md": "5f425b87c1606df6",
+      "docs/wiki/보안과-개인정보.md": "89977550e7cdd17a"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",

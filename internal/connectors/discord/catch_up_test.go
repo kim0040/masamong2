@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -107,14 +108,15 @@ func readyEvent(session string) string {
 	return dispatchEvent(1, "READY", `{"v":9,"user":{"id":"100100000000000500","username":"bot"},"session_id":"`+session+`","guilds":[]}`)
 }
 
-// channelHistory answers the history of the channel "room" as Discord does (the messages after an ID, newest
-// first) and hands every other request on.
+// channelHistory answers the history of the channel "room" as Discord does (the messages after or before an ID,
+// newest first) and hands every other request on.
 type channelHistory struct {
 	next   http.RoundTripper
 	mu     sync.Mutex
 	msgs   []string // raw messages, oldest first
 	posted int      // how many of them were posted so far
 	from   []string // the IDs that were read on from
+	back   []string // the IDs that were read back from
 }
 
 func (h *channelHistory) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -123,12 +125,21 @@ func (h *channelHistory) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	after := req.URL.Query().Get("after")
-	h.from = append(h.from, after)
 	var page []string
-	for _, m := range h.msgs[:h.posted] {
-		if later(rawID(m), after) && len(page) < 100 {
-			page = append([]string{m}, page...)
+	if before := req.URL.Query().Get("before"); before != "" {
+		h.back = append(h.back, before)
+		for _, m := range slices.Backward(h.msgs[:h.posted]) {
+			if later(before, rawID(m)) && len(page) < 100 {
+				page = append(page, m)
+			}
+		}
+	} else {
+		after := req.URL.Query().Get("after")
+		h.from = append(h.from, after)
+		for _, m := range h.msgs[:h.posted] {
+			if later(rawID(m), after) && len(page) < 100 {
+				page = append([]string{m}, page...)
+			}
 		}
 	}
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
@@ -260,6 +271,74 @@ func TestMessagesMissedByALostConnectionAreReadAfterALiveOne(t *testing.T) {
 	close(cut)
 	testutil.WaitFor(t, 20*time.Second, "all 32 messages", func() bool { return storedLines(t, g.svc) == 32 })
 	testutil.WaitFor(t, 5*time.Second, "the mark to go", func() bool { return catchUpMarks(t, g.svc) == 0 })
+}
+
+// What is edited or deleted while the connection is lost is not sent again, so it is looked up in the new session. The
+// sticker of a message and the words of a forward are stored as text; they do not make it another one.
+func TestEditsAndDeletionsMissedByALostConnectionAreApplied(t *testing.T) {
+	t.Parallel()
+	g, fake, history := awayRoom(t, 8)
+	g.registerHandlers(g.sess)
+	with := func(i int, fields string) {
+		history.msgs[i] = strings.TrimSuffix(history.msgs[i], "}") + "," + fields + "}"
+	}
+	with(4, `"sticker_items":[{"id":"100100000000000900","name":"Wave","format_type":1}]`)
+	history.msgs[5] = strings.Replace(history.msgs[5], `"content":"line 5"`, `"content":""`, 1)
+	with(5, `"message_reference":{"type":1,"channel_id":"100100000000000901","message_id":"100100000000000902"},"message_snapshots":[{"message":{"content":"line 5"}}]`)
+	events := []string{readyEvent("one")}
+	for i, m := range history.msgs[1:] {
+		events = append(events, liveMessage(2+i, m))
+	}
+	cut := make(chan struct{})
+	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+socketSessions(t,
+		socketSession{events: events, drop: cut},
+		socketSession{refuse: true, events: []string{readyEvent("two")}})+`"}`)
+	stored := func() (lines []string) {
+		rows, err := g.svc.Store.Reader().Query(`SELECT content||CASE WHEN edited_at='' THEN '' ELSE ' (edited)' END FROM memory_observations WHERE deleted_at='' ORDER BY native_message_id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			lines = append(lines, line)
+		}
+		return lines
+	}
+	history.post(1) // the catch-up of the first session is behind the messages that come in live
+	g.startConnect()
+	readBack := func() int {
+		history.mu.Lock()
+		defer history.mu.Unlock()
+		return len(history.back)
+	}
+	testutil.WaitFor(t, 20*time.Second, "the live messages", func() bool {
+		return len(stored()) == 8 && catchUpMarks(t, g.svc) == 0 && readBack() == 1 // the start is a gap as well
+	})
+
+	history.mu.Lock()
+	edited := `"edited_timestamp":"` + time.Now().UTC().Format("2006-01-02T15:04:05.000000+00:00") + `"`
+	history.msgs[3] = strings.Replace(history.msgs[3], "line 3", "line 3, better", 1)
+	for _, i := range []int{3, 4, 5} {
+		with(i, edited)
+	}
+	history.msgs = slices.Delete(history.msgs, 7, 8) // the last message the bot has seen
+	history.msgs = slices.Delete(history.msgs, 2, 3)
+	history.posted, history.back = len(history.msgs), nil
+	history.mu.Unlock()
+	close(cut)
+	want := []string{"line 0", "line 1", "line 3, better (edited)", "line 4 [sticker: Wave]", "↪ forwarded: line 5", "line 6"}
+	testutil.WaitFor(t, 20*time.Second, "the edit and the deletions", func() bool { return slices.Equal(stored(), want) })
+	time.Sleep(100 * time.Millisecond)
+	if got := stored(); !slices.Equal(got, want) {
+		t.Errorf("the room holds %q, want %q", got, want)
+	}
+	if n := readBack(); n != 1 {
+		t.Errorf("the history was read back %d times for one gap", n)
+	}
 }
 
 // Discord can end a session without closing the connection. No lost connection is reported then, and the new session

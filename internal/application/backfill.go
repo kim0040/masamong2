@@ -209,8 +209,10 @@ func (s *Service) catchUpOn(ctx context.Context, trigger string, targets []catch
 			}
 		case ch.Truncated:
 			s.noteUnread(room, t.channelID, "page_limit")
+			s.applyMissedChanges(ctx, t)
 		default:
 			s.catchUp.warned.Delete(room)
+			s.applyMissedChanges(ctx, t)
 		}
 	}
 	return rep, failed, ctx.Err()
