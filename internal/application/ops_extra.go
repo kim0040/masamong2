@@ -44,6 +44,7 @@ func (s *Service) noteProvider(id string, err error) {
 	key := "provider:" + id
 	var h ProviderHealth
 	_, _ = s.kvGet(key, &h)
+	refused := h.Rejected
 	now := s.Clock.Now().UTC()
 	if err == nil {
 		if last, e := time.Parse(time.RFC3339, h.LastOK); e == nil && now.Sub(last) < 10*time.Minute && !h.Rejected {
@@ -62,6 +63,9 @@ func (s *Service) noteProvider(id string, err error) {
 		}
 	}
 	_ = s.kvSet(key, h)
+	if h.Rejected != refused {
+		s.emit("provider", id, nil) // the pages that show the key
+	}
 }
 
 // providerHealth returns every provider's health with the key file's age.

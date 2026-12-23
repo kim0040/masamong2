@@ -120,6 +120,8 @@ type Service struct {
 	WebBuild bool // false when compiled with noweb
 	Log      *slog.Logger
 	discord  atomic.Pointer[DiscordInfo] // nil until the daemon attaches a gateway (SetDiscord)
+	// discordTelling is set while a "discord" event is about to be sent (DiscordChanged)
+	discordTelling atomic.Bool
 	// Daemon is set in the daemon's service (OpenLogged): restart/stop requests have a reader only in the
 	// daemon process, and only its scheduler makes the backup a new version owes (upgrade_backup.go).
 	Daemon bool

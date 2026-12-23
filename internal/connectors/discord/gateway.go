@@ -277,6 +277,7 @@ func (g *Gateway) noteConnected() {
 	g.connected.Store(true)
 	g.startup.Connecting = false
 	g.startupMu.Unlock()
+	g.svc.DiscordChanged()
 }
 
 func (g *Gateway) setStartupStatus(status application.DiscordStartupStatus) {
@@ -785,6 +786,7 @@ func historyName(m *discordgo.Message) string {
 func (g *Gateway) onDisconnect(s *discordgo.Session, d *discordgo.Disconnect) {
 	g.connected.Store(false)
 	g.health.disconnects.Add(1)
+	g.svc.DiscordChanged()
 	g.log.Warn("discord disconnected; discordgo will resume automatically")
 }
 

@@ -29,8 +29,9 @@ type gatewayHealth struct {
 	disconnects atomic.Int64
 }
 
-// onGatewayEvent sees every dispatched event (the SDK's raw-event handler). It only stamps the clock and
-// counts session starts; it never looks at the payload.
+// onGatewayEvent sees every dispatched event (the SDK's raw-event handler), after the SDK has put it into its state.
+// It stamps the clock, counts session starts and tells the console when the servers, the rooms or the bot's rights
+// changed. Of payloads it only reads whose roles changed.
 func (g *Gateway) onGatewayEvent(_ *discordgo.Session, e *discordgo.Event) {
 	g.health.lastEvent.Store(monoNow())
 	if e == nil {
@@ -41,6 +42,15 @@ func (g *Gateway) onGatewayEvent(_ *discordgo.Session, e *discordgo.Event) {
 		g.health.ready.Add(1)
 	case "RESUMED":
 		g.health.resumed.Add(1)
+	case "GUILD_CREATE", "GUILD_UPDATE", "GUILD_DELETE", "CHANNEL_CREATE", "CHANNEL_UPDATE", "CHANNEL_DELETE",
+		"GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE", "GUILD_ROLE_DELETE":
+		g.svc.DiscordChanged()
+	case "GUILD_MEMBER_UPDATE":
+		if m, ok := e.Struct.(*discordgo.GuildMemberUpdate); ok && m.Member != nil && m.User != nil {
+			if id, _ := g.BotUser(); m.User.ID == id {
+				g.svc.DiscordChanged()
+			}
+		}
 	}
 }
 

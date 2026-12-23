@@ -114,7 +114,7 @@
     grouped = false
   }
 
-  const doctor = resource<any>('runtime.doctor', () => ({}), { live: ['config', 'provider'] })
+  const doctor = resource<any>('runtime.doctor', () => ({}), { live: ['config', 'provider', 'discord'] })
   // edits and deletions the database refused: shown above the table, with the one thing the operator can do about them
   const stuck = $derived(doctor.data?.features?.waiting_changes)
   // in words from the service; the waiting changes have their own notice with a button
