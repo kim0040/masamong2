@@ -390,7 +390,7 @@
     background: var(--surface-2);
     overflow: hidden;
   }
-  .up {
+  .tl .up {
     position: absolute;
     top: 0;
     bottom: 0;

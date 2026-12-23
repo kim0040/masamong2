@@ -75,3 +75,8 @@ test('Home draws its cards in the saved order, so Tab order follows the screen',
   assert.match(home, /\{#each shown as id \(id\)\}/)
   assert.doesNotMatch(home, /order: var\(--o-|row dense/)
 })
+
+test('the timeline’s bar style does not reach the legend swatch of the same name', () => {
+  // a bare .up also matched .lg.up and positioned the swatch outside the legend
+  assert.doesNotMatch(file('pages/Logs.svelte'), /^\s*\.up \{/m)
+})
