@@ -135,8 +135,8 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 |---|---|
 | `providers list` · `providers test` | Provider state and connection test |
 | `models list` · `models select` · `models embed-width` | Models, embedding width (same model: 1024, 2048, 0 = full width) |
-| `usage` | Monthly budget and usage |
-| `stats query` · `stats series` · `stats weekly` · `dashboard` | Statistics |
+| `usage` · `usage period` · `usage models` | Monthly budget and usage, totals for a period, cost and state of each model by job |
+| `stats query` · `stats series` · `stats weekly` · `stats quality` · `dashboard` | Statistics |
 | `stats export [--from DATE] [--to DATE] --file PATH [--reset-id]` | Write the weekly statistics file to share by hand (see [Statistics](https://github.com/kim0040/masamong2/wiki/Statistics)); nothing is sent |
 
 ## Operations

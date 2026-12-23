@@ -234,15 +234,15 @@ func (s *Service) turnSampleAction(req action.Request) action.Result {
 	return action.OK(req, map[string]any{"turns": list, "pool": len(pool)})
 }
 
-// turnMarksAction: turns.marks (the operator's marks over the last N days, by verdict, by the kind of answer and by
+// turnMarksAction: turns.marks (the operator's marks on the conversations of the last N days, by verdict, by the kind of answer and by
 // tool). A turn that used two tools, or is of two kinds, counts once for each; the total counts every marked turn once.
 func (s *Service) turnMarksAction(req action.Request) action.Result {
 	db, err := s.adminDB()
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	since := s.Clock.Now().AddDate(0, 0, -max(intVal(inputMap(req), "days", 30), 1)).UTC().Format(time.RFC3339)
-	rows, err := db.Reader().Query(`SELECT f.rating, f.reason, turn_log.tools, `+turnKindColumns(db)+` FROM turn_feedback f JOIN turn_log ON turn_log.id=f.turn_id WHERE f.source=? AND f.at>=?`, operatorSource, since)
+	first := s.lastDays(intVal(inputMap(req), "days", 30))
+	rows, err := db.Reader().Query(`SELECT f.rating, f.reason, turn_log.tools, `+turnKindColumns(db)+` FROM turn_feedback f JOIN turn_log ON turn_log.id=f.turn_id WHERE f.source=? AND turn_log.lab=0 AND turn_log.day>=?`, operatorSource, first.Format(time.DateOnly))
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
@@ -303,5 +303,5 @@ func (s *Service) turnMarksAction(req action.Request) action.Result {
 			kinds = append(kinds, map[string]any{"kind": k, "right": c["right"], "wrong": c["wrong"], "stale": c["stale"]})
 		}
 	}
-	return action.OK(req, map[string]any{"total": total, "kinds": kinds, "tools": list, "since": since})
+	return action.OK(req, map[string]any{"total": total, "kinds": kinds, "tools": list, "since": first.UTC().Format(time.RFC3339)})
 }

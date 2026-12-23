@@ -156,6 +156,7 @@ func buildAll() []Descriptor {
 		exec("jobs.retry", "jobs retry", "/jobs", "internal_write"),
 		exec("usage.budgets", "usage", "/usage", "read"),
 		exec("usage.period", "usage period", "/usage", "read"),
+		exec("usage.models", "usage models", "/usage", "read"),
 		exec("usage.reset", "usage reset", "/usage", "internal_write"),
 		exec("runtime.doctor", "doctor", "/logs", "read"),
 		exec("eval.run", "eval run", "/lab", "external_read"),
@@ -204,6 +205,7 @@ func buildAll() []Descriptor {
 		exec("audit.list", "audit", "/settings", "read"),
 		exec("stats.series", "stats series", "/stats", "read"),
 		exec("stats.weekly", "stats weekly", "/stats", "read"),
+		exec("stats.quality", "stats quality", "/stats", "read"),
 		// Usage statistics (internal/application/stats_registry.go). stats.export: input
 		// {from, to, reset_id} (statsExportInput), output {file, bytes, collecting} where file is the
 		// weekly totals (statsExportDoc); it reads what was collected even with stats.enabled off, and

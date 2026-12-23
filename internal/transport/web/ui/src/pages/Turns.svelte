@@ -8,7 +8,7 @@
   import { onLive } from '../lib/live.svelte'
   import { latest } from '../lib/seqload'
   import { resource } from '../lib/resource.svelte'
-  import { mergeNewest, withFresh, turnViews } from '../lib/turnlist'
+  import { mergeNewest, withFresh, turnViews, viewKey } from '../lib/turnlist'
   import { toast } from '../lib/toast.svelte'
   import { usd, ms, relative } from '../lib/format'
   import PageHeader from '../components/PageHeader.svelte'
@@ -38,12 +38,12 @@
   const FALLBACK_ROW_PX = 56
 
   // the filters are in the address, so a number on another page can link to the conversations behind it
-  const DAYS = ['7', '30', '90']
+  const daysOf = (v: string) => (/^[1-9]\d{0,2}$/.test(v) ? v : '')
   const asked = () => {
     const q = (k: string) => route.query.get(k) ?? ''
     return {
       outcome: q('outcome'), tool: q('tools') === '1' ? ANY_TOOL : q('tool'), channel: q('channel'), lab: (q('lab') === 'only' ? 'only' : 'false') as 'false' | 'only',
-      view: q('view') in turnViews ? q('view') : '', days: DAYS.includes(q('days')) ? q('days') : '',
+      view: q('view') in turnViews ? q('view') : '', days: daysOf(q('days')),
     }
   }
   const ANY_TOOL = '*'
@@ -64,12 +64,10 @@
     if (f.tool && f.tool !== ANY_TOOL && !opts.some((o) => o.value === f.tool)) opts.push({ value: f.tool, label: toolName(f.tool) })
     return [{ value: '', label: t('turns.all_tools') }, { value: ANY_TOOL, label: t('turns.tools_only') }, ...opts]
   })
-  const viewLabel = (v: string) => t(turnViews[v].input.signal ? `turns.implicit.${v}` : turnViews[v].input.mark ? `turns.mark.${v}` : turnViews[v].input.kind ? `turns.kind.${v}` : `turns.view.${v}`)
-  const viewOptions = $derived([{ value: '', label: t('turns.view.all') }, ...Object.entries(turnViews).map(([v, x]) => ({ value: v, label: viewLabel(v), group: t(`turns.view.group.${x.group}`) }))])
-  const daysAgo = (n: number) => new Date(Date.now() - n * 86400e3).toISOString()
+  const viewOptions = $derived([{ value: '', label: t('turns.view.all') }, ...Object.entries(turnViews).map(([v, x]) => ({ value: v, label: t(viewKey(v)), group: t(`turns.view.group.${x.group}`) }))])
   const filters = () => ({
     outcome: f.outcome, tool: f.tool === ANY_TOOL ? '' : f.tool, tools_only: f.tool === ANY_TOOL, channel_id: f.channel, lab: f.lab,
-    ...(turnViews[f.view]?.input ?? {}), ...(f.days ? { since: daysAgo(Number(f.days)) } : {}),
+    ...(turnViews[f.view]?.input ?? {}), ...(f.days ? { days: Number(f.days) } : {}),
   })
   // where a narrowed list begins: what the address asks for, or the server's own limit for a search of every row
   let since = $state('')
@@ -123,7 +121,7 @@
     turns = more ? [...turns, ...r.output.turns] : r.output.turns
     next = r.output.next_before
     heldBack = !!r.output.held_back || (more && heldBack)
-    if (!more) since = String((asked as any).since ?? r.output.since ?? '')
+    if (!more) since = String(r.output.since ?? '')
     if (behind) void newest()
   }
 
@@ -312,7 +310,7 @@
       </div>
     {:else if narrowed}
       <div class="bar narrowed">
-        <span class="small">{since ? t('turns.narrowed_days', { n: daysSince(since) }) : t('turns.narrowed')}{#if turnViews[f.view]?.hint}{' '}<span class="muted">{t(`turns.view_hint.${f.view}`)}</span>{/if}</span>
+        <span class="small">{f.days || since ? t('turns.narrowed_days', { n: f.days ? Number(f.days) : daysSince(since) }) : t('turns.narrowed')}{#if turnViews[f.view]?.hint}{' '}<span class="muted">{t(`turns.view_hint.${f.view}`)}</span>{/if}</span>
         <Button size="sm" variant="ghost" onclick={showAll}>{t('turns.show_all')}</Button>
       </div>
     {/if}

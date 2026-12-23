@@ -97,6 +97,7 @@ func buildActionTable() map[string]actionHandler {
 	register(plainHandler((*Service).stats), "stats.query", "reports.create")
 	register((*Service).statsExport, "stats.export")
 	register((*Service).statsWeekly, "stats.weekly")
+	register((*Service).statsQuality, "stats.quality")
 	register((*Service).privacyConsentContext, "privacy.consent")
 	register(plainHandler((*Service).preferencesAction), "preferences.set")
 	register(plainHandler((*Service).accessPolicy), "access.policy")
@@ -108,6 +109,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).roomStyleAction, "room.style.show", "room.style.build", "room.style.preview", "room.style.decide")
 	register(plainHandler((*Service).usage), "usage.budgets")
 	register(plainHandler((*Service).usagePeriod), "usage.period")
+	register((*Service).usageModels, "usage.models")
 	register(plainHandler((*Service).usageReset), "usage.reset")
 	register((*Service).storageActions, "storage.status", "storage.migrate")
 	register((*Service).adminActions, "admin.prefs", "admin.prefs.set", "runtime.pause", "runtime.status", "runtime.restart", "runtime.stop", "dashboard.overview",

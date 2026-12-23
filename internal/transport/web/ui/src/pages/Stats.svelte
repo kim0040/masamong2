@@ -15,6 +15,8 @@
   import Dialog from '../components/Dialog.svelte'
   import KeyValue from '../components/KeyValue.svelte'
   import StoredTotals from '../components/StoredTotals.svelte'
+  import WeeklyUse from '../components/WeeklyUse.svelte'
+  import AnswerQuality from '../components/AnswerQuality.svelte'
   import StatsExport from '../components/StatsExport.svelte'
   import { call } from '../lib/api.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -102,6 +104,7 @@
     <div class="cols">
       <Card title={t('stats.turns_title')} description={t('stats.turns_desc')}><Chart {labels} series={turnSeries} label={t('stats.turns_title')} height={260} /></Card>
       <Card title={t('stats.latency_title')} description={t('stats.latency_desc')}><Chart {labels} kind="lines" series={[{ key: 'lat', label: t('stats.k.latency'), data: s.data.latency_ms ?? [], color: 'var(--chart-2)' }]} label={t('stats.latency_title')} format={(n) => ms(n)} height={260} gaps /></Card>
+      <WeeklyUse lengthHref="/rooms" class="wide" />
       <Card title={t('stats.heat_title')} description={t('stats.heat_desc', { tz: s.data.timezone })} class="wide"><Heatmap data={s.data.heatmap ?? []} label={t('stats.heat_title')} /></Card>
     </div>
   {:else if tab === 'tools'}
@@ -109,9 +112,7 @@
   {:else if tab === 'cost'}
     <Card title={t('stats.cost_title')} description={t('stats.cost_desc')}><Chart {labels} series={costSeries} label={t('stats.cost_title')} format={(n) => usd(n)} height={280} /></Card>
   {:else}
-    <Card title={t('stats.quality_title')} description={t('stats.quality_desc')}>
-      <div class="row"><Button href="/lab" icon={I.FlaskConical}>{t('stats.to_lab')}</Button></div>
-    </Card>
+    <AnswerQuality {days} />
   {/if}
 </div>
 

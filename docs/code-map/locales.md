@@ -37,6 +37,7 @@
 | import | — |
 | imports | — |
 | jobs | — |
+| lab | — |
 | login | — |
 | maintenance | — |
 | memory | — |

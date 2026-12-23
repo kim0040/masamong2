@@ -6,7 +6,7 @@
   import { fly, fade } from 'svelte/transition'
   import { tick } from 'svelte'
   import { t, toolName, i18n, has } from '../lib/i18n.svelte'
-  import { call, can } from '../lib/api.svelte'
+  import { call, can, practice } from '../lib/api.svelte'
   import { resource } from '../lib/resource.svelte'
   import { cfg, useConfig } from '../lib/config.svelte'
   import { route } from '../lib/router.svelte'
@@ -34,6 +34,7 @@
   import PlanSimulator from '../components/PlanSimulator.svelte'
   import TimingBars from '../components/TimingBars.svelte'
   import { timingOf, type Timing } from '../lib/timing'
+  import { pressCost, batchCost, type LabPrices, type LabCost } from '../lib/labcost'
   import { personaOptionsFor } from '../lib/persona'
   import * as I from '../lib/icons'
 
@@ -144,7 +145,7 @@
           const r = await call('memory.search', input)
           x.pending = false
           if (!r.ok) x.error = r.error?.message
-          else Object.assign(x, { evidence: r.output.hits ?? [], rag: r.output.rag_state, answer: undefined })
+          else Object.assign(x, { evidence: r.output.hits ?? [], rag: r.output.rag_state, answer: undefined, cost: r.output.cost_usd })
         }
       }),
     )
@@ -170,15 +171,14 @@
   }
   const totalCost = $derived(turns.reduce((a, x) => a + (x.cost ?? 0), 0))
 
-  // batch re-search of the review set (free: search only, no model call)
+  // batch re-search of the review set: two searches for each question, no answer model
   let batch = $state<{ q: string; a: number; b: number; topA?: string; topB?: string }[]>([])
   let batching = $state(false)
   async function runBatch() {
     batching = true
     batch = []
-    const qs = [...new Set(((reviews.data?.reviews ?? []) as any[]).map((r) => r.question as string))].slice(0, 40)
     const [g, c] = channelKey.split(':')
-    for (const q of qs) {
+    for (const q of batchQuestions) {
       const base: any = roomsSel.length ? { rooms: roomsSel } : { guild_id: g, channel_id: c }
       const [ra, rb] = await Promise.all([call('memory.search', { ...base, query: q, ranking: rankingA, top_k: 5 }), call('memory.search', { ...base, query: q, ranking: rankingB, top_k: 5 })])
       if (!ra.ok || !rb.ok) {
@@ -197,6 +197,13 @@
   const evalRuns = resource<any>('eval.runs', () => ({}), { live: ['eval'] })
   let evalResult = $state<any>(null)
   let evaluating = $state(false)
+  // what a press costs, before it: what the same thing cost here on average (eval.run's dry run has the prices)
+  const prices = $derived(evalPlan.data?.prices as LabPrices | undefined)
+  const priced = (c: LabCost) => t(c.key, { usd: usd(c.usd), web: usd(c.web) })
+  const costNote = $derived(pressCost(kind, compare ? [rankingA, rankingB] : [rankingA], prices, practice.on))
+  const evalCost = $derived(batchCost(evalPlan.data?.cases ?? 0, evalModes, prices, practice.on))
+  const batchQuestions = $derived([...new Set(((reviews.data?.reviews ?? []) as any[]).map((r) => r.question as string))].slice(0, 40))
+  const compareCost = $derived(batchCost(batchQuestions.length, [rankingA, rankingB], prices, practice.on))
   async function runEval() {
     evaluating = true
     const r = await call('eval.run', { modes: evalModes, top_k: Number(evalTopK) })
@@ -292,7 +299,7 @@
                   <div class="meta xs">
                     {#if compare}<span class="chip accent">{tr.side}</span>{/if}
                     <span class="chip">{t(`lab.rank.${tr.ranking}`)}</span>
-                    {#if tr.pending}<Status tone="busy" label={t('lab.thinking')} size="sm" />{:else if tr.error}<Status tone="danger" label={t('common.failed')} size="sm" />{:else}<span class="muted num">{t('lab.hits_n', { n: tr.evidence.length })}{#if tr.kind === 'chat'}{' · '}{ms(tr.ms)} · {usd(tr.cost)}{/if}</span>{/if}
+                    {#if tr.pending}<Status tone="busy" label={t('lab.thinking')} size="sm" />{:else if tr.error}<Status tone="danger" label={t('common.failed')} size="sm" />{:else}<span class="muted num">{t('lab.hits_n', { n: tr.evidence.length })}{#if tr.kind === 'chat'}{' · '}{ms(tr.ms)} · {usd(tr.cost)}{:else if tr.cost}{' · '}{usd(tr.cost)}{/if}</span>{/if}
                   </div>
                   {#if tr.pending}
                     <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -320,7 +327,7 @@
           <textarea bind:value={msg} onkeydown={keydown} rows="1" placeholder={t('lab.placeholder')} aria-label={t('lab.message')}></textarea>
           <Button variant="primary" icon={I.Send} onclick={send} disabled={!msg.trim()}>{t('lab.send')}</Button>
         </div>
-        <p class="xs muted hint">{kind === 'chat' ? t('lab.chat_cost_note') : t('lab.search_free_note')}</p>
+        <p class="xs muted hint">{costNote ? priced(costNote) : ''}</p>
       </section>
 
       <aside class="diag" aria-label={t('lab.diagnostics')}>
@@ -396,7 +403,7 @@
   {:else}
     <div class="stack">
       <Card title={t('lab.eval_title')} description={t('lab.eval_desc')}>
-        {#snippet actions()}<Button variant="primary" icon={I.Play} loading={evaluating} disabled={!evalPlan.data?.cases || !evalModes.length || !can('eval.run')} onclick={runEval}>{t('lab.eval_run')}</Button>{/snippet}
+        {#snippet actions()}<Button variant="primary" icon={I.Play} loading={evaluating} disabled={!evalPlan.data?.cases || !evalModes.length || evalCost.short || !can('eval.run')} onclick={runEval}>{t('lab.eval_run')}</Button>{/snippet}
         <div class="stack">
           <div>
             <div class="lbl">{t('lab.eval_modes')}</div>
@@ -410,7 +417,7 @@
             <label class="lbl" for="etk">{t('lab.eval_topk')}</label>
             <div style:width="100px"><Select id="etk" bind:value={evalTopK} options={['3', '5', '8', '10'].map((v) => ({ value: v, label: v }))} /></div>
             <span class="spacer"></span>
-            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })}{` · ${evalPlan.data.may_cost ? t('lab.eval_estimate', { cost: usd(evalPlan.data.estimate_usd) }) : t('lab.eval_free')}`}</span>{/if}
+            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })} · {priced(evalCost)}</span>{/if}
           </div>
           {#if evalPlan.data && evalPlan.data.cases === 0}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('lab.eval_need_reviews')}</span></div>{/if}
         </div>
@@ -455,7 +462,7 @@
         {/if}
       </Card>
       <Card title={t('lab.batch_title')} description={t('lab.batch_desc', { a: t(`lab.rank.${rankingA}`), b: t(`lab.rank.${rankingB}`) })}>
-        {#snippet actions()}<Button icon={I.Play} loading={batching} disabled={!(reviews.data?.reviews ?? []).length} onclick={runBatch}>{t('lab.batch_run')}</Button>{/snippet}
+        {#snippet actions()}<Button icon={I.Play} loading={batching} disabled={!batchQuestions.length || compareCost.short} onclick={runBatch}>{t('lab.batch_run')}</Button>{/snippet}
         {#if batch.length}
           <div use:scrollable class="table-scroll">
             <table class="table">
@@ -464,7 +471,7 @@
             </table>
           </div>
         {:else}
-          <p class="small muted">{t('lab.batch_none')}</p>
+          <p class="small muted">{#if batchQuestions.length}{t('lab.eval_cases', { n: batchQuestions.length })} · {priced(compareCost)}{:else}{t('lab.batch_none')}{/if}</p>
         {/if}
       </Card>
     </div>
@@ -551,7 +558,8 @@
   .conv {
     display: flex;
     flex-direction: column;
-    min-height: min(78dvh, 820px);
+    /* the input and what a press costs are on the screen without scrolling */
+    min-height: clamp(420px, calc(100dvh - 264px), 820px);
     border-radius: var(--r-xl);
     background: var(--surface);
     box-shadow: var(--shadow-border);

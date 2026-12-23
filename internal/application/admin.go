@@ -812,6 +812,9 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 	if v := strVal(in, "since", ""); v != "" {
 		where, args = append(where, "at>=?"), append(args, v)
 	}
+	if n := intVal(in, "days", 0); n > 0 {
+		where, args = append(where, "day>=?"), append(args, s.lastDays(n).Format(time.DateOnly))
+	}
 	more, moreArgs, since, err := turnConditions(db, in, s.Clock.Now())
 	if err != nil {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", err.Error(), nil)

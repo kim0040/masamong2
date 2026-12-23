@@ -106,6 +106,14 @@ func oneOf(name, value string, known []string) error {
 	return fmt.Errorf("%s must be one of %s", name, strings.Join(known, ", "))
 }
 
+// lastDays is where the last n days begin, today being one of them, on the instance's calendar. Every number of the
+// console that says "last n days" about conversations counts from here, and so does the list it leads to.
+func (s *Service) lastDays(n int) time.Time {
+	zone := s.instanceZone()
+	now := s.Clock.Now().In(zone)
+	return time.Date(now.Year(), now.Month(), now.Day()+1-min(max(n, 1), 3660), 0, 0, 0, 0, zone)
+}
+
 // turnConditions adds the filters of turns.list that turnFilters knows, and min_ms, to where. since is set when the
 // list then has a start that nobody asked for: the caller says so.
 func turnConditions(db *storage.Store, in map[string]any, now time.Time) (where []string, args []any, since string, err error) {
@@ -123,7 +131,7 @@ func turnConditions(db *storage.Store, in map[string]any, now time.Time) (where 
 	if ms := intVal(in, "min_ms", 0); ms > 0 {
 		where, args = append(where, "latency_ms>=?"), append(args, ms)
 	}
-	if len(where) > 0 && strVal(in, "since", "") == "" {
+	if len(where) > 0 && strVal(in, "since", "") == "" && intVal(in, "days", 0) <= 0 {
 		since = now.AddDate(0, 0, -turnFilterDays).UTC().Format(time.RFC3339)
 		where, args = append(where, "at>=?"), append(args, since)
 	}

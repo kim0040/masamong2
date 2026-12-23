@@ -38,6 +38,7 @@
   import RoomStyleCard from '../components/RoomStyleCard.svelte'
   import ConversationCard from '../components/ConversationCard.svelte'
   import RemindersList from '../components/RemindersList.svelte'
+  import WeeklyUse from '../components/WeeklyUse.svelte'
   import { personaOptionsFor } from '../lib/persona'
   import { watchApplyTargets } from '../lib/watchapply'
   import { areaIndex, areaNames, areaState } from '../lib/watchareas'
@@ -561,6 +562,7 @@
       <Card title={t('rem.title')} description={t('rem.room_desc')}>
         <RemindersList scope={{ guild_id: g, channel_id: c }} empty={t('rem.room_empty')} />
       </Card>
+      <WeeklyUse guild={g} channel={c} lengthHref="/rooms/{encodeURIComponent(g)}/{encodeURIComponent(c)}?tab=behavior" />
       <Card title={t('room.ops_log')} padded={false}>
         {#if (ops.data?.entries ?? ops.data?.log ?? []).length === 0}
           <p class="small muted" style:padding="20px">{t('room.no_ops')}</p>

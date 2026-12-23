@@ -37,6 +37,7 @@
   "memory.not_ready": "Memory is not ready yet. Finish setup and check the memory models in Settings.",
   "memory.failed": "The memory step did not finish. The details are in the daemon log.",
   "memory.piece_gone": "This piece of memory is not there any more: its messages were deleted, or the memory was built again.",
+  "lab.over_budget": "Not started: the month's budget has too little left. \"Lexical + vector\" calls no rerank model and still works.",
   "memory.provider_missing": "No model is set up for this memory step. Add a key in Settings.",
   "backup.invalid_name": "That is not a backup name. Pick one from the backup list.",
   "backup.verify_failed": "The backup failed its check, so it was not used. Nothing was changed.",

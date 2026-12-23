@@ -177,9 +177,17 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			}
 		}
 		mode := s.retrieveMode()
+		if left, limited := s.monthLeft(); mode == retrieval.Rerank && limited && left <= 0 {
+			mode = retrieval.Auto // which does without the rerank model when nothing is left for it
+		}
 		if r := strVal(in, "ranking", ""); r != "" {
 			if m, ok := retrieval.Normalize(r); ok {
 				mode = m
+			}
+			if mode == retrieval.Rerank {
+				if refused := s.budgetRefusal(req, 0); refused != nil {
+					return *refused
+				}
 			}
 		}
 		it := search.Intent{Kind: "other", Source: "none"}
@@ -187,14 +195,15 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			it.Targets = targets
 		}
 		res, corrected, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: q, Intent: it, Rooms: rooms, Ranking: mode,
-			TopK: intVal(in, "top_k", 5), RemainingUSD: parseUSD(s.Doc().Memory.TurnBudgetUSD, 0.05)})
+			TopK: intVal(in, "top_k", 5), RemainingUSD: s.searchBudget()})
 		if err != nil {
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		if corrected == nil {
 			corrected = map[string]memoryReview{}
 		}
-		return action.OK(req, map[string]any{"hits": res.Hits, "rag_state": res.State, "rooms": rooms,
+		cost, _ := res.Trace["rerank_cost_usd"].(float64) // of the rerank model, where it was called
+		return action.OK(req, map[string]any{"hits": res.Hits, "rag_state": res.State, "rooms": rooms, "cost_usd": cost,
 			"ranking": res.Trace["applied"], "auto_reason": res.Trace["ranking_auto_reason"], "corrected": corrected})
 	case "imports.start":
 		src := strVal(in, "source", "raw")

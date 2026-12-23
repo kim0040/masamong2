@@ -45,5 +45,11 @@ export const turnViews: Record<string, { group: string; input: Record<string, st
   ...Object.fromEntries(['right', 'wrong', 'stale'].map((v) => [v, { group: 'mark', input: { mark: v } }])),
 }
 
+/** The key of a view's name. */
+export function viewKey(view: string): string {
+  const { input } = turnViews[view]
+  return `turns.${input.signal ? 'implicit' : input.mark ? 'mark' : input.kind ? 'kind' : 'view'}.${view}`
+}
+
 /** The link to the conversations behind a number of the last days. */
 export const turnsHref = (view: string, days: string | number) => `/turns?view=${encodeURIComponent(view)}&days=${days}`

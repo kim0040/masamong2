@@ -159,24 +159,30 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 	}
 	topK := min(max(intVal(in, "top_k", 5), 1), 20)
 	cases := s.evalCases(min(max(intVal(in, "limit", 100), 1), 300))
-	rerank := false
-	for _, m := range modes {
-		rerank = rerank || m == string(retrieval.Rerank) || m == string(retrieval.Auto)
+	prices, err := s.labPrices(ctx, db)
+	if err != nil {
+		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	estimate := 0.0
-	if rerank {
-		var usd float64
-		var calls int
-		_ = db.DB.QueryRow(`SELECT COALESCE(SUM(usd),0), COALESCE(SUM(calls),0) FROM memory_spend WHERE kind='rerank'`).Scan(&usd, &calls)
-		if calls > 0 {
-			estimate = usd / float64(calls) * float64(len(cases))
+	paid := 0 // searches that may call the rerank model: every question once for each way of ranking that does
+	for _, m := range modes {
+		if prices.Rerank && mayRerank(retrieval.RankingMode(m)) {
+			paid += len(cases)
 		}
 	}
+	estimate := 0.0
+	if prices.SearchUSD != nil {
+		estimate = *prices.SearchUSD * float64(paid)
+	}
 	if boolVal(in, "dry_run") {
-		return action.OK(req, map[string]any{"dry_run": true, "cases": len(cases), "modes": modes, "estimate_usd": estimate, "may_cost": rerank})
+		return action.OK(req, map[string]any{"dry_run": true, "cases": len(cases), "modes": modes, "estimate_usd": estimate, "may_cost": paid > 0, "prices": prices})
 	}
 	if len(cases) == 0 {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "no judged questions with saved evidence yet: judge answers in the lab first", nil)
+	}
+	if paid > 0 {
+		if refused := s.budgetRefusal(req, estimate); refused != nil {
+			return *refused
+		}
 	}
 	eng, err := s.MemoryEngine()
 	if err != nil {
@@ -203,7 +209,7 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 				t0 := time.Now()
 				rm, _ := retrieval.Normalize(m)
 				res, _, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: c.Question, Intent: search.Intent{Kind: "other", Source: "none"},
-					Rooms: c.Rooms, Ranking: rm, TopK: topK, RemainingUSD: parseUSD(s.Doc().Memory.TurnBudgetUSD, 0.05)})
+					Rooms: c.Rooms, Ranking: rm, TopK: topK, RemainingUSD: s.searchBudget()})
 				em := evalMode{LatencyMS: time.Since(t0).Milliseconds(), Top: []string{}}
 				if err != nil {
 					em.Error = err.Error()

@@ -20,6 +20,7 @@
   import SaveBar from '../components/SaveBar.svelte'
   import Status from '../components/Status.svelte'
   import Segmented from '../components/Segmented.svelte'
+  import ModelUse from '../components/ModelUse.svelte'
   import * as I from '../lib/icons'
 
   useConfig()
@@ -209,6 +210,8 @@
     {:else}<span class="sk-line"><Skeleton lines={1} /></span>{/if}
   </div>
 </div>
+
+<ModelUse {period} />
 
 <Card padded={false} title={t('usage.tools')} description={t('usage.tools_desc')}>
   <div class="presets">
