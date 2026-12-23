@@ -56,7 +56,8 @@ func (s *Service) noteProvider(id string, err error) {
 			return // our own limits and missing keys are shown elsewhere
 		}
 		h.LastError, h.LastErrorAt = providerErrorSummary(err), now.Format(time.RFC3339)
-		h.Rejected = errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
+		// another failure after a refusal says nothing about the key: only an answer clears it
+		h.Rejected = h.Rejected || errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
 		var pe *providers.Error
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
@@ -65,6 +66,21 @@ func (s *Service) noteProvider(id string, err error) {
 	_ = s.kvSet(key, h)
 	if h.Rejected != refused {
 		s.emit("provider", id, nil) // the pages that show the key
+	}
+}
+
+// keyReplaced forgets that a provider refused the key it had: nothing is known about the new one yet.
+func (s *Service) keyReplaced(id string) {
+	if s.Store == nil || s.practice {
+		return
+	}
+	s.stateLocks.providerHealth.Lock()
+	defer s.stateLocks.providerHealth.Unlock()
+	var h ProviderHealth
+	if _, _ = s.kvGet("provider:"+id, &h); h.Rejected {
+		h.Rejected = false
+		_ = s.kvSet("provider:"+id, h)
+		s.emit("provider", id, nil)
 	}
 }
 

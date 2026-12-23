@@ -207,7 +207,7 @@ func TestPermanentOpenErrorReadsTheTypedErrorChain(t *testing.T) {
 
 func TestMissingMessageContentIntentStopsStartupRetries(t *testing.T) {
 	calls := 0
-	g := &Gateway{ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t",
+	g := &Gateway{svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t",
 		open:      func() error { calls++; return &websocket.CloseError{Code: 4014, Text: "Disallowed intent(s)."} },
 		retryWait: func(context.Context, time.Duration) bool { t.Fatal("a refused intent was retried"); return false }}
 	g.connect()

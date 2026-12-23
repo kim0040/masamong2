@@ -166,8 +166,9 @@ type Service struct {
 	spans       kept[map[string]memstore.RoomSpan] // when each room's messages start and end (roomSpans)
 	disk        kept[diskUse]                      // what the data folder holds (diskUse)
 	residency   residencyCache                     // readMemoryResidency's numbers, reused for keptFresh
-	// freeBytes stands in for the disk's free space in tests (free)
+	// freeBytes and twoDisks stand in for the machine's disks in tests (free, backupsApart)
 	freeBytes func(path string) (uint64, error)
+	twoDisks  bool
 	// noticeFetchPrivate lets tests read notice boards from a local server (never set in production)
 	noticeFetchPrivate bool
 	// discordAPI replaces discord.com/api/v10 for discord.check in tests ("" = Discord)

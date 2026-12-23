@@ -2,12 +2,15 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
 	"masamong/internal/action"
 	"masamong/internal/config"
+	"masamong/internal/fsutil"
+	"masamong/internal/providers"
 )
 
 // Before the first setup there is nothing to judge, and "all clear" would be wrong.
@@ -78,8 +81,87 @@ func TestProblemsAreSentencesTheWorstFirst(t *testing.T) {
 	if len(h.Problems) == 0 || h.Problems[0].Severity != "danger" || h.Problems[0].Label != "Urgent" {
 		t.Errorf("health: %+v", h.Problems)
 	}
+	// the emergency page never says "all clear" while the doctor has something to say
+	keys := func(list []Problem) (out []string) {
+		for _, p := range list {
+			out = append(out, p.Key)
+		}
+		return out
+	}
+	if !slices.Equal(keys(h.Problems), keys(list)) {
+		t.Errorf("the emergency page has %v, the doctor %v", keys(h.Problems), keys(list))
+	}
 	if h.Model.Status == "ready" || h.Model.Reason == "" || h.Discord.Status == "ready" || h.Discord.Reason == "" {
 		t.Errorf("health says why the model and Discord are not there: %+v %+v", h.Model, h.Discord)
+	}
+}
+
+// Several folders with the same trouble are one problem each, told apart by what was found.
+func TestAFolderOthersCanReadIsAProblemInWords(t *testing.T) {
+	// sequential: the permission warnings belong to the whole process
+	s := privacyService(t)
+	fsutil.ResetWarnings()
+	t.Cleanup(fsutil.ResetWarnings)
+	fsutil.Warn("a", "the first folder")
+	fsutil.Warn("b", "the second folder")
+	for _, locale := range []string{"ko", "en", "ja", "zh-Hans", "es"} {
+		var found []string
+		for _, p := range s.Health(context.Background(), locale).Problems {
+			if p.Key == "doctor.data_folder" {
+				found = append(found, p.Text)
+			}
+		}
+		if len(found) != 2 || !strings.Contains(found[0], "the first folder") || !strings.Contains(found[1], "the second folder") || strings.Contains(found[0], "data_folder_permissions") {
+			t.Errorf("%s: %q", locale, found)
+		}
+	}
+}
+
+// A refused key stays refused until the provider accepts it or the operator saves another one: a busy or broken
+// provider in between says nothing about the key.
+func TestARefusedKeyStaysRefused(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	events, stop := s.Subscribe()
+	defer stop()
+	told := func() (n int) {
+		for {
+			select {
+			case ev := <-events:
+				if ev.Kind == "provider" {
+					n++
+				}
+			default:
+				return n
+			}
+		}
+	}
+	refused, broken := &providers.Error{Status: 403}, &providers.Error{Status: 500}
+	for _, step := range []struct {
+		name    string
+		do      func()
+		refused bool
+		told    int
+	}{
+		{"the provider is broken", func() { s.noteProvider("openrouter", broken) }, false, 0},
+		{"the key is refused", func() { s.noteProvider("openrouter", refused) }, true, 1},
+		{"then the provider is broken", func() { s.noteProvider("openrouter", broken) }, true, 0},
+		{"another key is saved", func() {
+			out := s.Execute(context.Background(), action.Request{Action: "providers.credentials", Input: json.RawMessage(`{"id":"openrouter","credential_ref":"env:MASAMONG_OTHER_KEY"}`)})
+			if !out.OK {
+				t.Fatalf("saving a key: %+v", out.Error)
+			}
+		}, false, 1},
+		{"the new key is refused too", func() { s.noteProvider("openrouter", refused) }, true, 1},
+		{"the key is accepted", func() { s.noteProvider("openrouter", nil) }, false, 1},
+	} {
+		step.do()
+		if h := s.providerHealth()["openrouter"]; h.Rejected != step.refused {
+			t.Errorf("%s: rejected %v, want %v", step.name, h.Rejected, step.refused)
+		}
+		if n := told(); n != step.told {
+			t.Errorf("%s: told %d times, want %d", step.name, n, step.told)
+		}
 	}
 }
 

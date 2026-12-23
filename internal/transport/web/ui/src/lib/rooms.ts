@@ -49,11 +49,15 @@ export function parseRoomKey(key: string): { guild: string; channel: string } | 
 }
 
 type Blocks = { source_room: string; label?: string; platform?: string; message_count?: number; own_channel?: { guild_id: string; channel_id: string; guild_name?: string; name?: string }; channels?: { guild_id: string; channel_id: string; guild_name?: string; name?: string }[] }
-type Channels = { guilds?: { id: string; name?: string }[]; channels?: { guild_id: string; id: string; name?: string }[] } | undefined
+type Channels = { /** the bot is connected: only then the list has every room it sees */ live?: boolean; guilds?: { id: string; name?: string }[]; channels?: { guild_id: string; id: string; name?: string }[] } | undefined
 
 const guildName = (channels: Channels, g: string) => channels?.guilds?.find((x) => x.id === g)?.name
 /** A channel's name in the channel list; `g` may be empty, a channel's ID is unique. */
 const channelName = (channels: Channels, g: string, c: string) => channels?.channels?.find((x) => x.id === c && (!g || x.guild_id === g))?.name
+/** The label of a channel by the name a list has for it. Without one the bot cannot see the channel, but only a list
+ * that is here (`known`) and was made while the bot is connected can say so; otherwise it is "Room …tail". */
+const namedLabel = (name: string | undefined, id: string, w: RoomWords, channels: Channels, known = !!channels): { label: string; hidden: boolean } =>
+  name || (known && channels?.live !== false) ? channelLabel(name, id, w) : { label: w.room(tail(id)), hidden: false }
 
 /** Every room with memory, named: from the block list, with the channel and server names Discord gave. */
 export function roomItems(blocks: Blocks[] | undefined, channels: Channels, w: RoomWords): RoomItem[] {
@@ -66,28 +70,26 @@ export function roomItems(blocks: Blocks[] | undefined, channels: Channels, w: R
       continue
     }
     const own = b.own_channel ?? (b.channels ?? []).find((c) => c.guild_id === ids.guild && c.channel_id === ids.channel)
-    const { label, hidden } = channelLabel(channelName(channels, ids.guild, ids.channel) ?? own?.name, ids.channel, w)
+    const { label, hidden } = namedLabel(channelName(channels, ids.guild, ids.channel) ?? own?.name, ids.channel, w, channels)
     out.push({ key, label, hidden, server: serverLabel(guildName(channels, ids.guild) || own?.guild_name, ids.guild, w), guild: ids.guild, kind: 'discord', count: b.message_count ?? 0 })
   }
   return out
 }
 
 /** The name of a room key (a search hit's source): from the named rooms, else from Discord's channel list. A room in
- * neither is one the bot cannot see, but only when both lists are here (`known`); before that it is "Room …tail". */
+ * neither is one the bot cannot see, but only when both lists are here (`known`). */
 export function roomName(key: string, items: RoomItem[], w: RoomWords, channels?: Channels, known = true): { label: string; server: string } {
   const hit = items.find((r) => r.key === key)
   if (hit) return { label: hit.label, server: hit.server }
   const ids = parseRoomKey(key)
   if (!ids) return { label: key.replace(/^kakao:/, '') || key, server: w.kakao }
-  const name = channelName(channels, ids.guild, ids.channel)
-  const label = name === undefined && !known ? w.room(tail(ids.channel)) : channelLabel(name, ids.channel, w).label
+  const { label } = namedLabel(channelName(channels, ids.guild, ids.channel), ids.channel, w, channels, known)
   return { label, server: serverLabel(guildName(channels, ids.guild), ids.guild, w) }
 }
 
-/** One channel by the name the caller has, else by the channel list's; "Room …tail" while that list is not here. */
+/** One channel by the name the caller has, else by the channel list's. */
 export function channelByID(name: string | null | undefined, id: string, w: RoomWords, channels: Channels): { label: string; hidden: boolean } {
-  if (!name && !channels) return { label: w.room(tail(id)), hidden: false }
-  return channelLabel(name || channelName(channels, '', id), id, w)
+  return namedLabel(name || channelName(channels, '', id), id, w, channels)
 }
 
 export type RoomGroup = { id: string; server: string; kind: 'discord' | 'kakao'; items: RoomItem[]; emptyHidden: number }

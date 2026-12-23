@@ -1257,6 +1257,7 @@
   "features.reason.config_setting_rejected": "此版本不再接受该设置，已将其关闭 — {arg}。请在设置中修正地址后重新启用。",
   "features.reason.tool_direct_key": "{arg} 的请求头或网址中直接写有密钥，会以明文留在设置和备份中（config.show 会遮盖）。请把密钥移到 credential_ref，并在原处使用 credential 占位符。",
   "features.reason.maintenance_leftovers": "还有 {arg} 个恢复或备份留下的旧文件暂时无法删除(可能被其他程序占用)。Masamong 每小时重试一次，无需处理。",
+  "features.reason.data_folder_permissions": "数据文件夹有一部分无法设为仅本账户可读，这台电脑上的其他账户可能可以读取。请检查该文件夹的权限。详情：{arg}",
   "features.reason.restore_failed": "上一次恢复({arg})未能开始。没有任何改动，机器人仍在使用当前数据运行。原因请见“维护”页面。",
   "features.reason.gateway_retrying": "正在重试连接 Discord。",
   "features.reason.gateway_connecting": "正在连接 Discord。",

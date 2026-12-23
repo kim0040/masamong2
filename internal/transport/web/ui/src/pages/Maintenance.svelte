@@ -374,7 +374,8 @@
       <div class="stack">
         <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set')} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
         {#if a.note}<p class="xs warn-t break">{a.note}</p>{/if}
-        {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>{/if}
+        {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>
+        {:else if a.enabled && a.linger === 'unknown'}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.autostart_linger_unknown')} <code>loginctl show-user --property=Linger $USER</code></span></div>{/if}
         <details><summary class="small muted">{t('maint.autostart_detail')}</summary>
           <KeyValue items={[{ k: t('maint.autostart_where'), v: a.path, mono: true }, { k: t('maint.autostart_cmd'), v: (a.command ?? []).join(' '), mono: true }]} />
         </details>

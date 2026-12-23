@@ -1257,6 +1257,7 @@
   "features.reason.config_setting_rejected": "Switched off because this release no longer accepts it — {arg}. Fix the address in Settings, then enable it again.",
   "features.reason.tool_direct_key": "{arg} keeps a key written into its headers or web address, so it stays in the settings and in backups as plain text (config.show masks it). Move the key to credential_ref and use the credential placeholder in its place.",
   "features.reason.maintenance_leftovers": "{arg} old file(s) from a restore or a backup could not be deleted yet (another program is probably using them). Masamong keeps trying every hour; nothing needs to be done.",
+  "features.reason.data_folder_permissions": "Part of the data folder could not be made private to this account, so other accounts on this computer may be able to read it. Check the folder's permissions. Details: {arg}",
   "features.reason.restore_failed": "The last restore ({arg}) could not start. Nothing was changed and the bot kept running on the current data. See Maintenance for the reason.",
   "features.reason.gateway_retrying": "Retrying the Discord connection.",
   "features.reason.gateway_connecting": "Connecting to Discord.",

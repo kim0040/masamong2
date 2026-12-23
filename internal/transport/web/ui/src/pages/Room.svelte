@@ -318,7 +318,7 @@
 
 <PageHeader title={roomLabel} description={guildName ? t('room.desc', { guild: guildName }) : t('rooms.server.unnamed')} crumbs={[{ href: '/rooms', label: t('nav.rooms') }]}>
   {#snippet actions()}
-    <Button variant="ghost" icon={I.CircleHelp} onclick={() => (whyOpen = true)} disabled={!ch}>{t('why.title')}</Button>
+    <Button variant="ghost" icon={I.CircleHelp} onclick={() => (whyOpen = true)}>{t('why.title')}</Button>
     <Button href="/lab?guild={g}&channel={c}" icon={I.FlaskConical}>{t('room.test_here')}</Button>
     <Button data-tour="room-copy" variant="ghost" icon={I.Copy} onclick={() => (copyOpen = true)} disabled={!ch}>{t('room.copy')}</Button>
     {#if paused === 'guild'}<Button variant="primary" icon={I.Play} onclick={resumeServer}>{t('room.resume_server')}</Button>

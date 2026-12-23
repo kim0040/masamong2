@@ -107,10 +107,17 @@
     test: !!answer,
   })
 
-  async function refresh() {
+  // several things ask again while an answer is on its way: the newest one is drawn, and whoever waits for an
+  // older one waits for that
+  const refreshes = latest()
+  let newest: Promise<void> | undefined
+  const refresh = (): Promise<void> => (newest = readState())
+  async function readState() {
     if (!canLoadProtectedActions(session.value)) return
+    const live = refreshes.start()
     await loadConfig(true)
     const r = await call('providers.list')
+    if (!live()) return newest
     hosts = r.output?.hosts ?? []
     providerRows = r.output?.providers ?? []
     modelProviderCaps = r.output?.model_providers ?? {}
@@ -123,6 +130,7 @@
     if (!busy && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
     discordEnabled = !!cfg.doc?.discord?.enabled
     const ch = await call('channels.list')
+    if (!live()) return newest
     tokenSaved = !!ch.output?.discord_token
     gateway = { started: !!ch.output?.gateway, live: !!ch.output?.live }
     if (discordEnabled && tokenSaved && !bot) void checkBot()

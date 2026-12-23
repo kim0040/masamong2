@@ -61,7 +61,7 @@ func TestLingerIsReadFromSystemd(t *testing.T) {
 	state := t.TempDir()
 
 	lingerDir = filepath.Join(state, "missing", "linger") // no systemd here
-	if got := lingerState(); got != "" {
+	if got := lingerState(); got != "unknown" {
 		t.Errorf("without systemd's folder: %q, want unknown", got)
 	}
 	lingerDir = filepath.Join(state, "linger") // systemd, and nobody lingers yet
@@ -90,7 +90,7 @@ func TestLingerIsReadFromSystemd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(lingerDir, 0o755)
-	if got := lingerState(); got != "" {
+	if got := lingerState(); got != "unknown" {
 		t.Errorf("an unreadable folder: %q, want unknown", got)
 	}
 }

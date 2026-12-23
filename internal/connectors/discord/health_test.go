@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -145,7 +146,11 @@ func TestTheConsoleHearsWhatChangesInDiscord(t *testing.T) {
 				g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_CREATE"})
 			}
 		}, 1},
-		"the connection is lost":    {func() { g.onDisconnect(g.sess, &discordgo.Disconnect{}) }, 1},
+		"the connection is lost": {func() { g.onDisconnect(g.sess, &discordgo.Disconnect{}) }, 1},
+		"Discord refuses the token": {func() {
+			g.open = func() error { return errors.New("authentication failed: invalid token") }
+			g.connect()
+		}, 1},
 		"a room is renamed":         {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "CHANNEL_UPDATE"}) }, 1},
 		"the bot gets a role":       {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_MEMBER_UPDATE", Struct: member(id)}) }, 1},
 		"somebody else gets a role": {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_MEMBER_UPDATE", Struct: member("u1")}) }, 0},

@@ -4496,6 +4496,7 @@
   "maint.holds.calls": "模型调用记录",
   "maint.autostart_desc_server": "服务器启动时自动运行 Masamong 服务。仅为当前用户注册。",
   "maint.autostart_linger": "目前退出登录后机器人会停止，服务器重启后也要等到登录才会启动。请在服务器上运行一次：",
+  "maint.autostart_linger_unknown": "无法确认退出登录后机器人是否继续运行。请在服务器上查看；如果显示 Linger=no，请运行一次 loginctl enable-linger：",
   "room.update_news": "在此发布新版本通知",
   "room.update_news_hint": "机器人以新版本启动且有这里的人能感受到的变化时，会在此房间发布一张卡片。默认关闭。",
   "room.update_news_off_respond": "机器人不回复的房间也不会收到更新通知。",

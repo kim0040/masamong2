@@ -1259,6 +1259,7 @@
   "features.reason.config_setting_rejected": "이 버전에서 더 이상 허용하지 않는 설정이라 꺼 두었어요 — {arg}. 설정에서 주소를 고친 뒤 다시 켜 주세요.",
   "features.reason.tool_direct_key": "{arg} 도구의 헤더나 주소에 키가 그대로 적혀 있어서, 설정과 백업에 일반 글처럼 들어가요(config.show는 가려서 보여줘요). 키를 credential_ref로 옮기고 그 자리에는 credential 자리표시자를 쓰세요.",
   "features.reason.maintenance_leftovers": "복원이나 백업이 남긴 옛 파일 {arg}개를 아직 지우지 못했어요(다른 프로그램이 쓰고 있을 수 있어요). 한 시간마다 다시 시도하니 따로 할 일은 없어요.",
+  "features.reason.data_folder_permissions": "데이터 폴더의 일부를 이 계정만 볼 수 있게 잠그지 못했어요. 이 컴퓨터의 다른 계정이 읽을 수도 있으니 폴더 권한을 확인해 주세요. 확인된 내용: {arg}",
   "features.reason.restore_failed": "마지막 복원({arg})을 시작하지 못했어요. 아무것도 바뀌지 않았고 봇은 지금 데이터로 계속 돌아가요. 이유는 점검 화면에서 볼 수 있어요.",
   "features.reason.gateway_retrying": "Discord 연결을 다시 시도하고 있습니다.",
   "features.reason.gateway_connecting": "Discord에 연결하는 중입니다.",
