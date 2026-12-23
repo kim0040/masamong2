@@ -171,6 +171,7 @@ func (s *Service) attentionList(d dashboardState, lap *laps) []attention {
 	}
 	att = append(att, s.creditAttention(d.spent, d.budget)...)
 	att = append(att, s.opsAttention()...)
+	att = append(att, s.diskAttention()...)
 	lap.mark("ops_attention")
 	att = append(att, s.permsAttention()...)
 	att = append(att, s.serversAttention()...)

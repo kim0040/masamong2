@@ -296,14 +296,8 @@ func (s *Service) backupList() map[string]any {
 	return out
 }
 
-// backupSpace refuses a backup that would leave the disk (nearly) full: on the disk that also holds
-// the database, a full disk makes every write fail, so a scheduled backup must never cause one. It needs
-// room for a copy of the database plus a margin.
-func (s *Service) backupSpace(ctx context.Context, dir string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	var need uint64
+// backupNeed is the room a backup needs: a copy of the database plus a margin.
+func (s *Service) backupNeed(ctx context.Context) (need uint64) {
 	if s.Store.IsSQLite() {
 		if st, err := os.Stat(s.Store.Path()); err == nil {
 			need = uint64(st.Size())
@@ -313,8 +307,17 @@ func (s *Service) backupSpace(ctx context.Context, dir string) error {
 		_ = s.Store.DB.QueryRowContext(ctx, `SELECT SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()`).Scan(&n)
 		need = uint64(n.Float64 * 1.5) // JSON with base64 vectors is larger than the stored rows
 	}
-	need += need/10 + 256<<20
-	free, err := fsutil.FreeBytes(dir)
+	return need + need/10 + 256<<20
+}
+
+// backupSpace refuses a backup that would leave the disk (nearly) full: on the disk that also holds
+// the database, a full disk makes every write fail, so a scheduled backup must never cause one.
+func (s *Service) backupSpace(ctx context.Context, dir string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	need := s.backupNeed(ctx)
+	free, err := s.free(dir)
 	if err != nil || free >= need {
 		return nil // unknown free space: try anyway (the copy is removed if it fails)
 	}

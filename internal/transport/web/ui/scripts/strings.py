@@ -1014,7 +1014,7 @@ add("maint", {
     "restart_body": ("봇이 몇 초간 일시 중단됩니다. 서비스가 다시 시작되면 관리 콘솔이 자동으로 재연결됩니다.", "The bot is offline for a few seconds. The console reconnects on its own."),
     "restart_confirm": ("재시작", "Restart"), "restarting": ("서비스를 다시 시작하는 중입니다", "Restarting"), "restarting_body": ("잠시 후 콘솔이 자동으로 다시 연결됩니다.", "The console reconnects in a moment."),
     "storage": ("저장소", "Storage"), "storage_desc": ("설정, 기억, 대화 기록이 저장되는 SQLite 데이터베이스입니다. 이전 또는 복원 시 백업을 활용하세요.", "The SQLite file holding settings, memory and history. Use backups to move or roll back."),
-    "location": ("파일 위치", "Location"), "size": ("파일 크기", "Size"), "rows": ("전체 행 수", "Rows"), "tables": ("테이블별 행 수", "Rows per table"), "restart_pending": ("재시작 대기 중", "Restart pending"),
+    "location": ("파일 위치", "Location"), "size": ("파일 크기", "Size"), "tables": ("테이블별 행 수", "Rows per table"), "restart_pending": ("재시작 대기 중", "Restart pending"),
     "backups": ("백업", "Backups"), "backups_desc": ("설정 파일과 데이터베이스를 함께 압축 보관합니다. 비밀 키는 포함되지 않습니다.", "Config and database together. Secrets are not included."),
     "backup_now": ("지금 백업", "Back up now"), "backup_done": ("백업 아카이브를 생성했습니다", "Backup created"), "backup_failed": ("백업 생성에 실패했습니다", "Unable to back up"),
     "no_backups": ("생성된 백업이 없습니다", "No backups"), "no_backups_body": ("중요한 설정 변경 전에 백업을 생성해 두는 것을 권장합니다.", "Make one before big changes."),
@@ -1153,6 +1153,28 @@ add("attention", {
 })
 add("attention.fix", {
     "upgrade_backup_running": ("백업 보기", "View backup"), "upgrade_backup_failed": ("백업 확인", "Check backups"),
+})
+add("attention", {
+    "disk_low": ("데이터베이스가 있는 디스크에 {free}만 남았습니다. 가득 차면 봇이 아무것도 저장하지 못합니다.", "Only {free} left on the database's disk. When it is full, the bot cannot save anything."),
+    "backup_no_room": ("다음 백업을 만들 공간이 부족합니다: {free} 남았고, 약 {need}가 필요합니다.", "No room for the next backup: {free} free, about {need} needed."),
+})
+add("attention.fix", {
+    "disk_low": ("저장소 보기", "View storage"), "backup_no_room": ("백업 정리", "Tidy backups"),
+})
+add("maint.disk", {
+    "db": ("{size}, 그중 {reuse}는 다시 쓸 빈 공간", "{size}, {reuse} of it free for new data"),
+    "reuse_note": ("자료를 지워도 데이터베이스 파일은 줄지 않습니다. 새 자료가 빈 공간부터 채웁니다.", "Deleting data does not shrink the database file. New data fills the free space first."),
+    "backups": ("{n}개, {size}", "{n} backups, {size}"), "kind": ("{kind} {n}개 {size}", "{kind}: {n}, {size}"),
+    "files": ("그 밖의 파일", "Other files"),
+    "f.logs": ("로그", "Logs"), "f.images": ("사진", "Pictures"), "f.imports": ("가져온 파일", "Imported files"), "f.practice": ("연습 모드", "Practice mode"), "f.other": ("기타", "Other"),
+    "free": ("남은 디스크 공간", "Free disk space"), "free_two": ("{free} (백업 디스크는 {backup})", "{free} ({backup} on the backup disk)"),
+    "next": ("다음 백업에 필요한 공간", "Room for the next backup"), "about": ("약 {size}", "about {size}"),
+})
+add("maint", {
+    "holds": ("데이터베이스에 든 것", "What the database holds"),
+    "holds.messages": ("메시지", "Messages"), "holds.pieces": ("기억 조각", "Memory pieces"), "holds.vectors": ("메시지 벡터", "Message vectors"),
+    "holds.episodes": ("에피소드", "Episodes"), "holds.people": ("사람에 대한 기억", "Facts about people"),
+    "holds.turns": ("대화 기록", "Conversations"), "holds.calls": ("모델 호출 기록", "Model calls"),
 })
 add("error", {
     "PERMISSION_DENIED": ("현재 권한으로는 수행할 수 없는 작업입니다. 소유자에게 문의해 주세요.", "Your role cannot do this. Ask an owner."),

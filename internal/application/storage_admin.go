@@ -14,7 +14,8 @@ import (
 	"masamong/internal/tools"
 )
 
-// storage.status shows the instance's database. storage.migrate moved it between SQLite and TiDB (or to
+// storage.status shows the instance's database, what the data folder takes on disk and, unless
+// counts=false, how many rows each table has (every table is read for that). storage.migrate moved it between SQLite and TiDB (or to
 // a fresh SQLite file / another TiDB database); it is disabled together with the TiDB backend
 // (storage.TiDBEnabled explains why) and the catalog refuses it before this code runs. It is kept so
 // both can be switched back on together.
@@ -33,21 +34,24 @@ func (s *Service) storageActions(ctx context.Context, req action.Request) action
 }
 
 func (s *Service) storageStatus(ctx context.Context, req action.Request) action.Result {
-	tables, err := s.Store.Tables()
-	if err != nil {
-		return s.failErr(req, errcode.IO, "error.storage", err, nil)
-	}
-	counts := map[string]int64{}
-	var total int64
-	for _, t := range tables {
-		n, err := s.Store.CountRead(ctx, t)
+	out := map[string]any{"backend": s.Store.Backend, "location": s.Store.Path(), "disk": s.diskStatus(ctx)}
+	if in := inputMap(req); in["counts"] == nil || boolVal(in, "counts") {
+		tables, err := s.Store.Tables()
 		if err != nil {
 			return s.failErr(req, errcode.IO, "error.storage", err, nil)
 		}
-		counts[t] = n
-		total += n
+		counts := map[string]int64{}
+		var total int64
+		for _, t := range tables {
+			n, err := s.Store.CountRead(ctx, t)
+			if err != nil {
+				return s.failErr(req, errcode.IO, "error.storage", err, nil)
+			}
+			counts[t] = n
+			total += n
+		}
+		out["tables"], out["rows"] = counts, total
 	}
-	out := map[string]any{"backend": s.Store.Backend, "location": s.Store.Path(), "tables": counts, "rows": total}
 	if s.Store.IsSQLite() {
 		if fi, err := os.Stat(s.Store.Path()); err == nil {
 			out["size_bytes"] = fi.Size()
