@@ -562,8 +562,8 @@
       <Card title={t('rem.title')} description={t('rem.room_desc')}>
         <RemindersList scope={{ guild_id: g, channel_id: c }} empty={t('rem.room_empty')} />
       </Card>
-      <WeeklyUse guild={g} channel={c} lengthHref="/rooms/{encodeURIComponent(g)}/{encodeURIComponent(c)}?tab=behavior" />
-      <Card title={t('room.ops_log')} padded={false}>
+      <WeeklyUse guild={g} channel={c} lengthHref="/rooms/{encodeURIComponent(g)}/{encodeURIComponent(c)}?tab=behavior" class="wide" />
+      <Card title={t('room.ops_log')} padded={false} class="wide">
         {#if (ops.data?.entries ?? ops.data?.log ?? []).length === 0}
           <p class="small muted" style:padding="20px">{t('room.no_ops')}</p>
         {:else}
@@ -709,7 +709,7 @@
   .threadwarn > span:nth-child(2) {
     flex: 1 1 260px;
   }
-  /* two columns; an odd last card takes the whole row instead of leaving half of it empty */
+  /* two columns; a wide card, and an odd last one, takes the whole row instead of leaving half of it empty */
   .cols {
     display: grid;
     gap: var(--s-4);
@@ -719,6 +719,7 @@
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .cols > :global(.wide),
     .cols > :global(:last-child:nth-child(odd)) {
       grid-column: 1 / -1;
     }
