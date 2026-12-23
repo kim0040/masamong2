@@ -475,6 +475,9 @@ func (s *Service) batched(ctx context.Context, step func() (int64, error)) (int6
 // rollup did (stats, stats_error). A pass stopped by shutdown is not recorded, so the next start runs
 // it again after retentionDelay instead of a day later.
 func (s *Service) runScheduledRetention(ctx context.Context) scheduleState {
+	if !s.afterUpgradeCopy(ctx) { // the backup of a new version keeps what this pass removes
+		return scheduleState{Error: ctx.Err().Error()}
+	}
 	started := s.Clock.Now()
 	res, err := s.retentionPass(ctx)
 	removed := res.removed

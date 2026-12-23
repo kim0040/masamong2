@@ -46,7 +46,7 @@ type OpenOptionsForTest struct {
 // OpenWithOptionsForTest is Open for a service that has o from the start.
 func OpenWithOptionsForTest(t testing.TB, dir string, o OpenOptionsForTest) (*Service, error) {
 	t.Helper()
-	return openService(dir, nil, false, nil, func(h *serviceHooks) {
+	return openService(dir, nil, false, false, nil, func(h *serviceHooks) {
 		for name, value := range o.Env {
 			h.credentials.setForTest(t, name, value)
 		}
@@ -64,13 +64,37 @@ func (s *Service) CredentialForTest(ref string) (providers.Credential, error) {
 // ReopenForTest opens prev's data root again the way a restart would: the environment's variables that
 // SetEnvForTest gave prev are still there, and so is the running version.
 func ReopenForTest(prev *Service, clk clock.Clock, webBuild bool) (*Service, error) {
-	return openService(prev.DataRoot, clk, webBuild, nil, func(h *serviceHooks) {
+	return openService(prev.DataRoot, clk, webBuild, false, nil, func(h *serviceHooks) {
 		h.version.Store(prev.hooks.version.Load())
 		prev.hooks.credentials.refs.Range(func(k, v any) bool {
 			h.credentials.refs.Store(k, v)
 			return true
 		})
 	})
+}
+
+// createBackup makes one backup under the maintenance lock, which the product's callers hold themselves.
+func (s *Service) createBackup(kind string) (string, map[string]any, error) {
+	return s.createBackupContext(context.Background(), kind)
+}
+
+func (s *Service) createBackupContext(ctx context.Context, kind string) (string, map[string]any, error) {
+	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
+	if err != nil {
+		return "", nil, err
+	}
+	defer unlock()
+	return s.createBackupLockedContext(ctx, kind)
+}
+
+// pruneKind is pruneKindLocked under the maintenance lock.
+func (s *Service) pruneKind(kind string, keep int) []string {
+	unlock, err := lockMaintenance(s.DataRoot, false)
+	if err != nil {
+		return nil
+	}
+	defer unlock()
+	return s.pruneKindLocked(kind, keep)
 }
 
 // SetDocForTest swaps the live configuration without the apply flow (no revision, no audit), for

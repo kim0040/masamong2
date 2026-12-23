@@ -200,28 +200,3 @@ func TestResetStartsOverButKeepsBackups(t *testing.T) {
 		t.Fatal("a reset runs once")
 	}
 }
-
-func TestFirstStartOfANewVersionTakesABackup(t *testing.T) {
-	t.Parallel()
-	svc := setupSvcVersion(t, "0.2.0")
-	count := func() int {
-		n := 0
-		entries, _ := os.ReadDir(filepath.Join(svc.DataRoot, "backups"))
-		for _, e := range entries {
-			if strings.HasSuffix(e.Name(), "-upgrade") {
-				n++
-			}
-		}
-		return n
-	}
-	svc.BackupOnUpgrade() // the version setup ran with: nothing to back up
-	if count() != 0 {
-		t.Fatal("a new instance's first start is not an upgrade")
-	}
-	svc.SetVersionForTest("0.3.0")
-	svc.BackupOnUpgrade()
-	svc.BackupOnUpgrade() // the second start of the same version
-	if count() != 1 {
-		t.Fatalf("upgrade backups: %d, want 1", count())
-	}
-}

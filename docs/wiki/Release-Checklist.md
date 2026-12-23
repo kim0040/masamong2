@@ -79,6 +79,7 @@ Ask 50+ questions people would really ask in the **Answer lab** and mark each re
 1. **Back up first**: Maintenance → Backup (or `masamong backup create`) → verify.
 2. **Maintenance → Update now** (or run the new version's install script → `masamong restart`) → `masamong doctor`.
 3. Check there are no new notifications on Home and that the bot answers in a test room.
+4. After the install script, wait until the backup list shows the backup of kind *New version*. The new version makes it while it runs, and the upgrade is not finished before that.
 
 The database only migrates forward at start (there is no reverse conversion). To go back, reinstall the previous version and restore the **backup made before upgrading**. Conversation from the meantime is fetched again by Discord **catching up missed messages**, up to the last 7 days.
 

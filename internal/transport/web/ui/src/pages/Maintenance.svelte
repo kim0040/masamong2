@@ -139,6 +139,7 @@
   const checkTone = { checking: 'busy', ok: 'ok', failed: 'danger' } as const
   const making = $derived(backups.data?.running)
   const checking = $derived((backups.data?.backups ?? []).some((b: any) => b.check?.state === 'checking'))
+  const upgradeFailed = $derived(backups.data?.upgrade_state && !backups.data.upgrade_state.ok ? backups.data.upgrade_state : null)
 
   // schedule (config backup.*)
   const pol = $derived(cfg.doc?.backup ?? { schedule: 'weekly', hour: 4, weekday: 0, keep: 4 })
@@ -456,6 +457,9 @@
 
 <Card padded={false} title={t('maint.backups')} description={t('maint.backups_desc')} class="bk" data-tour="maint-backups">
   {#snippet actions()}<Button variant="primary" icon={I.Save} loading={backingUp} disabled={!can('backup.create')} onclick={backup}>{t('maint.backup_now')}</Button>{/snippet}
+  {#if upgradeFailed}
+    <div class="in"><div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="break">{t('attention.upgrade_backup_failed', { version: upgradeFailed.detail?.version, error: upgradeFailed.error })}</span></div></div>
+  {/if}
   {#if making}
     <div class="in row"><span role="status"><Status tone="busy" label={t(`maint.run.${making.phase}`)} /></span><span class="small">{t('maint.run.line', { kind: t(`maint.kind.${making.kind}`), when: relative(making.started_at) })}</span></div>
   {/if}

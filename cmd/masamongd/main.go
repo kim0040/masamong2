@@ -218,19 +218,20 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 		restart, bind = runMaintenance(dataRoot, restartBind, err, log)
 		return restart, bind, nil
 	}
-	// the logger goes in with Open: the workers Open starts read svc.Log, so it is not swapped afterwards
+	// the logger goes in with Open: the workers Open starts read svc.Log, so it is not swapped afterwards.
+	// The backup of a new version's first start is not made here: on a large database it would keep everything
+	// below waiting for minutes, and a stop request in that time would kill the process halfway. The scheduler
+	// makes it beside the running service.
 	svc, err := application.OpenLogged(dataRoot, nil, web.Embedded(), log)
 	if err != nil {
 		log.Error("open", "err", err)
 		return false, "", err
 	}
 	defer svc.Close()
-	svc.Daemon = true
 	log = svc.Log
 	if !svc.Ready() {
 		log.Warn("instance not initialised; finish setup in the console")
 	}
-	svc.BackupOnUpgrade()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithCancel(ctx)

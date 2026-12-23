@@ -30,16 +30,16 @@ import (
 // logical JSON dump) with checksums in manifest.json. Secrets are never included. Kinds: manual (a
 // person pressed the button), auto (the schedule, pruned to backup.keep), prerestore (the safety
 // copy taken before a restore), preupdate (before the console installs a new version) and upgrade
-// (the first start of a new version, whichever way it was installed); the last two keep their newest
-// three. A restore is staged: the daemon applies it on its next start, before
-// it opens the database, and reports the result in backup.list.
+// (the first start of a version installed another way, upgrade_backup.go); the last two keep their
+// newest three. A restore is staged: the daemon applies it on its next start, before it opens the
+// database, and reports the result in backup.list.
 
 const (
 	backupManual     = "manual"
 	backupAuto       = "auto"
 	backupPreRestore = "prerestore"
 	backupPreUpdate  = "preupdate" // before the console installs a new version
-	backupUpgrade    = "upgrade"   // the first start of a new version
+	backupUpgrade    = "upgrade"   // the first start of a version installed another way
 	restorePending   = "restore-pending.json"
 	restoreResult    = "restore-result.json"
 )
@@ -286,6 +286,9 @@ func (s *Service) backupList() map[string]any {
 		if ok, _ := s.kvGet("restore:last", &last); ok {
 			out["last_restore"] = last
 		}
+		if st, ok := s.upgradeBackupState(); ok {
+			out["upgrade_state"] = st
+		}
 	}
 	if _, err := os.Stat(filepath.Join(s.DataRoot, maintenancePending)); err == nil {
 		out["restore_pending"] = true
@@ -318,20 +321,7 @@ func (s *Service) backupSpace(ctx context.Context, dir string) error {
 	return fmt.Errorf("not enough disk space for a backup: %d MB free, about %d MB needed", free>>20, need>>20)
 }
 
-// createBackup writes one backup and returns its name.
-func (s *Service) createBackup(kind string) (string, map[string]any, error) {
-	return s.createBackupContext(context.Background(), kind)
-}
-
-func (s *Service) createBackupContext(ctx context.Context, kind string) (string, map[string]any, error) {
-	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
-	if err != nil {
-		return "", nil, err
-	}
-	defer unlock()
-	return s.createBackupLockedContext(ctx, kind)
-}
-
+// createBackupLocked writes one backup and returns its name and manifest. The caller holds the maintenance lock.
 func (s *Service) createBackupLocked(kind string) (string, map[string]any, error) {
 	return s.createBackupLockedContext(context.Background(), kind)
 }
@@ -400,6 +390,9 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	}
 	copyMS := time.Since(copying).Milliseconds()
 	s.Log.Info("backup copied", "kind", kind, "copy_ms", copyMS)
+	if kind == backupUpgrade {
+		s.upgrade.release() // the copy holds what the previous version wrote: the work that waited for it may start
+	}
 	s.setBackupRun(&backupRun{kind: kind, phase: backupChecking, started: started})
 	checking := time.Now()
 	if err := maintenancePoint("backup:check"); err != nil {
@@ -474,15 +467,6 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 
 // updateBackupsKept is how many preupdate and upgrade backups stay (each kind).
 const updateBackupsKept = 3
-
-func (s *Service) pruneKind(kind string, keep int) []string {
-	unlock, err := lockMaintenance(s.DataRoot, false)
-	if err != nil {
-		return nil
-	}
-	defer unlock()
-	return s.pruneKindLocked(kind, keep)
-}
 
 func (s *Service) pruneKindLocked(kind string, keep int) []string {
 	entries, _ := os.ReadDir(s.backupDir())

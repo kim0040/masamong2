@@ -13,12 +13,12 @@
       "docs/architecture/README.md": "751bc9aecdee03ea"
     },
     "docs/architecture/console-and-ops": {
-      "docs/architecture/console-and-ops.en.md": "80c10f454bc212c3",
-      "docs/architecture/console-and-ops.md": "443cc3d31de67b6d"
+      "docs/architecture/console-and-ops.en.md": "87d51c41d7398099",
+      "docs/architecture/console-and-ops.md": "9cf8184b353d82f4"
     },
     "docs/architecture/data-model": {
-      "docs/architecture/data-model.en.md": "8a30ecf880b89094",
-      "docs/architecture/data-model.md": "6fa5beafbc307956"
+      "docs/architecture/data-model.en.md": "05a3ecaf2681151d",
+      "docs/architecture/data-model.md": "0e165bf7b182d9fe"
     },
     "docs/architecture/decisions": {
       "docs/architecture/decisions.en.md": "dd615a573bd538c3",
@@ -61,8 +61,8 @@
       "docs/architecture/providers-and-tools.md": "279e0c27b1b89cc9"
     },
     "docs/architecture/system": {
-      "docs/architecture/system.en.md": "430dca5fa0f49dbb",
-      "docs/architecture/system.md": "908edae82efdf54a"
+      "docs/architecture/system.en.md": "98e8a54e3d39bba9",
+      "docs/architecture/system.md": "2b7e187ddbad7c11"
     },
     "wiki/CLI-명령어": {
       "docs/wiki/CLI-Commands.md": "0a5f7b99080c20fe",
@@ -97,8 +97,8 @@
       "docs/wiki/동시-처리와-성능.md": "ee31bcdaa52e3ba6"
     },
     "wiki/릴리스-체크리스트": {
-      "docs/wiki/Release-Checklist.md": "c3fd8ee3d4aa0b3e",
-      "docs/wiki/릴리스-체크리스트.md": "ebf03f1f34a11c4c"
+      "docs/wiki/Release-Checklist.md": "241734ed0f4f3034",
+      "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
       "docs/wiki/Troubleshooting.md": "69e5fbf7044d9af7",
@@ -125,16 +125,16 @@
       "docs/wiki/설정-레퍼런스.md": "762349836e8de4b1"
     },
     "wiki/설치": {
-      "docs/wiki/Installation.md": "0fadd96bae14101a",
-      "docs/wiki/설치.md": "02512048d21a14f6"
+      "docs/wiki/Installation.md": "987bbe45dee60331",
+      "docs/wiki/설치.md": "289e50d0174353e0"
     },
     "wiki/언어-설정": {
       "docs/wiki/Languages.md": "05ffe57f5f9c7602",
       "docs/wiki/언어-설정.md": "a3c9ff0790320b61"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "9da9092114a44f61",
-      "docs/wiki/저장소와-백업.md": "0e973da00d152dd4"
+      "docs/wiki/Storage-and-Backup.md": "f3d865bba222fee1",
+      "docs/wiki/저장소와-백업.md": "964a021873b7e4a7"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

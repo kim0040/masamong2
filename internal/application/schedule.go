@@ -14,9 +14,9 @@ import (
 )
 
 // The scheduler runs time-based work inside the daemon: the automatic backup with its retention, the
-// daily pruning of old operational records (usage_gc, retention.go) and a heartbeat for the uptime
-// history. Every run leaves its state in admin_state so the console shows the next run, the last
-// result and its error, and can run a task now.
+// backup a new version owes (upgrade_backup.go), the daily pruning of old operational records (usage_gc,
+// retention.go) and a heartbeat for the uptime history. Every run leaves its state in admin_state so the
+// console shows the next run, the last result and its error, and can run a task now.
 
 type scheduleState struct {
 	LastRun    string         `json:"last_run,omitempty"`
@@ -38,7 +38,11 @@ func (s *Service) RunScheduler(ctx context.Context) {
 	}
 	s.noteRestoreResult()
 	s.ownedGo("maintenance leftovers", func(context.Context) { s.cleanDataLeftovers() })
-	s.kickRedaction() // jobs a crash left, and turns written before the evidence index
+	s.ownedGo("evidence redaction", func(ctx context.Context) {
+		if s.afterUpgradeCopy(ctx) {
+			s.kickRedaction() // jobs a crash left, and turns written before the evidence index
+		}
+	})
 	s.noteUptime("start", "")
 	s.recoverReminders()
 	started := s.Clock.Now()
@@ -101,6 +105,7 @@ func (s *Service) startDisasterTick(parent context.Context) bool {
 func (s *Service) schedulerTickContext(ctx context.Context) {
 	now := s.Clock.Now()
 	_ = s.recordUptimeHeartbeat(now)
+	s.startUpgradeBackup(ctx, now)
 	pol := s.Doc().Backup
 	if pol.Schedule == "off" || pol.Schedule == "" {
 		return

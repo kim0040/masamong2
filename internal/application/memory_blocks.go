@@ -470,6 +470,9 @@ func (s *Service) goDrain(room string) {
 		defer workDone()
 		defer func() { s.drains.CompareAndDelete(room, d); cancel(); close(d.done) }()
 		defer crash.Recover(log, "batch drain "+room)
+		if !s.afterUpgradeCopy(ctx) {
+			return
+		}
 		for attempt := 0; attempt < 3; attempt++ {
 			eng, err := s.MemoryEngine()
 			if err != nil {
@@ -705,7 +708,9 @@ func (s *Service) goJob(id string) {
 		defer done()
 		defer s.jobsWG.Done()
 		defer crash.Recover(log, "job "+id)
-		s.runJob(ctx, id)
+		if s.afterUpgradeCopy(ctx) { // until then the job stays queued
+			s.runJob(ctx, id)
+		}
 	}()
 }
 

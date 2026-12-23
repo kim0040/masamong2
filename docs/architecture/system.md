@@ -49,8 +49,8 @@
 1. 기기 성능 단계와 자동 메모리 한도를 정한다(`internal/hostprofile`, `internal/memlimit`). DB를 열기 전에 해야 읽기 풀과 페이지 캐시 크기가 맞게 잡힌다.
 2. 데이터 폴더 잠금을 잡는다.
 3. 프로그램 교체 흔적과 끊긴 복원·초기화를 마무리한다(`application.CleanUpdateLeftovers`, `application.RecoverMaintenance`). 실패하면 유지보수 모드.
-4. `application.OpenLogged`로 서비스를 연다. 새 버전의 첫 시작이면 백업을 만든다(`BackupOnUpgrade`).
-5. 멈춘 작업을 이어 가고(`ResumeJobs`), 기억 워커와 스케줄러를 띄운다(`RunMemoryWorker`, `RunScheduler`).
+4. `application.OpenLogged`로 서비스를 연다. 새 버전의 첫 시작이면, 이전 버전의 행을 지우거나 고치는 일과 기억 준비가 백업의 복사가 끝날 때까지 기다리게 해 둔다.
+5. 멈춘 작업을 이어 가고(`ResumeJobs`), 기억 워커와 스케줄러를 띄운다(`RunMemoryWorker`, `RunScheduler`). 새 버전의 백업은 스케줄러가 서비스 옆에서 만든다([`upgrade_backup.go`](../../internal/application/upgrade_backup.go)).
 6. Discord가 켜져 있으면 Gateway를 시작한다. 토큰이 없어도 콘솔과 CLI는 계속 동작한다.
 7. 콘솔 서버가 듣기 시작하면 `daemon.json`을 쓴다.
 

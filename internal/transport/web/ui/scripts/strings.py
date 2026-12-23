@@ -1018,6 +1018,13 @@ add("attention.fix", {
     "discord_perms_missing": ("권한 확인", "Check permissions"), "discord_perms_lost": ("권한 확인", "Check permissions"),
     "servers_pending": ("서버 승인", "Review servers"),
 })
+add("attention", {
+    "upgrade_backup_running": ("{version} 업데이트 뒤 첫 백업을 만들고 있습니다({min}분째). 그동안에도 봇은 답하며, 기억 검색은 데이터 복사가 끝나면 시작됩니다.", "Making the first backup after the update to {version} ({min} min so far). The bot keeps answering; memory search starts once the data is copied."),
+    "upgrade_backup_failed": ("{version} 업데이트 뒤 백업에 실패했습니다: {error}. 한 시간마다 다시 시도합니다.", "The backup after the update to {version} failed: {error}. It is tried again every hour."),
+})
+add("attention.fix", {
+    "upgrade_backup_running": ("백업 보기", "View backup"), "upgrade_backup_failed": ("백업 확인", "Check backups"),
+})
 add("error", {
     "PERMISSION_DENIED": ("현재 권한으로는 수행할 수 없는 작업입니다. 소유자에게 문의해 주세요.", "Your role cannot do this. Ask an owner."),
 })

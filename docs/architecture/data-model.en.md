@@ -172,7 +172,7 @@ The policy is under "retention" in the [raw data policy](../RAW_DATA_POLICY.md) 
 Code: [`internal/application/backup.go`](../../internal/application/backup.go), [`reset.go`](../../internal/application/reset.go), the shared journal and recovery engine [`maintenance.go`](../../internal/application/maintenance.go).
 
 - **A backup** holds a database snapshot of one moment and the configuration most recently committed inside that snapshot. It is completed and verified in a hidden folder (checksum, SQLite integrity, product schema, configuration parsing) and then published in one step.
-- **Automatic backups** are made by the scheduler (`backup.keep`, 4 by default). One is also made at the first start of a new version and just before an in-app update or a reset.
+- **Automatic backups** are made by the scheduler (`backup.keep`, 4 by default). One is also made just before an in-app update or a reset, and a new version installed another way makes one at its first start, while the service runs.
 - **Restore, reset and program replacement** use the same journal format. Each step is recorded, so after a crash the next start carries on or rolls back. This finishes before the database opens; if it cannot finish, the bot does not start.
 - **A reset** erases the database and imported files and caches, and keeps `backups/`, `logs/` and the console sign-in. Keys are erased only when that option is chosen.
 - A deleted message is still in backups made before the deletion. After restoring a backup, deletion requests are processed again.
@@ -184,10 +184,10 @@ The procedures are in [STORAGE.md](../STORAGE.md) (Korean) and the wiki's [stora
 <details>
 <summary><b>Upgrades</b>: the rules for changing the schema</summary>
 
-- **Only add.** New tables, new columns, new indexes. Avoid a migration that rewrites existing rows.
+- **Only add.** New tables, new columns, new indexes. Avoid a migration that rewrites existing rows. A new version's first-start backup is taken after the database was opened, so a migration that must remove or rewrite something has to make its own copy before that ([STORAGE.md](../STORAGE.md), Korean).
 - **Going back to the previous version must be safe.** Avoid a migration that holds up the start or uses much disk on a small machine.
 - **When a default changes, write down what happens on an existing install.** Changing the embedding width or the recipe means embedding again, so the cost and time go into the release notes.
-- **Heavy filling runs in the background**, in ranges, and resumes after an interruption (the name index fill, for example).
+- **Heavy filling runs in the background**, in ranges, and resumes after an interruption (the name index fill, for example). It waits until a new version's first-start backup has copied the database (`afterUpgradeCopy`).
 - The pinning tests: `go test ./internal/application -run 'TestExportedSurface|TestSchema'` compares the table list order, `sqlite_master` and the upgrade from an older shape with golden files. For an intended change, read the diff and rewrite with `-update`.
 - A test also checks that the SQLite and TiDB versions of the base schema define the same tables and columns, so the switched-off one does not drift.
 - What to watch when going back across particular versions is in the [maintainer guide §4](../MAINTAINING.md) (Korean).

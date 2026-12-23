@@ -831,6 +831,9 @@ func (s *Service) settleOldEdits(ctx context.Context) (bool, error) {
 	if s.Store.HasPendingEvents("source-change") {
 		return false, nil // a change not yet in the queue may be for one of these messages
 	}
+	if s.upgradeCopyPending() {
+		return false, nil // the backup of a new version holds the tombstones as the previous one left them
+	}
 	last, err := settleOldEditBatch(ctx, db, state.After)
 	if err != nil {
 		return false, err

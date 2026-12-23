@@ -406,6 +406,7 @@ func (s *Service) opsAttention() []attention {
 	if st, ok := bl["schedule_state"].(scheduleState); ok && !st.OK && st.LastRun != "" {
 		att = append(att, attention{"warn", "backup_failed", map[string]any{"error": st.Error}, "/maintenance"})
 	}
+	att = append(att, s.upgradeBackupAttention()...)
 	if last, ok := bl["last_restore"].(map[string]any); ok {
 		if at, err := time.Parse(time.RFC3339, fmt.Sprint(last["at"])); err == nil && now.Sub(at) < 7*24*time.Hour {
 			if last["ok"] == true {
