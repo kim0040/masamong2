@@ -89,3 +89,10 @@ test('the heat map says its values: a table view, a readout line and a summary i
   assert.match(heat, /aria-label="\{label\}\. \{summary\}"/)
   assert.match(heat, /class="readout/)
 })
+
+test('the room page keeps its tab in the address and its raw IDs behind a disclosure', () => {
+  const room = file('pages/Room.svelte')
+  assert.match(room, /setQuery\(\{ tab: cur \}\)/)
+  assert.match(room, /<details class="ids">/)
+  assert.doesNotMatch(room, /<code class="xs subtle">\{g\} \/ \{c\}<\/code>/)
+})

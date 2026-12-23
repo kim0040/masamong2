@@ -413,7 +413,7 @@ add("rooms.respond_hint", {
     "off": ("이 방에서는 대화에 답하지 않습니다. ! 명령과 슬래시 명령은 계속 동작합니다.", "Does not answer conversation in this room. ! and slash commands still work."),
 })
 add("room", {
-    "desc": ("서버: {guild}", "Server: {guild}"), "test_here": ("이 방으로 테스트", "Test in this room"), "pause": ("이 방 일시 중지", "Pause this room"), "resume": ("이 방 다시 켜기", "Resume this room"),
+    "desc": ("서버: {guild}", "Server: {guild}"), "ids": ("ID 보기", "Details"), "server_id": ("서버 ID", "Server ID"), "channel_id": ("채널 ID", "Channel ID"), "copy_server_id": ("서버 ID 복사", "Copy server ID"), "copy_channel_id": ("채널 ID 복사", "Copy channel ID"), "test_here": ("이 방으로 테스트", "Test in this room"), "pause": ("이 방 일시 중지", "Pause this room"), "resume": ("이 방 다시 켜기", "Resume this room"),
     "tab.behavior": ("응답·말투", "Replies & persona"), "tab.memory": ("기억", "Memory"), "tab.tools": ("도구", "Tools"), "tab.activity": ("기록", "Activity"), "tab.access": ("권한·초대", "Access"),
     "respond_title": ("응답 조건과 말투", "Reply mode and persona"), "respond_desc": ("이 방에서 언제, 어떤 말투로 답할지 정합니다.", "When and how the bot answers here."),
     "persona_hint": ("말투는 도구 권한이나 기억 범위를 바꾸지 않습니다.", "A persona never widens tool access or memory scope."),

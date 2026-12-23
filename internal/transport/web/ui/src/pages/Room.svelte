@@ -8,7 +8,7 @@
   import { makeInvite } from '../lib/discord'
   import { adopt, dirtyKeys } from '../lib/draft'
   import { resource } from '../lib/resource.svelte'
-  import { route } from '../lib/router.svelte'
+  import { route, setQuery } from '../lib/router.svelte'
   import { cfg, useConfig, patchConfig, loadConfig } from '../lib/config.svelte'
   import { overview } from '../lib/overview.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -62,6 +62,14 @@
     const qt = route.query.get('tab')
     untrack(() => {
       if (qt && qt !== tab) tab = qt
+    })
+  })
+  // the tab in view is part of the address, so going back or reloading returns to it
+  $effect(() => {
+    const cur = tab
+    void g, c
+    untrack(() => {
+      if ((route.query.get('tab') ?? 'behavior') !== cur) setQuery({ tab: cur })
     })
   })
   const ch = $derived((list.data?.channels ?? []).find((x: any) => x.id === c && x.guild_id === g))
@@ -321,8 +329,16 @@
       {#if !ch.configured}<span class="chip">{t('rooms.defaults')}</span>{/if}
       {#if watchCount}<span class="chip">{t('room.watch_chip', { n: watchCount })}</span>{/if}
     {/if}
-    <code class="xs subtle">{g} / {c}</code>
   </div>
+  <details class="ids">
+    <summary class="xs subtle">{t('room.ids')}</summary>
+    <dl class="xs">
+      <dt class="subtle">{t('room.server_id')}</dt>
+      <dd><code>{g}</code><CopyButton text={g} label={t('room.copy_server_id')} /></dd>
+      <dt class="subtle">{t('room.channel_id')}</dt>
+      <dd><code>{c}</code><CopyButton text={c} label={t('room.copy_channel_id')} /></dd>
+    </dl>
+  </details>
 </PageHeader>
 
 <div data-tour="room-tabs"><Tabs id="room" bind:active={tab} tabs={[
@@ -642,6 +658,26 @@
 <SaveBar count={dirty} saving={saving} onsave={save} onreset={() => (form = JSON.parse(base))} />
 
 <style>
+  .ids summary {
+    display: inline-block;
+    min-height: 24px; /* a touch target of at least 24 px (WCAG 2.5.8) */
+    line-height: 24px;
+    cursor: pointer;
+  }
+  .ids dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 var(--s-3);
+    margin: var(--s-1) 0 0;
+  }
+  .ids dd {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
   .watch-levels {
     margin: 0;
     padding: var(--s-3);
