@@ -306,6 +306,7 @@ func (s *Service) Observe(m ObservedMessage) {
 	s.noteLive(m)
 	s.noteThreadActivity(m)
 	s.implicitObserve(m)
+	s.noteNameOff(m)
 	key := m.GuildID + ":" + m.ChannelID
 	// the message is said, and answers a waiting candidate, before anything is read for it
 	arrived := s.arriveObserved(key, m)

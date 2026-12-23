@@ -146,6 +146,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | stats.query | executable | read | `stats query` | `/stats` | [providers_persona.go · stats](../../internal/application/providers_persona.go) |
 | stats.rollup | executable | internal_write | `stats rollup` | `/jobs` | [stats_rollup.go · statsRollupAction](../../internal/application/stats_rollup.go) |
 | stats.series | executable | read | `stats series` | `/stats` | [admin.go · statsSeries](../../internal/application/admin.go) |
+| stats.weekly | executable | read | `stats weekly` | `/stats` | [stats_weekly.go · statsWeekly](../../internal/application/stats_weekly.go) |
 | storage.migrate | deferred (disabled_by_operator) | none | `storage migrate` | `/maintenance` | [storage_admin.go · storageMigrate](../../internal/application/storage_admin.go) |
 | storage.status | executable | read | `storage status` | `/maintenance` | [storage_admin.go · storageStatus](../../internal/application/storage_admin.go) |
 | summaries.channel | executable | external_read | `summaries` | `/rooms` | [dispatch.go · summariesChannel](../../internal/application/dispatch.go) |

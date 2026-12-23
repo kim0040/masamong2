@@ -523,8 +523,9 @@ func foldJobType(t string) string {
 	return statsOther
 }
 
-// statsConvDecisions are conversation_log decisions; skip_* and would_* fold to skip and would.
-var statsConvDecisions = []string{"answer", "auto", "classify", "declined", "disliked", "offer", "opened", "quiet", "unparsed", "skip", "would"}
+// statsConvDecisions are conversation_log decisions; skip_*, would_* and closed_* fold to skip, would and closed.
+var statsConvDecisions = []string{"answer", "auto", "classify", "declined", "disliked", "offer", "opened", "quiet", "unparsed", "skip", "would",
+	"bot", "about_bot", "unsure", "error", convNameOff, "line", "emoji", "quiet_cue", "chime_off", "closed"}
 
 func foldConvDecision(v string) string {
 	switch {
@@ -532,6 +533,8 @@ func foldConvDecision(v string) string {
 		return "skip"
 	case strings.HasPrefix(v, "would_"):
 		return "would"
+	case strings.HasPrefix(v, "closed_"):
+		return "closed"
 	case slices.Contains(statsConvDecisions, v):
 		return v
 	}

@@ -203,6 +203,7 @@ func buildAll() []Descriptor {
 		exec("turns.marks", "turns marks", "/turns", "read"),
 		exec("audit.list", "audit", "/settings", "read"),
 		exec("stats.series", "stats series", "/stats", "read"),
+		exec("stats.weekly", "stats weekly", "/stats", "read"),
 		// Usage statistics (internal/application/stats_registry.go). stats.export: input
 		// {from, to, reset_id} (statsExportInput), output {file, bytes, collecting} where file is the
 		// weekly totals (statsExportDoc); it reads what was collected even with stats.enabled off, and

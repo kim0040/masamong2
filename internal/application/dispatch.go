@@ -96,6 +96,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).agent, "tools.list", "tools.test", "tools.configure", "agent.simulate", "trace.show")
 	register(plainHandler((*Service).stats), "stats.query", "reports.create")
 	register((*Service).statsExport, "stats.export")
+	register((*Service).statsWeekly, "stats.weekly")
 	register((*Service).privacyConsentContext, "privacy.consent")
 	register(plainHandler((*Service).preferencesAction), "preferences.set")
 	register(plainHandler((*Service).accessPolicy), "access.policy")
