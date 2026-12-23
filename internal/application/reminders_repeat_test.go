@@ -243,7 +243,7 @@ func TestRepeatingAfterDowntimeSendsOnlyTheNewestOccurrence(t *testing.T) {
 	remAt(svc, time.Date(2026, 10, 2, 8, 10, 0, 0, seoul))
 	application.DeliverRemindersForTest(svc, context.Background())
 	application.DeliverRemindersForTest(svc, context.Background())
-	if gw.dmCount() != 1 || !strings.Contains(gw.sent[0].Footer, "Fri 10/2 08:00") {
+	if gw.dmCount() != 1 || gw.sent[0].Timestamp != "2026-10-01T23:00:00Z" { // 08:00 in Seoul
 		t.Fatalf("catch-up sent %d: %+v", gw.dmCount(), gw.sent)
 	}
 	if got := remDue(t, svc, id); got != "2026-10-02T23:00:00Z" {
@@ -779,7 +779,7 @@ func TestRepeatingWithLongGraceSendsTheNewestOccurrence(t *testing.T) {
 	remAt(svc, time.Date(2026, 9, 28, 13, 20, 0, 0, seoul)) // 11:00, 12:00 and 13:00 are all inside grace
 	application.DeliverRemindersForTest(svc, context.Background())
 	application.DeliverRemindersForTest(svc, context.Background())
-	if gw.dmCount() != 1 || !strings.Contains(gw.sent[0].Footer, "Mon 9/28 13:00") || remDue(t, svc, id) != "2026-09-28T05:00:00Z" {
+	if gw.dmCount() != 1 || gw.sent[0].Timestamp != "2026-09-28T04:00:00Z" /* 13:00 in Seoul */ || remDue(t, svc, id) != "2026-09-28T05:00:00Z" {
 		t.Fatalf("%d sent: %+v, due %s", gw.dmCount(), gw.sent, remDue(t, svc, id))
 	}
 }
