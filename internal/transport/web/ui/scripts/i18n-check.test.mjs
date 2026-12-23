@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { checkCatalogs } from './i18n-check.mjs'
 
 const en = {
@@ -69,4 +70,13 @@ test('rejects blank values, unknown keys, missing static keys and unmatched dyna
 test('Korean remains complete', () => {
   const bundles = new Map([['en', en], ['ko', { 'common.label': en['common.label'] }]])
   assert.match(checkCatalogs(bundles, []).problems.join('\n'), /missing in ko: nav.home/)
+})
+
+test('the languages that ship have every text; only a new one may come in parts', () => {
+  const texts = (tag) => JSON.parse(readFileSync(new URL(`../../../../../locales/ui/${tag}.json`, import.meta.url), 'utf8'))
+  const all = Object.keys(texts('en'))
+  for (const tag of ['ko', 'ja', 'es', 'zh-Hans']) {
+    const has = texts(tag)
+    assert.deepEqual(all.filter((key) => !Object.hasOwn(has, key)), [], `not translated in ${tag}`)
+  }
 })
