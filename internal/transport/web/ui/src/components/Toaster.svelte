@@ -27,7 +27,7 @@
     z-index: 80;
     inset-inline-end: var(--s-4);
     /* above the save bar while there is one (SaveBar.svelte): a message must not cover Save */
-    bottom: calc(var(--s-4) + var(--savebar-h, 0px) + env(safe-area-inset-bottom));
+    bottom: calc(var(--s-4) + var(--savebar-h, env(safe-area-inset-bottom)));
     display: flex;
     flex-direction: column;
     gap: var(--s-2);

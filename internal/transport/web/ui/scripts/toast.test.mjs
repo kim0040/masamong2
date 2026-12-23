@@ -27,6 +27,17 @@ test('messages are announced, and stay clear of the save bar', () => {
   assert.match(toaster, /role="status"/)
   assert.match(toaster, /bottom:[^;]*var\(--savebar-h/)
   assert.match(src('components/Dialog.svelte'), /class="messages" role="alert"/)
-  assert.match(src('components/SaveBar.svelte'), /setProperty\('--savebar-h'/)
+  assert.match(src('components/SaveBar.svelte'), /barHeight\(bar\)/)
+  // the bar sits above the phone's home indicator, so what it covers includes it, and the toasts count it once
+  assert.match(src('lib/barheight.ts'), /setProperty\('--savebar-h',[^\n]*env\(safe-area-inset-bottom\)/)
+  assert.match(toaster, /var\(--savebar-h, env\(safe-area-inset-bottom\)\)\);/)
   assert.match(src('styles/global.css'), /scroll-padding-bottom: var\(--savebar-h/)
+})
+
+test('Save and Undo give the focus back for the keyboard only, also when the bar is gone at once', () => {
+  const bar = src('components/SaveBar.svelte')
+  assert.match(bar, /byKeys = e\.detail === 0/, 'a mouse or a finger must not throw the page back to the edited field')
+  assert.match(bar, /if \(!byKeys\) return/)
+  // without the closing animation the bar is already unbound when the count drops: it cannot be asked then
+  assert.doesNotMatch(bar, /count > 0 \|\| !bar/)
 })
