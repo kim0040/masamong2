@@ -2067,12 +2067,17 @@ add("tour", {"show": ("이 화면 안내", "Tour this page")})
 add("attention", {"embed_model_changed": ("임베딩 모델이 바뀌어 기억 검색이 비어 있습니다. 기억 블록을 다시 준비하세요.", "The embedding model changed, so memory search is empty until the blocks are prepared again.")})
 add("attention.fix", {"embed_model_changed": ("기억 블록 준비", "Prepare memory blocks")})
 add("attention", {
+    "memory_index_failing": ("기억 색인이 {hours}시간 넘게 실패하고 있어요. 새 대화는 저장되지만 검색되지 않아요. 작업 화면에서 이유를 확인해 주세요.",
+                             "Memory indexing has been failing for more than {hours} h. New messages are stored, but search cannot find them. See the reason under Jobs."),
+    "memory_width_waits": ("임베딩 모델이 돌려주는 벡터 크기가 바뀌었어요. 오래된 기억 {n}개를 다시 준비하기 전에는 새 대화가 검색되지 않아요(방 {rooms}개, 비용은 최대 {usd}달러). 기억 블록에서 준비해 주세요.",
+                           "The embedding model now returns vectors of another size. New conversations cannot be found until {n} older memory pieces are prepared again (rooms: {rooms}, at most ${usd}). Prepare them under Memory blocks."),
     "memory_history_waits": ("오래된 기억 {n}개가 검색 준비를 기다려요(방 {rooms}개, 비용은 최대 {usd}달러). 저절로 시작하지 않으니 기억 블록에서 직접 준비해 주세요.",
                              "{n} older memory pieces wait to be prepared for search (rooms: {rooms}, at most ${usd}). This does not start by itself: prepare them under Memory blocks."),
     "memory_day_budget": ("자동 색인이 하루 예산({budget}달러)을 다 썼어요. 새 대화는 계속 저장되고, 검색 준비는 24시간 안에 이어져요.",
                           "Automatic indexing has used its budget for the day (${budget}). New messages are still stored, and it goes on within 24 hours."),
 })
-add("attention.fix", {"memory_history_waits": ("기억 블록 준비", "Prepare memory blocks"), "memory_day_budget": ("예산 조정", "Adjust budget")})
+add("attention.fix", {"memory_history_waits": ("기억 블록 준비", "Prepare memory blocks"),
+                      "memory_width_waits": ("기억 블록 준비", "Prepare memory blocks"), "memory_index_failing": ("이유 보기", "See the reason"), "memory_day_budget": ("예산 조정", "Adjust budget")})
 add("attention", {"price_unknown": ("단가를 모르는 모델이 있어 월 예산이 그 비용을 막지 못합니다: {roles}. 연결 화면에서 단가를 넣으세요.", "Some models have no known price, so the monthly budget cannot stop their cost: {roles}. Set a price on the Connections page.")})
 add("attention.fix", {"price_unknown": ("단가 넣기", "Set prices")})
 add("conn", {"price_src.reference": ("참고 단가 (OpenRouter 같은 모델 기준, 실제 청구와 다를 수 있음)", "Reference price (the same model on OpenRouter; the real bill may differ)")})

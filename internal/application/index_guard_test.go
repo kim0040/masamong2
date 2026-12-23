@@ -9,6 +9,7 @@ import (
 
 	"masamong/internal/application"
 	"masamong/internal/clock"
+	"masamong/internal/config"
 	"masamong/internal/memory/corpus"
 )
 
@@ -190,6 +191,197 @@ func TestTheBackgroundPassesOfADayShareOneAmount(t *testing.T) {
 	if args := attentionArgs(t, svc, "memory_day_budget"); args != nil {
 		t.Fatalf("the next day still shows the used-up amount: %v", args)
 	}
+}
+
+// The call ledger is written a moment later and loses rows rather than hold up an answer. The day's amount holds
+// without it, in the same process and in the next one.
+func TestTheDaysAmountHoldsWithoutTheLedger(t *testing.T) {
+	t.Parallel()
+	f := &flakyEmbedder{}
+	f.expensive.Store(true) // $1 a call, the default amount
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	if _, err := svc.Store.DB.Exec(`CREATE TRIGGER no_ledger BEFORE INSERT ON llm_calls BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	capture(t, svc, "one", 8)
+	svc.MemoryPassForTest(context.Background())
+	capture(t, svc, "two", 8)
+	svc.MemoryPassForTest(context.Background())
+	if n := f.calls.Load(); n != 1 {
+		t.Fatalf("%d calls in the same process, want the first one only", n)
+	}
+	svc = reopened(t, svc)
+	capture(t, svc, "three", 8)
+	svc.MemoryPassForTest(context.Background())
+	if n := f.calls.Load(); n != 1 {
+		t.Fatalf("%d calls after a restart, want the first one only", n)
+	}
+	var rows int
+	if err := svc.Store.DB.QueryRow(`SELECT COUNT(*) FROM llm_calls`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("the ledger was written after all: %d rows, %v", rows, err)
+	}
+}
+
+// A person may prepare only a part of what waits. When the rest is no more than normal use leaves, nothing asks for it
+// any more, so the background pass finishes it although nobody speaks in the room. Also when no pass had seen the room.
+func TestTheRestOfAPartlyPreparedHistoryIsFinished(t *testing.T) {
+	t.Parallel()
+	const older = 310
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	for _, seen := range []bool{true, false} {
+		room := fmt.Sprintf("discord:g:partly-%v", seen)
+		storeOld(t, svc, room, older)
+		if seen {
+			svc.MemoryPassForTest(context.Background())
+			if attentionArgs(t, svc, "memory_history_waits") == nil || embedded(t, svc, room) != 0 {
+				t.Fatal("the history does not wait")
+			}
+		}
+		if res := exec(svc, "memory.reindex", map[string]any{"rooms": []string{room}, "limit": 100}); !res.OK {
+			t.Fatalf("%+v", res.Error)
+		}
+		if n := embedded(t, svc, room); n != 100 || attentionArgs(t, svc, "memory_history_waits") != nil {
+			t.Fatalf("%s after the person's part: %d leaves, still waiting: %v", room, n, attentionArgs(t, svc, "memory_history_waits"))
+		}
+		svc.MemoryPassForTest(context.Background())
+		if n := embedded(t, svc, room); n != older {
+			t.Fatalf("%s: %d of %d leaves are ready, and nothing asks for the rest", room, n, older)
+		}
+	}
+}
+
+// When the rest is a lot, it waits for the person, and the dashboard says so at once: a room that was imported and that
+// nobody speaks in is seen by no background pass. A run over every room looks at every room.
+func TestTheRestOfABigHistoryIsShown(t *testing.T) {
+	t.Parallel()
+	const older = 420
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	storeOld(t, svc, "kakao:imported", older)
+	if res := exec(svc, "memory.reindex", map[string]any{"limit": 100}); !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	if args := attentionArgs(t, svc, "memory_history_waits"); args == nil || args["rooms"] != float64(1) {
+		t.Fatalf("the dashboard does not say what is left: %v", args)
+	}
+	calls := f.calls.Load()
+	svc.MemoryPassForTest(context.Background())
+	if f.calls.Load() != calls {
+		t.Fatal("the background pass went on with a history that waits for a person")
+	}
+}
+
+// A provider that suddenly returns vectors of another size makes the whole history pending. The background pass leaves
+// that to a person and says that new conversation is not found until then.
+func TestAnotherVectorSizeLeavesTheHistoryToAPerson(t *testing.T) {
+	t.Parallel()
+	const room, older = "discord:g:width", 310
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	storeOld(t, svc, room, older)
+	prepareAll(t, svc, room)
+	f.width.Store(6)
+	capture(t, svc, "width", 8)
+	svc.MemoryPassForTest(context.Background()) // meets the new size, and says what it makes pending
+	if args := attentionArgs(t, svc, "memory_width_waits"); args == nil || args["n"] != float64(older) {
+		t.Fatalf("the pass that met the new size says: %v", args)
+	}
+	svc.MemoryPassForTest(context.Background())
+	if n := countRows(t, svc, `SELECT COUNT(*) FROM memory_leaves WHERE length(leaf_vec)=12`); n != 1 {
+		t.Fatalf("%d leaves have the new size, want the new conversation's only", n)
+	}
+	if attentionArgs(t, svc, "memory_width_waits") == nil || attentionArgs(t, svc, "memory_history_waits") != nil {
+		t.Fatal("the operator is not told that new conversation is not found")
+	}
+	prepareAll(t, svc, room)
+	svc.MemoryPassForTest(context.Background())
+	for _, key := range []string{"memory_width_waits", "memory_history_waits"} {
+		if args := attentionArgs(t, svc, key); args != nil {
+			t.Fatalf("prepared again, and %s still asks: %v", key, args)
+		}
+	}
+	if n := countRows(t, svc, messagesInNewSize); n != 8*older+8 {
+		t.Fatalf("%d message vectors of the new size, want %d", n, 8*older+8)
+	}
+}
+
+// The same met in the middle of a pass: a room with a single message to finish had been let through, and its other
+// messages, all pending in the new size, must not follow.
+func TestAnotherVectorSizeInAPassCountsTheRoomAgain(t *testing.T) {
+	t.Parallel()
+	const room, older = "discord:g:middle", 310
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	applyDoc(t, svc, func(d *config.Document) {
+		m := d.Models["embed"]
+		m.Dimensions = 8 // asked for by name, so the message vectors have a size before any leaf has one
+		d.Models["embed"] = m
+	})
+	storeOld(t, svc, room, older)
+	prepareAll(t, svc, room)
+	for _, q := range []string{`DELETE FROM memory_message_vectors WHERE rowid=(SELECT MIN(rowid) FROM memory_message_vectors)`, `UPDATE memory_leaves SET leaf_vec=NULL`} {
+		if _, err := svc.Store.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.width.Store(6)
+	capture(t, svc, "middle", 8)
+	svc.MemoryPassForTest(context.Background())
+	if n := countRows(t, svc, messagesInNewSize); n != 8 {
+		t.Fatalf("the pass embedded %d messages, want the 8 new ones", n)
+	}
+	if args := attentionArgs(t, svc, "memory_history_waits"); args == nil || args["n"] != float64(older+8*older) {
+		t.Fatalf("the dashboard does not say what waits now: %v", args)
+	}
+}
+
+// And for summaries: their vectors have the size of the leaf's.
+func TestAnotherVectorSizeInAPassLeavesOldSummariesAlone(t *testing.T) {
+	t.Parallel()
+	const room, older = "discord:g:summaries", 310
+	f := &flakyEmbedder{}
+	f.writes.Store(true)
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Models["summary"] = config.Model{Provider: "openrouter", Model: "fake/summary"}
+		d.Memory.Summaries = true
+	})
+	storeOld(t, svc, room, older)
+	prepareAll(t, svc, room)
+	if n := countRows(t, svc, `SELECT COUNT(*) FROM memory_leaves WHERE length(summary_vec)=16`); n != older {
+		t.Fatalf("%d of %d leaves have a summary to begin with", n, older)
+	}
+	// one leaf to finish, as normal use leaves it: the room is let through
+	if _, err := svc.Store.DB.Exec(`UPDATE memory_leaves SET leaf_vec=NULL WHERE rowid=(SELECT MIN(rowid) FROM memory_leaves)`); err != nil {
+		t.Fatal(err)
+	}
+	f.width.Store(6)
+	capture(t, svc, "summaries", 8)
+	svc.MemoryPassForTest(context.Background())
+	if n := countRows(t, svc, `SELECT COUNT(*) FROM memory_leaves WHERE length(summary_vec)=12`); n < 1 || n > 2 {
+		t.Fatalf("%d summary vectors have the new size, want those of the new leaf and the finished one", n)
+	}
+	if attentionArgs(t, svc, "memory_width_waits") == nil {
+		t.Fatal("the same pass does not say that the history waits now")
+	}
+}
+
+const messagesInNewSize = `SELECT COUNT(*) FROM memory_message_vectors WHERE embed_space LIKE '%:6:l2'`
+
+func prepareAll(t *testing.T, svc *application.Service, room string) {
+	t.Helper()
+	if res := exec(svc, "memory.blocks.prepare", map[string]any{"source_room": room, "budget_usd": "1"}); !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+}
+
+func countRows(t *testing.T, svc *application.Service, q string) (n int) {
+	t.Helper()
+	if err := svc.Store.DB.QueryRow(q).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // waitSpent waits until the call ledger, which is written a moment later, holds the amount.

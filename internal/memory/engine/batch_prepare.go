@@ -431,8 +431,7 @@ func (e *Engine) probeSummary(ctx context.Context, leaves []store.PendingLeaf, p
 	if err == nil && strings.TrimSpace(res.Content) == "" {
 		logged = emptyReply{res.FinishReason}
 	}
-	e.recordCall(ctx, "summary", e.Models.Summary, e.CallProviders.Summary, res.CostUSD, fallbackSummaryCall, latency,
-		res.PromptTokens, res.CompletionTokens, res.CachedTokens, logged)
+	e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
 	if err != nil {
 		slog.Warn("memory: the summary model's first live request failed; no batch is sent", "room", plan.Room, "err", err)
 		return nil, fmt.Errorf("%w (summary): the summary model's first live request, which learns its request shape before a batch is written, failed: %v; nothing was sent and nothing runs live; prepare again",

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"masamong/internal/errclass"
+	"masamong/internal/providers/openai"
 )
 
 // CallProviders names the configured provider for each memory model role.
@@ -23,22 +24,26 @@ type CallInfo struct {
 	PromptTokens     int
 	CompletionTokens int
 	CachedTokens     int
+	ReasoningTokens  int    // the part of CompletionTokens spent thinking, when the provider says
+	Upstream         string // the host behind a reseller, when the answer names it
+}
+
+// summaryCall is the account of one summary request.
+func summaryCall(model, provider string, res openai.ChatResult, latency time.Duration) CallInfo {
+	return CallInfo{Role: "summary", Model: model, Provider: provider, Latency: latency,
+		PromptTokens: res.PromptTokens, CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens,
+		ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream}
 }
 
 // recordCall reports a provider request to the optional application ledger hook. The caller invokes
 // it only after crossing the adapter's preflight checks, so cache hits and rejected local inputs do not
 // look like provider calls. Cost fallback values match the corresponding existing memory_spend path.
-func (e *Engine) recordCall(ctx context.Context, role, model, provider string, cost *float64, fallback float64,
-	latency time.Duration, promptTokens, completionTokens, cachedTokens int, err error) {
+func (e *Engine) recordCall(ctx context.Context, c CallInfo, cost *float64, fallback float64, err error) {
 	if e.OnCall == nil {
 		return
 	}
-	v := fallback
-	if cost != nil {
-		v = *cost
-	}
-	e.OnCall(ctx, CallInfo{Role: role, Model: model, Provider: provider, CostUSD: v, Latency: latency,
-		Class: errclass.Of(err), PromptTokens: promptTokens, CompletionTokens: completionTokens, CachedTokens: cachedTokens})
+	c.CostUSD, c.Class = costOf(cost, fallback), errclass.Of(err)
+	e.OnCall(ctx, c)
 }
 
 // emptyReply marks, in the call log, a call that succeeded without text (a reasoning model that spent the

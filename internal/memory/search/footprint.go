@@ -2,7 +2,6 @@ package search
 
 import (
 	"context"
-	"sort"
 	"unsafe"
 
 	"masamong/internal/memory/corpus"
@@ -20,7 +19,7 @@ const (
 	sliceHeader = int64(unsafe.Sizeof([]byte(nil)))
 	messageSize = int64(unsafe.Sizeof(corpus.Message{}))
 	leafSize    = int64(unsafe.Sizeof(leaves.Leaf{}))
-	msgRowSize  = int64(unsafe.Sizeof(MessageVectorRow{}))
+	msgRowSize  = int64(unsafe.Sizeof(int32(0)) + unsafe.Sizeof(uint64(0))) // MessageRows, per message
 	scaleSize   = int64(unsafe.Sizeof(float32(0)))
 )
 
@@ -35,7 +34,7 @@ type FootprintParts struct {
 	SummaryVectors int64
 	MessageVectors int64
 	Messages       int64 // the message array: structs and the strings they point to
-	MessageIndex   int64 // message-vector pairs, the per-row map and the observation-ID position map
+	MessageIndex   int64 // message-vector pairs, and each message's row and stamp
 	Leaves         int64 // leaf structs and bodies, ID lists, position and time maps, recency order
 	Summaries      int64 // summary texts and their ID lists and position maps
 	Identity       int64 // identity and speaker tables, only once a search has built them
@@ -140,23 +139,23 @@ func (ix *Index) EstimatedBytesWith(rc *RowCounter) Footprint {
 		for ; i < len(ix.Messages) && ix.Messages[i].Room == name; i++ {
 			m := ix.Messages[i]
 			r.Messages++
-			r.Parts.Messages += messageSize + stringBytes(m.ObservationID) + stringBytes(m.Room) + stringBytes(m.RoomOriginal) +
-				stringBytes(m.ActorLabel) + stringBytes(m.ActorAccount) + stringBytes(m.Content) + stringBytes(m.ParsedTime)
+			// the names of rooms and people are one string each, however many messages carry them
+			r.Parts.Messages += messageSize + stringBytes(m.ObservationID) + stringBytes(m.Content) + stringBytes(m.ParsedTime)
+		}
+		if len(ix.MessageRows.Row) > 0 {
+			r.Parts.MessageIndex += msgRowSize * int64(r.Messages)
 		}
 		put(name, r)
 	}
 
-	// leaf i is row i of the leaf matrix; the ID list shares the strings the leaf holds
+	// leaf i is row i of the leaf matrix; the ID list shares the strings the leaf holds, and only a leaf that differs
+	// from the messages at its place has a list of theirs
 	for i, l := range ix.Leaves {
 		r := room(l.Room)
 		r.Leaves++
-		b := leafSize + stringBytes(l.DocID) + stringBytes(l.Kind) + stringBytes(l.Body) + stringBytes(l.Room) +
-			int64(len(l.ObservationIDs))*strHeader + int64(len(l.Speakers))*strHeader
+		b := leafSize + stringBytes(l.DocID) + stringBytes(l.Body) + int64(len(l.ObservationIDs))*strHeader + int64(len(l.Speakers))*strHeader
 		for _, id := range l.ObservationIDs {
 			b += stringBytes(id)
-		}
-		for _, sp := range l.Speakers {
-			b += stringBytes(sp)
 		}
 		b += 2*strHeader + // leafIDs and the lexical index's own ID list
 			mapEntry(strHeader, 8) // leafPos
@@ -185,13 +184,11 @@ func (ix *Index) EstimatedBytesWith(rc *RowCounter) Footprint {
 		put(name, r)
 	}
 
-	// A message vector row is counted once, in the room of the first leaf that points at it. The
-	// observation-keyed row map is split in proportion to those rows: its keys are not tied to a room.
+	// A message vector row is counted once, in the room of the first leaf that points at it.
 	rows := ix.MsgVecs.Rows()
 	f.MessageVectors = rows
 	if rows > 0 {
 		seen := make([]bool, rows)
-		perRoomRows := map[string]int{}
 		for k := range ix.msgLeaf {
 			row, leaf := int(ix.msgRow[k]), int(ix.msgLeaf[k])
 			name := ix.Leaves[leaf].Room
@@ -199,34 +196,10 @@ func (ix *Index) EstimatedBytesWith(rc *RowCounter) Footprint {
 			r.Parts.MessageIndex += 8 // the msgRow and msgLeaf pair
 			if !seen[row] {
 				seen[row] = true
-				perRoomRows[name]++
 				r.MessageVectors++
 				r.Parts.MessageVectors += rc.row(ix.MsgVecs, row)
 			}
 			put(name, r)
-		}
-		var rowMap int64
-		for key, v := range ix.MessageRows {
-			rowMap += mapEntry(strHeader+stringBytes(key), msgRowSize) + stringBytes(v.TextHash) + stringBytes(v.Label) + stringBytes(v.UpdatedAt)
-		}
-		names := make([]string, 0, len(perRoomRows))
-		for name := range perRoomRows {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			r := room(name)
-			r.Parts.MessageIndex += rowMap * int64(perRoomRows[name]) / int64(rows)
-			put(name, r)
-		}
-	}
-	// lazyDone first: the atomic load orders the read of msgByObs after lazy() finished writing it
-	if ix.lazyDone.Load() && len(ix.msgByObs) > 0 {
-		// built on first use; the observation IDs themselves are the messages' own strings
-		perMsg := mapEntry(strHeader, 8)
-		for name, r := range f.PerRoom {
-			r.Parts.MessageIndex += perMsg * int64(r.Messages)
-			f.PerRoom[name] = r
 		}
 	}
 

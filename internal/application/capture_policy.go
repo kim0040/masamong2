@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // Whether a Discord room stores its messages follows one rule: memory is on by default, and turning it off
@@ -98,6 +99,12 @@ func (s *Service) captureOffInGuild(guildID string) bool {
 		}
 	}
 	return false
+}
+
+// capturesRoom is roomCapturesNow by the room's key. Only a Discord room captures.
+func (s *Service) capturesRoom(room string) bool {
+	parts := strings.Split(room, ":")
+	return len(parts) == 3 && parts[0] == "discord" && s.Doc().Memory.Capture && s.roomCapturesNow(parts[1], parts[2])
 }
 
 // roomCapturesNow is roomCaptures on the service's own store.

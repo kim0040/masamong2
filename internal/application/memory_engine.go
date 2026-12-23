@@ -410,13 +410,15 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 			g.Spend(c.CostUSD)
 			g.Paid(c.CostUSD)
 		}
+		s.noteAutoSpend(ctx, c.CostUSD)
 		role := c.Role
 		if role == "summary" {
 			// "summary" is already used by chat and channel summaries; keep the memory-index role distinct.
 			role = "memory_summary"
 		}
 		s.noteMemoryLLMCall(ctx, llmCall{Role: role, Model: c.Model, Provider: c.Provider, PromptTokens: c.PromptTokens,
-			CompletionTokens: c.CompletionTokens, CachedTokens: c.CachedTokens, Latency: c.Latency, CostUSD: c.CostUSD, Class: c.Class})
+			CompletionTokens: c.CompletionTokens, CachedTokens: c.CachedTokens, ReasoningTokens: c.ReasoningTokens, Upstream: c.Upstream,
+			Latency: c.Latency, CostUSD: c.CostUSD, Class: c.Class})
 	}
 	st.eng.OnDirty = s.queueIndexRoom
 	st.eng.OnRevised = func(rooms []string) {
@@ -434,11 +436,8 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 		st.eng.SetRates(old.Rates())
 	}
 	st.rev, st.key = live.rev, key
-	// Pending resyncs carry over, and while the embedding space is unchanged the loaded index keeps
-	// serving until a background rebuild with the new settings replaces it.
-	st.eng.Inherit(old)
-	old.Retire(st.eng)
-	if st.eng.Index() != nil {
+	// Most changes (another answer model, a new key) keep the loaded index. The others build it again in the background.
+	if st.eng.Replace(old) {
 		e := st.eng
 		// registered under lifeMu, after the closing check: Close cannot wait before this reload counts
 		s.workWG.Add(1)
@@ -472,10 +471,11 @@ func (s *Service) RunMemoryWorker(ctx context.Context) {
 		return
 	}
 	_ = crash.Run(s.Log, "memory initial load", func() {
-		if info, err := eng.Reload(); err != nil {
+		// a chat turn may have started it already
+		if err := eng.EnsureLoaded(); err != nil {
 			s.Log.Warn("memory: initial load failed", "err", err)
-		} else {
-			s.Log.Info("memory: index loaded", "rooms", info["rooms"], "leaves", info["leaves"], "summaries", info["summaries"])
+		} else if ix := eng.Index(); ix != nil {
+			s.Log.Info("memory: index loaded", "rooms", len(ix.RoomSigs), "leaves", len(ix.Leaves), "summaries", ix.SummaryVecs.Rows())
 		}
 	})
 	interval := time.Duration(max(1, s.Doc().Memory.IndexIntervalMin)) * time.Minute
@@ -497,6 +497,7 @@ func (s *Service) memoryPass(ctx context.Context) {
 	roomMemoryCtx := ctx
 	ctx = memoryJobContext(ctx, autoIndexJob)
 	defer s.flushMemoryLLMCalls(ctx)
+	defer s.keepAutoSpent()
 	defer s.roomMemoryPass(roomMemoryCtx) // room memory (episodes.go) runs after indexing, with or without embeddings
 	if !s.Doc().Memory.Embed {
 		return
@@ -513,6 +514,12 @@ func (s *Service) memoryPass(ctx context.Context) {
 	}
 	held := s.heldWork() // a room whose repair waits for a person is looked at again when somebody speaks there
 	eng.MarkDirty(slices.DeleteFunc(repairRooms, func(room string) bool { _, waits := held[room]; return waits })...)
+	// the end of a conversation is indexed too, although no new message asks for it
+	ended, err := eng.EndedTails()
+	if err != nil {
+		s.Log.Warn("memory: could not look for ended conversations", "err", err)
+	}
+	eng.MarkDirty(slices.DeleteFunc(ended, func(room string) bool { return !s.capturesRoom(room) })...)
 	rooms := []string{}
 	for _, room := range eng.DirtyRooms() {
 		if s.blockMeta(room).autoUpdate() {
@@ -563,13 +570,16 @@ func (s *Service) memoryPass(ctx context.Context) {
 		if len(rep.Held) > 0 {
 			st.Detail["held_rooms"] = len(rep.Held)
 		}
+		if rep.WidthMixed {
+			st.Detail["width_mixed"] = true
+		}
 		// a budget stop is the limit working (indexAttention tells the operator); anything else means memory is falling behind
 		if (rep.StoppedBy != "" && rep.StoppedBy != "budget") || len(rep.FailedRooms) > 0 {
 			st.OK = false
 			st.Error = indexPassProblem(rep)
 		}
 	}
-	_ = s.kvSet("schedule:index", st)
+	s.keepIndexState(st)
 	if err != nil {
 		s.Log.Warn("memory: index pass failed", "err", err)
 		return
@@ -577,10 +587,13 @@ func (s *Service) memoryPass(ctx context.Context) {
 	for room, e := range rep.FailedRooms {
 		s.Log.Warn("memory: room resync failed", "room", room, "err", e)
 	}
-	s.Log.Info("memory: index pass", "rooms", len(rooms), "leaf_vectors", rep.LeafVectors, "from_cache", rep.FromCache,
-		"summaries", rep.Summaries, "spent_usd", rep.SpentUSD, "stopped_by", rep.StoppedBy,
-		"index_leaves", rep.Reload["leaves"], "index_reused", eng.LastReused(), "reload_ms", eng.LastReload().Milliseconds(),
-		"reload_read_ms", eng.LastReloadRead().Milliseconds())
+	line := []any{"rooms", len(rooms), "leaf_vectors", rep.LeafVectors, "from_cache", rep.FromCache, "summaries", rep.Summaries,
+		"message_vectors", rep.MessageVectors, "spent_usd", rep.SpentUSD, "stopped_by", rep.StoppedBy, "reloaded", rep.Reload != nil}
+	if rep.Reload != nil {
+		line = append(line, "index_leaves", rep.Reload["leaves"], "index_reused", eng.LastReused(), "reload_ms", eng.LastReload().Milliseconds(),
+			"reload_read_ms", eng.LastReloadRead().Milliseconds())
+	}
+	s.Log.Info("memory: index pass", line...)
 }
 
 // indexQueueKey keeps the rooms waiting for an index pass across restarts.

@@ -462,7 +462,7 @@ func TestMessageVectorLeafMetadataErrorFailsIndexRooms(t *testing.T) {
 	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err == nil || calls.Load() != before {
 		t.Fatal("leaf metadata errors must fail the pass before any provider request")
 	}
-	if _, err := e.loadMessageVectors(nil, nil, nil); err == nil {
+	if _, err := e.loadMessageVectors(nil, nil, nil, nil, nil); err == nil {
 		t.Fatal("leaf metadata errors must also fail message loading")
 	}
 }

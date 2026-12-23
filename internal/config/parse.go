@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -623,7 +624,7 @@ func (p *parser) channelChoices(at string, ch *ChannelPolicy) error {
 		{"conversation.thread_follow", ch.Conversation.ThreadFollow, ThreadFollowModes},
 		{"conversation.thread_recap", ch.Conversation.ThreadRecap, ThreadRecapModes},
 		{"conversation.reply_shape", ch.Conversation.ReplyShape, ReplyShapes},
-		{"conversation.reply_length", ch.Conversation.ReplyLength, ReplyLengths},
+		{"conversation.reply_length", cmp.Or(ch.Conversation.ReplyLength, ReplyLengths[0]), ReplyLengths},
 		{"conversation.banter", ch.Conversation.Banter, BanterModes},
 		{"conversation.room_style", ch.Conversation.RoomStyle, RoomStyleModes}} {
 		if !slices.Contains(c.choices, c.v) {

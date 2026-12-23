@@ -105,6 +105,9 @@ type IndexReport struct {
 	BatchWaiting []string `json:"batch_waiting_rooms,omitempty"`
 	// Held is the older work an automatic pass left for a person to start, by room (auto.go).
 	Held map[string]HeldWork `json:"held,omitempty"`
+	// WidthMixed says that stored leaf vectors have two sizes: only the more common one is searched until the others are
+	// made again.
+	WidthMixed bool `json:"width_mixed,omitempty"`
 }
 
 // Estimate previews a pass before it spends anything. Costs use the models' prices (config or the
@@ -346,15 +349,19 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 		if stop != "" {
 			rep.StoppedBy = stop
 		}
-		if e.Settings.Summaries && rep.StoppedBy == "" {
+		if (e.Settings.Summaries || opts.Auto != nil) && rep.StoppedBy == "" {
+			// Counted again: the provider may have answered with another vector width, and the summaries follow the leaves.
 			leafDims, err = e.pendingLeafDims()
 			if err != nil {
 				return rep, err
 			}
-			pending, err = e.pendingFor(opts, rooms, space, true, leafDims, olderLeaves)
+			olderLeaves = olderLeaves.afresh()
+			pending, err = e.pendingFor(opts, rooms, space, e.Settings.Summaries, leafDims, olderLeaves)
 			if err != nil {
 				return rep, err
 			}
+		}
+		if e.Settings.Summaries && rep.StoppedBy == "" {
 			s, sv, stop := e.summarize(ctx, pending, b, progress)
 			rep.Summaries, rep.SummaryVectors = s, sv
 			if stop != "" {
@@ -377,6 +384,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			e.messageWidthMu.Unlock()
 			if current := e.messageSpaceAt(dims); current != msgSpace {
 				msgSpace = current
+				olderMessages = olderMessages.afresh()
 				if msgSpace != "" {
 					msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace, olderMessages)
 					if err != nil {
@@ -393,20 +401,25 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			}
 		}
 		rep.SpentUSD = b.spent - paid
+		rep.Held = e.heldWork(olderLeaves, olderMessages)
 	}
-	if !e.Models.EmbedTruncatable && rep.StoppedBy == "" {
+	if !e.Models.EmbedTruncatable {
 		lo, hi, err := e.Store.LeafVectorWidths(space, e.Settings.Recipe.Version())
 		if err != nil {
 			return rep, err
 		}
-		if lo != hi {
+		if rep.WidthMixed = lo != hi; rep.WidthMixed && rep.StoppedBy == "" {
 			rep.StoppedBy = "leaf_width_mixed"
 		}
 	}
-	// A full rebuild costs time and memory in proportion to the whole history. A pass that embedded
-	// nothing and changed no stored leaf (the usual case in a live channel, whose last leaf stays open)
-	// leaves the loaded index exactly as it is, so the rebuild is skipped.
-	if e.Index() == nil || indexChanged(rep) || (e.Settings.MessageVectors && e.Index().MessageSpace != e.MessageSpace()) {
+	// A full rebuild costs time and memory in proportion to the whole history. A pass that embedded nothing and touched
+	// no searchable leaf (often the case in a live channel, whose last leaf stays open and grows) skips it: the loaded
+	// index is still true. Only the messages after a room's last closed leaf reach it later, with the next rebuild.
+	stale, err := e.indexStale(rooms, rep)
+	if err != nil {
+		return rep, err
+	}
+	if stale {
 		reload, err := e.Reload()
 		if err != nil && !errors.Is(err, errRetired) { // retired: the successor engine rebuilds
 			return rep, err
@@ -473,7 +486,7 @@ func (e *Engine) syncRooms(rooms []string, rep *IndexReport, progress Progress) 
 		if tz == nil {
 			tz = e.Settings.NaiveTZ
 		}
-		st, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+		st, err := e.syncLeaves(room, tz)
 		if err != nil {
 			// one room's failure (a dropped connection, a damaged row) must not hold every other room back
 			if rep.FailedRooms == nil {
@@ -487,6 +500,22 @@ func (e *Engine) syncRooms(rooms []string, rep *IndexReport, progress Progress) 
 		progress("sync", i+1, len(rooms))
 	}
 	return readyRooms, nil
+}
+
+// syncRetries are the waits before a room is cut again whose messages changed meanwhile.
+var syncRetries = []time.Duration{50 * time.Millisecond, 150 * time.Millisecond, 400 * time.Millisecond}
+
+// syncLeaves cuts one room, again when somebody spoke there at that moment.
+func (e *Engine) syncLeaves(room string, tz *time.Location) (store.SyncStats, error) {
+	st, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+	for _, wait := range syncRetries {
+		if !errors.Is(err, store.ErrSourceChanged) {
+			break
+		}
+		time.Sleep(wait)
+		st, err = e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+	}
+	return st, err
 }
 
 // reuseLeaves is the free reuse pass: a pending leaf whose text is already embedded in this space on
@@ -552,14 +581,39 @@ func (e *Engine) LeafWidthRepairRooms() ([]string, error) {
 	return e.Store.LeafWidthRepairRooms(e.EmbedSpace(), e.Settings.Recipe.Version(), dims)
 }
 
+// EndedTails are the rooms where a conversation ended and nobody has spoken since (store.EndedTails).
+func (e *Engine) EndedTails() ([]string, error) {
+	return e.Store.EndedTails(e.Settings.Recipe, e.EmbedSpace(), e.Settings.Summaries, e.nowT(), e.Settings.NaiveTZ)
+}
+
+// indexStale reports whether the index has to be built again after a pass over the rooms.
+func (e *Engine) indexStale(rooms []string, rep IndexReport) (bool, error) {
+	ix := e.Index()
+	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() || !e.indexFits() {
+		return true, nil
+	}
+	// Search leaves out a room where something was edited or deleted after the index was built. The resync after the
+	// edit ends that; when it failed, this pass has to.
+	revisions, err := e.Store.RoomEvidenceRevisions(rooms, ix.Recipe)
+	if err != nil {
+		return false, err
+	}
+	for room, revision := range revisions {
+		if revision > ix.RoomRevisions[room] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // indexChanged reports whether a pass changed anything the loaded index holds: new vectors or
-// summaries, or stored leaves re-cut or removed (their old vectors are still in the index).
+// summaries, or searchable leaves re-cut or removed (their old vectors are still in the index).
 func indexChanged(rep IndexReport) bool {
 	if rep.LeafVectors+rep.FromCache+rep.Summaries+rep.SummaryVectors+rep.Adapted+rep.MessageVectors > 0 {
 		return true
 	}
 	for _, st := range rep.Rooms {
-		if st.New+st.Changed+st.Removed > 0 || st.RecipeChanged {
+		if st.Searchable > 0 || st.RecipeChanged {
 			return true
 		}
 	}
@@ -675,6 +729,7 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
 	for _, bt := range batches {
+		sem <- struct{}{} // first the slot: while the loop waits for it, an earlier batch may fail or use up the amount
 		if failed.Load() {
 			break
 		}
@@ -686,7 +741,6 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 			stop = "cancelled"
 			break
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func(bt []store.PendingLeaf) {
 			defer wg.Done()
@@ -760,7 +814,8 @@ func (e *Engine) embedDocs(ctx context.Context, texts []string, fallback float64
 			latency = time.Since(began)
 		}
 		if e.LLM.Configured() && e.Models.Embed != "" && len(texts) > 0 {
-			e.recordCall(ctx, "embed", e.Models.Embed, e.CallProviders.Embed, res.CostUSD, fallback, latency, res.PromptTokens, 0, 0, err)
+			e.recordCall(ctx, CallInfo{Role: "embed", Model: e.Models.Embed, Provider: e.CallProviders.Embed, Latency: latency, PromptTokens: res.PromptTokens},
+				res.CostUSD, fallback, err)
 		}
 		if err == nil {
 			return res, nil
@@ -824,6 +879,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
 	for i, p := range todo {
+		sem <- struct{}{} // first the slot, as in embedLeaves
 		if !b.ok() {
 			stop = "budget"
 			break
@@ -832,7 +888,6 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 			stop = "cancelled"
 			break
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func(i int, p store.PendingLeaf) {
 			defer wg.Done()
@@ -866,8 +921,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 						if err == nil && strings.TrimSpace(res.Content) == "" {
 							logged = emptyReply{res.FinishReason}
 						}
-						e.recordCall(ctx, "summary", e.Models.Summary, e.CallProviders.Summary, res.CostUSD, fallbackSummaryCall, latency,
-							res.PromptTokens, res.CompletionTokens, res.CachedTokens, logged)
+						e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
 					}
 					if err != nil {
 						failed.Store(true)

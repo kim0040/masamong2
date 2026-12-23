@@ -12,7 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/fnv"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,6 +128,11 @@ type Engine struct {
 	// retired is set when a newer engine replaced this one (a config change): a rebuild still running
 	// here must not install an index nobody will ever close.
 	retired atomic.Bool
+	// handover guards the change to the next engine (replace.go): next, builtWith (what the loaded index was built from), and
+	// against it the publishing of an index and the queueing of rooms
+	handover  sync.Mutex
+	next      *Engine
+	builtWith *inputs
 	// stopping is set when the owner shuts down (StopReload): a rebuild stops at its next stage
 	stopping atomic.Bool
 	// adapted is set once stored vectors of a larger dimensionality were moved to this space
@@ -288,57 +294,6 @@ func (e *Engine) LastReused() int { return int(e.lastReused.Load()) }
 // LoadedAt is when the current index was built.
 func (e *Engine) LoadedAt() time.Time { return time.Unix(0, e.loadedAt.Load()) }
 
-// Inherit takes over what the engine built for the previous config revision knew: rooms still
-// waiting for a resync and, while the embedding space is unchanged, its loaded index until the next
-// Reload replaces it. Without it a config change would drop pending resyncs and leave chat turns
-// without memory until a full rebuild finished.
-func (e *Engine) Inherit(old *Engine) {
-	if old == nil {
-		return
-	}
-	e.closers = old.closers
-	if m := old.lastMeasure.Load(); m != nil && e.lastMeasure.Load() == nil {
-		e.lastMeasure.Store(m)
-	}
-	old.dirtyRoom.Range(func(k, v any) bool {
-		e.dirtyRoom.Store(k, v)
-		return true
-	})
-	old.revised.Range(func(k, v any) bool {
-		e.revised.Store(k, v)
-		return true
-	})
-	if ix := old.idx.Load(); ix != nil && old.Settings.Recipe.Version() != e.Settings.Recipe.Version() {
-		for room := range ix.RoomSigs {
-			e.queueRoom(room)
-		}
-	}
-	// an index built without message vectors is not handed to an engine that wants them (or the reverse):
-	// its search config would keep the old setting until the next rebuild
-	if ix := old.idx.Load(); ix != nil && old.EmbedSpace() == e.EmbedSpace() && ix.Recipe == e.Settings.Recipe.Version() &&
-		old.Settings.MessageVectors == e.Settings.MessageVectors && old.MessageSpace() == e.MessageSpace() {
-		e.idx.Store(ix)
-		e.loadedAt.Store(old.loadedAt.Load())
-		e.indexThere()
-	}
-}
-
-// Retire marks the engine as replaced by next (a config change). An index that next did not take over
-// (Inherit shares it while the embedding space is unchanged) is closed once in-flight searches are
-// done, and a rebuild still running here closes its result instead of installing it.
-func (e *Engine) Retire(next *Engine) {
-	if e == nil {
-		return
-	}
-	e.retired.Store(true)
-	// the index stays attached for turns that still hold this engine; it is closed after they finish
-	if ix := e.idx.Load(); ix != nil && (next == nil || next.idx.Load() != ix) {
-		e.closeLater(ix)
-	}
-}
-
-var errRetired = errors.New("memory: engine replaced by a newer configuration")
-
 // closeDelay is how long a replaced index stays open for searches that already hold it.
 var closeDelay = time.Minute
 
@@ -414,6 +369,14 @@ func (e *Engine) loadMessages(rooms []store.RoomStats) ([]corpus.Message, map[st
 		if err != nil {
 			return nil, nil, err
 		}
+		if prev != nil {
+			// most messages of a changed room are as they were: their texts are held once
+			for i, was := range samePlaces(prev.Messages, msgs) {
+				if was >= 0 && prev.Messages[was] == msgs[i] {
+					msgs[i] = prev.Messages[was]
+				}
+			}
+		}
 		// A cold load already has the complete ordered history. Return it directly
 		// instead of making one more full-size copy merely to join changed rooms.
 		if len(changed) == len(rooms) {
@@ -440,20 +403,20 @@ func (e *Engine) loadMessages(rooms []store.RoomStats) ([]corpus.Message, map[st
 	return out, sigs, nil
 }
 
-// leafStamp changes whenever a stored leaf's vectors can: new text, new summary, or a vector added,
-// dropped or re-embedded at another size. Equal stamps let a rebuild reuse the loaded rows.
-func leafStamp(l store.StoredLeaf) uint64 {
-	h := fnv.New64a()
-	fmt.Fprintf(h, "%s\x1f%s\x1f%d\x1f%d", l.BodyHash, l.Summary, l.LeafLen, l.SummaryLen)
-	return h.Sum64()
-}
-
 // EnsureLoaded builds the index if none is loaded. Callers that arrive while a build is running wait
 // for it and reuse the result instead of each rebuilding the whole index.
 func (e *Engine) EnsureLoaded() error {
 	if e.idx.Load() != nil {
 		return nil
 	}
+	err := e.firstLoad()
+	if next := e.successor(); next != nil && errors.Is(err, errRetired) {
+		return next.EnsureLoaded()
+	}
+	return err
+}
+
+func (e *Engine) firstLoad() error {
 	e.reloadMu.Lock()
 	defer e.reloadMu.Unlock()
 	if e.idx.Load() != nil {
@@ -488,11 +451,16 @@ func (e *Engine) AwaitIndex(ctx context.Context, limit time.Duration) *search.In
 	return e.Index()
 }
 
-// Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in.
+// Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in. An engine that was replaced
+// meanwhile has the one in use now rebuilt: what the caller stored must be found there.
 func (e *Engine) Reload() (map[string]int, error) {
 	e.reloadMu.Lock()
-	defer e.reloadMu.Unlock()
-	return e.reload()
+	info, err := e.reload()
+	e.reloadMu.Unlock()
+	if next := e.successor(); next != nil && errors.Is(err, errRetired) {
+		return next.Reload()
+	}
+	return info, err
 }
 
 // LastReload is how long the latest index build took (0 before the first).
@@ -500,17 +468,15 @@ func (e *Engine) LastReload() time.Duration { return time.Duration(e.lastReload.
 
 func (e *Engine) reload() (map[string]int, error) {
 	if e.reloadStopped("start") {
-		return nil, errRetired // its successor rebuilds, or the owner is closing; this build would be thrown away
+		return nil, errRetired // this build would be thrown away
 	}
 	rec := &reloadRecorder{started: time.Now()}
 	info, err := e.reloadSampled(rec)
 	switch {
 	case errors.Is(err, errRetired):
-		e.finishMeasurement(rec, ReloadDiscarded) // stopped between stages
+		e.finishMeasurement(rec, ReloadDiscarded)
 	case err != nil:
 		e.finishMeasurement(rec, ReloadFailed)
-	case len(rec.samples) == 0 || rec.samples[len(rec.samples)-1].Stage != StagePublish:
-		e.finishMeasurement(rec, ReloadDiscarded) // replaced while building: the result was closed, not published
 	default:
 		e.finishMeasurement(rec, ReloadPublished)
 	}
@@ -562,15 +528,16 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	if e.Settings.ResidentRoomsForMeasurement != nil {
 		identityStarted = time.Now()
 	}
-	stored, err := e.Store.LoadLeafMeta(names, space, e.Settings.Recipe.Version())
-	if err != nil {
+	place := newLeafPlacer(msgs, e.idx.Load())
+	var stored []store.LeafMeta // kept only for the measurement, which places the leaves twice
+	take := place.add
+	if e.Settings.ResidentRoomsForMeasurement != nil {
+		take = func(l store.LeafMeta) { stored = append(stored, l) }
+	}
+	if err := e.Store.ScanLeafMeta(names, space, e.Settings.Recipe.Version(), take); err != nil {
 		return nil, err
 	}
-	var out []placedLeaf
-	stale, dims := 0, 0
-	if e.Settings.ResidentRoomsForMeasurement == nil {
-		out, stale, dims = placeLeafMeta(msgs, stored)
-	}
+	out, dims := place.leaves()
 	var identity *search.IdentityInputs
 	identityPrepare, identityRows := 0, 0
 	if e.Settings.ResidentRoomsForMeasurement != nil {
@@ -578,8 +545,12 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		globalPlaced, _, globalDims := placeLeafMeta(globalMsgs, stored)
-		dims = globalDims
+		global := newLeafPlacer(globalMsgs, nil)
+		for _, sl := range stored {
+			global.add(sl)
+		}
+		var globalPlaced []placedLeaf
+		globalPlaced, dims = global.leaves()
 		var eligible []leaves.Leaf
 		for _, p := range globalPlaced {
 			if p.vecLen == 2*dims {
@@ -602,14 +573,14 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 			}
 		}
 		rooms = resident
-		var residentMeta []store.StoredLeaf
 		for _, sl := range stored {
 			if want[sl.Room] {
-				residentMeta = append(residentMeta, sl)
+				place.add(sl)
 			}
 		}
-		out, stale, _ = placeLeafMeta(msgs, residentMeta)
+		out, _ = place.leaves()
 	}
+	stale := place.stale
 	if dims > 0 && !e.Models.EmbedTruncatable {
 		// Share the uniform-width resolver with messages. While mixed, leaf search retains
 		// its historical first-Start width and messages wait for leaf repair.
@@ -793,6 +764,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
+	ix.Warm()
 	rec.sample(StageBuild)
 	if e.reloadStopped("build") {
 		ix.Close() // in-memory databases: closed, not dropped
@@ -803,7 +775,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 		info["identity_prepare_us"], info["identity_input_rows"] = identityPrepare, identityRows
 	}
 	if e.Settings.MessageVectors {
-		loaded, err := e.loadMessageVectors(names, lv, e.idx.Load())
+		loaded, err := e.loadMessageVectors(names, lv, msgs, place.at, e.idx.Load())
 		if err == nil && loaded.matrix.Rows() > 0 {
 			err = ix.SetMessageVectors(loaded.matrix, loaded.rowOf, loaded.leafOf)
 		}
@@ -823,18 +795,12 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	for _, r := range rooms {
 		ix.RoomRevisions[r.Room.Room] = r.Revision
 	}
-	if e.reloadStopped("publish") {
-		// replaced while building (the successor has its own index) or the owner is closing. Each index
-		// holds in-memory SQLite databases (a goroutine and memory each), so an unused one is closed.
+	if !e.publish(ix) {
+		// each index holds in-memory SQLite databases (a goroutine and memory each), so an unused one is closed
 		ix.Close()
-		return info, nil
+		return nil, errRetired
 	}
 	rec.sample(StagePublish)
-	if old := e.idx.Swap(ix); old != nil {
-		e.closeLater(old)
-	}
-	e.loadedAt.Store(time.Now().UnixNano())
-	e.indexThere()
 	return info, nil
 }
 
@@ -878,7 +844,8 @@ func (e *Engine) hedgedEmbed(ctx context.Context, input string) ([]float32, erro
 			latency = time.Since(began)
 		}
 		if called {
-			e.recordCall(ctx, "embed", e.Models.Embed, e.CallProviders.Embed, r.CostUSD, 0.00001, latency, r.PromptTokens, 0, 0, err)
+			e.recordCall(ctx, CallInfo{Role: "embed", Model: e.Models.Embed, Provider: e.CallProviders.Embed, Latency: latency, PromptTokens: r.PromptTokens},
+				r.CostUSD, 0.00001, err)
 		}
 		if err == nil {
 			e.spend("embed", r.CostUSD, 0.00001)
@@ -988,9 +955,8 @@ func (r reranker) Rerank(ctx context.Context, q string, docs []string, topN int)
 		if latency <= 0 {
 			latency = time.Since(began)
 		}
-		eCost := res.CostUSD
-		tokens := res.TotalTokens
-		r.e.recordCall(ctx, "rerank", r.e.Models.Rerank, r.e.CallProviders.Rerank, eCost, 0.0005, latency, tokens, 0, 0, err)
+		r.e.recordCall(ctx, CallInfo{Role: "rerank", Model: r.e.Models.Rerank, Provider: r.e.CallProviders.Rerank, Latency: latency, PromptTokens: res.TotalTokens},
+			res.CostUSD, 0.0005, err)
 	}
 	if err != nil {
 		if res.CostUSD != nil {
@@ -1355,14 +1321,8 @@ func (e *Engine) DeleteObservations(ctx context.Context, ids []string, at time.T
 
 func (e *Engine) revisedChanged(revs []store.Revision) {
 	rooms := map[string]bool{}
+	e.noteRevised(revs)
 	for _, r := range revs {
-		// Callbacks can arrive out of order after their writer commits.
-		for {
-			old, loaded := e.revised.LoadOrStore(r.Room, r.RoomRevision)
-			if !loaded || old.(int64) >= r.RoomRevision || e.revised.CompareAndSwap(r.Room, old, r.RoomRevision) {
-				break
-			}
-		}
 		rooms[r.Room] = true
 	}
 	names := make([]string, 0, len(rooms))
@@ -1377,49 +1337,115 @@ func (e *Engine) revisedChanged(revs []store.Revision) {
 	}
 }
 
-// Resync re-cuts the rooms' leaves from their stored messages and rebuilds the loaded index, without
+// noteRevised remembers the changed rooms for the searches of this engine and of the one that replaced it.
+func (e *Engine) noteRevised(revs []store.Revision) {
+	e.handover.Lock()
+	next := e.next
+	for _, r := range revs {
+		// callbacks can arrive out of order after their writer commits
+		if was, ok := e.revised.Load(r.Room); !ok || was.(int64) < r.RoomRevision {
+			e.revised.Store(r.Room, r.RoomRevision)
+		}
+	}
+	e.handover.Unlock()
+	if next != nil {
+		next.noteRevised(revs)
+	}
+}
+
+// ResyncError names the rooms a Resync could not bring up to date. The others are.
+type ResyncError struct {
+	Rooms []string
+	Err   error
+}
+
+func (e *ResyncError) Error() string {
+	return fmt.Sprintf("%d room(s) could not be resynced: %v", len(e.Rooms), e.Err)
+}
+func (e *ResyncError) Unwrap() error { return e.Err }
+
+// Resync re-cuts the rooms' leaves from their stored messages and brings the loaded index up to date, without
 // any model call: a leaf whose text changed loses its vectors (the next index pass embeds it again) and
-// leaves the index until then. It is how an edit or deletion reaches search.
+// leaves the index until then. It is how an edit or deletion reaches search. A room that cannot be re-cut holds back
+// no other, and search shows it again as well: the edit itself took the text and the vector of the leaf it touched, so
+// only that leaf is missing until the room is cut.
 func (e *Engine) Resync(rooms []string) error {
+	err := e.resync(rooms)
+	if !errors.Is(err, errRetired) {
+		return err
+	}
+	if next := e.successor(); next != nil {
+		return next.Resync(rooms)
+	}
+	return nil // the owner is closing
+}
+
+func (e *Engine) resync(rooms []string) error {
+	var rep IndexReport
 	e.indexMu.Lock()
 	if e.retired.Load() {
 		e.indexMu.Unlock()
-		return nil
+		return errRetired
 	}
-	for _, room := range rooms {
-		if _, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), e.Settings.NaiveTZ); err != nil {
-			e.MarkDirty(rooms...)
-			e.indexMu.Unlock()
+	_, err := e.syncRooms(rooms, &rep, func(string, int, int) {})
+	e.indexMu.Unlock()
+	if errors.Is(err, errRetired) {
+		return err
+	}
+	if e.Index() != nil {
+		stale, err := e.indexStale(rooms, rep)
+		if err == nil && stale {
+			_, err = e.Reload()
+		}
+		if errors.Is(err, errRetired) {
 			return err
 		}
+		if err != nil {
+			e.MarkDirty(rooms...)
+			return &ResyncError{Rooms: rooms, Err: err}
+		}
 	}
-	e.indexMu.Unlock()
-	if e.Index() == nil {
-		return nil
+	if len(rep.FailedRooms) > 0 {
+		failed := slices.Sorted(maps.Keys(rep.FailedRooms))
+		e.MarkDirty(failed...)
+		return &ResyncError{Rooms: failed, Err: errors.New(rep.FailedRooms[failed[0]])}
 	}
-	_, err := e.Reload()
-	if errors.Is(err, errRetired) {
-		return nil
-	}
-	return err
+	return nil
 }
 
 // MarkDirty queues rooms for the next resync again (a pass that failed or stopped early, or rooms a
 // previous process left waiting). It does not call OnDirty: the caller owns that bookkeeping.
 func (e *Engine) MarkDirty(rooms ...string) {
 	for _, r := range rooms {
-		e.dirtyRoom.Store(r, true)
+		e.queue(r)
 	}
 }
 
 func (e *Engine) queueRoom(room string) {
-	if _, queued := e.dirtyRoom.LoadOrStore(room, true); !queued && e.OnDirty != nil {
+	if e.queue(room) && e.OnDirty != nil {
 		e.OnDirty(room)
 	}
 }
 
+// queue puts a room on the list of the engine in use, and says whether it was not there yet.
+func (e *Engine) queue(room string) bool {
+	e.handover.Lock()
+	next, queued := e.next, true
+	if next == nil {
+		_, queued = e.dirtyRoom.LoadOrStore(room, true)
+	}
+	e.handover.Unlock()
+	if next != nil {
+		return next.queue(room)
+	}
+	return !queued
+}
+
 // QueuedRooms lists rooms waiting for a resync without taking them.
 func (e *Engine) QueuedRooms() []string {
+	if next := e.successor(); next != nil {
+		return next.QueuedRooms()
+	}
 	var out []string
 	e.dirtyRoom.Range(func(k, _ any) bool {
 		out = append(out, k.(string))
@@ -1462,43 +1488,4 @@ func setOf(ids []string) search.Set {
 		out[id] = struct{}{}
 	}
 	return out
-}
-
-type placedLeaf struct {
-	l             leaves.Leaf
-	sum           string
-	vecLen, svLen int
-	stamp         uint64
-}
-
-// placeLeafMeta is the shared eligibility/ordering path. Dimensions must be
-// selected before any resident-room filter, from the first globally placed row.
-func placeLeafMeta(msgs []corpus.Message, stored []store.StoredLeaf) ([]placedLeaf, int, int) {
-	pos := make(map[string]int, len(msgs))
-	for i, m := range msgs {
-		pos[m.ObservationID] = i
-	}
-	var out []placedLeaf
-	stale := 0
-	for _, sl := range stored {
-		if len(sl.ObservationIDs) == 0 {
-			stale++
-			continue
-		}
-		start, ok := pos[sl.ObservationIDs[0]]
-		end := start + len(sl.ObservationIDs)
-		if !ok || end > len(msgs) || msgs[end-1].ObservationID != sl.ObservationIDs[len(sl.ObservationIDs)-1] {
-			stale++ // messages were inserted inside the leaf since it was cut; a resync fixes it
-			continue
-		}
-		out = append(out, placedLeaf{l: leaves.Leaf{DocID: sl.LeafID, Kind: "leaf", Start: start, End: end, Body: sl.Body, Room: sl.Room,
-			ObservationIDs: sl.ObservationIDs, Speakers: sl.Speakers, N: len(sl.ObservationIDs)}, sum: sl.Summary,
-			vecLen: sl.LeafLen, svLen: sl.SummaryLen, stamp: leafStamp(sl)})
-	}
-	sort.Slice(out, func(a, b int) bool { return out[a].l.Start < out[b].l.Start })
-	dims := 0
-	if len(out) > 0 {
-		dims = out[0].vecLen / 2
-	}
-	return out, stale, dims
 }

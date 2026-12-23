@@ -17,7 +17,7 @@ func TestBatchPrepareOnARetiredEngineRefuses(t *testing.T) {
 	e, _ := newEngine(t, false)
 	seedBatchRoom(t, e, batchRoom, 16, 0)
 	e.EmbedBatcher = newFakeBatch(openai.BatchEmbed)
-	e.Retire(nil)
+	retire(e)
 	plan, rep, err := e.PrepareBatch(context.Background(), batchRoom, BatchOptions{}, nil)
 	if !errors.Is(err, errRetired) || plan.Generation != "" || rep.Mode != "batch" || rep.Pending != 0 {
 		t.Fatalf("%v %+v %+v", err, plan, rep)

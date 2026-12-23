@@ -39,6 +39,14 @@ const (
 	// raises it.
 	sqliteDefaultCacheKiB = 2000
 	largeCacheKiB         = 32768
+
+	// bulkIndexKiB is how much of the word index is gathered in memory before it is written out, while a whole
+	// index is filled (lexical.Index). FTS5 gathers 1 MiB by default, writes many small pieces of a long history
+	// that way and merges them over and over. At 32 MiB filling takes a third less time (measured with a real
+	// history of 79,000 pieces of conversation and their summaries: 4.6 s became 3.1 s), and more brings nothing.
+	// It costs about 30 MB for these seconds.
+	bulkIndexKiB = 32 << 10
+	bulkIndexMem = uint64(2) << 30
 )
 
 // Profile is the tier and the limits that follow from it. MemoryBytes is 0 when
@@ -51,6 +59,7 @@ type Profile struct {
 	Source             string
 	ReaderConns        int
 	SQLiteCacheKiB     int
+	BulkIndexKiB       int // see bulkIndexKiB; 0 leaves FTS5's default
 	DecodeSlots        int
 	FortuneGenerations int
 	PendingRecountGap  time.Duration
@@ -175,6 +184,7 @@ func profileFor(tier string, cpus int, memory uint64, source string) Profile {
 		// recount use idle cores without turning the recount into a busy loop.
 		p.ReaderConns = largeReaders(cpus)
 		p.SQLiteCacheKiB = largeCacheKiB
+		p.BulkIndexKiB = bulkIndexKiB
 		p.DecodeSlots = 2
 		p.FortuneGenerations = 4
 		p.PendingRecountGap = 20 * time.Second
@@ -185,6 +195,9 @@ func profileFor(tier string, cpus int, memory uint64, source string) Profile {
 		p.Tier = TierMedium
 		p.ReaderConns = 4
 		p.SQLiteCacheKiB = sqliteDefaultCacheKiB
+		if memory >= bulkIndexMem {
+			p.BulkIndexKiB = bulkIndexKiB
+		}
 		p.DecodeSlots = 1
 		p.FortuneGenerations = 2
 		p.PendingRecountGap = time.Minute

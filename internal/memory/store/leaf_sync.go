@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -258,10 +259,10 @@ func leafSyncExistingQuery(room, recipe string, plan leafSyncPlan) (string, []an
 		// Leaf IDs already incorporate room and recipe. Query only those global
 		// primary keys: adding room/recipe predicates can make SQLite choose its
 		// room/recipe index and scan the entire room to return the same two rows.
-		return `SELECT leaf_id,body_hash FROM memory_leaves WHERE leaf_id IN (` +
+		return `SELECT leaf_id,body_hash,leaf_vec IS NOT NULL FROM memory_leaves WHERE leaf_id IN (` +
 			strings.TrimSuffix(strings.Repeat("?,", len(plan.tailIDs)), ",") + `)`, toAny(plan.tailIDs)
 	}
-	return `SELECT leaf_id,body_hash FROM memory_leaves WHERE room=? AND recipe=?`, []any{room, recipe}
+	return `SELECT leaf_id,body_hash,leaf_vec IS NOT NULL FROM memory_leaves WHERE room=? AND recipe=?`, []any{room, recipe}
 }
 
 func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, plan leafSyncPlan) error {
@@ -271,7 +272,7 @@ func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, p
 		return err
 	}
 	if revision != snapshot.revision || recipe != snapshot.recipe {
-		return errors.New("memory source changed during leaf sync; retry")
+		return ErrSourceChanged
 	}
 	if !s.leafSyncEnabled {
 		return nil
@@ -284,7 +285,7 @@ func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, p
 		if n, err := res.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return errors.New("memory leaf checkpoint changed during sync; retry")
+			return fmt.Errorf("checkpoint: %w", ErrSourceChanged)
 		}
 		return nil
 	}
@@ -321,16 +322,23 @@ func LeafID(recipe, room, firstObservation string) string {
 	return "lf_" + hex.EncodeToString(sum[:])[:32]
 }
 
+// ErrSourceChanged is a sync that found the room's messages changed while it cut them: somebody is speaking there.
+// Nothing is wrong; the sync starts again.
+var ErrSourceChanged = errors.New("memory source changed during leaf sync; retry")
+
 // SyncStats reports one room's leaf synchronization.
 type SyncStats struct {
-	Room          string `json:"room"`
-	Leaves        int    `json:"leaves"`
-	New           int    `json:"new"`
-	Changed       int    `json:"changed"`
-	Removed       int    `json:"removed"`
-	Closed        int    `json:"closed"`
-	Messages      int    `json:"messages"`
-	RecipeChanged bool   `json:"recipe_changed,omitempty"`
+	Room    string `json:"room"`
+	Leaves  int    `json:"leaves"`
+	New     int    `json:"new"`
+	Changed int    `json:"changed"`
+	Removed int    `json:"removed"`
+	Closed  int    `json:"closed"`
+	// Searchable counts the leaves with a vector that changed, moved or vanished: what an index loaded before holds of
+	// them is no longer true. New and changed leaves without a vector are in no index.
+	Searchable    int  `json:"searchable,omitempty"`
+	Messages      int  `json:"messages"`
+	RecipeChanged bool `json:"recipe_changed,omitempty"`
 }
 
 // SyncLeaves recuts a room's leaves with the recipe and reconciles them with stored rows: new leaves
@@ -392,7 +400,11 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		expected = []leafRoomState{snapshot}
 	}
 	cut := leaves.SlicePerRoom(msgs, r, 1<<31-1, "leaf")
-	existing := map[string]string{} // leaf_id → body_hash
+	type stored struct {
+		hash   string // of the body
+		vector bool
+	}
+	existing := map[string]stored{} // by leaf_id
 	// Only the checkpoint's suffix participates in incremental reconciliation.
 	q, args := leafSyncExistingQuery(room, r.Version(), plan)
 	rows, err := s.DB.Reader().Query(q, args...)
@@ -400,12 +412,13 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		return st, err
 	}
 	for rows.Next() {
-		var id, h string
-		if err := rows.Scan(&id, &h); err != nil {
+		var id string
+		var l stored
+		if err := rows.Scan(&id, &l.hash, &l.vector); err != nil {
 			rows.Close()
 			return st, err
 		}
-		existing[id] = h
+		existing[id] = l
 	}
 	err = rows.Err()
 	rows.Close()
@@ -430,7 +443,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 						return err
 					}
 					if deleted != "" || strings.TrimSpace(text) != m.Content || label != m.ActorLabel || at != m.ParsedTime {
-						return errors.New("memory source changed during leaf sync; retry")
+						return ErrSourceChanged
 					}
 				}
 				id := LeafID(r.Version(), room, l.ObservationIDs[0])
@@ -455,8 +468,9 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 						id, room, r.Version(), l.ObservationIDs[0], string(ids), l.N, l.Body, h, string(sp), last.ParsedTime, b2i(closed), "", s.now()); err != nil {
 						return err
 					}
-				case old != h:
+				case old.hash != h:
 					st.Changed++
+					st.Searchable += b2i(old.vector)
 					if _, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?, n=?, body=?, body_hash=?, speakers=?, end_time=?, closed=?,
 						summary='', leaf_vec=NULL, summary_vec=NULL, updated_at=? WHERE leaf_id=?`,
 						string(ids), l.N, l.Body, h, string(sp), last.ParsedTime, b2i(closed), s.now(), id); err != nil {
@@ -466,11 +480,19 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 					// Equal rendered text need not mean equal provenance (identical
 					// messages can replace each other). Refresh membership and time
 					// without discarding vectors whose embedding text is unchanged.
-					if _, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?,n=?,speakers=?,end_time=?,closed=? WHERE leaf_id=?
+					res, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?,n=?,speakers=?,end_time=?,closed=? WHERE leaf_id=?
 						AND (observation_ids<>? OR n<>? OR speakers<>? OR end_time<>? OR closed<>?)`,
 						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed), id,
-						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed)); err != nil {
+						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed))
+					if err != nil {
 						return err
+					}
+					if old.vector {
+						moved, err := res.RowsAffected()
+						if err != nil {
+							return err
+						}
+						st.Searchable += int(moved)
 					}
 				}
 			}
@@ -481,9 +503,10 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		}
 	}
 	var gone []string
-	for id := range existing {
+	for id, l := range existing {
 		if !keep[id] {
 			gone = append(gone, id)
+			st.Searchable += b2i(l.vector)
 		}
 	}
 	for lo := 0; lo < len(gone); lo += syncBatch {
@@ -510,7 +533,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 			return err
 		}
 		if revision != expected[0].revision || active != expected[0].recipe {
-			return errors.New("memory source changed during leaf sync; retry")
+			return ErrSourceChanged
 		}
 		if _, err := tx.Exec(`UPDATE memory_rooms SET pending_sync=0 WHERE room=?`, room); err != nil {
 			return err
@@ -526,7 +549,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		if n, err := res.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return errors.New("memory source changed during leaf sync; retry")
+			return ErrSourceChanged
 		}
 		// WHY publish the checkpoint last: the recipe guard must see valid=0
 		// throughout our own activation, just as it does throughout leaf writes.
@@ -534,6 +557,84 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 	})
 	st.Leaves = plan.prefixLeaves + len(cut)
 	return st, err
+}
+
+// EndedTails returns the rooms whose last leaf is still open although its conversation has ended: nobody has spoken
+// there for the recipe's gap. A sync closes it, but only a new message asks for one. Two kinds of rooms are left out:
+//   - the leaf is shorter than the recipe's minimum. The next message still joins it, so it would be paid for twice;
+//   - the leaf before it is not finished for the space. The room's history was never prepared, or waits for a person,
+//     and going quiet is no reason to start on it.
+func (s *Store) EndedTails(r leaves.Recipe, space string, withSummaries bool, nowT time.Time, naiveTZ *time.Location) ([]string, error) {
+	if r.Split != leaves.SplitTimeGap {
+		return nil, nil
+	}
+	rows, err := s.DB.Reader().Query(`SELECT room,naive_timezone FROM memory_rooms WHERE active_recipe=? AND pending_sync=0 ORDER BY room`, r.Version())
+	if err != nil {
+		return nil, err
+	}
+	zones, rooms := map[string]string{}, []string{}
+	for rows.Next() {
+		var room, zone string
+		if err := rows.Scan(&room, &zone); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rooms, zones[room] = append(rooms, room), zone
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	var ended []string
+	for _, room := range rooms {
+		n, end, err := s.openTail(room, r.Version(), space, withSummaries)
+		if err != nil {
+			return nil, err
+		}
+		if n < max(1, r.MinSize) {
+			continue
+		}
+		tz := naiveTZ
+		if zone := zones[room]; zone != "" {
+			if loc, err := time.LoadLocation(zone); err == nil {
+				tz = loc
+			}
+		}
+		if idleFor(end, nowT, tz) >= time.Duration(r.GapMinutes*float64(time.Minute)) {
+			ended = append(ended, room)
+		}
+	}
+	return ended, nil
+}
+
+// openTail is the size and the end of the room's open last leaf; n is 0 when there is none, or when the closed leaf
+// before it is not finished. It reads the room's newest leaves only (another recipe's lie between them).
+func (s *Store) openTail(room, recipe, space string, withSummaries bool) (n int, end string, err error) {
+	rows, err := s.DB.Reader().Query(`SELECT recipe,closed,n,end_time,leaf_vec IS NOT NULL AND embed_space=?,summary_vec IS NOT NULL
+		FROM memory_leaves WHERE room=? ORDER BY end_time DESC LIMIT 16`, space, room)
+	if err != nil {
+		return 0, "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var of, at string
+		var size int
+		var closed, vector, summary bool
+		if err := rows.Scan(&of, &closed, &size, &at, &vector, &summary); err != nil {
+			return 0, "", err
+		}
+		switch {
+		case of != recipe:
+		case !closed:
+			n, end = size, at
+		case !vector || withSummaries && !summary:
+			return 0, "", nil
+		default:
+			return n, end, nil
+		}
+	}
+	return n, end, rows.Err()
 }
 
 // syncBatch is how many leaf writes SyncLeaves commits per transaction.

@@ -2,28 +2,15 @@ package store
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 )
 
-// StoredLeaf is one persisted leaf.
+// StoredLeaf is a leaf with its vectors (ScanLeafVectorBatches).
 type StoredLeaf struct {
-	LeafID         string
-	Room           string
-	ObservationIDs []string
-	Body           string
-	BodyHash       string
-	Speakers       []string
-	EndTime        string
-	Closed         bool
-	Summary        string
-	EmbedSpace     string
-	LeafVec        []byte
-	SummaryVec     []byte
-	// LeafLen and SummaryLen are the vectors' sizes in bytes (LoadLeafMeta leaves the vectors out)
-	LeafLen, SummaryLen int
+	LeafID              string
+	LeafVec, SummaryVec []byte
 }
 
 // PendingLeaf is a closed leaf still missing a summary and/or vectors.
@@ -284,82 +271,44 @@ func (s *Store) saveSummaryTx(tx *sql.Tx, id, summary string, vec []byte, expect
 	return true, nil
 }
 
-// LoadLeaves returns every leaf of the rooms that has a vector in the space (the searchable set).
-func (s *Store) LoadLeaves(rooms []string, space string, recipe ...string) ([]StoredLeaf, error) {
-	if len(rooms) == 0 {
-		return nil, nil
-	}
-	ph := strings.TrimSuffix(strings.Repeat("?,", len(rooms)), ",")
-	args := []any{space}
-	for _, r := range rooms {
-		args = append(args, r)
-	}
-	filter := activeLeaves
-	if len(recipe) > 0 {
-		filter += ` AND recipe=?`
-		args = append(args, recipe[0])
-	}
-	rows, err := s.DB.Reader().Query(`SELECT leaf_id, room, observation_ids, body, body_hash, speakers, end_time, closed, summary, embed_space, leaf_vec, summary_vec
-		FROM memory_leaves WHERE leaf_vec IS NOT NULL AND embed_space=? AND room IN (`+ph+`) AND `+filter, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []StoredLeaf
-	for rows.Next() {
-		var l StoredLeaf
-		var ids, sp string
-		var closed int
-		if err := rows.Scan(&l.LeafID, &l.Room, &ids, &l.Body, &l.BodyHash, &sp, &l.EndTime, &closed, &l.Summary, &l.EmbedSpace, &l.LeafVec, &l.SummaryVec); err != nil {
-			return nil, err
-		}
-		l.Closed = closed == 1
-		_ = json.Unmarshal([]byte(ids), &l.ObservationIDs)
-		_ = json.Unmarshal([]byte(sp), &l.Speakers)
-		out = append(out, l)
-	}
-	return out, rows.Err()
+// LeafMeta is a searchable leaf without its vectors. The two lists are JSON as stored: an index is built from every leaf
+// of a history, and nearly all of the lists say what it knows already.
+type LeafMeta struct {
+	LeafID, Room, Body, BodyHash, Summary string
+	First                                 string // the first of its messages
+	N                                     int
+	ObservationIDs, Speakers              string
+	LeafLen, SummaryLen                   int // the vectors' sizes in bytes
 }
 
-// LoadLeafMeta is LoadLeaves without the vectors: rebuilding the index fetches only the vectors it
-// does not already hold (LeafVectors), instead of reading every vector of the history again, which
-// over a network (TiDB) is hundreds of MB per rebuild for a long history.
-func (s *Store) LoadLeafMeta(rooms []string, space string, recipe ...string) ([]StoredLeaf, error) {
+// ScanLeafMeta reads every leaf of the rooms that has a vector in the space (the searchable set) without the vectors:
+// rebuilding the index fetches only those it does not already hold (LeafVectors), instead of reading every vector of
+// the history again, which over a network (TiDB) is hundreds of MB per rebuild for a long history.
+func (s *Store) ScanLeafMeta(rooms []string, space, recipe string, fn func(LeafMeta)) error {
 	if len(rooms) == 0 {
-		return nil, nil
+		return nil
 	}
 	ph := strings.TrimSuffix(strings.Repeat("?,", len(rooms)), ",")
 	args := []any{space}
 	for _, r := range rooms {
 		args = append(args, r)
 	}
-	filter := activeLeaves
-	if len(recipe) > 0 {
-		filter += ` AND recipe=?`
-		args = append(args, recipe[0])
-	}
-	rows, err := s.DB.Reader().Query(`SELECT leaf_id, room, observation_ids, body, body_hash, speakers, end_time, closed, summary, embed_space,
+	rows, err := s.DB.Reader().Query(`SELECT leaf_id, room, first_observation_id, n, observation_ids, body, body_hash, speakers, summary,
 		length(leaf_vec), COALESCE(length(summary_vec), 0)
-		FROM memory_leaves WHERE leaf_vec IS NOT NULL AND embed_space=? AND room IN (`+ph+`) AND `+filter, args...)
+		FROM memory_leaves WHERE leaf_vec IS NOT NULL AND embed_space=? AND room IN (`+ph+`) AND `+activeLeaves+` AND recipe=?`, append(args, recipe)...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	var out []StoredLeaf
 	for rows.Next() {
-		var l StoredLeaf
-		var ids, sp string
-		var closed int
-		if err := rows.Scan(&l.LeafID, &l.Room, &ids, &l.Body, &l.BodyHash, &sp, &l.EndTime, &closed, &l.Summary, &l.EmbedSpace,
+		var l LeafMeta
+		if err := rows.Scan(&l.LeafID, &l.Room, &l.First, &l.N, &l.ObservationIDs, &l.Body, &l.BodyHash, &l.Speakers, &l.Summary,
 			&l.LeafLen, &l.SummaryLen); err != nil {
-			return nil, err
+			return err
 		}
-		l.Closed = closed == 1
-		_ = json.Unmarshal([]byte(ids), &l.ObservationIDs)
-		_ = json.Unmarshal([]byte(sp), &l.Speakers)
-		out = append(out, l)
+		fn(l)
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // LeafVectors returns the leaf and summary vectors of the given leaves, keyed by leaf ID.

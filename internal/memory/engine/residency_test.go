@@ -102,7 +102,7 @@ func TestRetiredEngineKeepsPreviousMeasurementAndDiscardsRace(t *testing.T) {
 	}
 }
 
-func TestInheritCarriesTheLastMeasurement(t *testing.T) {
+func TestReplaceCarriesTheLastMeasurement(t *testing.T) {
 	old, _ := newEngine(t, false)
 	t.Cleanup(old.Close)
 	old.Models.EmbedDims = 16
@@ -115,9 +115,9 @@ func TestInheritCarriesTheLastMeasurement(t *testing.T) {
 	if _, ok := next.ResidencyMeasurement(); ok {
 		t.Fatal("a new engine starts with a measurement")
 	}
-	next.Inherit(old)
+	next.Replace(old)
 	if m, ok := next.ResidencyMeasurement(); !ok || m.Outcome != ReloadPublished {
-		t.Fatalf("inherit: %+v ok=%v", m, ok)
+		t.Fatalf("%+v ok=%v", m, ok)
 	}
 }
 

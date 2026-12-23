@@ -141,6 +141,7 @@ type Service struct {
 	embedWidthAliases embedWidthAliasCache
 	// indexQueueMu orders reads and writes of the recorded index queue (indexQueueKey)
 	indexQueueMu sync.Mutex
+	autoSpent    autoSpends   // what the background index passes paid lately (index_guard.go)
 	turns        turnGate     // chat turn concurrency (turns.go)
 	delivering   sync.Map     // active turn ID -> *atomic.Bool: a post registration failed
 	imgq         imageQueue   // pictures asked for in chat, drawn in the background (imagequeue.go)

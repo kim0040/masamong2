@@ -187,8 +187,7 @@ func TestRecipeChangeDoesNotInheritAnObsoleteIndex(t *testing.T) {
 	s := e.Settings
 	s.Recipe = leaves.Recipe{Size: 8, Split: leaves.SplitFixed, WithPrefix: true}
 	next := New(e.Store, e.LLM, e.Models, s)
-	next.Inherit(e)
-	e.Retire(next)
+	next.Replace(e)
 	defer next.Close()
 	if next.Index() != nil {
 		t.Fatal("successor inherited an index with the previous recipe")

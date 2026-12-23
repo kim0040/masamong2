@@ -172,7 +172,7 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "scope required: --channel_id (and --guild_id) or --rooms", nil)
 		}
 		if eng.Index() == nil {
-			if _, err := eng.Reload(); err != nil {
+			if err := eng.EnsureLoaded(); err != nil {
 				return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 			}
 		}
@@ -249,7 +249,13 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		if !opts.DryRun {
-			s.recountHeldWork(ctx, opts.Rooms...)
+			ran := opts.Rooms
+			if len(ran) == 0 { // every room
+				for _, st := range rep.Rooms {
+					ran = append(ran, st.Room)
+				}
+			}
+			s.recountHeldWork(ctx, ctx.Err() == nil, ran...)
 		}
 		out := map[string]any{"report": rep}
 		if len(rep.BatchWaiting) > 0 {

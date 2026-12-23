@@ -75,10 +75,7 @@ func footprintFixture(t testing.TB, rooms, perRoom, dims int) *Index {
 	if err := ix.SetMessageVectors(msgM, rowOf, leafOf); err != nil {
 		t.Fatal(err)
 	}
-	ix.MessageRows = map[string]MessageVectorRow{}
-	for _, m := range msgs[:min(len(msgs), msgM.Rows())] {
-		ix.MessageRows[m.ObservationID] = MessageVectorRow{TextHash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Label: "label", UpdatedAt: "2025-01-01T00:00:00Z", Format: 1, Bytes: dims}
-	}
+	ix.MessageRows = MessageRows{Row: make([]int32, len(msgs)), Stamp: make([]uint64, len(msgs))}
 	t.Cleanup(ix.Close)
 	return ix
 }

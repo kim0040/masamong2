@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	_ "modernc.org/sqlite"
+
+	"masamong/internal/hostprofile"
 )
 
 // Hit is one ranked document. Score is FTS5's bm25(): negative, smaller is better.
@@ -69,10 +71,23 @@ type Doc struct {
 	Text string
 }
 
-// AddMany indexes documents in one transaction, in order (insertion order = FTS5 rowid order).
+// bulkDocs is from how many documents on it pays to gather more of the index in memory (AddMany).
+const bulkDocs = 2000
+
+// defaultHash is how many bytes FTS5 gathers before it writes a piece of the index out.
+const defaultHash = 1 << 20
+
+// AddMany indexes documents in one transaction, in order (insertion order = FTS5 rowid order). How much is
+// gathered before it is written out changes the time this takes, never a score or the order of the hits.
 func (ix *Index) AddMany(docs []Doc) error {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
+	if kib := hostprofile.Current().BulkIndexKiB; kib > 0 && len(docs) >= bulkDocs {
+		if err := ix.gather(kib << 10); err != nil {
+			return err
+		}
+		defer func() { _ = ix.gather(defaultHash) }() // the commit wrote everything out; what is added later is little
+	}
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -95,6 +110,12 @@ func (ix *Index) AddMany(docs []Doc) error {
 		ix.ids = append(ix.ids, d.ID)
 	}
 	return nil
+}
+
+// gather sets how many bytes FTS5 gathers in memory before it writes a piece of the index out.
+func (ix *Index) gather(bytes int) error {
+	_, err := ix.db.Exec(`INSERT INTO docs(docs, rank) VALUES('hashsize', ?)`, bytes)
+	return err
 }
 
 // Add indexes one document.
