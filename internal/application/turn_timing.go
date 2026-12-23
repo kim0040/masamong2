@@ -93,6 +93,19 @@ func addTurnSpans(body map[string]any, res chat.Result) {
 	}
 }
 
+// noteHold adds how long the connector collected the message before the turn: from the newest message on ("hold"), and
+// from the first one when there were several ("hold_first"). latency_ms and first_send count from the turn's start,
+// so what the person waited for the first words is hold and first_send together.
+func noteHold(res *chat.Result, in ChatInput) {
+	if in.Held.Last.IsZero() || in.started.IsZero() {
+		return
+	}
+	noteTurnTiming(res, "hold", int(in.started.Sub(in.Held.Last).Milliseconds()))
+	if in.Held.Messages > 1 {
+		noteTurnTiming(res, "hold_first", int(in.started.Sub(in.Held.First).Milliseconds()))
+	}
+}
+
 // noteTurnTiming adds one of the application's timings to the result; a negative value is "not measured"
 // and a result that never reached the runtime has no timing map.
 func noteTurnTiming(res *chat.Result, key string, ms int) {

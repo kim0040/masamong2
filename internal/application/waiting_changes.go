@@ -39,8 +39,20 @@ func (s *Service) turnRefused(ctx context.Context, in ChatInput) bool {
 	return s.Store != nil && store.LookAtChanges(ctx, s.Store, s.turnReads(in.GuildID, in.ChannelID)) == store.ChangesRefused
 }
 
-// errTurnHeldBack is ErrChatBusy for a turn that a change held back before it did anything. It leaves no record.
+// errTurnHeldBack is ErrChatBusy for a turn that a change held back before it did anything.
 var errTurnHeldBack = errors.New("chat: a changed message is not in the database yet")
+
+// noteHeldBack records a turn that a waiting change held back since started, so the turn log says why somebody got no
+// answer. It keeps no words, and nobody waits for it: the database may be what is busy.
+func (s *Service) noteHeldBack(in ChatInput, started time.Time) {
+	if in.ChannelID == "" {
+		return
+	}
+	t := TurnRecord{ID: newID("turn_"), GuildID: in.GuildID, ChannelID: in.ChannelID, SpeakerID: in.SpeakerID, Outcome: "limited",
+		LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, Fragments: in.Fragments,
+		Body: map[string]any{"message_id": in.MessageID, "held_back": true}}
+	s.ownedGo("held back turn", func(context.Context) { s.recordTurn(t) })
+}
 
 // awaitTurnChanges lets a turn go on once no change waits that touches what it reads. left is what remains of the time
 // the turn may wait for changes in all (store.ChangeWait).

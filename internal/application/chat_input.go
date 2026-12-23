@@ -95,6 +95,8 @@ type ChatInput struct {
 	// a RevisedAt stamped after it keeps the line unmarked. Timings and spans stay on started's wall
 	// time; the two clocks can disagree.
 	clockStart time.Time
+	// Held is how long the connector collected the message before the turn (zero: it did not).
+	Held Held
 	// Fragments are the other messages of a burst answered as one turn, and of a call a picture continues: Message
 	// holds their words. MessageID alone would leave those words behind when one of them is deleted or edited.
 	Fragments []string
@@ -107,6 +109,13 @@ type ChatInput struct {
 	readAsOf int64
 	// flight learns of changes to the messages the turn holds while it runs (turnFlights).
 	flight *turnFlight
+}
+
+// Held says when the messages of a turn came in. A connector waits a moment for the rest of a request that comes in
+// pieces, and that time lies before the turn's own clock.
+type Held struct {
+	First, Last time.Time // the first and the newest message
+	Messages    int
 }
 
 // chatRoute is the model and provider behind one chat role.
@@ -230,6 +239,7 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 	cost := 0.0
 	defer func() { end(cost) }()
 	res, err := r.a.Chat(ctx, openai.ChatRequest{Model: r.model, Messages: om, MaxTokens: maxTokens, Temperature: &t, Effort: effort, Quick: quick})
+	took := time.Since(began) // before anything below waits for the database
 	class := errclass.Of(err)
 	if err == nil && strings.TrimSpace(res.Content) == "" {
 		class = errclass.Empty
@@ -262,7 +272,7 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 		c.s.noteProvider(served.provider, err)
 	}
 	c.s.noteLLMCall(ctx, llmCall{Role: ledgerRole(ctx, role), Model: served.model, Provider: served.provider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
-		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: time.Since(began), CostUSD: cost, Class: class, Fallback: fallback || res.Fallback})
+		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: took, CostUSD: cost, Class: class, Fallback: fallback || res.Fallback})
 	return chat.Completion{Text: res.Content, CostUSD: cost, FinishReason: res.FinishReason}, err
 }
 

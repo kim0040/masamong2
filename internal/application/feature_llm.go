@@ -79,6 +79,7 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	}
 	began := time.Now()
 	res, err := a.Chat(ctx, openai.ChatRequest{Model: m.Model, Messages: msgs, MaxTokens: maxTokens, Temperature: &t, Effort: effort, Quick: quick, Once: once})
+	took := time.Since(began) // before anything below waits for the database
 	cost := 0.0
 	if res.CostUSD != nil {
 		cost = *res.CostUSD
@@ -96,6 +97,6 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	// the role is the feature (summary, fortune, notice digest), so the ledger shows what the call was for
 	servedProvider, servedModel := servedBy(m.Provider, m.Model, res) // a fallback that answered is named, and flagged
 	s.noteLLMCall(ctx, llmCall{Role: kind, Model: servedModel, Provider: servedProvider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
-		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: time.Since(began), CostUSD: cost, Class: class, Fallback: res.Fallback})
+		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: took, CostUSD: cost, Class: class, Fallback: res.Fallback})
 	return strings.TrimSpace(res.Content), cost, err
 }

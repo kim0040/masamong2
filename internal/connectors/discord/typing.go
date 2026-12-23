@@ -8,6 +8,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"masamong/internal/crash"
 	"masamong/internal/errclass"
 )
 
@@ -50,20 +51,23 @@ func newTypingKeepaliveInterval(session typingSession, channelID string, log *sl
 	return &typingKeepalive{session: session, channelID: channelID, log: log, interval: interval, doneCh: make(chan struct{})}
 }
 
+// start shows the indicator and keeps it up. It returns at once: a call takes as long as Discord does (a rate limit
+// makes it wait), and nothing in a turn depends on it.
 func (k *typingKeepalive) start(ctx context.Context) {
 	k.mu.Lock()
+	defer k.mu.Unlock()
 	if k.done || k.started {
-		k.mu.Unlock()
 		return
 	}
 	k.started = true
-	k.mu.Unlock()
-	if k.send(ctx) {
-		go k.run(ctx)
-	}
+	go k.run(ctx)
 }
 
 func (k *typingKeepalive) run(ctx context.Context) {
+	defer crash.Recover(k.log, "discord typing")
+	if !k.send(ctx) {
+		return
+	}
 	ticker := time.NewTicker(k.interval)
 	defer ticker.Stop()
 	for {

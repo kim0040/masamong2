@@ -52,6 +52,7 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	}
 	defer done()
 	if s.turnRefused(ctx, in) {
+		s.noteHeldBack(in, time.Now())
 		return chat.Result{}, ErrChatBusy
 	}
 	if in.GuildID == "" {
@@ -83,7 +84,8 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	}
 	res, err := s.chatTurn(ctx, in)
 	if errors.Is(err, errTurnHeldBack) {
-		return res, ErrChatBusy // like a refusal above: nothing was read or spent, and the database may be what is busy
+		s.noteHeldBack(in, started) // like a refusal above: nothing was read or spent, and the database may be what is busy
+		return res, ErrChatBusy
 	}
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
 		return res, err
@@ -133,6 +135,9 @@ func chatTurnBody(in ChatInput, res chat.Result, err error, outcome string) map[
 		"context": map[string]any{"observation_ids": uniqueStrings(*in.sourceRefs), "attribution": in.context}}
 	if err != nil && outcome != "reacted" && outcome != "not_addressed" && outcome != "canceled" && outcome != "no_vision" { // decisions, not failures
 		body["error"] = err.Error()
+	}
+	if in.Held.Messages > 1 {
+		body["held_messages"] = in.Held.Messages // answered as one
 	}
 	if len(res.Skipped) > 0 {
 		body["skipped"] = res.Skipped // steps the per-turn limits held back (chat.Guard)
@@ -248,13 +253,14 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if in.vision != nil {
 		s.notePartialVision(&in, in.vision)
 	}
-	s.decideThreadOffer(in, t.pol, res, in.context)
+	noteOffer := s.decideThreadOffer(in, t.pol, res, in.context)
 	var d turnDelivery
 	if in.Deliver != nil {
 		s.delivering.Store(in.turnID, &d.rejected)
 		defer s.delivering.Delete(in.turnID)
 		said = deliverTurn(ctx, in, &res, &d)
 	}
+	noteOffer()
 	s.afterDelivery(in, t, said)
 	s.keepTurn(ctx, in, t, res, said, &d)
 	s.logTurn(in, res)

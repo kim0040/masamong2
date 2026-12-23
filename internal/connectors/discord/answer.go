@@ -74,7 +74,7 @@ func (t *answerTurn) input(ctx context.Context, text string, call turnCall) appl
 	return application.ChatInput{GuildID: m.GuildID, ChannelID: m.ChannelID, MessageID: m.ID, Message: text,
 		Speaker: displayName(m), SpeakerID: m.Author.ID, MaxWait: chatQueueWait, TurnTimeout: chatTurnTimeout, NameOnly: call.nameOnly, FollowUp: call.followUp, Addressed: func() { t.addressed.Store(true); t.typing.start(ctx) },
 		Images: call.images, ImageOnly: call.imageOnly, ImageEarlier: call.imageEarlier, ImageTotal: call.imageTotal, ImageSkipped: call.imageSkipped,
-		Fragments: call.fragments, ReadFrom: call.readFrom,
+		Fragments: call.fragments, ReadFrom: call.readFrom, Held: call.held,
 		OnVisionNotice: func(note string) { t.visionNotice = note },
 		OnProgress:     t.still.show,
 		Deliver:        t.deliver,

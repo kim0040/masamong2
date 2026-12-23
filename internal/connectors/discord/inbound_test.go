@@ -463,7 +463,7 @@ func TestPendingMessageChangesRaceWithFlush(t *testing.T) {
 	var mu sync.Mutex
 	fired := map[string][]string{} // author → the text of each turn started for them
 	fires, forgotten := 0, 0       // a request ends exactly once: it fires, or a delete forgets it
-	g.merge.fire = func(msgs []*discordgo.MessageCreate) {
+	g.merge.fire = func(msgs []*discordgo.MessageCreate, _ application.Held) {
 		mu.Lock()
 		defer mu.Unlock()
 		fires++
