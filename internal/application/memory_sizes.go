@@ -77,3 +77,49 @@ func (s *Service) roomSpans(eng *engine.Engine) (map[string]store.RoomSpan, erro
 		return spans, true, err
 	})
 }
+
+// speakerCount is a name as the stored messages have it, and how much they hold of it.
+type speakerCount struct {
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+	Rooms    int    `json:"rooms"`
+	Messages int    `json:"messages"`
+	Accounts int    `json:"accounts"`
+}
+
+// speakers counts the stored messages by name, the 500 most frequent names, again when a message or a room changed: the
+// count reads every message, two seconds on a small server with a large memory, and the page lists again after each
+// name that is linked. The list is shared: read only.
+func (s *Service) speakers() []speakerCount {
+	read := func() ([]speakerCount, bool, error) {
+		rows, err := s.Store.Reader().Query(`SELECT actor_label, platform, COUNT(DISTINCT room), COUNT(*), COUNT(DISTINCT actor_account)
+			FROM memory_observations WHERE record_kind='human_text' AND deleted_at='' GROUP BY actor_label, platform ORDER BY COUNT(*) DESC, actor_label, platform LIMIT 500`)
+		if err != nil {
+			return nil, false, err
+		}
+		defer rows.Close()
+		list := []speakerCount{}
+		for rows.Next() {
+			var c speakerCount
+			if err := rows.Scan(&c.Name, &c.Platform, &c.Rooms, &c.Messages, &c.Accounts); err != nil {
+				return nil, false, err
+			}
+			list = append(list, c)
+		}
+		return list, true, rows.Err()
+	}
+	var list []speakerCount
+	var err error
+	if eng, engErr := s.MemoryEngine(); engErr != nil {
+		list, _, err = read()
+	} else if gen, genErr := eng.Store.Generation(); genErr != nil {
+		list, _, err = read()
+	} else {
+		list, err = s.speakerList.get(gen, read)
+	}
+	if err != nil {
+		s.Log.Warn("the stored names could not be counted", "err", err)
+		return []speakerCount{}
+	}
+	return list
+}

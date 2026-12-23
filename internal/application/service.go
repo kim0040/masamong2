@@ -164,6 +164,7 @@ type Service struct {
 	peopleScans peopleScanCache                    // people.servers groups, reused for a minute
 	memSizes    kept[memSizes]                     // how much the memory holds (memorySizes)
 	spans       kept[map[string]memstore.RoomSpan] // when each room's messages start and end (roomSpans)
+	speakerList kept[[]speakerCount]               // who wrote how much (speakers)
 	disk        kept[diskUse]                      // what the data folder holds (diskUse)
 	residency   residencyCache                     // readMemoryResidency's numbers, reused for keptFresh
 	// freeBytes and twoDisks stand in for the machine's disks in tests (free, backupsApart)

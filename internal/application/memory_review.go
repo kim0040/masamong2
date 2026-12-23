@@ -233,25 +233,7 @@ func (s *Service) peopleAction(req action.Request) action.Result {
 		})
 	}
 	// people.list
-	type speaker struct {
-		Name     string `json:"name"`
-		Platform string `json:"platform"`
-		Rooms    int    `json:"rooms"`
-		Messages int    `json:"messages"`
-		Accounts int    `json:"accounts"`
-	}
-	list := []speaker{}
-	rows, err := s.Store.Reader().Query(`SELECT actor_label, platform, COUNT(DISTINCT room), COUNT(*), COUNT(DISTINCT actor_account)
-		FROM memory_observations WHERE record_kind='human_text' AND deleted_at='' GROUP BY actor_label, platform ORDER BY COUNT(*) DESC LIMIT 500`)
-	if err == nil {
-		for rows.Next() {
-			var sp speaker
-			if rows.Scan(&sp.Name, &sp.Platform, &sp.Rooms, &sp.Messages, &sp.Accounts) == nil {
-				list = append(list, sp)
-			}
-		}
-		rows.Close()
-	}
+	speakers := s.speakers()
 	people := []map[string]any{}
 	names := make([]string, 0, len(s.Doc().Memory.PersonAliases))
 	for k := range s.Doc().Memory.PersonAliases {
@@ -261,5 +243,5 @@ func (s *Service) peopleAction(req action.Request) action.Result {
 	for _, k := range names {
 		people = append(people, map[string]any{"name": k, "aliases": s.Doc().Memory.PersonAliases[k]})
 	}
-	return action.OK(req, map[string]any{"speakers": list, "people": people})
+	return action.OK(req, map[string]any{"speakers": speakers, "people": people})
 }

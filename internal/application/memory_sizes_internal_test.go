@@ -60,13 +60,16 @@ func TestMemorySizesFollowEveryChange(t *testing.T) {
 		if err != nil || spans[engine.RoomKey("g", "c")].Speakers != want {
 			t.Fatalf("%s: %+v %v, want %d speakers", what, spans, err, want)
 		}
+		if names := s.speakers(); len(names) != want { // the page that lists them
+			t.Fatalf("%s: %+v, want %d names", what, names, want)
+		}
 	}
 	look("first", 2, 1, 1, true)
 	look("nothing changed", 2, 1, 1, false)
 	speakers("first", 1)
-	read := s.spans.at
-	if speakers("nothing changed", 1); !s.spans.at.Equal(read) {
-		t.Fatal("the rooms' spans were read again though nothing changed")
+	read, counted := s.spans.at, s.speakerList.at
+	if speakers("nothing changed", 1); !s.spans.at.Equal(read) || !s.speakerList.at.Equal(counted) {
+		t.Fatal("the rooms' spans or the names were read again though nothing changed")
 	}
 	if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: "1300000000000000003", AuthorID: "bob", AuthorName: "Bob", Content: "third", At: time.Now()}); err != nil {
 		t.Fatal(err)
