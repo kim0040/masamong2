@@ -530,10 +530,7 @@ func (s *Service) memoryPass(ctx context.Context) {
 	held := s.heldWork() // a room whose repair waits for a person is looked at again when somebody speaks there
 	eng.MarkDirty(slices.DeleteFunc(repairRooms, func(room string) bool { _, waits := held[room]; return waits })...)
 	// the end of a conversation is indexed too, although no new message asks for it
-	ended, err := eng.EndedTails()
-	if err != nil {
-		s.Log.Warn("memory: could not look for ended conversations", "err", err)
-	}
+	ended, endedErr := eng.EndedTails()
 	eng.MarkDirty(slices.DeleteFunc(ended, func(room string) bool { return !s.capturesRoom(room) || !s.blockMeta(room).autoUpdate() })...)
 	// recorded before the pass closes their last leaf: a process that dies before it is embedded finds the room again
 	s.saveIndexQueue(eng)
@@ -546,7 +543,7 @@ func (s *Service) memoryPass(ctx context.Context) {
 	if len(rooms) == 0 {
 		s.saveIndexQueue(eng)
 		_, err := eng.Refresh() // nothing new, but a build after an earlier pass or a settings change may have failed
-		s.keepEmptyPass(started, err)
+		s.keepEmptyPass(started, errors.Join(endedErr, err))
 		return
 	}
 	opts, err := s.autoIndexOptions(rooms)
@@ -595,6 +592,10 @@ func (s *Service) memoryPass(ctx context.Context) {
 		if (rep.StoppedBy != "" && rep.StoppedBy != "budget") || len(rep.FailedRooms) > 0 {
 			st.OK = false
 			st.Error = indexPassProblem(rep)
+		}
+		if endedErr != nil { // the rooms that asked for the pass are done, and those nobody speaks in any more are not found
+			s.Log.Warn("memory: could not look for ended conversations", "err", endedErr)
+			st.OK, st.Error = false, cmp.Or(st.Error, endedErr.Error())
 		}
 	}
 	s.keepIndexState(st)

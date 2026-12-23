@@ -120,31 +120,39 @@ func TestAPassWithNothingNewMakesUpForAFailedBuild(t *testing.T) {
 // left to do ends it.
 func TestAPassThatFailsBeforeTheFirstRoomIsNoticed(t *testing.T) {
 	t.Parallel()
-	f := &flakyEmbedder{}
-	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
-	capture(t, svc, "kept", 8)
-	svc.MemoryPassForTest(context.Background())
-	told := func() bool {
-		t.Helper()
-		for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
-			if a.(map[string]any)["key"] == "memory_index_failing" {
-				return true
+	// the rooms with vectors of another width are looked for first, for a model whose vectors cannot be cut; for one that
+	// can, the ended conversations are the first thing to fail
+	for _, model := range []string{"fake/embed", "qwen/qwen3-embedding-0.6b"} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+			f := &flakyEmbedder{}
+			svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+			applyDoc(t, svc, func(d *config.Document) { d.Models["embed"] = config.Model{Provider: "openrouter", Model: model} })
+			capture(t, svc, "kept", 8)
+			svc.MemoryPassForTest(context.Background())
+			told := func() bool {
+				t.Helper()
+				for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+					if a.(map[string]any)["key"] == "memory_index_failing" {
+						return true
+					}
+				}
+				return false
 			}
-		}
-		return false
-	}
-	now := time.Now()
-	takeLeaves(t, svc, true)
-	for _, after := range []time.Duration{0, 2 * time.Hour} {
-		svc.Clock = clock.Fixed{T: now.Add(after)}
-		svc.MemoryPassForTest(context.Background())
-	}
-	takeLeaves(t, svc, false)
-	if !told() {
-		t.Fatal("nobody hears that memory is not indexed for two hours")
-	}
-	svc.MemoryPassForTest(context.Background())
-	if told() {
-		t.Fatal("the failure is still shown after a pass that worked")
+			now := time.Now()
+			takeLeaves(t, svc, true)
+			for _, after := range []time.Duration{0, 2 * time.Hour} {
+				svc.Clock = clock.Fixed{T: now.Add(after)}
+				svc.MemoryPassForTest(context.Background())
+			}
+			takeLeaves(t, svc, false)
+			if !told() {
+				t.Fatal("nobody hears that memory is not indexed for two hours")
+			}
+			svc.MemoryPassForTest(context.Background())
+			if told() {
+				t.Fatal("the failure is still shown after a pass that worked")
+			}
+		})
 	}
 }
