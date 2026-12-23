@@ -55,6 +55,8 @@
   "attention.fix.servers_pending": "サーバーを確認",
   "attention.fix.tool_unconfigured": "ツール設定",
   "attention.fix.update_available": "更新を見る",
+  "attention.fix.changes_waiting": "対処を見る",
+  "attention.fix.changes_waiting_everywhere": "対処を見る",
   "attention.jobs_failed": "{n} 件のジョブが失敗しました。",
   "attention.key_credit_low": "{provider} のキーの残りは ${left} だけで、今月の残り予算（${room}）を下回っています。キーが先に尽きると、ボットは応答できなくなります。",
   "attention.key_credit_out": "{provider} のキーがほぼ尽きました（上限 ${limit} のうち残り ${left}）。まもなくすべての応答が失敗します。",
@@ -71,6 +73,8 @@
   "attention.servers_pending": "ボットが招待された {n} 件のサーバーが承認待ちです: {name}",
   "attention.tool_unconfigured": "{tool} には {provider} のキーが必要です。",
   "attention.update_available": "バージョン {version} が公開されました。現在は {current} です。",
+  "attention.changes_waiting": "メッセージの編集または削除{n}件が、{since}からデータベースに反映できていません。反映されるまで、そのメッセージがあるルーム{rooms}か所ではボットは返答しません。自動で再試行を続けています。",
+  "attention.changes_waiting_everywhere": "メッセージの編集または削除{n}件が、{since}からデータベースに反映できていません。どのルームのものか分からない記録も含まれています。解決するまで、ボットはすべてのルームで返答しません。",
   "audit.a.access.policy": "アクセス設定を変更",
   "audit.a.admin.prefs.set": "表示設定",
   "audit.a.alerts.test": "運用者通知をテスト",
@@ -121,6 +125,7 @@
   "audit.a.storage.migrate": "ストレージを移行",
   "audit.a.summaries.channel": "チャンネルを要約",
   "audit.a.tools.test": "ツールをテスト",
+  "audit.a.memory.changes.retry": "反映待ちの編集・削除を再試行",
   "banner.offline": "サービスへの接続が切れました。再接続中です。画面の値が古い可能性があります。",
   "banner.paused": "すべての応答が一時停止中です",
   "banner.restart_pending": "ストレージの変更はサービス再起動後に反映されます。",
@@ -1544,6 +1549,8 @@
   "logs.trace_title": "トレース検索",
   "logs.trace_view": "トレース",
   "logs.uptime_pct": "稼働率",
+  "logs.changes_retry": "今すぐ再試行",
+  "logs.changes_retry_failed": "再試行できませんでした",
   "maint.alerts.desc": "対応が必要なとき、運用者に Discord DM が届きます。バックアップの失敗、キーの拒否、予算の超過、クラッシュ後の再起動などです。",
   "maint.alerts.discord_offline": "Discord が接続されていないため、現在は送信できません。接続されると待機中の通知が送信されます。",
   "maint.alerts.last": "最終送信",
@@ -4100,5 +4107,6 @@
   "token_rotate.confirm_body": "他のブラウザや端末はもう一度サインインが必要です。新しいトークンは、このコンピューターのターミナルで {cmd} を実行して確認します。",
   "token_rotate.done": "新しいトークンを発行しました。古いトークンはもう使えません。",
   "token_rotate.failed": "トークンを再発行できませんでした",
-  "feature.tool_keys": "ツールのキー"
+  "feature.tool_keys": "ツールのキー",
+  "feature.waiting_changes": "反映待ちの編集・削除"
 }

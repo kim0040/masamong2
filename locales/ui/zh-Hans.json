@@ -55,6 +55,8 @@
   "attention.fix.servers_pending": "审核服务器",
   "attention.fix.tool_unconfigured": "工具设置",
   "attention.fix.update_available": "查看更新",
+  "attention.fix.changes_waiting": "查看处理方法",
+  "attention.fix.changes_waiting_everywhere": "查看处理方法",
   "attention.jobs_failed": "{n} 个任务失败。",
   "attention.key_credit_low": "{provider} 密钥只剩 ${left}，低于本月剩余预算（${room}）。如果密钥先用完，机器人将无法回复。",
   "attention.key_credit_out": "{provider} 密钥即将用完（上限 ${limit}，剩余 ${left}）。很快所有回复都会失败。",
@@ -71,6 +73,8 @@
   "attention.servers_pending": "机器人被邀请加入的 {n} 个服务器等待批准：{name}",
   "attention.tool_unconfigured": "{tool} 需要 {provider} 密钥。",
   "attention.update_available": "新版本 {version} 已发布。当前为 {current}。",
+  "attention.changes_waiting": "有 {n} 项消息编辑或删除自 {since} 起一直未能写入数据库。在写入之前，机器人不会在这些消息所在的 {rooms} 个房间回答。系统会继续自动重试。",
+  "attention.changes_waiting_everywhere": "有 {n} 项消息编辑或删除自 {since} 起一直未能写入数据库，其中有记录无法看出属于哪个房间。在解决之前，机器人不会在任何房间回答。",
   "audit.a.access.policy": "更改了访问权限",
   "audit.a.admin.prefs.set": "显示设置",
   "audit.a.alerts.test": "测试了运维提醒",
@@ -121,6 +125,7 @@
   "audit.a.storage.migrate": "迁移了存储",
   "audit.a.summaries.channel": "总结了频道",
   "audit.a.tools.test": "测试了工具",
+  "audit.a.memory.changes.retry": "重试了等待写入的编辑和删除",
   "banner.offline": "与服务端的连接已断开。正在重新连接；屏幕上的数据可能已过时。",
   "banner.paused": "所有回复已暂停",
   "banner.restart_pending": "存储更改将在服务重启后生效。",
@@ -1544,6 +1549,8 @@
   "logs.trace_title": "追踪查询",
   "logs.trace_view": "追踪",
   "logs.uptime_pct": "运行率",
+  "logs.changes_retry": "立即重试",
+  "logs.changes_retry_failed": "未能重试",
   "maint.alerts.desc": "当有事情需要你处理时，运维人员会收到 Discord 私信：备份失败、密钥被拒绝、预算用尽、崩溃后重启。",
   "maint.alerts.discord_offline": "Discord 未连接，因此现在无法发送任何内容。等待中的提醒会在连接后发出。",
   "maint.alerts.last": "上次发送",
@@ -4100,5 +4107,6 @@
   "token_rotate.confirm_body": "其他浏览器和设备需要重新登录。在这台电脑的终端中运行 {cmd} 查看新令牌。",
   "token_rotate.done": "已签发新令牌，旧令牌已不能使用。",
   "token_rotate.failed": "未能重新签发令牌",
-  "feature.tool_keys": "工具密钥"
+  "feature.tool_keys": "工具密钥",
+  "feature.waiting_changes": "等待写入的编辑和删除"
 }

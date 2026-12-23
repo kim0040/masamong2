@@ -55,6 +55,8 @@
   "attention.fix.servers_pending": "Revisar servidores",
   "attention.fix.tool_unconfigured": "Ajustes de herramientas",
   "attention.fix.update_available": "Ver la actualización",
+  "attention.fix.changes_waiting": "Ver qué hacer",
+  "attention.fix.changes_waiting_everywhere": "Ver qué hacer",
   "attention.jobs_failed": "Fallaron {n} tareas.",
   "attention.key_credit_low": "A la clave de {provider} solo le quedan ${left}, menos que el presupuesto restante de este mes (${room}). Si la clave se agota antes, el bot no podrá responder.",
   "attention.key_credit_out": "La clave de {provider} está casi agotada (quedan ${left} de ${limit}). Pronto fallarán todas las respuestas.",
@@ -71,6 +73,8 @@
   "attention.servers_pending": "{n} servidor(es) a los que se invitó al bot esperan aprobación: {name}",
   "attention.tool_unconfigured": "{tool} necesita una clave de {provider}.",
   "attention.update_available": "Ya salió la versión {version}. Esta es la {current}.",
+  "attention.changes_waiting": "{n} edición(es) o borrado(s) de mensajes no llegan a la base de datos desde {since}. Hasta que lleguen, el bot no responde en las {rooms} sala(s) de esos mensajes. Se sigue reintentando solo.",
+  "attention.changes_waiting_everywhere": "{n} edición(es) o borrado(s) de mensajes no llegan a la base de datos desde {since}, y al menos un registro no dice de qué sala es. Hasta que se resuelva, el bot no responde en ninguna sala.",
   "audit.a.access.policy": "Cambió el acceso",
   "audit.a.admin.prefs.set": "Ajustes de visualización",
   "audit.a.alerts.test": "Probó las alertas de operador",
@@ -121,6 +125,7 @@
   "audit.a.storage.migrate": "Movió el almacenamiento",
   "audit.a.summaries.channel": "Resumió un canal",
   "audit.a.tools.test": "Probó una herramienta",
+  "audit.a.memory.changes.retry": "Reintentó ediciones y borrados pendientes",
   "banner.offline": "Se perdió la conexión con el servicio. Reconectando; los valores en pantalla pueden estar desactualizados.",
   "banner.paused": "Todas las respuestas están en pausa",
   "banner.restart_pending": "El cambio de almacenamiento se aplica tras reiniciar el servicio.",
@@ -1544,6 +1549,8 @@
   "logs.trace_title": "Búsqueda de trazas",
   "logs.trace_view": "Traza",
   "logs.uptime_pct": "Tiempo activo",
+  "logs.changes_retry": "Reintentar ahora",
+  "logs.changes_retry_failed": "No se pudo reintentar",
   "maint.alerts.desc": "Cuando algo te necesita, los operadores reciben un MD de Discord: una copia de seguridad fallida, una clave rechazada, el presupuesto agotado, un reinicio tras una caída.",
   "maint.alerts.discord_offline": "Discord no está conectado, así que ahora no se puede enviar nada. Las alertas pendientes se enviarán cuando se conecte.",
   "maint.alerts.last": "Último envío",
@@ -4100,5 +4107,6 @@
   "token_rotate.confirm_body": "Los demás navegadores y dispositivos tendrán que iniciar sesión de nuevo. Muestra el nuevo token en un terminal de este equipo con {cmd}.",
   "token_rotate.done": "Token nuevo emitido. El anterior ya no funciona.",
   "token_rotate.failed": "No se pudo emitir un token nuevo",
-  "feature.tool_keys": "Claves de herramientas"
+  "feature.tool_keys": "Claves de herramientas",
+  "feature.waiting_changes": "Ediciones y borrados pendientes"
 }

@@ -106,7 +106,7 @@ func (s *Service) actionReads(ctx context.Context, req action.Request) func(stor
 	}
 	switch req.Action {
 	case "memory.blocks.list", "memory.blocks.show", "memory.blocks.update", "memory.blocks.delete", "memory.backfill",
-		"turns.mark", "turns.marks":
+		"turns.mark", "turns.marks", "memory.changes.retry":
 		return nil // names, counts and settings
 	case "memory.mine.forget", "memory.person.hide", "memory.episodes.forget":
 		return nil // they only take something away

@@ -109,6 +109,9 @@ func buildAll() []Descriptor {
 		exec("events.timeline", "events", "/memory", "read"),
 		exec("memory.reindex", "memory reindex", "/blocks", "external_write"),
 		exec("memory.backfill", "memory backfill", "/rooms", "internal_write"),
+		// memory.changes.retry (operator only): input none, output {applied, waiting, message}; it tries the edits and
+		// deletions the database refused again at once (internal/application/waiting_changes_ops.go)
+		exec("memory.changes.retry", "memory changes retry", "/logs", "internal_write"),
 		exec("chat.respond", "chat", "/lab", "external_read"),
 		exec("tools.list", "tools list", "/tools", "read"),
 		exec("tools.test", "tools test", "/tools", "external_read"),

@@ -2,14 +2,19 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"masamong/internal/action"
+	"masamong/internal/errcode"
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/search"
@@ -94,6 +99,46 @@ func applied(t *testing.T, s *Service) {
 	s.DrainRedactions(t.Context())
 }
 
+func TestARefusedChangeIsAppliedOnceTheCauseIsGone(t *testing.T) {
+	t.Parallel()
+	s := hookedService(t, quickRetries(50*time.Millisecond))
+	storeLine(t, s, "secret", "the old words")
+	notices := func() (keys []string) {
+		overview := s.Execute(context.Background(), action.Request{Action: "dashboard.overview"})
+		for _, a := range overview.Output["attention"].([]attention) {
+			if strings.HasPrefix(a.Key, "changes_waiting") {
+				keys = append(keys, a.Severity+" "+a.Key)
+			}
+		}
+		if features := s.Execute(context.Background(), action.Request{Action: "runtime.doctor"}).Output["features"].(map[string]any); features["waiting_changes"] != nil {
+			keys = append(keys, "doctor")
+		}
+		return keys
+	}
+	if got := notices(); got != nil {
+		t.Fatalf("nothing waits, but the operator is told %v", got)
+	}
+	allow := refuseJobs(t, s)
+	if err := s.MessagesDeleted("g", "c", []string{"secret"}); err == nil {
+		t.Fatal("the database was to refuse the deletion")
+	}
+	time.Sleep(300 * time.Millisecond) // several tries, each refused
+	if n := waitingCount(t, s, "source-change"); n != 1 {
+		t.Fatalf("%d events wait after the tries, want the one", n)
+	}
+	if got := notices(); !slices.Equal(got, []string{"danger changes_waiting", "doctor"}) {
+		t.Errorf("the operator sees %v", got)
+	}
+	allow()
+	applied(t, s)
+	if got := storedLine(t, s, "secret"); got != "" {
+		t.Errorf("the deleted message still says %q", got)
+	}
+	if got := notices(); got != nil {
+		t.Errorf("the change is applied, but the operator still sees %v", got)
+	}
+}
+
 func TestEachRefusalMakesTheNextPauseLonger(t *testing.T) {
 	t.Parallel()
 	st, err := storage.Open(t.TempDir() + "/events.db")
@@ -146,6 +191,66 @@ func TestEachRefusalMakesTheNextPauseLonger(t *testing.T) {
 	}
 	if resumedAt(now) || len(s.eventRetries.next) != 0 {
 		t.Errorf("an applied event is still remembered: %v", s.eventRetries.next)
+	}
+}
+
+// An edit that was refused is tried again after other changes of the same message have been applied. Those stand, and so
+// does a reply made of the words they left.
+func TestALateEditDoesNotUndoWhatCameAfterIt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		after func(s *Service, edited time.Time) error
+		want  string
+	}{
+		{"a newer edit", func(s *Service, edited time.Time) error {
+			return s.MessageEdited("g", "c", "m", "the newest words", edited.Add(time.Second))
+		}, "the newest words"},
+		{"a deletion", func(s *Service, _ time.Time) error { return s.MessagesDeleted("g", "c", []string{"m"}) }, ""},
+		{"an edit back to the first words", func(s *Service, edited time.Time) error {
+			_, err := s.MessageKeptItsWords("g", "c", "m", "the first words", edited.Add(time.Second))
+			if err != nil {
+				return err
+			}
+			return s.MessageEdited("g", "c", "m", "the first words", edited.Add(time.Second))
+		}, "the first words"},
+	} {
+		// Discord's clock dates an edit, this machine's a deletion: the edit can look like the later one
+		for _, ahead := range []time.Duration{0, time.Hour} {
+			t.Run(c.name+" "+ahead.String(), func(t *testing.T) {
+				t.Parallel()
+				s := hookedService(t, quickRetries(time.Hour))
+				storeLine(t, s, "m", "the first words")
+				edited := time.Now().Add(ahead)
+				allow := refuseJobs(t, s)
+				if err := s.MessageEdited("g", "c", "m", "the refused words", edited); err == nil {
+					t.Fatal("the database was to refuse the edit")
+				}
+				allow()
+				if err := c.after(s, edited); err != nil {
+					t.Fatal(err)
+				}
+				s.DrainRedactions(t.Context())
+				replies := 0
+				if c.want != "" {
+					replies = 1
+					replyOn(t, s, "m")
+				}
+				if n := waitingCount(t, s, "source-change"); n != 1 {
+					t.Fatalf("%d events wait, want the refused edit", n)
+				}
+				if r := s.Execute(context.Background(), action.Request{Action: "memory.changes.retry"}); !r.OK || r.Output["applied"] != 1 {
+					t.Fatalf("the retry: %+v %+v", r.Output, r.Error)
+				}
+				applied(t, s)
+				if got := storedLine(t, s, "m"); got != c.want {
+					t.Errorf("the message says %q, want %q", got, c.want)
+				}
+				if n := repliesKept(t, s, "c"); n != replies {
+					t.Errorf("%d replies are kept, want %d", n, replies)
+				}
+			})
+		}
 	}
 }
 
@@ -211,6 +316,47 @@ func TestADeliveryRepeatedStaysOneEvent(t *testing.T) {
 	}
 }
 
+// Messages that cannot be stored neither stop each other nor an erasure.
+func TestADamagedCaptureStopsNothingElse(t *testing.T) {
+	t.Parallel()
+	s := hookedService(t, quickRetries(time.Hour))
+	storeLine(t, s, "secret", "the old words")
+	if _, err := s.Store.DB.Exec(`CREATE TRIGGER refuse_one BEFORE INSERT ON memory_observations WHEN NEW.native_message_id='refused' BEGIN SELECT RAISE(ABORT,'refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	line := func(id string) engine.LiveMessage {
+		return engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: "alice", Content: "words of " + id, At: time.Now()}
+	}
+	for _, payload := range []any{"not a message", line("refused"), line("kept")} {
+		if _, err := s.Store.EnqueueEvent("capture", payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Store.EnqueueEvent("source-change", redactionJob{Guild: "g", Channel: "c", Messages: []string{"secret"}, Operation: "delete", At: time.Now().UTC().Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	applied(t, s)
+	if got := storedLine(t, s, "secret"); got != "" {
+		t.Errorf("the deleted message still says %q", got)
+	}
+	testutil.WaitFor(t, 5*time.Second, "the message behind them", func() bool {
+		var n int
+		return s.Store.Reader().QueryRow(`SELECT COUNT(*) FROM memory_observations WHERE native_message_id='kept'`).Scan(&n) == nil && n == 1
+	})
+	if _, aside, err := s.Store.EventIDs("capture"); err != nil || len(aside) != 2 {
+		t.Errorf("set aside: %v, %v; want the damaged one and the refused one", aside, err)
+	}
+	if _, err := s.Store.DB.Exec(`DROP TRIGGER refuse_one`); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Execute(context.Background(), action.Request{Action: "memory.changes.retry"}); !r.OK || r.Output["applied"] != 1 || r.Output["waiting"] != 1 {
+		t.Errorf("the retry: %+v %+v", r.Output, r.Error)
+	}
+	if got := storedLine(t, s, "refused"); got != "words of refused" {
+		t.Errorf("the message the database refused says %q", got)
+	}
+}
+
 // Messages that cannot even be listed do not stop an erasure either.
 func TestCapturesThatCannotBeReadStopNoChange(t *testing.T) {
 	t.Parallel()
@@ -262,6 +408,97 @@ func TestARestartTriesWhatWasSetAside(t *testing.T) {
 	applied(t, again)
 	if got := storedLine(t, again, "secret"); got != "" {
 		t.Errorf("the deleted message still says %q", got)
+	}
+}
+
+func TestTheOperatorCanTryAgainAtOnce(t *testing.T) {
+	t.Parallel()
+	s := hookedService(t, quickRetries(time.Hour))
+	storeLine(t, s, "secret", "the old words")
+	retry := func(applied, waiting int) {
+		t.Helper()
+		r := s.Execute(context.Background(), action.Request{Action: "memory.changes.retry", Locale: "en"})
+		if !r.OK || r.Output["applied"] != applied || r.Output["waiting"] != waiting || r.Output["message"] == "" {
+			t.Errorf("got %+v %+v, want %d applied and %d waiting", r.Output, r.Error, applied, waiting)
+		}
+	}
+	retry(0, 0)
+	allow := refuseJobs(t, s)
+	if err := s.MessagesDeleted("g", "c", []string{"secret"}); err == nil {
+		t.Fatal("the database was to refuse the deletion")
+	}
+	retry(0, 1)
+	allow()
+	time.Sleep(200 * time.Millisecond)
+	if !s.Store.HasPendingEvents("source-change") {
+		t.Fatal("applied before its pause was over: the retry below proves nothing")
+	}
+	if r := s.changesRetry(context.Background(), action.Request{Action: "memory.changes.retry", Invoker: &action.Invoker{Via: "command", GuildID: "g", ChannelID: "c", UserID: "alice"}}); r.OK || r.Error.Code != errcode.PermissionDenied {
+		t.Errorf("someone in Discord may start the retry: %+v", r)
+	}
+	retry(1, 0)
+	if s.Store.HasPendingEvents("source-change") {
+		t.Error("the change still waits")
+	}
+}
+
+// What the operator is told: how many, since when, in how many rooms, and when no room is spared. An ordinary change on
+// its way is no news.
+func TestTheOperatorsNoticeCountsWhatIsStuck(t *testing.T) {
+	t.Parallel()
+	st, err := storage.Open(t.TempDir() + "/events.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Service{Store: st, Log: slog.Default()}
+	change := func(channel string) string {
+		t.Helper()
+		id, err := st.EnqueueEvent("source-change", redactionJob{Guild: "g", Channel: channel, Messages: []string{"m"}, Operation: "delete"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := change("a")
+	if got := s.stuckChanges(); got.n != 0 {
+		t.Errorf("a change on its way is reported: %+v", got)
+	}
+	for _, id := range []string{first, change("a"), change("b")} {
+		if err := st.SuspendEvent("source-change", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("d")
+	if got := s.stuckChanges(); got.n != 3 || got.rooms != 2 || got.code() != "changes_waiting" || !got.since.Equal(storage.PendingEvent{ID: first}.QueuedAt()) {
+		t.Errorf("got %+v, want 3 changes in 2 rooms since the first one", got)
+	}
+	// a database that is locked refuses nothing, and is news all the same once it takes too long
+	since := time.Now().Add(-2 * stuckAfter)
+	payload, _ := json.Marshal(redactionJob{Guild: "g", Channel: "e", Messages: []string{"m"}, Operation: "delete"})
+	if err := os.WriteFile(filepath.Join(filepath.Dir(st.Path()), "pending-events", "source-change", fmt.Sprintf("%020d-slow.json", since.UnixNano())), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.stuckChanges(); got.n != 4 || got.rooms != 3 || !got.since.Equal(since.Truncate(0)) {
+		t.Errorf("with one that waits for two minutes: %+v", got)
+	}
+	id, err := st.EnqueueEvent("source-change", "damaged")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SuspendEvent("source-change", id); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.stuckChanges(); got.n != 5 || got.rooms != 3 || got.code() != "changes_waiting_everywhere" {
+		t.Errorf("with one that says nothing: %+v", got)
+	}
+	args := map[string]any{"n": 3, "rooms": 2, "since": "2026-01-02 03:04"}
+	for _, key := range []string{"changes_waiting", "changes_waiting_everywhere"} {
+		for _, locale := range []string{"ko", "en", "ja", "es", "zh-Hans"} {
+			if text := alertText(locale, key, args); !strings.Contains(text, "3") || !strings.Contains(text, "2026-01-02 03:04") || strings.Contains(text, "{") {
+				t.Errorf("%s %s: %q", locale, key, text)
+			}
+		}
 	}
 }
 

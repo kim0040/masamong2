@@ -1785,7 +1785,7 @@ add("audit.a", {
     "privacy.consent": ("개인정보 동의 변경", "Changed consent"), "preferences.set": ("개인 설정 변경", "Changed personal settings"),
     "access.policy": ("접근 권한 정책 변경", "Changed access"), "fortune.subscribe": ("운세 프로필 등록", "Fortune registration"),
     "notices.subscribe": ("공지 구독 및 수집", "Notice subscription or collection"), "migration.apply": ("이전 봇 설정 가져오기", "Brought V1 settings over"),
-    "memory.backfill": ("미동기화 메시지 소급 수집", "Caught up on messages"), "participation.mode": ("먼저 말 걸기 설정 변경", "Participation setting"),
+    "memory.backfill": ("미동기화 메시지 소급 수집", "Caught up on messages"), "memory.changes.retry": ("밀린 수정·삭제 다시 시도", "Retried waiting edits and deletions"), "participation.mode": ("먼저 말 걸기 설정 변경", "Participation setting"),
     "reminders.propose": ("예약 알림 등록 요청", "Asked for a reminder"), "reminders.update": ("예약 알림 변경", "Changed a reminder"), "summaries.channel": ("채널 대화 요약", "Summarized a channel"), "images.generate": ("이미지 생성", "Generated an image"),
 })
 add("tools", {
@@ -2959,6 +2959,13 @@ add("", {
     "attention.discord_reconciliation": ("복구를 기다리는 Discord 편집·삭제 파일이 {n}개 있어요. 처리하기 전까지 Discord 편집 반영이 멈춰 있어요. 방법은 docs/memory-operations.md §17에 있어요.", "{n} saved Discord edit/delete files are waiting for recovery. Edits from Discord stay paused until they are handled. See docs/memory-operations.md §17."),
     "attention.fix.discord_reconciliation": ("처리 방법 보기", "See what to do"),
     "feature.discord_reconciliation": ("Discord 복구 대기 파일", "Discord recovery queue"),
+    "attention.changes_waiting": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있어요. 반영될 때까지 그 메시지가 있는 방 {rooms}곳에서는 봇이 답하지 않아요. 자동으로 계속 다시 시도하고 있어요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}. Until they do, the bot stays silent in the {rooms} room(s) of those messages. It keeps trying on its own."),
+    "attention.fix.changes_waiting": ("처리 방법 보기", "See what to do"),
+    "attention.changes_waiting_everywhere": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있고, 그중에 어느 방의 것인지 알 수 없는 기록이 있어요. 해결될 때까지 봇이 모든 방에서 답하지 않아요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}, and at least one record does not say which room it is about. Until that is settled, the bot stays silent in every room."),
+    "attention.fix.changes_waiting_everywhere": ("처리 방법 보기", "See what to do"),
+    "feature.waiting_changes": ("반영을 기다리는 수정·삭제", "Edits and deletions waiting"),
+    "logs.changes_retry": ("지금 다시 시도", "Try again now"),
+    "logs.changes_retry_failed": ("다시 시도하지 못했어요", "Could not try again"),
     "turns.held_back": ("일부 대화는 목록에서 뺐어요. 메시지 수정이나 삭제를 아직 데이터베이스에 반영하지 못한 방의 대화예요.", "Some conversations are left out. They are from a room with an edit or a deletion that is not in the database yet."),
     "feature.tool_keys": ("도구 키", "Tool keys"),
     "turns.fbs.title": ("답변 평가", "Reply ratings"),

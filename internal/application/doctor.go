@@ -67,6 +67,7 @@ var doctorChecks = []doctorCheck{
 	{"discord", checkDiscord},
 	{"delivery_permission", checkDeliveryPermission},
 	{"reconciliation", checkReconciliation},
+	{"waiting_changes", checkWaitingChanges},
 	{"leftovers", checkLeftovers},
 	{"restore", checkLastRestore},
 	{"config_problems", checkConfigProblems},
