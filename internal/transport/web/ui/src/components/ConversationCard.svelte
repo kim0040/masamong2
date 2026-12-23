@@ -29,6 +29,7 @@
     thread_recap: ['plan', 'always', 'off'],
     reply_length: ['persona', 'short'],
     reply_shape: ['bubbles', 'trim', 'plain'],
+    reply_start: ['early', 'whole'],
     banter: ['off', 'shadow', 'on'],
   } as const
   type Key = keyof typeof LISTS
@@ -126,6 +127,10 @@
     </Field>
     <Field id="conv-shape" label={t('conv.reply_shape')} hint={t('conv.reply_shape.hint')}>
       {#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} value={current('reply_shape')} onchange={(e) => choose('reply_shape', e.currentTarget.value)} options={options('reply_shape')} />{/snippet}
+    </Field>
+    <!-- in the other shapes a reply is one message: the choice stays, and says that it changes nothing there -->
+    <Field id="conv-start" label={t('conv.reply_start')} hint={t(current('reply_shape') === 'bubbles' ? 'conv.reply_start.hint' : 'conv.reply_start.hint_other')}>
+      {#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} value={current('reply_start')} onchange={(e) => choose('reply_start', e.currentTarget.value)} options={options('reply_start')} />{/snippet}
     </Field>
 
     <div class="gh"><h3 class="small">{t('conv.banter_title')}</h3><Status tone="warn" label={t('conv.experimental')} size="sm" /></div>
