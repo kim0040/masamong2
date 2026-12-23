@@ -659,7 +659,8 @@
 
 <style>
   .ids summary {
-    display: inline-block;
+    display: list-item; /* keeps the triangle that says it opens */
+    width: fit-content;
     min-height: 24px; /* a touch target of at least 24 px (WCAG 2.5.8) */
     line-height: 24px;
     cursor: pointer;
