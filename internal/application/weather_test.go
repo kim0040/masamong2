@@ -16,7 +16,6 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/chat"
-	"masamong/internal/clock"
 	"masamong/internal/providers/openmeteo"
 	"masamong/internal/tools"
 )
@@ -230,14 +229,13 @@ func TestAWeatherQuestionPassesOverASilentKMA(t *testing.T) {
 			t.Fatalf("%s: KMA was asked %d times, want %d", what, n, asked)
 		}
 	}
-	later := func(d time.Duration) { w.now = w.now.Add(d); w.Clock = clock.Fixed{T: w.now} }
 
 	attempts(short)
 	w.kma.leaveOpen("weather")
 	ask("KMA does not answer", "open_meteo", 1, seoul)
 	attempts(long)
 	w.kma.leaveOpen()
-	later(time.Minute)
+	w.now.Advance(time.Minute)
 	ask("a minute later", "open_meteo", 0, seoul)
 	ask("KMA by name", "kma", 1, map[string]any{"region": "서울", "source": "kma"})
 	ask("after an answer", "kma", 1, seoul)
@@ -247,7 +245,7 @@ func TestAWeatherQuestionPassesOverASilentKMA(t *testing.T) {
 	ask("silent again", "open_meteo", 1, seoul)
 	attempts(long)
 	w.kma.leaveOpen()
-	later(2 * time.Minute)
+	w.now.Advance(2 * time.Minute)
 	ask("two minutes later", "kma", 1, seoul)
 
 	attempts(short)
@@ -262,7 +260,7 @@ func TestAWeatherQuestionPassesOverASilentKMA(t *testing.T) {
 	// the warnings come from another interface of KMA's: it says nothing about the observations
 	attempts(time.Second)
 	w.kma.leaveOpen("warnings")
-	later(5 * time.Minute)
+	w.now.Advance(5 * time.Minute)
 	if asked := w.minutes(1); len(asked) != 1 {
 		t.Fatal("the warnings were not asked for")
 	}
