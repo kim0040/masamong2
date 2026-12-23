@@ -32,11 +32,17 @@ func parse(raw []byte, problems *[]Problem) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	p := &parser{d: &d, problems: problems}
+	p := &parser{d: &d, problems: problems, builtin: map[string]bool{}}
+	for _, b := range tools.Builtins() {
+		p.builtin[b.ID] = true
+	}
 	// keys records which keys the file sets explicitly: memory is on by default, so a switch the
 	// file does not name gets its default while a value it sets is never changed.
 	_ = yaml.Unmarshal(raw, &p.keys)
 	p.defaultMemorySwitches()
+	if problems != nil {
+		p.leaveOutUnknownNames()
+	}
 	for _, section := range []func() error{
 		p.dm, p.identity, p.adminWeb, p.discordPrefix, p.providers, p.webSearchOrder, p.models,
 		p.chat, p.webSearchLimits, p.memoryLanguages, p.tools, p.instance, p.backup, p.limits,
@@ -134,8 +140,14 @@ func unknownFields(raw []byte) []Problem {
 		}
 	}
 	walk(tree, Schema(), "")
+	return unknownSettings(found)
+}
+
+// unknownSettings are the problems for these paths. They are sorted: doctor joins them to one line, which must
+// not change from one start to the next.
+func unknownSettings(paths map[string]bool) []Problem {
 	var out []Problem
-	for _, path := range slices.Sorted(maps.Keys(found)) {
+	for _, path := range slices.Sorted(maps.Keys(paths)) {
 		out = append(out, Problem{Path: path, Reason: "this version does not know this setting", Off: path, Unknown: true})
 	}
 	return out
@@ -200,12 +212,47 @@ type parseKeys struct {
 }
 
 // parser carries what every section needs: the document being completed, the repair list of a
-// committed document, and the keys the file set.
+// committed document, the keys the file set, and the IDs of the built-in tools (tools.Lookup makes the
+// whole list for every ID it is asked, and a backup reads every stored revision with all its rooms).
 type parser struct {
 	d        *Document
 	problems *[]Problem
 	keys     parseKeys
+	builtin  map[string]bool
 }
+
+// leaveOutUnknownNames does for names what decodeDocument does for fields, in a committed document only. A model
+// role, a built-in tool and a tool in a room's list are keys of maps, so the decoder takes any of them, and the
+// sections refuse one that this version does not have. In a committed document a newer version saved it.
+func (p *parser) leaveOutUnknownNames() {
+	found := map[string]bool{}
+	for role := range p.d.Models {
+		if !ValidModelRole(role) {
+			delete(p.d.Models, role)
+			found["models."+role] = true
+		}
+	}
+	for id := range p.d.Tools {
+		if !p.hasTool(id) {
+			delete(p.d.Tools, id)
+			found["tools."+id] = true
+		}
+	}
+	for _, g := range p.d.Guilds {
+		for _, ch := range g.Channels {
+			for id := range ch.Tools {
+				if !p.hasTool(id) {
+					delete(ch.Tools, id)
+					found["guilds.*.channels.*.tools."+id] = true
+				}
+			}
+		}
+	}
+	*p.problems = append(*p.problems, unknownSettings(found)...)
+}
+
+// hasTool reports whether id is a built-in tool or one the operator defined in this document.
+func (p *parser) hasTool(id string) bool { return p.builtin[id] || p.d.Tools[id].Custom() }
 
 func (p *parser) defaultMemorySwitches() {
 	d := p.d
@@ -710,7 +757,7 @@ func (p *parser) channelRanges(at string, ch ChannelPolicy) error {
 		return fmt.Errorf("%s.logging.retain_days out of range", at)
 	}
 	for id := range ch.Tools {
-		if _, builtin := tools.Lookup(id); !builtin && !p.d.Tools[id].Custom() {
+		if !p.hasTool(id) {
 			return fmt.Errorf("%s.tools: unknown tool %q", at, id)
 		}
 	}

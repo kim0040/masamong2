@@ -108,6 +108,8 @@ func TestAnOlderVersionStartsWithTheSettingsOfANewerOne(t *testing.T) {
 	root := committedByAnotherVersion(t, func(tree map[string]any) {
 		tree["memory"].(map[string]any)["new_switch"] = value
 		tree["new_section"] = map[string]any{"key": value}
+		tree["models"].(map[string]any)["new_role"] = map[string]any{"provider": "openrouter", "model": value}
+		tree["tools"].(map[string]any)["new_group.tool"] = map[string]any{"enabled": false, "description": value}
 		tree["i18n"].(map[string]any)["timezone"] = "Asia/Tokyo"
 	})
 	var log bytes.Buffer
@@ -140,14 +142,18 @@ func TestAnOlderVersionStartsWithTheSettingsOfANewerOne(t *testing.T) {
 	}
 	feature, attention := unknown()
 	text, _ := attention["reason_text"].(string)
-	if feature["status"] != "degraded" || !strings.Contains(text, "memory.new_switch, new_section") || feature["reason_text"] != text {
+	if feature["status"] != "degraded" || !strings.Contains(text, "memory.new_switch, new_section, models.new_role, tools.new_group.tool") || feature["reason_text"] != text {
 		t.Errorf("doctor: %v %v", feature, attention)
 	}
 	logMu.Lock()
 	logged := log.String()
 	logMu.Unlock()
-	if !strings.Contains(logged, "setting=memory.new_switch") || !strings.Contains(logged, "setting=new_section") ||
-		strings.Contains(logged, value) || strings.Contains(logged, "level=ERROR") {
+	for _, setting := range []string{"memory.new_switch", "new_section", "models.new_role", "tools.new_group.tool"} {
+		if !strings.Contains(logged, "setting="+setting) {
+			t.Errorf("the log does not name %s: %s", setting, logged)
+		}
+	}
+	if strings.Contains(logged, value) || strings.Contains(logged, "level=ERROR") {
 		t.Errorf("log: %s", logged)
 	}
 	if !strings.Contains(committedConfig(t, s), value) {
@@ -172,7 +178,7 @@ func TestAnOlderVersionStartsWithTheSettingsOfANewerOne(t *testing.T) {
 	if !r.OK || s.Revision() != 3 || s.Doc().I18n.Timezone != "Asia/Seoul" {
 		t.Fatalf("the next change: %+v, revision %d", r.Error, s.Revision())
 	}
-	if feature, attention := unknown(); feature != nil || attention != nil || strings.Contains(committedConfig(t, s), "new_s") {
+	if feature, attention := unknown(); feature != nil || attention != nil || strings.Contains(committedConfig(t, s), "new_") {
 		t.Errorf("after a change with this version: %v %v", feature, attention)
 	}
 }

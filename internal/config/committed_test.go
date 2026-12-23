@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -143,4 +144,78 @@ func TestParseCommittedLeavesOutTheSettingsOfANewerVersion(t *testing.T) {
 			t.Errorf("%q was accepted: %v %v", fault, before, err)
 		}
 	}
+}
+
+// A model role, a built-in tool and a tool in a room's list are names in the configuration, not fields. One that only a
+// newer version has is left out in the same way, whatever was saved under it, and what is known beside it stays.
+func TestParseCommittedLeavesOutTheRolesAndToolsOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	doc := Default("i", "/data")
+	doc.Tools["ops.demo"] = tools.Settings{Description: "a tool of the operator", HTTP: &tools.HTTP{URL: "https://api.example/x"}}
+	ch := DefaultChannelPolicy()
+	ch.Tools = map[string]bool{"weather.query": false, "ops.demo": true}
+	doc.Guilds = map[string]GuildSettings{"100100000000000001": {Channels: map[string]ChannelPolicy{"100100000000000002": ch, "100100000000000003": ch}}}
+	raw, err := Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, problems, err := ParseCommitted(raw)
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("%v %v", problems, err)
+	}
+	const value = "a private value"
+	newer := map[string]func(t tree){
+		"guilds.*.channels.*.tools.maps.route": func(t tree) { // in every room, and still one problem
+			for _, room := range []string{"100100000000000002", "100100000000000003"} {
+				set(t, true, "guilds", "100100000000000001", "channels", room, "tools", "maps.route")
+			}
+		},
+		"models.speech": func(t tree) {
+			set(t, map[string]any{"provider": value, "model": value, "timeout_seconds": 1}, "models", "speech")
+		},
+		"tools.maps.route": func(t tree) { set(t, map[string]any{"enabled": false}, "tools", "maps.route") },
+		"tools.maps.show": func(t tree) {
+			set(t, map[string]any{"description": value, "limits": map[string]any{"per_day": -1}}, "tools", "maps.show")
+		},
+	}
+	check := func(names ...string) {
+		t.Helper()
+		saved, err := Tree(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			newer[name](saved)
+		}
+		raw, err := yaml.Marshal(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(raw); err == nil {
+			t.Errorf("%v: somebody who writes this now must be told", names)
+		}
+		got, problems, err := ParseCommitted(raw)
+		if err != nil {
+			t.Errorf("%v: %v", names, err)
+			return
+		}
+		if !reflect.DeepEqual(got, known) {
+			t.Errorf("%v: the settings that are known changed:\n got  %+v\n want %+v", names, got, known)
+		}
+		var paths []string
+		for _, p := range problems {
+			paths = append(paths, p.Path)
+			if !p.Unknown || p.Reason == "" || p.Off != p.Path || strings.Contains(fmt.Sprint(p), value) || strings.Contains(fmt.Sprint(p), "1001000") {
+				t.Errorf("%v: %+v", names, p)
+			}
+		}
+		if !slices.Equal(paths, names) {
+			t.Errorf("problems %v, want %v", paths, names)
+		}
+	}
+	all := slices.Sorted(maps.Keys(newer))
+	for _, name := range all {
+		check(name)
+	}
+	check(all...)
 }

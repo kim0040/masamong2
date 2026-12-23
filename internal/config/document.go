@@ -1457,10 +1457,10 @@ type Problem struct {
 
 // ParseCommitted reads a configuration that was accepted earlier (the committed revision at start,
 // a backup being verified). A web address the policy now refuses disables its provider or tool and is
-// reported in the problems, and so is a setting only a newer release knows, which is left out (going back
-// a release must not stop the bot); everything else is validated exactly as Parse does. Writing such a document
-// back (config.apply) skips the address check of a disabled entry, and enabling it again fails with the
-// reason, so the operator fixes the address at the moment it matters.
+// reported in the problems, and so is a setting, a built-in tool or a model role only a newer release knows,
+// which is left out (going back a release must not stop the bot); everything else is validated exactly as Parse
+// does. Writing such a document back (config.apply) skips the address check of a disabled entry, and enabling it
+// again fails with the reason, so the operator fixes the address at the moment it matters.
 func ParseCommitted(raw []byte) (Document, []Problem, error) {
 	var problems []Problem
 	d, err := parse(raw, &problems)
