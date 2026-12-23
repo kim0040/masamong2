@@ -19,15 +19,20 @@ import (
 // looks by itself every five minutes, sees exactly the same.
 func bothAttention(t *testing.T, s *Service) []attention {
 	t.Helper()
-	r := s.Execute(context.Background(), action.Request{Action: "dashboard.overview"})
-	if !r.OK {
-		t.Fatalf("dashboard: %+v", r.Error)
+	var shown, told []attention
+	// one is read after the other, and a worker may change something in between: a lasting difference is the fault
+	for range 20 {
+		r := s.Execute(context.Background(), action.Request{Action: "dashboard.overview"})
+		if !r.OK {
+			t.Fatalf("dashboard: %+v", r.Error)
+		}
+		shown = r.Output["attention"].([]attention)
+		if told = s.attentionItems(context.Background()); reflect.DeepEqual(shown, told) {
+			return shown
+		}
 	}
-	shown := r.Output["attention"].([]attention)
-	if told := s.attentionItems(context.Background()); !reflect.DeepEqual(shown, told) {
-		t.Fatalf("the dashboard and the alert loop disagree\n shown %v\n told  %v", shown, told)
-	}
-	return shown
+	t.Fatalf("the dashboard and the alert loop disagree\n shown %v\n told  %v", shown, told)
+	return nil
 }
 
 func hasAttention(list []attention, key, severity string) bool {
