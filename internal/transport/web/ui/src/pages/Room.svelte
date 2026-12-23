@@ -107,17 +107,20 @@
       input.watch_level = Object.fromEntries(entries)
     }
     saving = true
-    const r = await call('channels.configure', input, input.watch_level ? { base_revision: watchRev } : {})
-    saving = false
-    if (r.ok) {
-      toast('ok', t('rooms.saved'))
-      await Promise.all([list.refresh(), loadConfig(true)])
-      base = '' // only now: before the new values are here the form would jump back to the old ones
-    } else if (r.error?.code === 'CONFIG_CONFLICT') {
-      // the levels were saved elsewhere since this form read them: show the newest, then save again on purpose
-      await Promise.all([list.refresh(), loadConfig(true)])
-      toast('warn', t('config.conflict_title'), t('config.conflict_body'))
-    } else toast('error', t('config.save_failed'), r.error?.message)
+    try {
+      const r = await call('channels.configure', input, input.watch_level ? { base_revision: watchRev } : {})
+      if (r.ok) {
+        toast('ok', t('rooms.saved'))
+        await Promise.all([list.refresh(), loadConfig(true)])
+        base = '' // only now: before the new values are here the form would jump back to the old ones
+      } else if (r.error?.code === 'CONFIG_CONFLICT') {
+        // the levels were saved elsewhere since this form read them: show the newest, then save again on purpose
+        await Promise.all([list.refresh(), loadConfig(true)])
+        toast('warn', t('config.conflict_title'), t('config.conflict_body'))
+      } else toast('error', t('config.save_failed'), r.error?.message)
+    } finally {
+      saving = false // not before the new values are here: until then the bar would offer what was just saved again
+    }
   }
 
   async function setPause(v: boolean) {

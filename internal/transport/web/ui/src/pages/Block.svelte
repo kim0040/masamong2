@@ -65,13 +65,15 @@
     const input: Record<string, unknown> = { source_room: room }
     if (label.trim() !== b.label) input.label = label.trim()
     if (note.trim() !== (b.note ?? '')) input.note = note.trim()
-    const r = await call('memory.blocks.update', input)
-    saving = false
-    if (r.ok) {
-      toast('ok', t('block.saved'))
-      seen = ''
-      void data.refresh()
-    } else nameErr = r.error?.message ?? t('common.failed')
+    try {
+      const r = await call('memory.blocks.update', input)
+      if (r.ok) {
+        toast('ok', t('block.saved'))
+        await data.refresh() // the form takes the saved name from the list; before that it would show the old one again
+      } else nameErr = r.error?.message ?? t('common.failed')
+    } finally {
+      saving = false
+    }
   }
 
   // prepare: estimate (free) → budget → background job
