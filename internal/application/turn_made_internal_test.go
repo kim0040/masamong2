@@ -47,12 +47,11 @@ func TestStatsKeepTheLengthOfAnswers(t *testing.T) {
 	s, _ := statsRollupService(t, "Asia/Seoul")
 	at := time.Date(2026, 10, 9, 1, 30, 0, 0, statsKST)
 	for i, turn := range []struct {
-		body string
-		lab  int
-	}{{`{"answer_chars":90,"trigger":"call"}`, 0}, {`{"answer_chars":450,"trigger":"call"}`, 0}, {`{"answer_chars":30,"trigger":"scheduled"}`, 0},
-		{`{"trigger":"call"}`, 0}, {`{"answer":"예전 기록"}`, 0}, {`not json`, 0}, {`{"answer_chars":7000,"trigger":"call"}`, 1}} {
-		statsMust(t, s, `INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body)
-			VALUES(?, ?, '2026-10-09', 1, 'g', 'c', 'answered', '', 0, 0, 10, ?, ?)`, fmt.Sprintf("len-%d", i), stamp(at), turn.lab, turn.body)
+		trigger    string
+		chars, lab int
+	}{{"call", 90, 0}, {"call", 450, 0}, {"scheduled", 30, 0}, {"call", 0, 0}, {"", 0, 0}, {"call", 7000, 1}} {
+		statsMust(t, s, `INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body, trigger_kind, answer_chars)
+			VALUES(?, ?, '2026-10-09', 1, 'g', 'c', 'answered', '', 0, 0, 10, ?, '{}', ?, ?)`, fmt.Sprintf("len-%d", i), stamp(at), turn.lab, turn.trigger, turn.chars)
 	}
 	statsRollupNow(t, s, statsRollupInput{})
 	n, vals, hist := statsRead(t, s, "2026-10-09", "turns.answer_chars", "trigger=call")
@@ -65,7 +64,7 @@ func TestStatsKeepTheLengthOfAnswers(t *testing.T) {
 	if rows := statsCount(t, s, `SELECT COUNT(*) FROM stats_daily WHERE metric='turns.answer_chars'`); rows != 2 {
 		t.Fatalf("turns without a recorded length add nothing: %d rows", rows)
 	}
-	if n := statsN(t, s, "2026-10-09", "turns.count", "outcome=answered"); n != 6 {
+	if n := statsN(t, s, "2026-10-09", "turns.count", "outcome=answered"); n != 5 {
 		t.Fatalf("every turn is still counted: %d", n)
 	}
 }

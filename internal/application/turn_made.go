@@ -23,7 +23,10 @@ type turnMade struct {
 	with    map[string]any // nil when the turn ended before it had a persona
 }
 
-// turnTrigger is what made the bot speak: call, follow, chime_in or banter here, scheduled for a task (runTask).
+// triggerScheduled is the trigger of a task's run (runTask); every other turn has turnTrigger's.
+const triggerScheduled = "scheduled"
+
+// turnTrigger is what made the bot speak: call, follow, chime_in or banter.
 func turnTrigger(in ChatInput) string {
 	switch {
 	case in.banter:
@@ -67,17 +70,21 @@ func packHash(p *lang.Pack) string {
 	return h
 }
 
-// record puts it into a turn's body, with the kind of question and the length of an answer: when answers grow longer
-// after a change, the lengths show it long after the texts are gone.
-func (m turnMade) record(body map[string]any, res chat.Result, outcome string) {
-	body["trigger"] = m.trigger
+// record puts it into a turn's body, with the kind of question.
+func (m turnMade) record(body map[string]any, res chat.Result) {
 	if m.with != nil {
 		body["made_with"] = m.with
 	}
 	if res.Intent.Kind != "" {
 		body["question_kind"] = res.Intent.Kind
 	}
-	if outcome == "answered" {
-		body["answer_chars"] = utf8.RuneCountInString(res.Answer)
+}
+
+// answerChars is the length of an answer in characters. It has a column of its own: when answers grow longer after a
+// change, the lengths show it long after the texts are gone.
+func answerChars(res chat.Result, outcome string) int {
+	if outcome != "answered" {
+		return 0
 	}
+	return utf8.RuneCountInString(res.Answer)
 }

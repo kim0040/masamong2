@@ -278,11 +278,11 @@ func (s *Service) runTask(ctx context.Context, r reminder, at time.Time, locale 
 	if err != nil {
 		body["error"] = err.Error()
 	}
-	turnMade{trigger: "scheduled", with: madeWith(cur.rev, doc, voice.Pack, pol.PersonaRef, persona)}.record(body, res, outcome)
+	turnMade{with: madeWith(cur.rev, doc, voice.Pack, pol.PersonaRef, persona)}.record(body, res)
 	addToolLoop(body, res)
 	body = s.withLoggingLevel(pol.Logging.Level, outcome, err, body)
 	s.recordTurn(TurnRecord{ID: in.turnID, GuildID: r.GuildID, ChannelID: r.ChannelID, SpeakerID: r.OwnerID, Outcome: outcome, Tools: names,
-		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Body: body})
+		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Body: body, Trigger: triggerScheduled, AnswerChars: answerChars(res, outcome)})
 	return res.Answer, err
 }
 

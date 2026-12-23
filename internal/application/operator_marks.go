@@ -206,7 +206,7 @@ func (s *Service) turnSampleAction(req action.Request) action.Result {
 		if len(list) >= n || i >= sampleScan {
 			break
 		}
-		row := db.Reader().QueryRow(`SELECT id, at, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body FROM turn_log WHERE id=?`, id)
+		row := db.Reader().QueryRow(`SELECT `+turnColumns+` FROM turn_log WHERE id=?`, id)
 		t, err := scanTurn(row.Scan, false)
 		if err != nil || t.MarkBlocked != "" { // markBlock is read from the full body in scanTurn
 			continue

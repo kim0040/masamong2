@@ -91,6 +91,7 @@ func (s *Service) admitTurn(ctx context.Context, in *ChatInput) error {
 			return err
 		}
 		in.banter = banter
+		in.made.trigger = turnTrigger(*in)
 		if in.Addressed != nil {
 			in.Addressed()
 		}
@@ -278,9 +279,7 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 	rt := &chat.Runtime{LLM: t.llm, Memory: mem, Tools: s.chatTool(in, t.voice)}
 	ref := personaFor(in, t.pol.PersonaRef)
 	t.persona = draftOr(in, in.DraftStyle, s.personaText(ref))
-	if in.made != nil {
-		*in.made = turnMade{trigger: turnTrigger(in), with: madeWith(t.rev, t.doc, t.voice.Pack, ref, t.persona)}
-	}
+	in.made.with = madeWith(t.rev, t.doc, t.voice.Pack, ref, t.persona)
 	return rt
 }
 

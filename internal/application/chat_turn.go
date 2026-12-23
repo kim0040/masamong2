@@ -148,7 +148,7 @@ func chatTurnBody(in ChatInput, res chat.Result, err error, outcome string) map[
 		body["name_call"] = map[string]any{"decision": na.decision, "tone": na.tone} // closed values, never model text
 	}
 	if in.made != nil {
-		in.made.record(body, res, outcome)
+		in.made.record(body, res)
 	}
 	noteMemoryTrouble(body, res)
 	addToolLoop(body, res)
@@ -191,7 +191,8 @@ func (s *Service) recordChatTurn(ctx context.Context, in ChatInput, res *chat.Re
 		body = s.withLoggingLevel(s.channelPolicy(in.GuildID, in.ChannelID).Logging.Level, outcome, err, body)
 	}
 	s.recordTurn(TurnRecord{ID: res.TurnID, GuildID: in.GuildID, ChannelID: in.ChannelID, SpeakerID: in.SpeakerID, Outcome: outcome, Tools: names, Hits: len(res.Hits),
-		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, ReadAsOf: in.readAsOf, Fragments: in.Fragments, Body: body})
+		CostUSD: res.CostUSD, LatencyMS: int(time.Since(started).Milliseconds()), Lab: in.DryRun, ReadAsOf: in.readAsOf, Fragments: in.Fragments, Body: body,
+		Trigger: in.made.trigger, AnswerChars: answerChars(*res, outcome)})
 }
 
 // chatTurn runs one turn's stages in order: wait for the channel (enterTurn), admit the turn (admitTurn),

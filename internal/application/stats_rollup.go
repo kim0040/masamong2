@@ -40,8 +40,7 @@ import (
 //     histogram and count once as an error (M3). Lab turns are left out (L3). Activity comes from
 //     activity_counts, never memory_observations (M9). memory_spend is not copied (M6).
 //
-// Only what holds no words is read: numbers, closed values and names from code or config, from columns and, of a turn's
-// detail, the length of its answer and what made the bot speak.
+// Only body-free columns are read: numbers, closed values and names from code or config.
 
 const (
 	// statsRollupGrace lets the ledger queue and the counter flush land before a day is finished.
@@ -478,10 +477,7 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 	var err error
 	switch g {
 	case statsGroupTurns:
-		err = statsScan(ctx, db, `SELECT at, outcome, hits, cost_usd, latency_ms,
-			CASE WHEN json_valid(body) THEN COALESCE(CAST(json_extract(body, '$.answer_chars') AS INTEGER), 0) ELSE 0 END,
-			CASE WHEN json_valid(body) THEN COALESCE(CAST(json_extract(body, '$.trigger') AS TEXT), '') ELSE '' END
-			FROM turn_log WHERE at>=? AND at<? AND lab=0`, span,
+		err = statsScan(ctx, db, `SELECT at, outcome, hits, cost_usd, latency_ms, answer_chars, trigger_kind FROM turn_log WHERE at>=? AND at<? AND lab=0`, span,
 			func(r *sql.Rows) error {
 				var at, outcome, trigger string
 				var hits, latency, chars int64
