@@ -69,6 +69,25 @@ func (s *Store) Rooms() ([]RoomStats, error) {
 	return out, rows.Err()
 }
 
+// RoomNames is Rooms without the counts, for a caller that only wants to know which rooms there are: counting reads
+// every message and leaf.
+func (s *Store) RoomNames() ([]RoomStats, error) {
+	rows, err := s.DB.Reader().Query(`SELECT room, collection, platform, label, naive_timezone, updated_at, revision, active_recipe FROM memory_rooms ORDER BY room`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RoomStats
+	for rows.Next() {
+		var r RoomStats
+		if err := rows.Scan(&r.Room.Room, &r.Collection, &r.Platform, &r.Label, &r.NaiveTimezone, &r.UpdatedAt, &r.Revision, &r.ActiveRecipe); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // RoomStats is a room with counts.
 type RoomStats struct {
 	Room

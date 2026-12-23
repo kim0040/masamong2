@@ -324,6 +324,12 @@ func TestAwaitChanges(t *testing.T) {
 		timed(t, false, long/4, func() bool { return await(st, 50*time.Millisecond, changed) })
 		timed(t, false, long/4, func() bool { return await(st, 0, changed) })
 	})
+	t.Run("a first look that takes long", func(t *testing.T) {
+		st, _ := setup(t)
+		timed(t, false, 1900*time.Millisecond, func() bool {
+			return await(st, 1200*time.Millisecond, func(a Affected) bool { time.Sleep(time.Second); return changed(a) })
+		})
+	})
 	t.Run("others are settled all the time", func(t *testing.T) {
 		st, _ := setup(t)
 		done := make(chan struct{})

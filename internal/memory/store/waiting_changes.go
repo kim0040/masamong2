@@ -233,8 +233,10 @@ func LookAtChanges(ctx context.Context, db *storage.Store, touches func(Affected
 }
 
 // AwaitChanges reports whether a reader may go on: no waiting change touches what it is about to read. It waits up to
-// limit, within ctx, for a change that is just being applied, and not at all for one the database refused.
+// limit, within ctx, for a change that is just being applied, and not at all for one the database refused. The looks
+// count: they take long when the database is busy.
 func AwaitChanges(ctx context.Context, db *storage.Store, limit time.Duration, touches func(Affected) bool) bool {
+	started := time.Now()
 	var expired <-chan time.Time
 	for {
 		settled := db.EventsSettled() // before the look: a change settled in between is not missed
@@ -243,7 +245,7 @@ func AwaitChanges(ctx context.Context, db *storage.Store, limit time.Duration, t
 			return state == ChangesClear
 		}
 		if expired == nil {
-			timer := time.NewTimer(limit)
+			timer := time.NewTimer(limit - time.Since(started))
 			defer timer.Stop()
 			expired = timer.C
 		}
