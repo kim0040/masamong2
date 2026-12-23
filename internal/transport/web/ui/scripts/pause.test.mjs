@@ -37,18 +37,20 @@ test('the flag goes out as the text true or false, with the scope and the room',
   assert.deepEqual(m.pauseInput(m.PAUSE_ALL, true), { scope: 'all', paused: 'true' })
   assert.deepEqual(m.pauseInput(m.PAUSE_ALL, false), { scope: 'all', paused: 'false' })
   assert.deepEqual(m.pauseInput({ scope: 'channel', guild_id: 'g1', channel_id: 'c1' }, true), { scope: 'channel', guild_id: 'g1', channel_id: 'c1', paused: 'true' })
+  assert.deepEqual(m.pauseInput({ scope: 'guild', guild_id: 'g1' }, false), { scope: 'guild', guild_id: 'g1', paused: 'false' })
 })
 
-test('all-paused and room-paused read the overview the same way every screen needs', () => {
+test('all-paused and what pauses a room read the overview the same way every screen needs', () => {
   assert.equal(m.allPaused(undefined), false)
   assert.equal(m.allPaused({}), false)
   assert.equal(m.allPaused({ all: { at: 'x' } }), true)
   const pause = { channels: { 'g1:c1': {} }, guilds: { g2: {} } }
-  assert.equal(m.roomPaused(pause, 'g1', 'c1'), true)
-  assert.equal(m.roomPaused(pause, 'g1', 'c2'), false)
-  // the whole server is paused: every room in it is
-  assert.equal(m.roomPaused(pause, 'g2', 'anything'), true)
-  assert.equal(m.roomPaused(null, 'g1', 'c1'), false)
+  assert.equal(m.pausedBy(pause, 'g1', 'c1'), 'channel')
+  assert.equal(m.pausedBy(pause, 'g1', 'c2'), '')
+  // the whole server is paused: every room in it is, and resuming the room alone would change nothing
+  assert.equal(m.pausedBy(pause, 'g2', 'anything'), 'guild')
+  assert.equal(m.pausedBy({ guilds: { g1: {} }, channels: { 'g1:c1': {} } }, 'g1', 'c1'), 'guild')
+  assert.equal(m.pausedBy(null, 'g1', 'c1'), '')
 })
 
 test('setPaused calls the Action, then reads the overview again, and says whether it worked', async () => {

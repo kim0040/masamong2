@@ -7,6 +7,7 @@
   import { num, usd, relative, datetime, duration } from '../lib/format'
   import { etaText, blockState, stateTone, period, jobLine, stopReason, isKakao, modeOf, batchOffer, effectiveMode, batchWaitLine, type PrepareMode } from '../lib/blocks'
   import { toast } from '../lib/toast.svelte'
+  import { detachBlock } from '../lib/attach'
   import { estimatePrepare, startPrepare, parseBudget } from '../lib/memoryblocks'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
@@ -161,11 +162,7 @@
   }
 
   let connectOpen = $state(false)
-  async function detach(c: any) {
-    const r = await call('channels.view.detach', { guild_id: c.guild_id, channel_id: c.channel_id, block_id: c.block_id })
-    r.ok ? toast('ok', t('connect.detached', { block: b.label, channel: names.channel(c.name, c.channel_id).label })) : toast('error', t('common.failed'), r.error?.message)
-    void data.refresh()
-  }
+  const detach = (c: any) => detachBlock({ guild_id: c.guild_id, channel_id: c.channel_id, block_id: c.block_id }, { block: b.label, channel: names.channel(c.name, c.channel_id).label }, data.refresh)
 
   let discardOpen = $state(false)
   async function discardBatch() {

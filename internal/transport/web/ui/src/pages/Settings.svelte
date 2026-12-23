@@ -265,10 +265,13 @@
       await loadConfig(true)
     } else toast('error', t('config.save_failed'), r.error?.message)
   }
-  async function deleteSnap(id: string) {
+  let snapDel = $state<any>(null)
+  let snapDelOpen = $state(false)
+  async function deleteSnap() {
+    const { id, name } = snapDel
     const r = await call('config.snapshot.delete', { id })
-    if (r.ok) void snaps.refresh()
-    else toast('error', t('common.failed'), r.error?.message)
+    r.ok ? toast('ok', t('settings.snap_deleted', { name })) : toast('error', t('common.failed'), r.error?.message)
+    void snaps.refresh()
   }
 </script>
 
@@ -352,7 +355,7 @@
                 <tr><td><strong class="break">{sn.name}</strong>{#if sn.same_as_current} <Status tone="ok" label={t('settings.snap_current')} size="sm" />{/if}{#if sn.note}<div class="xs muted break">{sn.note}</div>{/if}{#if sn.actor}<div class="xs subtle">{sn.actor}</div>{/if}</td>
                   <td class="muted nowrap" title={datetime(sn.at, true)}>{relative(sn.at)}</td><td class="num">r{sn.revision}</td>
                   <td class="r nowrap"><Button size="sm" variant="ghost" icon={I.History} disabled={sn.same_as_current || !can('config.snapshot.restore')} onclick={() => previewSnap(sn)}>{t('settings.snap_restore')}</Button>
-                    <Button size="sm" variant="danger-ghost" icon={I.Trash2} aria-label={t('common.delete')} disabled={!can('config.snapshot.delete')} onclick={() => deleteSnap(sn.id)}></Button></td></tr>
+                    <Button size="sm" variant="danger-ghost" icon={I.Trash2} aria-label={t('common.delete')} disabled={!can('config.snapshot.delete')} onclick={() => { snapDel = sn; snapDelOpen = true }}></Button></td></tr>
               {/each}
             </tbody>
           </table></div>
@@ -405,6 +408,7 @@
     <Button variant="primary" icon={I.History} disabled={!snapDiff?.changed} onclick={() => (snapConfirm = true)}>{t('settings.snap_restore')}</Button>
   {/snippet}
 </Dialog>
+<Confirm bind:open={snapDelOpen} danger title={t('settings.snap_delete_title', { name: snapDel?.name ?? '' })} body={t('settings.snap_delete_body')} confirmLabel={t('common.delete')} onconfirm={deleteSnap} />
 <Confirm bind:open={snapConfirm} title={t('settings.snap_confirm_title')} body={t('settings.snap_confirm_body')} confirmLabel={t('settings.snap_restore')} onconfirm={restoreSnap} />
 <Confirm bind:open={importOpen} title={t('settings.apply_title')} body={t('settings.apply_body')} confirmLabel={t('settings.apply_confirm')} onconfirm={applyImport} />
 <Dialog bind:open={changesOpen} title={t('settings.h.changes_title', { from: changesFor?.revision_before ?? '', to: changesFor?.revision_after ?? '' })} description={changesFor ? `${actionLabel(changesFor.action)} · ${datetime(changesFor.at, true)}` : ''} size="lg">

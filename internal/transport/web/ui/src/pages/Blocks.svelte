@@ -9,6 +9,7 @@
   import { messageVectorAsk, messageVectorAskMode, messageVectorsOn, enableMessageVectors, type MessageVectorAsk } from '../lib/messagevectors'
   import { etaText, blockState, stateTone, period, jobLine, blockHref, stopReason, isKakao, batchWaitLine } from '../lib/blocks'
   import { toast } from '../lib/toast.svelte'
+  import { attachBlock, detachBlock } from '../lib/attach'
   import { startPrepare } from '../lib/memoryblocks'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
@@ -106,15 +107,13 @@
   // channel view: attach and detach from the channel's side
   async function attachTo(c: any, b: any, close: () => void) {
     close()
-    const r = await call('channels.view.attach', { guild_id: c.guild_id, channel_id: c.channel_id, block_id: b.block_id })
-    r.ok ? toast('ok', t('connect.attached', { block: b.label, channel: names.channel(c.name, c.channel_id).label })) : toast('error', t('connect.failed', { n: 1 }), r.error?.message)
-    void data.refresh()
+    await attachBlock({ guild_id: c.guild_id, channel_id: c.channel_id, block_id: b.block_id }, { block: b.label, channel: names.channel(c.name, c.channel_id).label }, data.refresh)
   }
-  async function detachFrom(c: any, a: any) {
-    const r = await call('channels.view.detach', { guild_id: c.guild_id, channel_id: c.channel_id, block_id: a.block_id })
-    r.ok ? toast('ok', t('connect.detached', { block: a.label || t('connect.stale'), channel: names.channel(c.name, c.channel_id).label })) : toast('error', t('common.failed'), r.error?.message)
-    void data.refresh()
-  }
+  const detachFrom = (c: any, a: any) =>
+    detachBlock({ guild_id: c.guild_id, channel_id: c.channel_id, block_id: a.block_id }, { block: a.label || t('connect.stale'), channel: names.channel(c.name, c.channel_id).label }, data.refresh, a.stale)
+  // a block that is gone cannot be connected again: asked first
+  let gone = $state<{ c: any; a: any } | null>(null)
+  let goneOpen = $state(false)
   const byGuild = $derived.by(() => {
     const m = new Map<string, any[]>()
     for (const c of channels) m.set(c.guild_name, [...(m.get(c.guild_name) ?? []), c])
@@ -319,7 +318,7 @@
                   <span class="chip own" title={t('connect.own_title')}>{t('connect.own')}{#if !(own?.message_count)} <span class="subtle">· {c.capture ? t('connect.own_waiting') : t('connect.own_off')}</span>{/if}</span>
                   {#each c.attached ?? [] as a (a.block_id)}
                     <span class="chip accent" class:stale={a.stale}>{#if a.stale}{t('connect.stale')}{:else}<a href={blockHref(a.source_room)}>{a.label}</a>{/if}
-                      <button type="button" class="x" aria-label={t('connect.detach', { block: a.label || t('connect.stale') })} onclick={() => detachFrom(c, a)}><I.X size={12} /></button></span>
+                      <button type="button" class="x" aria-label={t('connect.detach', { block: a.label || t('connect.stale') })} onclick={() => (a.stale ? ((gone = { c, a }), (goneOpen = true)) : detachFrom(c, a))}><I.X size={12} /></button></span>
                   {/each}
                   <Popover width={300} align="start">
                     {#snippet trigger({ toggle, expanded, id })}
@@ -419,6 +418,7 @@
   {/if}
 </div>
 
+<Confirm bind:open={goneOpen} danger title={t('connect.gone_title')} body={t('connect.gone_body')} confirmLabel={t('common.remove')} onconfirm={() => gone && detachFrom(gone.c, gone.a)} />
 <Confirm bind:open={mvOpen} title={t('index.message_vectors_title')} body={mvBody(mvAsk)} confirmLabel={t('index.message_vectors_confirm')} onconfirm={confirmMessageVectors} />
 <ImportWizard bind:open={wizardOpen} {channels} ondone={() => void data.refresh()} />
 {#if extractFor}<ExtractMemory bind:open={extractOpen} block={extractFor} />{/if}

@@ -5,12 +5,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-export function loadLib(file, replacements = []) {
+/** One module as a URL, for a test whose module imports it: ["from './rooms'", `from "${libURL('rooms.ts')}"`] (double quotes: the URL keeps the source's single ones). */
+export function libURL(file, replacements = []) {
   let source = readFileSync(new URL(`../src/lib/${file}`, import.meta.url), 'utf8')
   for (const [from, to] of replacements) {
     assert.ok(source.includes(from), `${file} no longer contains: ${from}`)
     source = source.replace(from, to)
   }
   const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-  return import(`data:text/javascript,${encodeURIComponent(js)}#${Math.random()}`)
+  return `data:text/javascript,${encodeURIComponent(js)}#${Math.random()}`
 }
+
+export const loadLib = (file, replacements = []) => import(libURL(file, replacements))

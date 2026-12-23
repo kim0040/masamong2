@@ -195,6 +195,7 @@ test('parts of the screen that show the same thing share one request, and ask on
   const other = m.resource('memory.blocks.list', () => ({ light: true }))
   effects.forEach((run) => run())
   assert.deepEqual(answers.map((a) => a.input), [{}, { light: true }], 'one request for each input')
+  await nextStep()
   heard.forEach((change) => change()) // a change while the first answer is on its way
   answers[0].answer('before')
   await settled(Promise.resolve())

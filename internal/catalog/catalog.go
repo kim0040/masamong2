@@ -229,6 +229,7 @@ func buildAll() []Descriptor {
 		exec("places.search", "places search", "/tools", "external_read"),
 		exec("activity.ranking", "activity ranking", "/tools", "read"),
 		exec("channels.permissions", "channels permissions", "/rooms", "read"),
+		exec("channels.why", "channels why", "/rooms", "read"),
 		exec("channels.leave", "channels leave", "/rooms", "external_write"),
 	}
 }

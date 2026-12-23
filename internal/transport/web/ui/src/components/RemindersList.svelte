@@ -6,6 +6,7 @@
   import { datetime, dateIn } from '../lib/format'
   import { repeatText } from '../lib/reminder'
   import Button from './Button.svelte'
+  import Confirm from './Confirm.svelte'
   import Status from './Status.svelte'
   import Skeleton from './Skeleton.svelte'
   import LoadState from './LoadState.svelte'
@@ -20,8 +21,10 @@
   // still to come: asked, set, paused, or a series whose occurrence is going out
   const upcoming = (r: any) => r.status === 'proposed' || r.status === 'scheduled' || r.status === 'paused' || (r.status === 'sending' && !!r.repeat)
   const tone = (s: string) => (s === 'scheduled' ? 'info' : s === 'sent' ? 'ok' : s === 'failed' || s === 'unknown' ? 'warn' : 'neutral') as any
-  async function cancel(id: string) {
-    const r = await call('reminders.update', { op: 'cancel', id })
+  let cancelFor = $state<any>(null)
+  let cancelOpen = $state(false)
+  async function cancel() {
+    const r = await call('reminders.update', { op: 'cancel', id: cancelFor.id })
     r.ok && r.output.cancelled ? toast('ok', t('rem.cancelled')) : toast('error', t('common.failed'), r.error?.message)
     void list.refresh()
   }
@@ -44,6 +47,8 @@
   const sorted = $derived(((list.data?.reminders ?? []) as any[]).slice().sort((a, b) => Number(upcoming(b)) - Number(upcoming(a))))
 </script>
 
+<Confirm bind:open={cancelOpen} danger title={t(cancelFor?.repeat ? 'rem.cancel_series_title' : 'rem.cancel_title')} body={t('rem.cancel_body', { text: cancelFor?.content ?? '' })} confirmLabel={t(cancelFor?.repeat ? 'rem.cancel_series' : 'rem.cancel_confirm')} onconfirm={cancel} />
+
 {#if !list.data}<LoadState res={list}><Skeleton lines={3} /></LoadState>
 {:else if sorted.length === 0}<p class="small muted">{empty}</p>
 {:else}
@@ -61,7 +66,7 @@
             {#if r.repeat && (r.status === 'scheduled' || r.status === 'paused')}
               <Button size="sm" variant="ghost" onclick={() => pause(r.id, r.status === 'paused')}>{t(r.status === 'paused' ? 'rem.resume' : 'rem.pause')}</Button>
             {/if}
-            <Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => cancel(r.id)}>{t(r.repeat ? 'rem.cancel_series' : 'rem.cancel')}</Button>
+            <Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => { cancelFor = r; cancelOpen = true }}>{t(r.repeat ? 'rem.cancel_series' : 'rem.cancel')}</Button>
           </div>
         {/if}
       </li>

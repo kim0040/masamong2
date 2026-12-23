@@ -124,7 +124,7 @@ func (s *Service) permsAttention() []attention {
 		if hadAll[k] {
 			sev, key = "danger", "discord_perms_lost"
 		}
-		att = append(att, attention{sev, key, map[string]any{"guild_id": g, "channel_id": c, "missing": miss}, "/rooms/" + g + "/" + c + "?tab=access"})
+		att = append(att, attention{sev, key, map[string]any{"guild_id": g, "channel_id": c, "room": s.roomLabel(g, c), "missing": miss}, "/rooms/" + g + "/" + c + "?tab=access"})
 	}
 	if changed {
 		_ = s.kvSet("discord:perms_ok", hadAll)

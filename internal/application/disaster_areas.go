@@ -233,7 +233,7 @@ func (s *Service) areaAttention(doc config.Document) []attention {
 func (s *Service) roomLabel(guildID, channelID string) string {
 	if s.Discord() != nil && s.Discord().Connected() {
 		for _, c := range s.Discord().Channels(guildID) {
-			if c.ID == channelID && c.Name != "" {
+			if c.ID == channelID && c.Name != "" && c.Name != "___hidden___" { // Discord's word for a channel the bot cannot see
 				return "#" + c.Name
 			}
 		}

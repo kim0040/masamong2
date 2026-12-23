@@ -150,9 +150,9 @@
     deepDone = mark
     void openDeep(id, guild)
   })
-  async function run(act: string, input: Record<string, unknown>, ok: string) {
+  async function run(act: string, input: Record<string, unknown>, ok: string, undo?: () => void) {
     const r = await call(act, input)
-    if (r.ok) toast('ok', ok)
+    if (r.ok) toast('ok', ok, undefined, undo && { label: t('common.undo'), run: undo })
     else toast('error', t('common.failed'), r.error?.message)
     await users.refresh()
     return r.ok
@@ -163,16 +163,32 @@
   const updateNewsOff = () => run('updates.subscribe', { op: 'off', user_id: openId }, t('people.news.off_done'))
   const resetPrefs = () => run('preferences.set', { user_id: openId, reset: true }, t('people.prefs.reset_done'))
   const access = $derived(users.data?.access ?? { operators: [], blocked_users: [], guild_admins: true })
-  async function setListed(field: 'operators' | 'blocked_users', id: string, on: boolean) {
-    const list = new Set<string>(access[field] ?? [])
+  // the list as the server has it now, not as this page read it: an undo may run long after the page did
+  async function setListed(field: 'operators' | 'blocked_users', id: string, on: boolean, said = t('people.access.saved'), undo?: () => void) {
+    const now = await call('access.policy')
+    if (!now.ok) return void toast('error', t('common.failed'), now.error?.message)
+    const list = new Set<string>(now.output[field] ?? [])
     on ? list.add(id) : list.delete(id)
-    await run('access.policy', { [field]: [...list] }, t('people.access.saved'))
+    await run('access.policy', { [field]: [...list] }, said, undo)
   }
+  const unblock = (id: string) =>
+    setListed('blocked_users', id, false, t('people.access.unblocked', { who: whoIs(id) }), () => void setListed('blocked_users', id, true, t('people.access.reblocked', { who: whoIs(id) })))
 
-  // confirmations
-  let memOpen = $state(false)
+  // confirmations: what the operator cannot turn on again for this person asks first
+  type Ask = { title: string; body: string; label: string; run: () => Promise<unknown> }
+  let ask = $state<Ask | null>(null)
+  let askOpen = $state(false)
+  const askFirst = (a: Ask) => {
+    ask = a
+    askOpen = true
+  }
+  // scopes whose data goes with the consent (application.afterWithdraw)
+  const DELETES = new Set(['participation', 'profile'])
+  const askWithdraw = (scope: string) =>
+    scope === 'memory'
+      ? askFirst({ title: t('people.memory_title'), body: t('people.memory_body'), label: t('people.memory_confirm'), run: () => withdraw('memory') })
+      : askFirst({ title: t('people.withdraw_title', { scope: t(`people.scope.${scope}`) }), body: t(DELETES.has(scope) ? 'people.withdraw_deletes' : 'people.withdraw_keeps'), label: t('people.withdraw'), run: () => withdraw(scope) })
   let eraseOpen = $state(false)
-  let fortuneDelOpen = $state(false)
   async function eraseAll() {
     const u = cur
     if (!u) return
@@ -199,11 +215,11 @@
     if (field === 'operators') newOp = ''
     else newBlock = ''
   }
+  const whoIs = (id: string) => nameOf(id) || id
   const nameOf = (id: string) => ((users.data?.users ?? []) as any[]).find((u) => u.user_id === id)?.name
 </script>
 
-<Confirm bind:open={memOpen} danger title={t('people.memory_title')} body={t('people.memory_body')} confirmLabel={t('people.memory_confirm')} onconfirm={() => withdraw('memory')} />
-<Confirm bind:open={fortuneDelOpen} danger title={t('people.fortune.delete_title')} body={t('people.fortune.delete_body')} confirmLabel={t('people.fortune.delete')} onconfirm={() => fortune('delete')} />
+<Confirm bind:open={askOpen} danger title={ask?.title ?? ''} body={ask?.body} confirmLabel={ask?.label ?? ''} onconfirm={() => ask?.run()} />
 <Confirm bind:open={eraseOpen} danger title={t('people.erase_title')} body={t('people.erase_body')} confirmLabel={t('people.erase')} requireText={t('people.erase_word')} onconfirm={eraseAll} />
 
 <PageHeader title={t('nav.people')} description={t('people.desc')} />
@@ -333,7 +349,7 @@
           <p class="xs muted">{t('people.access.operators_hint')}</p>
           <ul class="ids">
             {#each access.operators ?? [] as id (id)}
-              <li><span class="small">{nameOf(id) ?? ''}</span><code class="xs">{id}</code><Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => setListed('operators', id, false)} aria-label={t('people.access.remove', { id })}></Button></li>
+              <li><span class="small">{nameOf(id) ?? ''}</span><code class="xs">{id}</code><Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => askFirst({ title: t('people.access.op_title', { who: whoIs(id) }), body: t('people.access.op_body'), label: t('common.remove'), run: () => setListed('operators', id, false) })} aria-label={t('people.access.remove', { id })}></Button></li>
             {/each}
           </ul>
           <form class="row" onsubmit={(e) => { e.preventDefault(); void addTo('operators', newOp) }}>
@@ -346,7 +362,7 @@
           <p class="xs muted">{t('people.access.blocked_hint')}</p>
           <ul class="ids">
             {#each access.blocked_users ?? [] as id (id)}
-              <li><span class="small">{nameOf(id) ?? ''}</span><code class="xs">{id}</code><Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => setListed('blocked_users', id, false)} aria-label={t('people.access.remove', { id })}></Button></li>
+              <li><span class="small">{nameOf(id) ?? ''}</span><code class="xs">{id}</code><Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => unblock(id)} aria-label={t('people.access.remove', { id })}></Button></li>
             {/each}
           </ul>
           <form class="row" onsubmit={(e) => { e.preventDefault(); void addTo('blocked_users', newBlock) }}>
@@ -390,7 +406,7 @@
               <Status tone={st.tone} label={st.label} size="sm" />
               {#if c?.updated_at}<span class="xs muted nowrap">{datetime(c.updated_at)}</span>{/if}
               {#if (c ? c.allows : optOut(s))}
-                <Button size="sm" variant="danger-ghost" onclick={() => (s === 'memory' ? (memOpen = true) : withdraw(s))}>{t('people.withdraw')}</Button>
+                <Button size="sm" variant="danger-ghost" onclick={() => askWithdraw(s)}>{t('people.withdraw')}</Button>
               {/if}
             </li>
           {/each}
@@ -405,15 +421,15 @@
             <li>
               <span class="small grow">{t('people.scope.fortune')} · {cur.fortune.time ? t('people.fortune.at', { time: cur.fortune.time }) : t('people.fortune.no_time')}</span>
               <Status tone={cur.fortune.active ? 'ok' : 'neutral'} label={cur.fortune.active ? t('people.sub.active') : t('people.sub.paused')} size="sm" />
-              {#if cur.fortune.active}<Button size="sm" variant="ghost" onclick={() => fortune('unsubscribe')}>{t('people.fortune.unsubscribe')}</Button>{/if}
-              <Button size="sm" variant="danger-ghost" onclick={() => (fortuneDelOpen = true)}>{t('people.fortune.delete')}</Button>
+              {#if cur.fortune.active}<Button size="sm" variant="ghost" onclick={() => askFirst({ title: t('people.fortune.stop_title'), body: t('people.only_self'), label: t('people.fortune.unsubscribe'), run: () => fortune('unsubscribe') })}>{t('people.fortune.unsubscribe')}</Button>{/if}
+              <Button size="sm" variant="danger-ghost" onclick={() => askFirst({ title: t('people.fortune.delete_title'), body: t('people.fortune.delete_body'), label: t('people.fortune.delete'), run: () => fortune('delete') })}>{t('people.fortune.delete')}</Button>
             </li>
           {/if}
           {#if cur.prefs?.update_news}
             <li>
               <span class="small grow">{t('people.news.title')}</span>
               <Status tone="ok" label={t('people.sub.active')} size="sm" />
-              <Button size="sm" variant="ghost" onclick={updateNewsOff}>{t('people.news.turn_off')}</Button>
+              <Button size="sm" variant="ghost" onclick={() => askFirst({ title: t('people.news.off_title'), body: t('people.only_self'), label: t('people.news.turn_off'), run: updateNewsOff })}>{t('people.news.turn_off')}</Button>
             </li>
           {/if}
           {#each cur.notices ?? [] as n (n.kind)}
@@ -422,7 +438,7 @@
               <Status tone={n.active ? 'ok' : 'neutral'} label={n.active ? t('people.sub.active') : t('people.sub.paused')} size="sm" />
               {#if n.active}<Button size="sm" variant="ghost" onclick={() => notice(n.kind, 'pause')}>{t('people.notice.pause')}</Button>
               {:else}<Button size="sm" variant="ghost" onclick={() => notice(n.kind, 'resume')}>{t('people.notice.resume')}</Button>{/if}
-              <Button size="sm" variant="danger-ghost" onclick={() => notice(n.kind, 'delete')}>{t('people.notice.delete')}</Button>
+              <Button size="sm" variant="danger-ghost" onclick={() => askFirst({ title: t('people.notice.delete_title', { notice: t(`people.notice.kind.${n.kind}`) }), body: t('people.only_self'), label: t('people.notice.delete'), run: () => notice(n.kind, 'delete') })}>{t('people.notice.delete')}</Button>
             </li>
           {/each}
         </ul>
@@ -439,7 +455,7 @@
             { k: t('people.prefs.timezone'), v: cur.prefs.timezone },
             { k: t('people.prefs.quiet'), v: cur.prefs.quiet_start ? `${cur.prefs.quiet_start}–${cur.prefs.quiet_end}` : '' },
             { k: t('people.prefs.locale'), v: cur.prefs.locale }]} />
-          <div style:margin-top="8px"><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={resetPrefs}>{t('people.prefs.reset')}</Button></div>
+          <div style:margin-top="8px"><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => askFirst({ title: t('people.prefs.reset_title'), body: t('people.prefs.reset_body'), label: t('people.prefs.reset'), run: resetPrefs })}>{t('people.prefs.reset')}</Button></div>
         {:else}<p class="small muted">{t('people.prefs.none')}</p>{/if}
       </section>
       <section>

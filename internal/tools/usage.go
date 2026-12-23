@@ -79,6 +79,17 @@ func (u *Usage) Reserve(day string, now time.Time, tool string, lim Limits, c Ca
 	return dec, err
 }
 
+// Peek is Reserve without counting: what the limits say to this caller now.
+func (u *Usage) Peek(day string, now time.Time, tool string, lim Limits, c Caller) (Decision, error) {
+	tx, err := u.db.Reader().Begin()
+	if err != nil {
+		return Decision{}, err
+	}
+	defer tx.Rollback()
+	_, dec, err := u.decide(tx, day, now, tool, lim, c)
+	return dec, err
+}
+
 // ReserveBatch counts every reservation atomically, or none when any quota refuses.
 func (u *Usage) ReserveBatch(day string, now time.Time, reservations []Reservation) (string, Decision, error) {
 	var refused string
@@ -103,7 +114,8 @@ func (u *Usage) ReserveBatch(day string, now time.Time, reservations []Reservati
 	return refused, dec, err
 }
 
-func (u *Usage) reserveTx(tx *sql.Tx, day string, now time.Time, tool string, lim Limits, c Caller) (Decision, error) {
+// decide reads the counters the call checks and says whether the limits allow it.
+func (u *Usage) decide(tx *sql.Tx, day string, now time.Time, tool string, lim Limits, c Caller) ([]*row, Decision, error) {
 	rows := []*row{{scope: "all", subject: ""}}
 	var user, channel *row
 	if c.UserID != "" {
@@ -114,7 +126,6 @@ func (u *Usage) reserveTx(tx *sql.Tx, day string, now time.Time, tool string, li
 		channel = &row{scope: "channel", subject: c.Channel}
 		rows = append(rows, channel)
 	}
-	var dec Decision
 	// One read of every counter the call checks and one write of them all: a quota check costs the same
 	// few round trips however many scopes apply. On TiDB, concurrent calls lock the counters they read
 	// (FOR UPDATE, always the same keys in the same order) so two of them cannot both take the last
@@ -129,60 +140,60 @@ func (u *Usage) reserveTx(tx *sql.Tx, day string, now time.Time, tool string, li
 	if !u.db.IsSQLite() {
 		sel += ` FOR UPDATE`
 	}
-	err := func() error {
-		rs, err := tx.Query(sel, args...)
-		if err != nil {
-			return err
+	rs, err := tx.Query(sel, args...)
+	if err != nil {
+		return nil, Decision{}, err
+	}
+	defer rs.Close()
+	for rs.Next() {
+		var scope, subject, last string
+		var n int
+		if err := rs.Scan(&scope, &subject, &n, &last); err != nil {
+			return nil, Decision{}, err
 		}
-		for rs.Next() {
-			var scope, subject, last string
-			var n int
-			if err := rs.Scan(&scope, &subject, &n, &last); err != nil {
-				rs.Close()
-				return err
-			}
-			for _, r := range rows {
-				if r.scope == scope && r.subject == subject {
-					r.n = n
-					r.last, _ = time.Parse(time.RFC3339Nano, last)
-				}
-			}
-		}
-		rs.Close()
-		if err := rs.Err(); err != nil {
-			return err
-		}
-		switch {
-		case lim.PerDay > 0 && rows[0].n >= lim.PerDay:
-			dec = Decision{Scope: "per_day", Used: rows[0].n, Limit: lim.PerDay}
-		case user != nil && lim.PerUserPerDay > 0 && user.n >= lim.PerUserPerDay:
-			dec = Decision{Scope: "per_user_per_day", Used: user.n, Limit: lim.PerUserPerDay}
-		case channel != nil && lim.PerChannelPerDay > 0 && channel.n >= lim.PerChannelPerDay:
-			dec = Decision{Scope: "per_channel_per_day", Used: channel.n, Limit: lim.PerChannelPerDay}
-		case user != nil && lim.CooldownSec > 0 && !user.last.IsZero() && now.Sub(user.last) < time.Duration(lim.CooldownSec)*time.Second:
-			wait := time.Duration(lim.CooldownSec)*time.Second - now.Sub(user.last)
-			dec = Decision{Scope: "cooldown", Limit: lim.CooldownSec, RetryAfter: wait.Round(time.Second)}
-		default:
-			dec = Decision{OK: true}
-		}
-		if !dec.OK {
-			return nil
-		}
-		stamp := now.UTC().Format(time.RFC3339Nano)
-		one := strings.TrimSuffix(strings.Repeat("(?,?,?,?,1,?),", len(rows)), ",")
-		q := `INSERT INTO tool_usage(day, tool, scope, subject, n, last_at) VALUES ` + one + `
-			ON CONFLICT(day, tool, scope, subject) DO UPDATE SET n=tool_usage.n+1, last_at=excluded.last_at`
-		if !u.db.IsSQLite() {
-			q = `INSERT INTO tool_usage(day, tool, scope, subject, n, last_at) VALUES ` + one + `
-			ON DUPLICATE KEY UPDATE n=n+1, last_at=VALUES(last_at)`
-		}
-		ins := make([]any, 0, 5*len(rows))
 		for _, r := range rows {
-			ins = append(ins, day, tool, r.scope, r.subject, stamp)
+			if r.scope == scope && r.subject == subject {
+				r.n = n
+				r.last, _ = time.Parse(time.RFC3339Nano, last)
+			}
 		}
-		_, err = tx.Exec(q, ins...)
-		return err
-	}()
+	}
+	if err := rs.Err(); err != nil {
+		return nil, Decision{}, err
+	}
+	dec := Decision{OK: true}
+	switch {
+	case lim.PerDay > 0 && rows[0].n >= lim.PerDay:
+		dec = Decision{Scope: "per_day", Used: rows[0].n, Limit: lim.PerDay}
+	case user != nil && lim.PerUserPerDay > 0 && user.n >= lim.PerUserPerDay:
+		dec = Decision{Scope: "per_user_per_day", Used: user.n, Limit: lim.PerUserPerDay}
+	case channel != nil && lim.PerChannelPerDay > 0 && channel.n >= lim.PerChannelPerDay:
+		dec = Decision{Scope: "per_channel_per_day", Used: channel.n, Limit: lim.PerChannelPerDay}
+	case user != nil && lim.CooldownSec > 0 && !user.last.IsZero() && now.Sub(user.last) < time.Duration(lim.CooldownSec)*time.Second:
+		wait := time.Duration(lim.CooldownSec)*time.Second - now.Sub(user.last)
+		dec = Decision{Scope: "cooldown", Limit: lim.CooldownSec, RetryAfter: wait.Round(time.Second)}
+	}
+	return rows, dec, nil
+}
+
+func (u *Usage) reserveTx(tx *sql.Tx, day string, now time.Time, tool string, lim Limits, c Caller) (Decision, error) {
+	rows, dec, err := u.decide(tx, day, now, tool, lim, c)
+	if err != nil || !dec.OK {
+		return dec, err
+	}
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	one := strings.TrimSuffix(strings.Repeat("(?,?,?,?,1,?),", len(rows)), ",")
+	q := `INSERT INTO tool_usage(day, tool, scope, subject, n, last_at) VALUES ` + one + `
+		ON CONFLICT(day, tool, scope, subject) DO UPDATE SET n=tool_usage.n+1, last_at=excluded.last_at`
+	if !u.db.IsSQLite() {
+		q = `INSERT INTO tool_usage(day, tool, scope, subject, n, last_at) VALUES ` + one + `
+		ON DUPLICATE KEY UPDATE n=n+1, last_at=VALUES(last_at)`
+	}
+	ins := make([]any, 0, 5*len(rows))
+	for _, r := range rows {
+		ins = append(ins, day, tool, r.scope, r.subject, stamp)
+	}
+	_, err = tx.Exec(q, ins...)
 	return dec, err
 }
 
