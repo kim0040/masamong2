@@ -52,7 +52,7 @@
 4. `application.OpenLogged`로 서비스를 연다. 새 버전의 첫 시작이면, 이전 버전의 행을 지우거나 고치는 일과 기억 준비가 백업의 복사가 끝날 때까지 기다리게 해 둔다.
 5. 멈춘 작업을 이어 가고(`ResumeJobs`), 기억 워커와 스케줄러를 띄운다(`RunMemoryWorker`, `RunScheduler`). 새 버전의 백업은 스케줄러가 서비스 옆에서 만든다([`upgrade_backup.go`](../../internal/application/upgrade_backup.go)).
 6. Discord가 켜져 있으면 Gateway를 시작한다. 토큰이 없어도 콘솔과 CLI는 계속 동작한다.
-7. 콘솔 서버가 듣기 시작하면 `daemon.json`을 쓴다.
+7. 콘솔 서버가 듣기 시작하면 `daemon.json`을 쓴다(콘솔을 꺼 두었으면 주소 없이 쓴다). 그전에는 폴더가 잠겨 있는데 기록이 없다. `masamong status`·`stop`·`start`·`open`은 이것으로 서비스가 아직 시작하는 중임을 안다.
 
 종료: 새 요청을 받지 않고, 진행 중인 답은 12초 더 마무리한다. 그다음 작업·색인을 멈추고 DB를 닫는다. 닫는 순서는 테스트(`TestCloseOrder…`)가 고정한다. 운영자가 요청한 재시작은 감시 프로세스가 같은 주소로 다시 띄운다.
 

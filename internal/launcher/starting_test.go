@@ -153,13 +153,13 @@ func TestOpenWaitsForTheDaemonItStartedWhileItHoldsTheFolder(t *testing.T) {
 		if err != nil {
 			return
 		}
-		time.Sleep(1500 * time.Millisecond)
+		time.Sleep(2500 * time.Millisecond)
 		_ = WriteInfo(dir, DaemonInfo{PID: 2, Bind: fresh})
 		time.Sleep(500 * time.Millisecond)
 		lock.Release()
 	}()
 	var links linkRecorder
-	res, err := Open(context.Background(), Options{DataRoot: dir, NoBrowser: true, Daemon: daemon, Wait: 600 * time.Millisecond, OnceURL: links.once, Token: openToken})
+	res, err := Open(context.Background(), Options{DataRoot: dir, NoBrowser: true, Daemon: daemon, Wait: 2 * time.Second, OnceURL: links.once, Token: openToken})
 	if err != nil {
 		t.Fatal(err)
 	}
