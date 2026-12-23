@@ -148,6 +148,7 @@
   "features.reason.gateway_not_started": "게이트웨이 서비스 미시작",
   "features.reason.gateway_disconnected": "게이트웨이 연결 끊김",
   "features.reason.delivery_permission": "최근 6시간 동안 채널 {arg}곳에서 권한이 없어 답을 보내지 못했어요. 봇 역할의 채널 권한(메시지 보내기·스레드에서 보내기)을 확인하세요.",
+  "features.reason.memory_history_waits": "오래된 기억 {arg}개가 검색 준비를 기다려요. 저절로 시작하지 않아요. 콘솔의 기억 블록이나 `memory blocks prepare`로 시작해 주세요.",
   "features.reason.reconciliation_blocked": "복구를 기다리는 Discord 편집·삭제 파일이 {arg}개 있어요. 처리하기 전까지 Discord 편집 반영이 멈춰 있고, 그 파일에 든 삭제도 아직 적용되지 않았어요. docs/memory-operations.md §17을 보세요.",
   "features.reason.discord.enabled=false": "Discord 연결 비활성화",
   "features.reason.admin.web.enabled=false": "웹 콘솔 비활성화",

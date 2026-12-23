@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,21 @@ func attentionArgs(t *testing.T, svc *application.Service, key string) map[strin
 	return nil
 }
 
+// doctorLine is what the doctor says about a reason, "" when it does not come up.
+func doctorLine(t *testing.T, svc *application.Service, reason string) string {
+	t.Helper()
+	res := exec(svc, "runtime.doctor", nil)
+	if !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	for _, a := range res.Output["attention"].([]map[string]any) {
+		if code, _, _ := strings.Cut(a["reason"].(string), ":"); code == reason {
+			return a["reason_text"].(string)
+		}
+	}
+	return ""
+}
+
 func reopened(t *testing.T, svc *application.Service) *application.Service {
 	t.Helper()
 	if err := svc.Close(); err != nil {
@@ -73,6 +89,9 @@ func TestAnOldHistoryWaitsForTheOperator(t *testing.T) {
 	if args == nil || args["n"] != float64(older+8*older) || args["rooms"] != float64(1) || args["usd"] != "0.01" {
 		t.Fatalf("the dashboard does not say what waits: %v", args)
 	}
+	if got := doctorLine(t, svc, "memory_history_waits"); !strings.Contains(got, fmt.Sprint(older+8*older)) {
+		t.Fatalf("the doctor does not say what waits: %q", got)
+	}
 	if q := svc.IndexQueueForTest(); len(q) != 0 {
 		t.Fatalf("a room whose rest waits for a person is not looked at every ten minutes: %v", q)
 	}
@@ -97,6 +116,9 @@ func TestAnOldHistoryWaitsForTheOperator(t *testing.T) {
 	}
 	if args := attentionArgs(t, svc, "memory_history_waits"); args != nil {
 		t.Fatalf("finished work still waits: %v", args)
+	}
+	if got := doctorLine(t, svc, "memory_history_waits"); got != "" {
+		t.Fatalf("the doctor still reports finished work: %q", got)
 	}
 }
 

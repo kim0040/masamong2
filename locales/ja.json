@@ -148,6 +148,7 @@
   "features.reason.gateway_not_started": "ゲートウェイ未起動",
   "features.reason.gateway_disconnected": "ゲートウェイ切断",
   "features.reason.delivery_permission": "直近6時間に{arg}個のチャンネルで権限がなく返信を送れませんでした。ボットのロールのチャンネル権限（メッセージの送信・スレッドでメッセージを送信）を確認してください。",
+  "features.reason.memory_history_waits": "古い記憶{arg}件が検索の準備を待っています。自動では始まりません。コンソールの記憶ブロックか `memory blocks prepare` で始めてください。",
   "features.reason.reconciliation_blocked": "復旧待ちのDiscord編集・削除ファイルが{arg}件あります。処理するまでDiscordの編集の反映は止まっており、そのファイル内の削除も未適用です。docs/memory-operations.md §17を参照してください。",
   "features.reason.discord.enabled=false": "設定でオフ",
   "features.reason.admin.web.enabled=false": "設定でオフ",

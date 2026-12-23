@@ -112,6 +112,22 @@ func (s *Service) recountHeldWork(ctx context.Context, rooms ...string) {
 	s.noteHeldWork(again, rep)
 }
 
+// historyWaits is the older work that waits for a person now, over how many rooms, and what it costs at most.
+func (s *Service) historyWaits() (pieces, rooms int, usd float64) {
+	held := s.heldWork()
+	if s.practice || !s.Doc().Memory.Embed || len(held) == 0 {
+		return 0, 0, 0
+	}
+	jobs := s.latestJobs()
+	for room, h := range held {
+		if j, ok := jobs[room]; ok && activeJob(j) || !s.blockMeta(room).autoUpdate() {
+			continue // already started, or a room the background pass leaves alone altogether
+		}
+		pieces, rooms, usd = pieces+h.Leaves+h.Messages, rooms+1, usd+h.USD
+	}
+	return pieces, rooms, usd
+}
+
 // indexAttention tells the operator when the background pass left work: older work that waits for a person, and an
 // amount that is used up. history is false when another item already asks for the same run.
 func (s *Service) indexAttention(history bool) []attention {
@@ -120,19 +136,9 @@ func (s *Service) indexAttention(history bool) []attention {
 		return nil
 	}
 	var att []attention
-	if held := s.heldWork(); history && len(held) > 0 {
-		jobs := s.latestJobs()
-		n, rooms, usd := 0, 0, 0.0
-		for room, h := range held {
-			if j, ok := jobs[room]; ok && activeJob(j) || !s.blockMeta(room).autoUpdate() {
-				continue // already started, or a room the background pass leaves alone altogether
-			}
-			n, rooms, usd = n+h.Leaves+h.Messages, rooms+1, usd+h.USD
-		}
-		if rooms > 0 {
-			att = append(att, attention{"warn", "memory_history_waits",
-				map[string]any{"n": n, "rooms": rooms, "usd": fmtUSD(math.Ceil(usd*100) / 100)}, "/blocks?filter=todo"})
-		}
+	if n, rooms, usd := s.historyWaits(); history && rooms > 0 {
+		att = append(att, attention{"warn", "memory_history_waits",
+			map[string]any{"n": n, "rooms": rooms, "usd": fmtUSD(math.Ceil(usd*100) / 100)}, "/blocks?filter=todo"})
 	}
 	var last scheduleState
 	if ok, _ := s.kvGet("schedule:index", &last); ok && last.Detail["stopped_by"] == "budget" {
