@@ -105,6 +105,9 @@ func TestTurnRecordOfAFailedTurnHasNoLength(t *testing.T) {
 	if _, ok := row["answer_chars"]; ok || row["trigger"] != "call" || body["made_with"] == nil {
 		t.Fatalf("record: %v", row)
 	}
+	if kind, ok := body["question_kind"]; ok {
+		t.Fatalf("nobody told the kind of question, and the record says %v", kind)
+	}
 }
 
 // A scheduled task writes its own record; it says so, and what it was made with.

@@ -463,6 +463,11 @@ func (s *Service) lifeErr() error {
 	return life.Err()
 }
 
+// closedOn reports whether the work of ctx was ended, by its request or because the service closes. A work's own
+// context ends a moment after the service's (context.AfterFunc), so an error made of the one can be there before the
+// other tells why: work that writes down how it ended asks here.
+func (s *Service) closedOn(ctx context.Context) bool { return ctx.Err() != nil || s.lifeErr() != nil }
+
 func (s *Service) ownedGo(name string, fn func(context.Context)) {
 	ctx, done, ok := s.beginWork(context.Background())
 	if !ok {
