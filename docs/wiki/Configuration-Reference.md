@@ -309,8 +309,8 @@ guilds:
       "<channel ID>":
         disaster_alerts: "on"
         watch_level:
-          L1052100: 3  # Mokpo
-          L1052500: 1  # Heuksando and Hongdo
+          목포시: 3       # Mokpo
+          흑산도·홍도: 1  # Heuksando and Hongdo
 ```
 
 Each level includes the levels above it in this table.
@@ -323,9 +323,9 @@ Each level includes the levels above it in this table.
 | 4 | Warnings for yellow dust, high seas and strong winds. Advisories for extreme heat, heavy snow, cold waves and typhoons. |
 | 5 | All remaining advisories and warnings. |
 
-Use the exact KMA area code or name. A specific area takes priority over its parent, with the code preferred to the name at each tier. An unmatched area uses level 1. Earthquakes reach every enabled room, regardless of area. Sea areas additionally require `marine: true`. After upgrading, set any desired areas per room. The old global `warning_regions` list is accepted when loading older files and has no effect on delivery.
+Use the exact KMA area name or code. Prefer the name: codes change when KMA merges regions. A specific area takes priority over its parent, with the code preferred to the name at each tier. An unmatched area uses level 1. Earthquakes reach every enabled room, regardless of area. Sea areas additionally require `marine: true`. After upgrading, set any desired areas per room. The old global `warning_regions` list is accepted when loading older files and has no effect on delivery.
 
-The room page in the console shows, for each saved area, whether it matches an area seen in KMA warnings. The bot ships no KMA area list, so an area that has had no warning yet can show as "not seen" even when its name is right. A lift goes only to the rooms that received the issue or upgrade for that level. After upgrading, the first warning check records what is in force as its starting point and announces nothing, and those warnings end without a lift. A room with no area set gets earthquakes only, and no lifts.
+While you type, the room page in the console offers the area names seen in KMA warnings, and it shows for each area whether it matches one of them. If not, it says that the area gets no warnings now and suggests similar ones. Warnings are sent only for an exact name or code. Rooms with an area that matches nothing appear as one item under "Needs attention" on the home page. The operators also get a DM when a known area has a similar name or the bot has already seen many areas. The bot ships no KMA area list, so an area that has had no warning yet can show as unmatched even when its name is right. A lift goes only to the rooms that received the issue or upgrade for that level. After upgrading, the first warning check records what is in force as its starting point and announces nothing, and those warnings end without a lift. A room with no area set gets earthquakes only, and no lifts.
 
 ## personas
 

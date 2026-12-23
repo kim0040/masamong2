@@ -70,13 +70,18 @@ type disasterChannel struct {
 	WatchLevel             map[string]int
 }
 
-// disasterChannels are the channels the bot answers in on approved servers, minus those that turned
-// announcements off. doc is the configuration snapshot the caller also reads its switches from.
+// disasterChannels are the channels announcements go to now: disasterRooms minus the paused ones.
 func (s *Service) disasterChannels(doc config.Document) []disasterChannel {
 	pause := s.pauseState()
 	if pause.All {
 		return nil
 	}
+	return slices.DeleteFunc(disasterRooms(doc), func(ch disasterChannel) bool { return pause.Channels[ch.Guild+":"+ch.Channel] })
+}
+
+// disasterRooms are the channels the bot answers in on approved servers, minus those that turned
+// announcements off. doc is the configuration snapshot the caller also reads its switches from.
+func disasterRooms(doc config.Document) []disasterChannel {
 	var out []disasterChannel
 	for gid, g := range doc.Guilds {
 		if !disasterGuildAllowed(doc, gid) {
@@ -87,7 +92,7 @@ func (s *Service) disasterChannels(doc config.Document) []disasterChannel {
 			loc = doc.I18n.DefaultLocale
 		}
 		for cid, c := range g.Channels {
-			if c.Respond == "off" || c.DisasterAlerts == "off" || pause.Channels[gid+":"+cid] {
+			if c.Respond == "off" || c.DisasterAlerts == "off" {
 				continue
 			}
 			out = append(out, disasterChannel{Guild: gid, Channel: cid, Locale: loc, WatchLevel: c.WatchLevel})
@@ -732,8 +737,7 @@ const warningAreasMax = 4000
 // to), each pointing at "name (code)". The bot ships no KMA area list, so this is what the console
 // checks a room's watch_level keys against. It writes only when a new name or code appears.
 func (s *Service) learnWarningAreas(all []kma.Warning) {
-	known := map[string]string{}
-	_, _ = s.kvGet("disaster:wrn_areas", &known)
+	known := s.warningAreas()
 	added := false
 	for _, w := range all {
 		for _, area := range [][2]string{{w.RegionCode, w.Region}, {w.ParentCode, w.Parent}} {
@@ -759,20 +763,28 @@ func (s *Service) learnWarningAreas(all []kma.Warning) {
 // watchLevelCheck is a room's watch_areas for the console: which of its watch_level keys match an
 // area KMA has reported so far ("matched": key → "name (code)"). A key that matches nothing yet is
 // saved as it is, and the console flags it: it may be misspelled, or its area has had no warning since
-// the bot began watching. "checked" is false until the watcher has seen any area at all.
+// the bot began watching. "suggestions" holds the names of the known areas such a key may mean, the
+// nearest first. "checked" is false until the watcher has seen any area at all.
 func (s *Service) watchLevelCheck(levels map[string]int) map[string]any {
 	if len(levels) == 0 {
 		return nil
 	}
-	known := map[string]string{}
-	_, _ = s.kvGet("disaster:wrn_areas", &known)
-	matched := map[string]string{}
+	known := s.warningAreas()
+	matched, suggestions := map[string]string{}, map[string][]string{}
+	var areas []knownArea
 	for key := range levels {
 		if label := known[key]; label != "" {
 			matched[key] = label
+			continue
+		}
+		if areas == nil {
+			areas = knownAreas(known)
+		}
+		for _, m := range suggestAreas(key, areas) {
+			suggestions[key] = append(suggestions[key], m.name)
 		}
 	}
-	return map[string]any{"checked": len(known) > 0, "matched": matched}
+	return map[string]any{"checked": len(known) > 0, "matched": matched, "suggestions": suggestions}
 }
 
 // warningTime is TM_EF (YYYYMMDDHHMM) as "MM-DD HH:MM".
@@ -788,6 +800,8 @@ func warningTime(raw string) string {
 // disasters.alerts (console status)
 // ---------------------------------------------------------------------------
 
+// disasterAlertsStatus is what the watcher does and why it waits. With areas it also lists the KMA areas
+// the watcher knows, which the console offers while a room's area is typed.
 func (s *Service) disasterAlertsStatus(req action.Request) action.Result {
 	var st disasterState
 	_, _ = s.kvGet("disaster:state", &st)
@@ -827,7 +841,16 @@ func (s *Service) disasterAlertsStatus(req action.Request) action.Result {
 	if regions == nil {
 		regions = []string{}
 	}
-	return action.OK(req, map[string]any{"enabled": on, "configured": configured, "warnings": cfg.WarningsOn(), "marine": cfg.Marine,
+	out := map[string]any{"enabled": on, "configured": configured, "warnings": cfg.WarningsOn(), "marine": cfg.Marine,
 		"earthquake_min_domestic": cfg.MinMagnitude(true), "earthquake_min_overseas": cfg.MinMagnitude(false),
-		"warning_regions": regions, "channels": channels, "waiting": reason, "state": st})
+		"warning_regions": regions, "channels": channels, "waiting": reason, "state": st}
+	if boolVal(inputMap(req), "areas") {
+		out["areas"] = knownAreas(s.warningAreas())
+	}
+	return action.OK(req, out)
+}
+
+// disasterAttention is what the operators should know about the disaster alerts.
+func (s *Service) disasterAttention() []attention {
+	return s.areaAttention(s.Doc())
 }

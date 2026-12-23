@@ -2391,7 +2391,9 @@ add("room", {
     "watch_remove_of": ("{area} 삭제", "Remove {area}"),
     "watch_row": ("{n}번째 줄", "row {n}"),
     "watch_matched": ("기상청 구역: {area}", "KMA area: {area}"),
-    "watch_unknown": ("기상청 특보에서 아직 본 적 없는 이름입니다. 구역명이나 코드가 정확한지 확인하세요. 맞지 않으면 이 줄로는 특보가 오지 않습니다.", "Not seen in any KMA warning yet. Check the exact area name or code: a row that matches no area brings no warnings."),
+    "watch_unknown": ("지금은 이 구역으로 특보가 오지 않아요. 기상청이 지금까지 알린 구역 중에 이 이름이나 코드가 없어요. 정확한지 확인해 주세요.", "No weather warnings arrive for this area now: KMA has reported no area with exactly this name or code so far. Check that it is right."),
+    "watch_suggest": ("혹시 이 구역인가요?", "Did you mean:"),
+    "watch_use": ("{area} 대신 {suggestion} 쓰기", "Use {suggestion} instead of {area}"),
     "watch_unchecked": ("봇이 기상청 특보를 한 번 받으면 입력한 구역이 맞는지 여기에 표시합니다.", "Once the bot has received KMA warnings, this shows whether each area matches."),
     "watch_add": ("지역 추가", "Add area"),
     "watch_guide": ("레벨별 알림 종류", "Alerts included at each level"),
@@ -2414,6 +2416,14 @@ add("room", {
     "watch_apply_body": ("저장된 알림 스위치와 지역별 알림 레벨을 이 서버의 다른 방 {n}곳에 덮어씁니다.", "Overwrites the saved alerts switch and per-area levels on the {n} other rooms of this server."),
     "watch_apply_done": ("전체 {total}곳 중 {n}곳에 적용했습니다", "Applied to {n} of {total} rooms"),
     "watch_apply_unsaved": ("저장되지 않은 변경은 적용되지 않습니다.", "Unsaved changes are not applied."),
+})
+# a room's area that matches nothing gets no weather warnings: said on the home page and to the operators
+add("attention", {
+    "disaster_area_unmatched": ("특보가 오지 않는 알림 구역이 {n}개 있어요. 이름이나 코드가 기상청이 지금까지 알린 구역과 맞지 않아요. 예: {room}의 ‘{area}’. 혹시 ‘{suggestion}’인가요?", "{n} alert area(s) get no weather warnings: the name or code matches no area KMA has reported so far. Example: ‘{area}’ in {room}. Did you mean ‘{suggestion}’?"),
+    "disaster_area_unseen": ("특보를 받을 구역 {n}개가 기상청 특보에 아직 나온 적이 없어서, 지금은 그 구역으로 특보가 오지 않아요. 예: {room}의 ‘{area}’. 이름이나 코드가 정확한지 확인해 주세요. 맞게 적었어도 아직 특보가 없었던 구역이면 이렇게 보여요.", "{n} alert area(s) match no area KMA has reported so far, so no weather warning has come for them. Example: ‘{area}’ in {room}. Check the exact name or code. An area that has had no warning yet also shows here."),
+})
+add("attention.fix", {
+    "disaster_area_unmatched": ("구역 고치기", "Fix the area"), "disaster_area_unseen": ("구역 확인", "Check the area"),
 })
 add("disaster", {
     "rooms_hint": ("구역별 알림 레벨은 방마다 정합니다. 서버·방 → 방 → 응답·말투 탭의 '응답 조건과 말투' 카드에서 정하세요.", "Alert level by area is set per room: Servers & rooms → room → Replies & persona tab, 'Reply mode and persona' card."),
