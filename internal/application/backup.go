@@ -70,7 +70,26 @@ func backupPathIn(dir, name string) (string, error) {
 	return target, nil
 }
 
-func (s *Service) backupPath(name string) (string, error) { return backupPathIn(s.backupDir(), name) }
+// backupPath is the folder of the backup a request names. Only the folder's own name counts: a file system that
+// ignores capitals (Windows, macOS) also opens it by others, and a check that runs under one of those would not be
+// seen by a deletion, which would take the files it reads. A name with no folder at all is left to the caller.
+func (s *Service) backupPath(name string) (string, error) {
+	target, err := backupPathIn(s.backupDir(), name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
+		return target, nil
+	}
+	entries, err := os.ReadDir(s.backupDir())
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == filepath.Base(target) }) {
+		return "", fmt.Errorf("no backup has exactly this name")
+	}
+	return target, nil
+}
 
 func backupKindOf(name string, m map[string]any) string {
 	if k, ok := m["kind"].(string); ok && k != "" {

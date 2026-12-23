@@ -392,6 +392,39 @@ func TestABackupBeingCheckedIsNotDeleted(t *testing.T) {
 	}
 }
 
+// A file system that ignores capitals (Windows, macOS) opens a backup by other names than its own. A check that ran
+// under one of those was not seen by a deletion or by the pruning, which took the files it read. Where capitals count,
+// the other name stands for nothing: the answer is a refusal on every system.
+func TestABackupAnswersOnlyToItsOwnName(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	s, _ := deliveryService(t)
+	r := answer(t, "backup.create", ask(context.Background(), s, t, "backup.create", nil), 30*time.Second)
+	if !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	name, _ := r.Output["name"].(string)
+	other := strings.Replace(name, "T", "t", 1)
+	if other == name {
+		t.Fatalf("%s has no capital to change", name)
+	}
+	stop := stopBackupsAt(t, s, "backup:check") // a check that is accepted all the same goes on until the end of the test
+	for _, act := range []string{"backup.verify", "backup.restoreDryRun", "backup.restore", "backup.delete"} {
+		in := map[string]any{"name": other, "confirm": other, "wait": false}
+		if r := answer(t, act, ask(context.Background(), s, t, act, in), 30*time.Second); r.OK || r.Error.Retryable {
+			t.Errorf("%s of %s: %+v %+v", act, other, r.Output, r.Error)
+		}
+	}
+	if len(stop.reached) != 0 {
+		t.Errorf("%s is checked under the name %s", name, other)
+	}
+	if left, _ := listedBackups(t, s); len(left) != 1 || left[0] != name {
+		t.Errorf("listed %v, want %s", left, name)
+	}
+	if maintenanceNeeded(s.DataRoot) {
+		t.Error("a restore was staged")
+	}
+}
+
 // Copying and checking are told apart: on a slow disk one takes seconds and the other an hour.
 func TestABackupReportsItsTwoSteps(t *testing.T) {
 	t.Parallel()
