@@ -4124,6 +4124,7 @@
   "turns.body_free.errors": "This room keeps text only for errors, and this turn was not one, so the message and answer were not stored.",
   "turns.body_free.off": "This room's conversation log is Off, so the message and answer were not stored. Only timing, tools, cost and outcome remain.",
   "turns.calls.fallback": "stand-in model",
+  "turns.calls.given_up": "not needed, canceled",
   "turns.calls.tokens": "tokens in/out/cached",
   "turns.calls.tokens_hint": "Input tokens / output tokens / input tokens served from the prompt cache",
   "turns.channel": "Channel",

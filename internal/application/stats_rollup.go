@@ -12,6 +12,7 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/config"
+	"masamong/internal/errclass"
 	"masamong/internal/errcode"
 	"masamong/internal/storage"
 )
@@ -509,15 +510,16 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 					return err
 				}
 				calls = max(calls, 1)
-				failed := class != "" && class != "none"
+				canceled := class == string(errclass.Canceled) // the bot gave the call up (a hedge that lost, a prefetch not needed): no failure
+				failed := class != "" && class != "none" && !canceled
 				vals := map[string]float64{"prompt_tokens": float64(prompt), "completion_tokens": float64(completion),
 					"cached_tokens": float64(cached), "cost_usd": cost, "errors": statsB(failed), "fallback": statsB(fallback != 0),
-					"job_rows": statsB(job != "")}
+					"job_rows": statsB(job != ""), "canceled": statsB(canceled)}
 				if prompt+completion > 0 && cost == 0 {
 					vals["zero_cost"] = float64(calls)
 				}
 				var hist []int64
-				if calls == 1 { // a job aggregate's latency is the sum of its calls (M3)
+				if calls == 1 && !canceled { // a job aggregate's latency is the sum of its calls (M3); a given-up call's is when it was given up
 					hist = statsHistAdd(nil, latency)
 				}
 				add("llm.calls", map[string]string{"role": role, "model": model, "provider": statsProviderFamily(doc, provider)}, calls, vals, hist)

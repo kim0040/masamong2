@@ -3461,6 +3461,7 @@
   "turns.calls.fallback": "替代模型",
   "turns.calls.tokens": "令牌 输入/输出/缓存",
   "turns.calls.tokens_hint": "输入令牌 / 输出令牌 / 其中由提示缓存处理的输入令牌",
+  "turns.calls.given_up": "不再需要，已取消",
   "turns.channel": "频道",
   "turns.channel_ph": "按频道 ID 筛选",
   "turns.class.auth": "认证",

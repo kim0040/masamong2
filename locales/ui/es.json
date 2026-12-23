@@ -3461,6 +3461,7 @@
   "turns.calls.fallback": "modelo sustituto",
   "turns.calls.tokens": "tokens entrada/salida/caché",
   "turns.calls.tokens_hint": "Tokens de entrada / tokens de salida / tokens de entrada servidos desde la caché del prompt",
+  "turns.calls.given_up": "ya no hacía falta, cancelada",
   "turns.channel": "Canal",
   "turns.channel_ph": "Filtrar por ID de canal",
   "turns.class.auth": "autenticación",

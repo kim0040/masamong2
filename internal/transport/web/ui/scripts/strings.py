@@ -777,7 +777,7 @@ add("turns", {
 # call ledgers, delivery and context choice shown with a turn (all body-free)
 add("turns", {
     "step.calls": ("모델 호출 {n}회", "{n} model calls"), "step.tool_calls": ("도구 호출 기록 {n}건", "{n} tool call records"), "step.delivery": ("Discord 전송", "Discord delivery"),
-    "calls.fallback": ("대체 모델", "stand-in model"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
+    "calls.fallback": ("대체 모델", "stand-in model"), "calls.given_up": ("필요 없어 취소", "not needed, canceled"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
     "calls.tokens_hint": ("입력 토큰 / 출력 토큰 / 그중 캐시에서 처리된 입력 토큰", "Input tokens / output tokens / input tokens served from the prompt cache"),
     "tool.params": ("넘긴 값 이름", "Values passed"), "tool.skipped": ("한도에 걸려 건너뜀", "skipped by the turn's limits"), "tool.result": ("결과 {n}자", "result {n} chars"),
     "tool.source.message": ("메시지", "message"), "tool.source.conversation": ("대화", "conversation"), "tool.source.default": ("기본값", "default"),

@@ -3461,6 +3461,7 @@
   "turns.calls.fallback": "代替モデル",
   "turns.calls.tokens": "トークン 入力/出力/キャッシュ",
   "turns.calls.tokens_hint": "入力トークン / 出力トークン / うちプロンプトキャッシュで処理された入力トークン",
+  "turns.calls.given_up": "不要になり取り消し",
   "turns.channel": "チャンネル",
   "turns.channel_ph": "チャンネルIDで絞り込み",
   "turns.class.auth": "認証・キー",
