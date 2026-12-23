@@ -17,7 +17,8 @@
   type Half = { from: string; to: string; answers: number; errors: number; first?: Spread; whole?: Spread; rated: Record<string, number>; marks: Record<string, number>; signals: Record<string, number>; kinds: Record<string, number> }
   type Row = { label: string; now?: number; before?: number; href?: string; time?: boolean; whole?: boolean }
   const q = resource<any>('stats.quality', () => ({ days: Number(days) }), { live: ['turn'] })
-  const now = $derived(q.data?.now as Half | undefined)
+  // only the days that are asked for: the numbers of others would lead to lists that count differently
+  const now = $derived((q.data?.days === Number(days) ? q.data.now : undefined) as Half | undefined)
   const before = $derived(q.data?.before as Half | undefined)
   const groups = $derived.by((): { title: string; note?: string; rows: Row[] }[] => {
     if (!now || !before) return []

@@ -76,7 +76,7 @@ func TestANumberAndItsListCountTheSameDays(t *testing.T) {
 		"today":  time.Date(2026, 10, 11, 17, 0, 0, 0, statsKST),
 		"lab":    time.Date(2026, 10, 11, 17, 30, 0, 0, statsKST),
 	} {
-		statsMust(t, s, `INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, latency_ms, lab, body) VALUES(?, ?, ?, 9, 'g', 'c', 'answered', 1000, ?, '{}')`,
+		statsMust(t, s, `INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, latency_ms, lab, body) VALUES(?, ?, ?, 9, 'g', 'c', 'answered', 1000, ?, '{"message":"q","answer":"a"}')`,
 			id, stamp(at), at.Format(time.DateOnly), id == "lab")
 		for _, source := range []string{operatorSource, "reaction", implicitSource + "thanks"} { // given today, whenever the conversation was
 			statsMust(t, s, `INSERT INTO turn_feedback(turn_id, user_hash, source, rating, at) VALUES(?, ?, ?, 1, ?)`, id, "h"+source, source, stamp(s.Clock.Now()))
@@ -94,5 +94,8 @@ func TestANumberAndItsListCountTheSameDays(t *testing.T) {
 		if got := markCall(s, "turns.list", in).Output["turns"].([]TurnRecord); len(got) != 2 || got[0].ID != "today" || got[1].ID != "first" {
 			t.Errorf("%v lists %d conversations: %+v", in, len(got), got)
 		}
+	}
+	if drawn := markCall(s, "turns.sample", map[string]any{"kind": "any", "days": 14, "include_marked": true}); drawn.Output["pool"] != 2 {
+		t.Errorf("the draw is made from %v conversations: %+v", drawn.Output["pool"], drawn.Error)
 	}
 }

@@ -443,7 +443,8 @@ func (s *Service) feedbackAction(req action.Request) action.Result {
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	first := s.lastDays(intVal(inputMap(req), "days", 30))
+	days := intVal(inputMap(req), "days", 30)
+	first := s.lastDays(days)
 	since := first.Format(time.DateOnly)
 	const those = ` FROM turn_feedback JOIN turn_log ON turn_log.id=turn_feedback.turn_id WHERE turn_log.lab=0 AND turn_log.day>=? AND `
 	// Only what people rated: the implicit signals (below) and the operator's marks (operator_marks.go) are counted apart and never as good or bad.
@@ -471,5 +472,5 @@ func (s *Service) feedbackAction(req action.Request) action.Result {
 			}
 		}
 	}
-	return action.OK(req, map[string]any{"good": good, "bad": bad, "reasons": reasons, "implicit": implicit, "since": first.UTC().Format(time.RFC3339)})
+	return action.OK(req, map[string]any{"good": good, "bad": bad, "reasons": reasons, "implicit": implicit, "days": days, "since": first.UTC().Format(time.RFC3339)})
 }

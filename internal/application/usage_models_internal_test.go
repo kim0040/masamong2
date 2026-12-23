@@ -24,6 +24,7 @@ func TestModelsAreComparedByWhatTheyDid(t *testing.T) {
 	statsMust(t, s, `DELETE FROM llm_calls`)
 	statsLLM(t, s, today, "response", answers, 1, 1000, 100, 3000, .01, "", "stop", "")
 	statsMust(t, s, `UPDATE llm_calls SET fallback=1`)
+	statsLLM(t, s, today, "planner", small, 1, 300, 20, 700, .0001, "", "max_tokens", "") // cut short, in another provider's words
 
 	out := markCall(s, "usage.models", map[string]any{"period": "7d"}).Output
 	models := out["models"].([]*usageModel)
@@ -43,10 +44,10 @@ func TestModelsAreComparedByWhatTheyDid(t *testing.T) {
 	if j := models[1]; j.Role != "memory_summary" || j.Calls != 12 || j.P50MS != 0 {
 		t.Errorf("a job's calls are counted and not timed: %+v", *j)
 	}
-	if p := models[2]; p.Role != "planner" || p.Failed != 1 {
+	if p := models[2]; p.Role != "planner" || p.Failed != 1 || p.Calls != 2 {
 		t.Errorf("a failed call: %+v", *p)
 	}
-	if cut := out["cut"].(map[string]int64); cut["response"] != 1 || len(cut) != 1 {
+	if cut := out["cut"].(map[string]int64); cut["response"] != 1 || cut["planner"] != 1 || len(cut) != 2 {
 		t.Errorf("answers cut short: %v", cut)
 	}
 	if out["since"] != "2026-10-10" || out["from"] != "2026-10-05" || out["to"] != "2026-10-11" {
@@ -59,11 +60,11 @@ func TestModelsAreComparedByWhatTheyDid(t *testing.T) {
 		}
 		return n
 	}
-	if today, before := calls("today"), calls("yesterday"); today != 1 || before != 23 {
+	if today, before := calls("today"), calls("yesterday"); today != 2 || before != 23 {
 		t.Errorf("today %d calls, yesterday %d", today, before)
 	}
 	clk.t = clk.t.Add(24 * time.Hour) // the night has not been counted up yet
-	if today, before := calls("today"), calls("yesterday"); today != 0 || before != 1 {
+	if today, before := calls("today"), calls("yesterday"); today != 0 || before != 2 {
 		t.Errorf("a day later: today %d calls, yesterday %d", today, before)
 	}
 	if res := markCall(s, "usage.models", map[string]any{"period": "90d"}); res.OK {

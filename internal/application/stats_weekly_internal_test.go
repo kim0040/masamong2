@@ -106,8 +106,8 @@ func TestWeeksOfUse(t *testing.T) {
 			t.Errorf("week %d: %+v with %v calls for 100 messages, want %+v with %v", i, w, ratio, want[i], ratios[i])
 		}
 	}
-	if one := readWeekly(t, st, "g", "d").list(); len(one) != 3 || one[0].From != "2026-12-07" || one[0].Calls != 2 || one[0].Messages != 50 {
-		t.Errorf("one room: %+v", one)
+	if one := readWeekly(t, st, "g", "d").list(); len(one) != 3 || one[0].From != "2026-12-07" || one[0].Calls != 2 || one[0].Messages != 50 || !one[0].Partial || one[1].Partial {
+		t.Errorf("one room, where the first thing happened on a Sunday: %+v", one)
 	}
 	if none := readWeekly(t, st, "g", "nobody").list(); none == nil || len(none) != 0 {
 		t.Errorf("a room nothing happened in: %+v", none)
@@ -140,17 +140,46 @@ func TestPeopleWhoStoppedCalling(t *testing.T) {
 			t.Fatalf("told for too few people or days: %d of %d", stopped, regular)
 		}
 	}
-	unknown() // four people
-	call("fifth", "2026-11-13")
+	unknown()
+	call("fourth", "2026-11-13", "2026-11-25", "2026-12-20")
+	call("once-too", "2026-11-13")
+	unknown() // six people, and only four of them used to call
+	call("fifth", "2026-11-13", "2026-11-25", "2026-12-20")
 	regular, stopped, ok := readWeekly(t, st, "", "").stopped()
-	if !ok || regular != 3 || stopped != 1 {
-		t.Fatalf("%d of %d regular callers stopped (known: %v), want 1 of 3", stopped, regular, ok)
+	if !ok || regular != 5 || stopped != 1 {
+		t.Fatalf("%d of %d regular callers stopped (known: %v), want 1 of 5", stopped, regular, ok)
 	}
-	call("sixth", "2026-11-13", "2026-11-25")
+	if _, _, ok := readWeekly(t, st, "g", "c").stopped(); !ok {
+		t.Fatal("the room they called in")
+	}
+	// a room that the bot came to in the middle of those weeks: too new to say who stopped
+	for _, person := range []string{"n1", "n2", "n3", "n4", "n5"} {
+		for _, day := range []string{"2026-11-30", "2026-12-08"} {
+			weeklyTurn(t, st, day, "new", person, "answered", "call", 10)
+		}
+	}
+	if regular, stopped, ok := readWeekly(t, st, "g", "new").stopped(); ok {
+		t.Fatalf("a new room: %d of %d", stopped, regular)
+	}
 	if _, err := st.DB.Exec(`DELETE FROM turn_log WHERE day='2026-11-12'`); err != nil { // kept for 41 days only
 		t.Fatal(err)
 	}
 	unknown()
+}
+
+// A room nobody has called the bot in was recorded all the same: its weeks are whole ones from its first message on.
+func TestAQuietRoomsWeeksAreWhole(t *testing.T) {
+	t.Parallel()
+	st := weeklyStore(t)
+	weeklyTurn(t, st, "2026-10-01", "c", "p1", "answered", "call", 10)
+	weeklyMessages(t, st, "2026-10-01", "c", "p1", 1)
+	weeklyMessages(t, st, "2026-11-30", "quiet", "p2", 5)
+	weeklyMessages(t, st, "2026-12-09", "quiet", "p2", 5)
+	weeklyTurn(t, st, "2026-12-16", "quiet", "p2", "answered", "call", 10)
+	weeks := readWeekly(t, st, "g", "quiet").list()
+	if len(weeks) != 4 || weeks[0].From != "2026-11-30" || weeks[0].Partial || weeks[1].Partial || weeks[2].Partial || !weeks[3].Partial {
+		t.Fatalf("%+v", weeks)
+	}
 }
 
 func TestStatsWeeklyAnswers(t *testing.T) {

@@ -3,7 +3,9 @@ package application
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"masamong/internal/action"
@@ -19,7 +21,7 @@ const (
 	usageWeeks       = 12
 	usageQuietDays   = 14 // somebody who used to call and has not in these days counts as having stopped
 	usageRegularDays = 28 // the days before them; "used to" is in two of these weeks or more
-	usageFewCallers  = 5  // with fewer people than this, such a count would name them
+	usageFewRegulars = 5  // with fewer people than this who used to call, such a count would name them
 )
 
 // usageWeek is what the members did in one week.
@@ -65,8 +67,8 @@ type weeklyUse struct {
 	callers       []map[string]bool
 	lengths       [][]int
 	calls         map[string][]time.Time // by person
-	whole         time.Time              // from this day on both turns and messages were recorded
-	turnsSince    time.Time              // the first day with a turn
+	whole         time.Time              // from this day on both turns and messages were recorded here
+	turnsSince    time.Time              // and from this day on turns
 }
 
 func newWeeklyUse(now time.Time) *weeklyUse {
@@ -95,13 +97,14 @@ func (u *weeklyUse) week(day string) (int, time.Time) {
 }
 
 func (u *weeklyUse) read(ctx context.Context, db *storage.Store, guild, channel string) error {
-	room, args := "", []any{u.weeks[0].From}
+	room, here := "", []any{}
 	if guild != "" {
-		room, args = " AND guild_id=?", append(args, guild)
+		room, here = " AND guild_id=?", append(here, guild)
 	}
 	if channel != "" {
-		room, args = room+" AND (channel_id=? OR channel_id IN (SELECT thread_id FROM channel_threads WHERE parent_id=?))", append(args, channel, channel)
+		room, here = room+" AND (channel_id=? OR channel_id IN (SELECT thread_id FROM channel_threads WHERE parent_id=?))", append(here, channel, channel)
 	}
+	args := append([]any{u.weeks[0].From}, here...)
 	each := func(query string, args []any, row func(*sql.Rows) error) error {
 		rows, err := db.Reader().QueryContext(ctx, query, args...)
 		if err != nil {
@@ -158,22 +161,40 @@ func (u *weeklyUse) read(ctx context.Context, db *storage.Store, guild, channel 
 	}); err != nil {
 		return err
 	}
-	// since when there are records at all, in any room
-	return each(`SELECT * FROM (SELECT 'turns', day FROM turn_log WHERE lab=0 ORDER BY day LIMIT 1) AS t
-		UNION ALL SELECT * FROM (SELECT 'messages', day FROM activity_counts ORDER BY day LIMIT 1) AS m`, nil, func(r *sql.Rows) error {
+	// Since when there are records: anywhere, because a room where nobody has called the bot was recorded all the same,
+	// but not from before anything happened here, when the bot may not have been in the room.
+	const first = `SELECT * FROM (SELECT '%s' AS kind, day FROM %s ORDER BY day LIMIT 1) AS %[1]s`
+	since := []string{fmt.Sprintf(first, "turns", "turn_log WHERE lab=0"), fmt.Sprintf(first, "messages", "activity_counts")}
+	if room != "" {
+		since = append(since, fmt.Sprintf(first, "room_turns", "turn_log WHERE lab=0"+room), fmt.Sprintf(first, "room_messages", "activity_counts WHERE 1=1"+room))
+		here = append(here, here...)
+	}
+	began := map[string]time.Time{}
+	if err := each(strings.Join(since, " UNION ALL "), here, func(r *sql.Rows) error {
 		var kind, day string
 		if err := r.Scan(&kind, &day); err != nil {
 			return err
 		}
-		_, at := u.week(day)
-		if kind == "turns" {
-			u.turnsSince = at
-		}
-		if at.After(u.whole) {
-			u.whole = at
-		}
+		_, began[kind] = u.week(day)
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	later := func(a, b time.Time) time.Time {
+		if a.After(b) {
+			return a
+		}
+		return b
+	}
+	happened := began["room_messages"]
+	if t := began["room_turns"]; !t.IsZero() && (happened.IsZero() || t.Before(happened)) {
+		happened = t
+	}
+	if u.turnsSince = began["turns"]; !u.turnsSince.IsZero() {
+		u.turnsSince = later(u.turnsSince, happened)
+	}
+	u.whole = later(later(began["turns"], began["messages"]), happened)
+	return nil
 }
 
 // list is the weeks from the first one with anything in it.
@@ -200,11 +221,10 @@ func (u *weeklyUse) list() []usageWeek {
 }
 
 // stopped counts the people who used to call the bot, and those of them who have not in the last days. ok is false where
-// the records do not go back far enough, or where so few people called that the count would name them.
+// the records do not go back far enough, or where so few people used to call that the count would name them.
 func (u *weeklyUse) stopped() (regular, stopped int, ok bool) {
 	quiet := u.today.AddDate(0, 0, 1-usageQuietDays) // the first of the last days
 	from := quiet.AddDate(0, 0, -usageRegularDays)
-	callers := 0
 	for _, days := range u.calls {
 		weeks, since := map[int]bool{}, false
 		for _, day := range days {
@@ -215,9 +235,6 @@ func (u *weeklyUse) stopped() (regular, stopped int, ok bool) {
 				weeks[int(quiet.Sub(day).Hours()-1)/(24*7)] = true
 			}
 		}
-		if len(weeks) > 0 {
-			callers++
-		}
 		if len(weeks) >= 2 {
 			regular++
 			if !since {
@@ -225,5 +242,5 @@ func (u *weeklyUse) stopped() (regular, stopped int, ok bool) {
 			}
 		}
 	}
-	return regular, stopped, callers >= usageFewCallers && !u.turnsSince.IsZero() && !u.turnsSince.After(from)
+	return regular, stopped, regular >= usageFewRegulars && !u.turnsSince.IsZero() && !u.turnsSince.After(from)
 }

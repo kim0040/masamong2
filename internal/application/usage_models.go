@@ -56,7 +56,7 @@ func (s *Service) usageModels(ctx context.Context, req action.Request) action.Re
 			since = day
 		}
 		if metric == "llm.finish" {
-			if dims["finish"] == "length" {
+			if statsFinish(dims["finish"]) == "length" { // the running day still has the providers' own words
 				cut[dims["role"]] += n
 			}
 			return
