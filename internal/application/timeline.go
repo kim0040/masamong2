@@ -99,7 +99,7 @@ func dayOf(t string) string {
 // (no embedding model) it falls back to the exact message search, one entry per matching message.
 func (s *Service) timelineSearch(ctx context.Context, eng *engine.Engine, q string, rooms []string, limit int) ([]map[string]any, error) {
 	var out []map[string]any
-	if eng.Index() != nil || eng.EnsureLoaded() == nil {
+	if s.ensureIndex(eng) == nil {
 		res, _, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: q, Intent: search.Intent{Kind: "other", Source: "none"}, Rooms: rooms,
 			Ranking: retrieval.Hybrid, TopK: min(limit, 30), RemainingUSD: parseUSD(s.Doc().Memory.TurnBudgetUSD, 0.05)})
 		if err == nil {

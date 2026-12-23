@@ -112,6 +112,16 @@ func (s *Service) retrieveMode() retrieval.RankingMode {
 	return retrieval.Auto
 }
 
+// ensureIndex loads the index for an action that searches it, when nothing has loaded it yet. While the backup
+// of a new version makes its copy the answer is that the memory is not ready: the load reads the whole database,
+// as the copy does, and no request waits for either.
+func (s *Service) ensureIndex(eng *engine.Engine) error {
+	if eng.Index() == nil && s.upgradeCopyPending() {
+		return engine.ErrNotReady
+	}
+	return eng.EnsureLoaded()
+}
+
 func (s *Service) memoryActions(ctx context.Context, req action.Request) action.Result {
 	in := inputMap(req)
 	eng, err := s.MemoryEngine()
@@ -171,10 +181,10 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 		if len(rooms) == 0 {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "scope required: --channel_id (and --guild_id) or --rooms", nil)
 		}
-		if eng.Index() == nil {
-			if err := eng.EnsureLoaded(); err != nil {
-				return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
-			}
+		if err := s.ensureIndex(eng); errors.Is(err, engine.ErrNotReady) {
+			return s.failErr(req, errcode.NotSetup, "memory.not_ready", err, nil)
+		} else if err != nil {
+			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		mode := s.retrieveMode()
 		asked, named := retrieval.Normalize(strVal(in, "ranking", ""))

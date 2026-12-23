@@ -3,11 +3,14 @@ package application_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"masamong/internal/application"
 	"masamong/internal/chat"
+	"masamong/internal/testutil"
 )
 
 // longWait is under the time a turn's search may wait for the index (5 s): a turn that takes this long waited.
@@ -103,4 +106,84 @@ func TestStoppingATurnEndsItsWaitForTheIndex(t *testing.T) {
 	if end := <-turnInBackground(ctx, svc, f, "캠핑 얘기 뭐였지"); !errors.Is(end.err, context.Canceled) || end.took > longWait {
 		t.Fatalf("error %v after %v", end.err, end.took)
 	}
+}
+
+// The backup of a new version's first start copies the whole database, and the first index load reads all of it: the
+// load waits for the copy, whoever asks for the memory first. Until then a turn answers as it does while the index
+// loads, but it does not wait, and a search says that the memory is not ready.
+func TestTheFirstIndexLoadWaitsForTheUpgradeCopy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	before, f := warmSvcAt(t, dir, warmSearch)
+	out(t, before, "lab.review", map[string]any{"question": "캠핑 얘기 뭐였지", "answer": "가평", "verdict": "good", "channel_key": "g:c",
+		"meta": map[string]any{"doc_ids": []any{"leaf-1"}}})
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := application.OpenWithOptionsForTest(t, dir, application.OpenOptionsForTest{Env: map[string]string{"FAKE_OR_KEY": "k"}, Version: "0.3.0", Daemon: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	eng, err := svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	end := <-turnInBackground(context.Background(), svc, f, "캠핑 얘기 뭐였지")
+	if end.err != nil || end.res.Answer == "" || end.res.Retrieve["error"] != "index_not_ready" || end.took > longWait {
+		t.Errorf("a turn before the copy: %q %v, retrieval %v, after %v", end.res.Answer, end.err, end.res.Retrieve, end.took)
+	}
+	where := map[string]any{"guild_id": "g", "channel_id": "c", "query": "캠핑"}
+	for name, in := range map[string]map[string]any{"memory.search": where, "eval.run": {"modes": []any{"hybrid"}}} {
+		if r := exec(svc, name, in); r.OK || r.Error.MessageKey != "memory.not_ready" {
+			t.Errorf("%s before the copy: %+v %+v", name, r.Output, r.Error)
+		}
+	}
+	if found := out(t, svc, "events.timeline", where); found["count"].(float64) != 9 {
+		t.Errorf("the timeline does not find the messages by their words: %v", found)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if eng.Index() != nil {
+		t.Error("the index was loaded before the copy was made")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.RunMemoryWorker(ctx)
+	go svc.RunScheduler(ctx)
+	testutil.WaitFor(t, 20*time.Second, "the index after the copy", func() bool { return eng.Index() != nil })
+	if end := <-turnInBackground(ctx, svc, f, "캠핑 얘기 뭐였지"); end.err != nil || end.res.RagState != "candidates" {
+		t.Errorf("a turn after the copy: state %q, %v", end.res.RagState, end.err)
+	}
+	if r := exec(svc, "memory.search", where); !r.OK {
+		t.Errorf("a search after the copy: %+v", r.Error)
+	}
+}
+
+// A backup that fails lets the load go on, as it does with the other work that waits for it.
+func TestTheFirstIndexLoadDoesNotWaitForAFailedUpgradeCopy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	before, _ := warmSvcAt(t, dir, warmSearch)
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// a file where the folder of the backups belongs: no copy can be made
+	if err := os.WriteFile(filepath.Join(dir, "backups"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := application.OpenWithOptionsForTest(t, dir, application.OpenOptionsForTest{Env: map[string]string{"FAKE_OR_KEY": "k"}, Version: "0.3.0", Daemon: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	where := map[string]any{"guild_id": "g", "channel_id": "c", "query": "캠핑"}
+	if r := exec(svc, "memory.search", where); r.OK || r.Error.MessageKey != "memory.not_ready" {
+		t.Fatalf("before the try: %+v %+v", r.Output, r.Error)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.RunScheduler(ctx) // and no memory worker: the search itself loads the index
+	testutil.WaitFor(t, 20*time.Second, "the search after the failed try", func() bool { return exec(svc, "memory.search", where).OK })
 }

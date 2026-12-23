@@ -43,12 +43,13 @@ func (c *credentialStandIns) setForTest(t testing.TB, name, value string) {
 type OpenOptionsForTest struct {
 	Env     map[string]string // variables (SetEnvForTest): the first configuration is built with them
 	Version string            // the running version ("" = the build's)
+	Daemon  bool              // opened as the daemon does (its scheduler and memory worker are the test's to start)
 }
 
 // OpenWithOptionsForTest is Open for a service that has o from the start.
 func OpenWithOptionsForTest(t testing.TB, dir string, o OpenOptionsForTest) (*Service, error) {
 	t.Helper()
-	return openService(dir, nil, false, false, nil, func(h *serviceHooks) {
+	return openService(dir, nil, false, o.Daemon, nil, func(h *serviceHooks) {
 		for name, value := range o.Env {
 			h.credentials.setForTest(t, name, value)
 		}
