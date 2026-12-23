@@ -88,6 +88,7 @@ var notFeatureTables = map[string]string{
 	"sqlite_master":         "SQLite's own catalog",
 	"json_each":             "SQLite's table-valued function",
 	"pragma_freelist_count": "SQLite's table-valued function",
+	"pragma_table_info":     "SQLite's table-valued function",
 	"information_schema":    "TiDB-only size query (backup.go), behind the disabled TiDB backend",
 }
 
