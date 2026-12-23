@@ -31,11 +31,20 @@ type Completion struct {
 	Text         string
 	CostUSD      float64
 	FinishReason string
+	// BrokenOff, beside an error, is an answer that failed after its listener had handed a part of it over
+	// (StreamingLLM): Text is what came until then, and no other model was asked.
+	BrokenOff bool
 }
 
 // DetailedLLM is optional so small test and alternate adapters can keep implementing LLM only.
 type DetailedLLM interface {
 	ChatDetailed(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64) (Completion, error)
+}
+
+// StreamingLLM is optional too: ChatDetailed for an answer somebody listens to while the model writes it. The
+// completion is the same; an answer that comes in one piece after all is not heard.
+type StreamingLLM interface {
+	ChatHeard(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64, sink TextSink) (Completion, error)
 }
 
 // Memory is the channel memory port.
@@ -104,6 +113,8 @@ type Request struct {
 	// once per stage, never for the shadow loop (which runs nothing), and must not block. nil = nobody
 	// listens.
 	OnProgress func(Progress)
+	// First, when set, gets the first part of the answer while the model still writes the rest (firstpart.go).
+	First *FirstPart
 }
 
 // Result is the answer plus a body-free trace for logs/diagnostics.
@@ -466,6 +477,9 @@ func (t *turn) readMemory(p *turnPlan, mem memoryRun, searchMemory bool) {
 
 // answer asks the answer model, once more with less context when the prompt was too long for it, and
 // sets res.Answer, the answer's time and cost and the turn's spans. An error is the answer call's.
+//
+// Once the first part has been handed over (Request.First) there is no way back to another beginning: an answer that
+// breaks off then is gone on with like one the output limit cut off, unless the turn is over or the model refused.
 func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) error {
 	res, req, v, msg, rt, sp := &t.res, t.req, t.v, t.msg, t.rt, t.sp
 	t3 := time.Now()
@@ -487,9 +501,13 @@ func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) e
 	if deep {
 		answerBudget = answerBudget * 3 / 2 // a synthesis of several pages and aspects takes more words
 	}
-	completion, err := rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2)
+	var heard *opening
+	if req.First != nil {
+		heard = &opening{first: req.First, tools: res.Tools}
+	}
+	completion, err := rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2, heard)
 	res.CostUSD += completion.CostUSD
-	if err != nil && errclass.Of(err) == errclass.ContextLength && ctx.Err() == nil {
+	if err != nil && errclass.Of(err) == errclass.ContextLength && ctx.Err() == nil && !heard.sent() {
 		// the prompt is longer than the model takes: once more with less of it. Half the conversation and
 		// half the memory hits, no room memory and no ambient chat, and the tool results back to the room of
 		// a turn without page text (toolBlockMax: the passages are cut first); the system prompt, the tool
@@ -509,7 +527,7 @@ func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) e
 			DeepSearch: deep, ToolBudget: toolBlockMax,
 		})
 		withImages(msgs, req.Images)
-		completion, err = rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2)
+		completion, err = rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2, heard)
 		res.CostUSD += completion.CostUSD
 	}
 	// the answer's time ends with the last call that makes it, the one that goes on with a cut-off answer
@@ -522,12 +540,19 @@ func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) e
 		res.CostUSD += req.Guard.PaidTotal() // what the tools paid for (a search's fee) is part of the turn's cost
 		_, _, res.Skipped = req.Guard.Totals()
 	}
+	if err != nil && completion.BrokenOff && ctx.Err() == nil && completion.FinishReason != "content_filter" {
+		slog.Default().WarnContext(ctx, "chat: the answer broke off after its first part had gone out; asking for the rest", "class", string(errclass.Of(err)))
+		err = nil
+	}
 	if err != nil {
 		finish()
 		return err
 	}
 	answer := t.wholeAnswer(ctx, completion, msgs, answerBudget)
 	finish()
+	if heard.sent() && ctx.Err() != nil {
+		return ctx.Err() // too late for the rest: what has gone out is the answer
+	}
 	res.Answer = strings.TrimSpace(answer)
 	return nil
 }
@@ -556,7 +581,7 @@ func (t *turn) roomMemory() string {
 }
 
 // wholeAnswer is the answer's text: cut after its first round when it repeats itself, and asked to go on
-// once when the provider's output limit cut it off (marked incomplete when that does not finish it).
+// once when the provider's output limit cut it off or it broke off (marked incomplete when that does not finish it).
 func (t *turn) wholeAnswer(ctx context.Context, completion Completion, msgs []Msg, answerBudget int) string {
 	res, req, v, rt := &t.res, t.req, t.v, t.rt
 	answer := strings.TrimSpace(completion.Text)
@@ -564,10 +589,10 @@ func (t *turn) wholeAnswer(ctx context.Context, completion Completion, msgs []Ms
 		// a loop is cut after its first round and not continued: more of it is more of the same
 		slog.Default().WarnContext(ctx, "chat: the answer repeated itself; cut after its first round", "runes", utf8.RuneCountInString(answer), "kept", utf8.RuneCountInString(cut))
 		answer, res.AnswerLoop = endAtSentence(cut), true
-	} else if completion.FinishReason == "length" && answer != "" {
+	} else if (completion.FinishReason == "length" || completion.BrokenOff) && answer != "" {
 		continued := append([]Msg(nil), msgs...)
 		continued = append(continued, Msg{Role: "assistant", Content: answer}, Msg{Role: "user", Content: v.pack().Chat.ContinueAnswer})
-		next, continueErr := rt.complete(ctx, req.ResponseModel, continued, answerBudget, 0.2)
+		next, continueErr := rt.complete(ctx, req.ResponseModel, continued, answerBudget, 0.2, nil)
 		res.CostUSD += next.CostUSD
 		continuedText := strings.TrimSpace(next.Text)
 		cut, looped := cutLoop(continuedText)
@@ -686,7 +711,11 @@ func (rt *Runtime) searchMemory(ctx context.Context, req Request, msg string, in
 	return out
 }
 
-func (rt *Runtime) complete(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64) (Completion, error) {
+// complete asks model for an answer; heard, when set, listens to it.
+func (rt *Runtime) complete(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64, heard *opening) (Completion, error) {
+	if streaming, ok := rt.LLM.(StreamingLLM); ok && heard != nil {
+		return streaming.ChatHeard(ctx, model, msgs, maxTokens, temperature, heard)
+	}
 	if detailed, ok := rt.LLM.(DetailedLLM); ok {
 		return detailed.ChatDetailed(ctx, model, msgs, maxTokens, temperature)
 	}
