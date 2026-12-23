@@ -12,8 +12,20 @@
 |---|---|
 | `--data-root DIR` | 사용할 데이터 폴더 (인스턴스 선택) |
 | `--output json` | 자동화용 JSON 출력. 파이프·`CI`·`NO_COLOR` 환경에서는 자동으로 JSON |
-| `--name value` | 명령 입력. 이름 자리에는 입력 이름을, 값 자리에는 그 값을 씀: `--dry_run true`, `--guild_id 123` |
+| `--name value` | 명령 입력. 이름 자리에는 입력 이름을, 값 자리에는 그 값을 씀: `--dry_run true`, `--guild_id 123`. `--name=value`로 써도 되고, 이름 속 `-`와 `_`는 같은 뜻(`--dry-run`). 예/아니요 입력은 값을 빼면 `true` |
 | `--input-file FILE` | `masamong tools test` 전용: JSON 객체를 파일에서 읽음. `--input-file -`는 표준 입력에서 읽음 |
+
+`masamong <명령> --help`는 그 명령의 옵션을 보여 줍니다.
+
+### 명령을 잘못 썼을 때
+
+- 무언가를 바꾸거나 비용이 들 수 있는 명령은 줄 전체를 이해했을 때만 실행합니다. 그 명령에 없는 옵션, 맞지 않는 값, 두 번 쓴 옵션이 있으면 아무것도 열지 않고 종료 코드 2로 끝납니다. 오류 출력에 무엇이 잘못됐는지, 가장 비슷한 옵션은 무엇인지, 그 명령이 받는 옵션은 무엇인지 나옵니다. 그래서 `masamong memory reindex --dry_rum true`가 실제 실행으로 바뀌는 일은 없습니다.
+- 읽기만 하는 명령은 어떤 옵션을 무시하는지 알려 주고 그대로 진행합니다.
+- 남는 말이 있거나(`masamong admin token rotat`), 공통 옵션을 잘못 쳤거나(`--dataroot`), `--data-root`나 `--output` 뒤에 값이 없으면 모든 명령이 종료 코드 2로 끝납니다.
+
+### 목록과 객체
+
+목록 입력에는 쉼표로 나눈 값이나 JSON 목록을 씁니다: `--rooms kakao:friends,kakao:family` 또는 `--operators '["ID"]'`. 객체 입력에는 JSON을 씁니다: `masamong channels configure --guild_id G --id C --watch_level '{"목포시":3}'`. Windows PowerShell 5.1은 안쪽 따옴표를 지우므로 거기서는 따옴표마다 `\"`로 쓰세요.
 
 모든 명령은 같은 JSON 구조를 돌려줍니다.
 

@@ -12,8 +12,20 @@ One program, `masamong`, manages the service and every feature. Everything the c
 |---|---|
 | `--data-root DIR` | The data folder to use (picks the instance) |
 | `--output json` | JSON output for scripts; automatic in pipes and with `CI` or `NO_COLOR` set |
-| `--name value` | Command input: the input's name, then its value, e.g. `--dry_run true`, `--guild_id 123` |
+| `--name value` | Command input: the input's name, then its value, e.g. `--dry_run true`, `--guild_id 123`. `--name=value` is the same, and so are `-` and `_` in a name (`--dry-run`). A yes/no input without a value means `true` |
 | `--input-file FILE` | For `masamong tools test` only: read its JSON object from a file; `--input-file -` reads it from standard input |
+
+`masamong <command> --help` lists the options of that command.
+
+### When a command line has a mistake
+
+- A command that changes something or can cost money runs only when its whole line is understood. An option it does not have, a value that does not fit or an option given twice ends with exit code 2 before anything is opened. The error output names the mistake, the nearest option and the options the command takes. So `masamong memory reindex --dry_rum true` never becomes a real run.
+- A command that only reads says which option it ignores and goes on.
+- Every command ends with exit code 2 when there is a word too many (`masamong admin token rotat`), a typing mistake in a common option (`--dataroot`), or no value after `--data-root` or `--output`.
+
+### Lists and objects
+
+An input that is a list takes values with commas between them, or a JSON list: `--rooms kakao:friends,kakao:family` or `--operators '["ID"]'`. An input that is an object takes JSON: `masamong channels configure --guild_id G --id C --watch_level '{"목포시":3}'`. Windows PowerShell 5.1 removes the quotation marks inside; write each of them as `\"` there.
 
 Every command returns the same JSON shape:
 

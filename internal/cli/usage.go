@@ -42,6 +42,7 @@ Sign in and check
 
 Everything the console does
   masamong <group> [verb] [--name value]    e.g. masamong channels list, masamong backup create
+  masamong <group> [verb] --help            the options of that command
 `)
 	b.WriteString(wrap("  groups: ", strings.Join(groups, ", "), 100))
 	b.WriteString(`
@@ -81,7 +82,8 @@ func knownAction(id string) bool {
 
 // suggest finds the command closest to what was typed ("staus" → "status"), or "".
 func suggest(typed string) string {
-	cands := []string{"open", "start", "stop", "restart", "status", "connect", "tray", "doctor", "version", "help", "admin token"}
+	cands := []string{"open", "start", "stop", "restart", "status", "connect", "tray", "doctor", "version", "help", "admin token",
+		"admin token rotate", "admin open", "autostart on", "autostart off"}
 	for k := range catalogRoutes() {
 		cands = append(cands, k)
 	}
