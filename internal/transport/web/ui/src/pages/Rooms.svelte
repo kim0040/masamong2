@@ -435,7 +435,7 @@
 
 <Dialog bind:open={addOpen} title={t('rooms.add')} description={t('rooms.add_desc')} size="sm">
   <div class="stack">
-    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild || !badID.channel ? addErr || undefined : undefined} required>
+    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild ? addErr || undefined : undefined} required>
       {#snippet children({ id, describedby, required })}<Input {id} bind:value={add.guild} inputmode="numeric" mono aria-describedby={describedby} aria-required={required} invalid={badID.guild} />{/snippet}
     </Field>
     <Field id="ac" label={t('setup.room.channel')} error={badID.channel && !badID.guild ? addErr : undefined} required>
@@ -444,6 +444,8 @@
     <Field id="ar" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${add.respond}`)}>
       {#snippet children({ id })}<Select {id} bind:value={add.respond} options={['always', 'mention', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
     </Field>
+    <!-- the server's refusal is about neither box: said aloud, where it shows -->
+    {#if addErr && !badID.guild && !badID.channel}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} aria-hidden="true" /></span><span class="break">{addErr}</span></div>{/if}
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (addOpen = false)}>{t('common.cancel')}</Button>

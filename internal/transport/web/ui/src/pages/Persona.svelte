@@ -103,7 +103,7 @@
   let opened: PersonaForm = { label: '', locale: '', style: '', register: '', waitText: '' }
   let editErr = $state('')
   // the box the message belongs to
-  let errField = $state<'label' | 'id' | 'style'>('label')
+  let errField = $state<'label' | 'id' | 'style' | 'form'>('label') // 'form': about no box, such as the server's refusal
   let saving = $state(false)
   let delFor = $state('')
   let delOpen = $state(false)
@@ -153,6 +153,11 @@
       editErr = message
       void focusFirstInvalid()
     }
+    // a failure that is not one box's: said aloud above the buttons
+    const fail = (message: string) => {
+      errField = 'form'
+      editErr = message
+    }
     errField = 'label'
     if (!edit.label.trim()) return refuse('label', t('persona.err.label'))
     if (!/^[a-z][a-z0-9_]{1,40}$/.test(edit.id)) return refuse('id', t('persona.err.id'))
@@ -163,13 +168,13 @@
     if (edit.isNew && !personas.data) await personas.refresh()
     if (edit.isNew && !personas.data) {
       saving = false
-      return (editErr = personas.error?.message ?? t('common.failed'))
+      return fail(personas.error?.message ?? t('common.failed'))
     }
     // the save is checked against the saved document and based on its revision
     if (!cfg.loaded) await loadConfig()
     if (!cfg.loaded) {
       saving = false
-      return (editErr = cfg.error || t('common.failed'))
+      return fail(cfg.error || t('common.failed'))
     }
     if (edit.isNew && personaIdTaken(edit.id, personas.data.personas ?? [], cfg.doc?.personas)) {
       saving = false
@@ -178,7 +183,7 @@
     // editing single fields of a persona deleted elsewhere would leave a partial one behind
     if (!edit.isNew && !Object.hasOwn(cfg.doc?.personas ?? {}, edit.id)) {
       saving = false
-      return (editErr = t('persona.err.gone'))
+      return fail(t('persona.err.gone'))
     }
     const r = await patchConfig(edit.isNew ? [{ path: ['personas', edit.id], value: personaValue(edit) }] : changes, { success: t('persona.saved') })
     saving = false
@@ -357,11 +362,12 @@
             <div style:flex="1" style:min-width="160px"><Input bind:value={tryMsg} placeholder={t('room.try_ph')} aria-label={t('room.try_ph')} /></div>
             <Button type="submit" icon={I.Send} loading={trying} disabled={!tryMsg.trim() || !edit.style.trim()}>{t('room.try_send')}</Button>
           </form>
-          {#if tryOut?.error}<p class="small err">{tryOut.error}</p>
+          {#if tryOut?.error}<p class="small err" role="alert">{tryOut.error}</p>
           {:else if tryOut}<div class="ans"><p class="small">{tryOut.answer || t('room.try_no_answer')}</p><span class="xs subtle num">{t('room.try_meta', { cost: usd(tryOut.cost_usd ?? 0, 4), n: tryOut.hits ?? 0 })}</span></div>{/if}
         {/if}
       </div>
     </details>
+    {#if errField === 'form' && editErr}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} aria-hidden="true" /></span><span class="break">{editErr}</span></div>{/if}
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>
