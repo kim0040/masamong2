@@ -158,6 +158,11 @@ func TestNoticesCollectPersonalizeAndDeliver(t *testing.T) {
 	if !strings.Contains(text, "국가장학금") || strings.Contains(text, "논문") {
 		t.Fatalf("picks: %s", text)
 	}
+	// when the boards were read, in words and in the person's zone
+	read := as(svc, "notices.status", map[string]any{"kind": "school", "what": "status"}, u).Output["card"].(action.Card)
+	if len(read.Fields) == 0 || !strings.HasPrefix(read.Fields[0].Value, "3 notices · ") || strings.Contains(read.Fields[0].Value, "-") || len(read.Moments) != 1 {
+		t.Fatalf("when the boards were read: %+v %v", read.Fields, read.Moments)
+	}
 	// mute a topic
 	if r := as(svc, "notices.subscribe", map[string]any{"kind": "school", "op": "mute", "topic": "장학"}, u); !r.OK {
 		t.Fatalf("mute: %+v", r)

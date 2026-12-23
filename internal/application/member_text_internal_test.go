@@ -3,8 +3,13 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,7 +205,7 @@ func TestWrongValuesAreNamed(t *testing.T) {
 	}{
 		{map[string]any{"timezone": "Asia/Soul"}, "prefs.bad_timezone", "Asia/Soul"},
 		{map[string]any{"locale": "xx"}, "prefs.bad_language", "Español"},
-		{map[string]any{"quiet_start": "25:00", "quiet_end": "07:00"}, "fortune.bad_time", "07:30"},
+		{map[string]any{"quiet_start": "25:00", "quiet_end": "07:00"}, "prefs.quiet_pair", "23:00-07:00"},
 		{map[string]any{"quiet_start": "23:00"}, "prefs.quiet_pair", "23:00-07:00"},
 		{map[string]any{"weather_region": strings.Repeat("가", 41)}, "prefs.region_long", "40"},
 	} {
@@ -402,5 +407,65 @@ func TestCommandsInTextsFollowHowTheyWereAsked(t *testing.T) {
 	}
 	if text := s.I18n.T("ko", "updates.announce.dm_footer"); !strings.Contains(text, "`/업데이트`") {
 		t.Errorf("a post nobody asked for: %s", text)
+	}
+}
+
+// A failure's sentence with values in it carries them in the error's args too: a Discord card writes the sentence
+// again in the reader's language, and without them it has gaps where the names and numbers were. s.refuse gives both
+// the same values.
+func TestFailuresCarryTheValuesOfTheirSentence(t *testing.T) {
+	cat := privacyService(t).I18n
+	isNil := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "nil" }
+	seen := 0
+	for _, dir := range []string{".", "../connectors/discord", "../features/participation", "../transport/web", "../cli"} {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				key, args := -1, -1
+				switch {
+				case sel.Sel.Name == "Fail" && len(call.Args) == 5: // action.Fail(req, code, key, msg, args)
+					key, args = 2, 4
+				case sel.Sel.Name == "failErr" && len(call.Args) >= 5: // s.failErr(req, code, key, err, args, pairs...)
+					key, args = 2, 4
+				default:
+					return true
+				}
+				lit, ok := call.Args[key].(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				seen++
+				k, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if text, _ := cat.Lookup("en", k); strings.Contains(text, "{") && isNil(call.Args[args]) {
+					t.Errorf("%s: %q needs values (%s): use s.refuse, or give them as args", fset.Position(call.Pos()), k, text)
+				}
+				return true
+			})
+		}
+	}
+	if seen < 200 {
+		t.Fatalf("only %d failures were read", seen)
 	}
 }

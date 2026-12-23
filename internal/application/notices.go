@@ -802,6 +802,7 @@ func (s *Service) boardStatusCard(req action.Request, c *notices.Catalog, sub no
 	if err != nil {
 		return card
 	}
+	loc := s.userLocation(s.userPrefs(sub.UserID))
 	for _, src := range c.Sources {
 		if !boardIsMine(sub, src) {
 			continue
@@ -816,6 +817,9 @@ func (s *Service) boardStatusCard(req action.Request, c *notices.Catalog, sub no
 		if db.DB.QueryRow(`SELECT last_run, ok, error, items FROM notice_state WHERE source_id=?`, src.ID).Scan(&last, &ok, &errText, &items) != nil {
 			card.Fields = append(card.Fields, action.CardField{Name: name, Value: s.msg(req, "notices.not_read_yet")})
 			continue
+		}
+		if at, err := time.Parse(time.RFC3339, last); err == nil {
+			last = s.cardTime(&card, req.Locale, at, loc)
 		}
 		v := s.msg(req, "notices.read_ok", "n", items, "when", last)
 		if ok == 0 {
