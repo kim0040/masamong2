@@ -28,6 +28,10 @@ import (
 const fakeDaemonEnv = "MASAMONG_FAKE_DAEMON"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(realMainEnv) != "" {
+		main()
+		os.Exit(0)
+	}
 	if dir := os.Getenv(fakeDaemonEnv); dir != "" {
 		fakeDaemon(dir)
 	}

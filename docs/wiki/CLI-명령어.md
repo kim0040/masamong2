@@ -173,7 +173,8 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 
 | 명령 | 하는 일 |
 |---|---|
-| `masamongd --version` | 버전을 JSON으로 출력. 데이터 폴더를 열지 않음 |
+| `masamongd --version` (또는 `version`) | 버전을 JSON으로 출력. 데이터 폴더를 열지 않음 |
+| `masamongd --help` (또는 `help`) | 옵션 목록을 보여 줌. 데이터 폴더를 열지 않음. 모르는 단어나 옵션을 쓰면 아무것도 시작하지 않고 종료 코드 2로 끝남 |
 | `masamongd --data-root DIR --maintenance status` (또는 `doctor`) | DB를 열지 않고 걸려 있는 작업을 보여 줌: `maintenance`, `case`, `operation`(`restore`·`reset`·`update`), `phase`, `completed_targets`, 현재 상태에서 쓸 수 있는 `recovery_commands`, `recovery_requires_stopped_daemon`, `bot_running`·`schedulers_running`(둘 다 false) |
 | `masamongd --data-root DIR --maintenance retry` | 끊긴 작업을 멈춘 자리에서 이어서 진행 |
 | `masamongd --data-root DIR --maintenance rollback` | 이전 상태로 되돌림: 복원이면 DB·WAL·설정, 프로그램 업데이트면 이전 프로그램 한 쌍 |

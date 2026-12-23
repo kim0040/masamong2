@@ -173,7 +173,8 @@ You normally never run `masamongd` yourself. If a restore, a reset or a program 
 
 | Command | What it does |
 |---|---|
-| `masamongd --version` | Print the version as JSON; opens no data folder |
+| `masamongd --version` (or `version`) | Print the version as JSON; opens no data folder |
+| `masamongd --help` (or `help`) | List the options; opens no data folder. A word or an option it does not know starts nothing and ends with exit code 2 |
 | `masamongd --data-root DIR --maintenance status` (or `doctor`) | Show what is pending without opening the database: `maintenance`, `case`, `operation` (`restore`, `reset` or `update`), `phase`, `completed_targets`, `recovery_commands` (only commands valid for this state), `recovery_requires_stopped_daemon`, and `bot_running` / `schedulers_running` (both false) |
 | `masamongd --data-root DIR --maintenance retry` | Resume the interrupted operation where it stopped |
 | `masamongd --data-root DIR --maintenance rollback` | Put the previous state back: a restore's database, WAL and settings, or a program update's old pair of programs |
