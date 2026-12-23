@@ -17,6 +17,7 @@
   import Segmented from '../components/Segmented.svelte'
   import Status from '../components/Status.svelte'
   import Switch from '../components/Switch.svelte'
+  import { toast } from '../lib/toast.svelte'
   import JsonView from '../components/JsonView.svelte'
   import * as I from '../lib/icons'
 
@@ -114,6 +115,17 @@
   }
 
   const doctor = resource<any>('runtime.doctor', () => ({}), { live: ['config', 'provider'] })
+  // edits and deletions the database refused: shown above the table, with the one thing the operator can do about them
+  const stuck = $derived(doctor.data?.features?.waiting_changes)
+  let retrying = $state(false)
+  async function retryChanges() {
+    retrying = true
+    const r = await call('memory.changes.retry')
+    retrying = false
+    if (r.ok) toast(r.output.waiting ? 'warn' : 'ok', r.output.message)
+    else toast('error', t('logs.changes_retry_failed'), r.error?.message)
+    void doctor.refresh()
+  }
   let histDays = $state<'7' | '30' | '90'>('30')
   const hist = resource<any>('runtime.history', () => ({ days: Number(histDays) }), { live: ['runtime'] })
   // spans as fractions of the window for the timeline bar
@@ -175,6 +187,12 @@
       <div class="log-foot"><p class="xs muted">{t('logs.buffer_note', { n: bufferSize })}</p>{#if unseen}<Button size="sm" variant="primary" icon={I.ArrowDown} onclick={jumpLatest}>{t('logs.new_lines', { n: unseen })}</Button>{/if}</div>
     {/if}
   {:else if tab === 'doctor'}
+    {#if stuck}
+      <div class="callout danger log-error stuck" role="alert">
+        <span><strong>{t('feature.waiting_changes')}</strong><br />{stuck.reason_text}</span>
+        <Button size="sm" variant="secondary" icon={I.RefreshCw} loading={retrying} onclick={retryChanges}>{t('logs.changes_retry')}</Button>
+      </div>
+    {/if}
     <Card padded={false} title={t('logs.doctor_title')} description={t('logs.doctor_desc')}>
       {#snippet actions()}<Button size="sm" icon={I.RefreshCw} onclick={() => doctor.refresh()}>{t('logs.recheck')}</Button>{/snippet}
       {#if doctor.error}<div class="callout danger resource-error" role="alert"><span>{doctor.error.message}</span><Button size="sm" variant="secondary" onclick={() => doctor.refresh()}>{t('common.retry')}</Button></div>
@@ -182,7 +200,7 @@
         <div use:scrollable class="table-scroll"><table class="table">
           <thead><tr><th>{t('logs.col.feature')}</th><th>{t('logs.col.state')}</th><th>{t('logs.col.reason')}</th></tr></thead>
           <tbody>
-            {#each Object.entries(doctor.data.features ?? {}) as [k, v]}
+            {#each Object.entries(doctor.data.features ?? {}).filter(([k]) => k !== 'waiting_changes') as [k, v]}
               {@const f = v as any}
               <tr><td><strong>{t(`feature.${k}`)}</strong> <span class="xs subtle mono">{k}</span></td><td><Status tone={f.status === 'ready' ? 'ok' : f.status === 'disabled' || f.status === 'off' ? 'neutral' : f.status === 'error' ? 'danger' : 'warn'} label={t(`state.${f.status}`)} size="sm" /></td><td class="small muted break">{f.reason_text ?? f.reason ?? ''}</td></tr>
             {/each}
@@ -318,6 +336,13 @@
     gap: var(--s-3);
     justify-content: space-between;
     margin-bottom: var(--s-3);
+  }
+  /* the text is long: on a phone the button goes below it */
+  .stuck {
+    flex-wrap: wrap;
+  }
+  .stuck > span {
+    flex: 1 1 18rem;
   }
   .resource-error,
   .resource-loading {

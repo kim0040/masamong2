@@ -79,6 +79,13 @@ func (p *promptServer) sawSince(skip int, text string) bool {
 	return false
 }
 
+// promptsSince are the prompts made after the first skip calls.
+func (p *promptServer) promptsSince(skip int) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.prompts[skip:]...)
+}
+
 func (p *promptServer) calls() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

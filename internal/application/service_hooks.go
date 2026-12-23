@@ -22,6 +22,8 @@ type serviceHooks struct {
 	pendingPollMin, pendingPollMax time.Duration
 	// pendingStep runs at the start of every pending-event worker pass.
 	pendingStep func()
+	// eventRetryPauses replace the pauses before an event that was set aside is tried again (pending_events.go).
+	eventRetryPauses []time.Duration
 	// catchUpRetries replace the pauses before a channel's failed catch-up is tried again (backfill.go).
 	catchUpRetries []time.Duration
 	// pendingCount replaces the console's count of messages waiting for a vector (pending_count.go).

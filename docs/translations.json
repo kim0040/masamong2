@@ -49,12 +49,12 @@
       "docs/architecture/glossary.md": "5b8de1ada72af6b1"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "8bc3c1bd174e2a6c",
-      "docs/architecture/memory.md": "5fe17c74e1b833f1"
+      "docs/architecture/memory.en.md": "310af5610eb38c71",
+      "docs/architecture/memory.md": "02de7ded0d6e6da9"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "711a593c36544c67",
-      "docs/architecture/message-flow.md": "61b73055d10493f7"
+      "docs/architecture/message-flow.en.md": "81a49e02b958eeaa",
+      "docs/architecture/message-flow.md": "6f08d95f9b1a0f91"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "5a802f71aa34dbbf",
@@ -81,8 +81,8 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "8391c9005f736e27",
-      "docs/wiki/관리-콘솔.md": "78408747d192a887"
+      "docs/wiki/Admin-Console.md": "06d1a1872a2f855a",
+      "docs/wiki/관리-콘솔.md": "4b830d605bb1fbe7"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
@@ -101,16 +101,16 @@
       "docs/wiki/릴리스-체크리스트.md": "ebf03f1f34a11c4c"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "69e5fbf7044d9af7",
-      "docs/wiki/문제-해결.md": "f98b169d4ded60f3"
+      "docs/wiki/Troubleshooting.md": "eee58f3e22ff2ad8",
+      "docs/wiki/문제-해결.md": "e8aaa7d29c39eb0e"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
       "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "8fa5fd834ac7f0bc",
-      "docs/wiki/보안과-개인정보.md": "f4610dc3201c0180"
+      "docs/wiki/Security-and-Privacy.md": "5cae3a784ceed5df",
+      "docs/wiki/보안과-개인정보.md": "7f2aa22842bf673e"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",

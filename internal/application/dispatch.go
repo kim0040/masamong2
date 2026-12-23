@@ -88,6 +88,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).importsPreview, "imports.preview")
 	register((*Service).memoryActions, "messages.search", "memory.search", "imports.start", "memory.reindex", "chat.respond")
 	register((*Service).memoryBackfill, "memory.backfill")
+	register((*Service).changesRetry, "memory.changes.retry")
 	register((*Service).peopleBackfillAction, "memory.people.backfill", "memory.people.backfill.review")
 	register((*Service).summariesChannel, "summaries.channel")
 	register((*Service).eventsTimeline, "events.timeline")
@@ -139,9 +140,7 @@ func (s *Service) summariesChannel(ctx context.Context, req action.Request) acti
 		s.DrainRedactions(wait)
 		cancel()
 		if pending, err := s.redactionPending(); err != nil || pending {
-			res := action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
-			res.Error.Retryable = true
-			return res
+			return s.changeWaits(req)
 		}
 	}
 	return s.channelSummary(ctx, req)

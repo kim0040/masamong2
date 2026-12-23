@@ -1,6 +1,7 @@
 package application
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -71,22 +72,34 @@ func TestPendingEventWorkerBacksOffWakesOnEnqueueAndStopsOnShutdown(t *testing.T
 	if woke := time.Since(started); woke > 800*time.Millisecond {
 		t.Fatalf("the enqueue woke the worker after %v, it waited out the backoff", woke)
 	}
-	// the event cannot be replayed: it stays pending, so the worker polls at the short interval
-	n = count()
-	waitFor("short polls while an event is pending", 5*time.Second, func() bool { return count() >= n+3 })
-	// drop it through the store, under its file lock: a bare os.Remove racing the worker's read of the
-	// same file fails on Windows (sharing violation), the event stays and the worker never backs off
-	if err := s.Store.AcknowledgeEvent("source-change", id); err != nil {
-		t.Fatalf("drop the pending event: %v", err)
-	}
-
-	// shutdown while it waits: it ends promptly
-	waitFor("the backoff to grow again", 10*time.Second, func() bool {
+	grown := func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		k := len(steps)
 		return k >= 3 && steps[k-1].Sub(steps[k-2]) >= 160*time.Millisecond
+	}
+	// the event cannot be replayed: it is set aside for a later try, and does not keep the worker busy
+	waitFor("the event to be set aside", 5*time.Second, func() bool {
+		_, aside, err := s.Store.EventIDs("source-change")
+		return err == nil && slices.Equal(aside, []string{id})
 	})
+	waitFor("the backoff to grow beside an event that is set aside", 10*time.Second, grown)
+
+	// work that can go on at any moment (an erasure under way) keeps the short interval: ten passes would
+	// take 40 s with a wait that doubles
+	s.redaction.running.Store(true)
+	if _, err := s.Store.DB.Exec(`INSERT INTO redaction_jobs(payload,created_at) VALUES('{}','now')`); err != nil {
+		t.Fatal(err)
+	}
+	n = count()
+	waitFor("short polls while a job is pending", 8*time.Second, func() bool { return count() >= n+10 })
+	if _, err := s.Store.DB.Exec(`DELETE FROM redaction_jobs`); err != nil {
+		t.Fatal(err)
+	}
+	s.redaction.running.Store(false)
+
+	// shutdown while it waits: it ends promptly
+	waitFor("the backoff to grow again", 10*time.Second, grown)
 	started = time.Now()
 	closed := make(chan error, 1)
 	go func() { closed <- s.Close() }()

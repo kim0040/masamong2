@@ -466,8 +466,9 @@ func (s *Store) AppendDecidedChatTurns(channelKey string, decide func() []ChatTu
 // RecentChatTurns returns the last n turns of a channel in order. SourceIDs is what reading the turn
 // means for a turn built on it: a link to it and its speaker, and for a user turn the messages its words are: its own
 // and those in DerivedFrom. A reply has its request's ID as its message, and reading the reply is not reading that.
+// While a change that touches the conversation waits to be applied, there are none (WaitingChanges).
 func (s *Store) RecentChatTurns(channelKey string, n int) ([]ChatTurn, error) {
-	if s.DB.HasPendingEvents("source-change") {
+	if LookAtChanges(context.Background(), s.DB, func(a Affected) bool { return a.Turns(channelKey) }) != ChangesClear {
 		return nil, nil
 	}
 

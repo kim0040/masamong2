@@ -1016,7 +1016,7 @@ type Limits struct {
 	Rerank time.Duration // the reranker; past it the hits keep the fusion order
 }
 
-// ErrNotReady means no index is loaded yet.
+// ErrNotReady means no index is loaded yet, or an edit or a deletion in the scope is not applied yet.
 var ErrNotReady = errors.New("memory: index not loaded")
 
 // StateUnavailable is the state of a search whose hits were all left out because their rooms changed after
@@ -1025,7 +1025,7 @@ const StateUnavailable retrieval.State = "memory_unavailable"
 
 // Search embeds q0 and runs the retriever inside the scope.
 func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, error) {
-	if e.Store.DB.HasPendingEvents("source-change") {
+	if !store.AwaitChanges(ctx, e.Store.DB, store.ChangeWait, func(a store.Affected) bool { return a.Rooms(req.Rooms...) }) {
 		return search.Result{}, ErrNotReady
 	}
 

@@ -14,7 +14,6 @@ import (
 
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/store"
-	"masamong/internal/storage"
 )
 
 // Edits and deletions of captured Discord messages. The author's latest version is what the bot may
@@ -202,8 +201,10 @@ func (s *Service) MessageEdited(guildID, channelID, messageID, content string, a
 	}
 	s.flights.edited(messageID, content, at) // before the intent: see turnFlights
 	s.liveEdit(guildID, channelID, messageID, content)
+	// The intent is on disk, and holds back what reads this room, before anything here waits for the database's writer.
+	err = s.queueSourceChange(guildID, channelID, []string{messageID}, "edit", content, at)
 	s.dropReminderContextMessages([]string{messageID}) // a reminder's copy would keep the old words
-	if err := s.queueSourceChange(guildID, channelID, []string{messageID}, "edit", content, at); err != nil {
+	if err != nil {
 		s.Log.Warn("memory: edit intent not committed", "err", err)
 		return err
 	}
@@ -247,7 +248,8 @@ func (s *Service) MessageKeptItsWords(guildID, channelID, messageID, content str
 	windowSame := utf8.RuneCountInString(content) <= liveTextRunes && s.liveHasWords(guildID, channelID, messageID, content)
 	kept := false
 	err = db.WithWriter(func(tx *sql.Tx) error {
-		if s.Store.HasPendingEvents("source-change") {
+		// a change that does not say which messages it is about may be of this one
+		if slices.ContainsFunc(store.WaitingChanges(s.Store), func(c store.WaitingChange) bool { return !c.Known() || slices.Contains(c.Messages, messageID) }) {
 			return nil
 		}
 		waiting, err := sourcesInJobsAfter(tx, 0)
@@ -275,10 +277,11 @@ func (s *Service) MessagesDeleted(guildID, channelID string, messageIDs []string
 		return nil
 	}
 	s.liveDelete(guildID, channelID, messageIDs)
-	s.dropReminderContextMessages(messageIDs)
 	s.partForget(guildID, channelID, messageIDs)
+	err := s.queueSourceChange(guildID, channelID, messageIDs, "delete", "", s.Clock.Now()) // first: see MessageEdited
+	s.dropReminderContextMessages(messageIDs)
 	s.pollMessagesDeleted(messageIDs)
-	if err := s.queueSourceChange(guildID, channelID, messageIDs, "delete", "", s.Clock.Now()); err != nil {
+	if err != nil {
 		s.Log.Warn("memory: deletion intent not committed", "err", err)
 		return err
 	}
@@ -315,20 +318,20 @@ func (s *Service) queueSourceChange(guildID, channelID string, messageIDs []stri
 
 func (s *Service) queueSourceChangeContext(ctx context.Context, guildID, channelID string, messageIDs []string, operation, content string, at time.Time) error {
 	j := redactionJob{Guild: guildID, Channel: channelID, Messages: messageIDs, Operation: operation, Content: content, At: at.UTC().Format(time.RFC3339Nano)}
-	id, err := s.Store.EnqueueEvent("source-change", j)
+	id, err := s.changeEvent(j)
 	if err != nil {
 		return err
 	}
 	err = s.Store.ApplyEvent(ctx, "source-change", id, func() error {
 		return s.commitSourceChange(ctx, guildID, channelID, messageIDs, operation, content, at)
 	})
-	if storage.IsBusy(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err != nil && triedLater(err) {
 		s.startEventWorker()
 		return err
 	}
 	if err != nil {
-		// A rejected transaction preserves source text and tombstones together. Keep the intent for
-		// recovery on restart rather than silently discard it or spin against a permanent SQL error.
+		// A rejected transaction preserves source text and tombstones together. Keep the intent for the
+		// worker's next try rather than silently discard it or spin against a permanent SQL error.
 		return errors.Join(err, s.Store.SuspendEvent("source-change", id))
 	}
 	return nil
