@@ -577,10 +577,13 @@ func (s *Service) memoryPass(ctx context.Context) {
 	for room, e := range rep.FailedRooms {
 		s.Log.Warn("memory: room resync failed", "room", room, "err", e)
 	}
-	s.Log.Info("memory: index pass", "rooms", len(rooms), "leaf_vectors", rep.LeafVectors, "from_cache", rep.FromCache,
-		"summaries", rep.Summaries, "spent_usd", rep.SpentUSD, "stopped_by", rep.StoppedBy,
-		"index_leaves", rep.Reload["leaves"], "index_reused", eng.LastReused(), "reload_ms", eng.LastReload().Milliseconds(),
-		"reload_read_ms", eng.LastReloadRead().Milliseconds())
+	line := []any{"rooms", len(rooms), "leaf_vectors", rep.LeafVectors, "from_cache", rep.FromCache, "summaries", rep.Summaries,
+		"message_vectors", rep.MessageVectors, "spent_usd", rep.SpentUSD, "stopped_by", rep.StoppedBy, "reloaded", rep.Reload != nil}
+	if rep.Reload != nil {
+		line = append(line, "index_leaves", rep.Reload["leaves"], "index_reused", eng.LastReused(), "reload_ms", eng.LastReload().Milliseconds(),
+			"reload_read_ms", eng.LastReloadRead().Milliseconds())
+	}
+	s.Log.Info("memory: index pass", line...)
 }
 
 // indexQueueKey keeps the rooms waiting for an index pass across restarts.

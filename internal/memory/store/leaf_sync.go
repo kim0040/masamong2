@@ -258,10 +258,10 @@ func leafSyncExistingQuery(room, recipe string, plan leafSyncPlan) (string, []an
 		// Leaf IDs already incorporate room and recipe. Query only those global
 		// primary keys: adding room/recipe predicates can make SQLite choose its
 		// room/recipe index and scan the entire room to return the same two rows.
-		return `SELECT leaf_id,body_hash FROM memory_leaves WHERE leaf_id IN (` +
+		return `SELECT leaf_id,body_hash,leaf_vec IS NOT NULL FROM memory_leaves WHERE leaf_id IN (` +
 			strings.TrimSuffix(strings.Repeat("?,", len(plan.tailIDs)), ",") + `)`, toAny(plan.tailIDs)
 	}
-	return `SELECT leaf_id,body_hash FROM memory_leaves WHERE room=? AND recipe=?`, []any{room, recipe}
+	return `SELECT leaf_id,body_hash,leaf_vec IS NOT NULL FROM memory_leaves WHERE room=? AND recipe=?`, []any{room, recipe}
 }
 
 func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, plan leafSyncPlan) error {
@@ -323,14 +323,17 @@ func LeafID(recipe, room, firstObservation string) string {
 
 // SyncStats reports one room's leaf synchronization.
 type SyncStats struct {
-	Room          string `json:"room"`
-	Leaves        int    `json:"leaves"`
-	New           int    `json:"new"`
-	Changed       int    `json:"changed"`
-	Removed       int    `json:"removed"`
-	Closed        int    `json:"closed"`
-	Messages      int    `json:"messages"`
-	RecipeChanged bool   `json:"recipe_changed,omitempty"`
+	Room    string `json:"room"`
+	Leaves  int    `json:"leaves"`
+	New     int    `json:"new"`
+	Changed int    `json:"changed"`
+	Removed int    `json:"removed"`
+	Closed  int    `json:"closed"`
+	// Searchable counts the leaves with a vector that changed, moved or vanished: what an index loaded before holds of
+	// them is no longer true. New and changed leaves without a vector are in no index.
+	Searchable    int  `json:"searchable,omitempty"`
+	Messages      int  `json:"messages"`
+	RecipeChanged bool `json:"recipe_changed,omitempty"`
 }
 
 // SyncLeaves recuts a room's leaves with the recipe and reconciles them with stored rows: new leaves
@@ -392,7 +395,11 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		expected = []leafRoomState{snapshot}
 	}
 	cut := leaves.SlicePerRoom(msgs, r, 1<<31-1, "leaf")
-	existing := map[string]string{} // leaf_id → body_hash
+	type stored struct {
+		hash   string // of the body
+		vector bool
+	}
+	existing := map[string]stored{} // by leaf_id
 	// Only the checkpoint's suffix participates in incremental reconciliation.
 	q, args := leafSyncExistingQuery(room, r.Version(), plan)
 	rows, err := s.DB.Reader().Query(q, args...)
@@ -400,12 +407,13 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		return st, err
 	}
 	for rows.Next() {
-		var id, h string
-		if err := rows.Scan(&id, &h); err != nil {
+		var id string
+		var l stored
+		if err := rows.Scan(&id, &l.hash, &l.vector); err != nil {
 			rows.Close()
 			return st, err
 		}
-		existing[id] = h
+		existing[id] = l
 	}
 	err = rows.Err()
 	rows.Close()
@@ -455,8 +463,9 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 						id, room, r.Version(), l.ObservationIDs[0], string(ids), l.N, l.Body, h, string(sp), last.ParsedTime, b2i(closed), "", s.now()); err != nil {
 						return err
 					}
-				case old != h:
+				case old.hash != h:
 					st.Changed++
+					st.Searchable += b2i(old.vector)
 					if _, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?, n=?, body=?, body_hash=?, speakers=?, end_time=?, closed=?,
 						summary='', leaf_vec=NULL, summary_vec=NULL, updated_at=? WHERE leaf_id=?`,
 						string(ids), l.N, l.Body, h, string(sp), last.ParsedTime, b2i(closed), s.now(), id); err != nil {
@@ -466,11 +475,19 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 					// Equal rendered text need not mean equal provenance (identical
 					// messages can replace each other). Refresh membership and time
 					// without discarding vectors whose embedding text is unchanged.
-					if _, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?,n=?,speakers=?,end_time=?,closed=? WHERE leaf_id=?
+					res, err := tx.Exec(`UPDATE memory_leaves SET observation_ids=?,n=?,speakers=?,end_time=?,closed=? WHERE leaf_id=?
 						AND (observation_ids<>? OR n<>? OR speakers<>? OR end_time<>? OR closed<>?)`,
 						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed), id,
-						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed)); err != nil {
+						string(ids), l.N, string(sp), last.ParsedTime, b2i(closed))
+					if err != nil {
 						return err
+					}
+					if old.vector {
+						moved, err := res.RowsAffected()
+						if err != nil {
+							return err
+						}
+						st.Searchable += int(moved)
 					}
 				}
 			}
@@ -481,9 +498,10 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		}
 	}
 	var gone []string
-	for id := range existing {
+	for id, l := range existing {
 		if !keep[id] {
 			gone = append(gone, id)
+			st.Searchable += b2i(l.vector)
 		}
 	}
 	for lo := 0; lo < len(gone); lo += syncBatch {

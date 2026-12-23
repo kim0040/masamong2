@@ -403,10 +403,14 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			rep.StoppedBy = "leaf_width_mixed"
 		}
 	}
-	// A full rebuild costs time and memory in proportion to the whole history. A pass that embedded
-	// nothing and changed no stored leaf (the usual case in a live channel, whose last leaf stays open)
-	// leaves the loaded index exactly as it is, so the rebuild is skipped.
-	if e.Index() == nil || indexChanged(rep) || (e.Settings.MessageVectors && e.Index().MessageSpace != e.MessageSpace()) {
+	// A full rebuild costs time and memory in proportion to the whole history. A pass that embedded nothing and touched
+	// no searchable leaf (often the case in a live channel, whose last leaf stays open and grows) skips it: the loaded
+	// index is still true. Only the messages after a room's last closed leaf reach it later, with the next rebuild.
+	stale, err := e.indexStale(rooms, rep)
+	if err != nil {
+		return rep, err
+	}
+	if stale {
 		reload, err := e.Reload()
 		if err != nil && !errors.Is(err, errRetired) { // retired: the successor engine rebuilds
 			return rep, err
@@ -552,14 +556,34 @@ func (e *Engine) LeafWidthRepairRooms() ([]string, error) {
 	return e.Store.LeafWidthRepairRooms(e.EmbedSpace(), e.Settings.Recipe.Version(), dims)
 }
 
+// indexStale reports whether the index has to be built again after a pass over the rooms.
+func (e *Engine) indexStale(rooms []string, rep IndexReport) (bool, error) {
+	ix := e.Index()
+	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() {
+		return true, nil
+	}
+	// Search leaves out a room where something was edited or deleted after the index was built. The resync after the
+	// edit ends that; when it failed, this pass has to.
+	revisions, err := e.Store.RoomEvidenceRevisions(rooms, ix.Recipe)
+	if err != nil {
+		return false, err
+	}
+	for room, revision := range revisions {
+		if revision > ix.RoomRevisions[room] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // indexChanged reports whether a pass changed anything the loaded index holds: new vectors or
-// summaries, or stored leaves re-cut or removed (their old vectors are still in the index).
+// summaries, or searchable leaves re-cut or removed (their old vectors are still in the index).
 func indexChanged(rep IndexReport) bool {
 	if rep.LeafVectors+rep.FromCache+rep.Summaries+rep.SummaryVectors+rep.Adapted+rep.MessageVectors > 0 {
 		return true
 	}
 	for _, st := range rep.Rooms {
-		if st.New+st.Changed+st.Removed > 0 || st.RecipeChanged {
+		if st.Searchable > 0 || st.RecipeChanged {
 			return true
 		}
 	}
