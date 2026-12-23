@@ -310,6 +310,9 @@ func TestScenarioServerManagerThroughDiscord(t *testing.T) {
 	if !res.OK || !strings.Contains(embedText(r), "<@200002>") || !svc.BlockedIn(g, "200002") {
 		t.Fatalf("block: %+v %s", res.Error, embedText(r))
 	}
+	if res, r := runPrefix(t, svc, manager, "!관리 차단 영희"); res.OK || !strings.Contains(embedText(r), "`!관리 차단 @이름`") {
+		t.Fatalf("a name that is no mention: %s", embedText(r))
+	}
 	if res, _ := runPrefix(t, svc, inServer("200002", "영희"), "!알림 내일 3시 회의"); res.OK {
 		t.Fatal("a person blocked here still used a command")
 	}

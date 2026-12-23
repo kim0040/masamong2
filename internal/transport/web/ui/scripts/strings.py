@@ -112,7 +112,7 @@ add("nav.group", {"ops": ("운영", "Operate"), "bot": ("봇", "Bot"), "memory":
 add("topbar", {
     "account": ("관리자 메뉴", "Admin menu"), "all_clear": ("지금 조치가 필요한 문제가 없습니다.", "Nothing needs your attention."),
     "attention": ("확인 필요한 문제", "Needs attention"), "display": ("화면 설정", "Display"), "logout": ("로그아웃", "Sign out"),
-    "month_cost": ("이번 달 모델 비용", "Model cost this month"), "notifications": ("읽지 않은 알림 {n}건", "{n} unread notifications"),
+    "month_cost": ("이번 달 모델 비용", "Model cost this month"), "notifications": ("읽지 않은 알림: {n}", "{n} unread notifications"),
     "mark_all_read": ("모두 읽음", "Mark all read"), "unread": ("읽지 않음", "Unread"),
     "tutorial": ("튜토리얼 다시 보기", "Replay the tutorial"),
 })
@@ -929,7 +929,7 @@ add("turns", {
 
 })
 add("conn", {
-    "accounts_exist": ("계정 {n}개 있음 · {default}", "{n} account(s) · {default}"),
+    "accounts_exist": ("계정 {n}개 있음 · {default}", "{n|# account|# accounts} · {default}"),
     "account_default_exists": ("기본 계정 사용 중", "default account present"), "account_default_absent": ("기본 계정 없음", "no default account"),
     "account_id": ("계정 이름(선택)", "Account name (optional)"),
     "account_id_hint_optional": ("비우면 기본 이름 '{default}'을 씁니다. 소문자로 시작하고 소문자·숫자·-·_ (2–32자).", "Empty uses the default name '{default}'. Starts with a lowercase letter; lowercase letters, digits, - or _ (2–32)."),
@@ -1118,7 +1118,7 @@ add("rooms.server", {
     "approval_hint": ("켜 두면 봇이 새로 초대된 서버는 여기서 승인할 때까지 기다립니다. 방을 설정해 둔 서버는 자동으로 승인됩니다. 끄면 초대된 모든 서버에서 동작합니다.", "When on, a server the bot is newly invited to waits here until you approve it; servers with rooms set up are approved already. When off, the bot works in every server it is invited to."),
     "saved": ("서버 승인 설정을 저장했습니다", "Server approval saved"),
     "pending": ("승인 대기", "Waiting"), "approved": ("승인됨", "Approved"), "configured": ("방 설정됨", "Rooms set up"), "open": ("승인 없이 사용", "No approval needed"),
-    "pending_note": ("승인을 기다리는 서버가 {n}곳 있습니다. 아는 서버라면 승인하고, 모르는 서버라면 거절해 봇을 내보내세요.", "{n} server(s) wait for approval. Approve servers you know; decline the others to take the bot out."),
+    "pending_note": ("승인을 기다리는 서버가 {n}곳 있습니다. 아는 서버라면 승인하고, 모르는 서버라면 거절해 봇을 내보내세요.", "{n|# server waits|# servers wait} for approval. Approve servers you know; decline the others to take the bot out."),
     "pending_body": ("이 서버에서는 승인 전까지 메시지를 저장하거나 답하지 않습니다. 슬래시 명령에는 승인 대기 안내만 보냅니다.", "Until approved, the bot stores no messages here and does not answer; slash commands get a waiting notice."),
     "members": ("멤버 {n}명", "{n|# member|# members}"),
     "approve": ("승인", "Approve"), "approved_toast": ("{name} 승인 완료", "Approved {name}"),
@@ -1139,7 +1139,7 @@ add("attention", {
     "crashed": ("최근 7일간 서비스 비정상 종료가 {n}회 발생했습니다.", "The service stopped unexpectedly {n|# time|# times} in 7 days."),
     "discord_perms_missing": ("{room} 채널에서 봇 권한이 부족합니다.", "The bot lacks permissions in {room}."),
     "discord_perms_lost": ("{room} 채널에서 봇 권한이 회수되었습니다.", "The bot lost permissions in {room}."),
-    "servers_pending": ("봇이 초대된 서버 {n}곳이 승인을 기다립니다: {name}", "{n} server(s) the bot was invited to wait for approval: {name}"),
+    "servers_pending": ("봇이 초대된 서버 {n}곳이 승인을 기다립니다: {name}", "{n|# server the bot was invited to waits|# servers the bot was invited to wait} for approval: {name}"),
 })
 add("attention.fix", {
     "backup_stale": ("백업 생성", "Back up"), "backup_none": ("백업 생성", "Back up"), "backup_failed": ("백업 확인", "Check backups"),
@@ -2476,13 +2476,13 @@ add("maint.alerts", {
     "switch_hint": ("새로 생긴 문제만 보냅니다. 같은 문제는 다시 보내지 않고, 심각한 문제가 하루 넘게 이어질 때만 한 번 더 알립니다.",
                     "Only new problems are sent. The same one is not repeated, except a serious one still open after a day."),
     "severity": ("알릴 문제", "Send"), "severity.warn": ("주의 이상", "Warnings and above"), "severity.danger": ("심각한 문제만", "Serious only"),
-    "operators": ("받는 사람: 운영자 {n}명", "To: {n} operator(s)"), "operators.one": ("받는 사람: 운영자 {n}명", "To: {n} operator"),
+    "operators": ("받는 사람: 운영자 {n}명", "To: {n|# operator|# operators}"), "operators.one": ("받는 사람: 운영자 {n}명", "To: {n} operator"),
     "no_operators": ("운영자가 없어서 알림을 보낼 곳이 없습니다. 위 운영자 목록에 Discord 사용자 ID를 추가하세요.", "There are no operators to send to. Add a Discord user ID to the operator list above."),
     "discord_offline": ("Discord가 연결되어 있지 않아 지금은 보낼 수 없습니다. 연결되면 밀린 알림을 보냅니다.", "Discord is not connected, so nothing can be sent now. Waiting alerts go out once it connects."),
-    "test": ("테스트 알림 보내기", "Send a test alert"), "test_ok": ("운영자 {n}명에게 테스트 알림을 보냈습니다", "Test alert sent to {n} operator(s)"),
+    "test": ("테스트 알림 보내기", "Send a test alert"), "test_ok": ("운영자 {n}명에게 테스트 알림을 보냈습니다", "Test alert sent to {n|# operator|# operators}"),
     "test_failed": ("테스트 알림을 보내지 못했습니다", "The test alert was not delivered"),
     "last": ("마지막 발송", "Last sent"), "last_none": ("아직 보낸 알림이 없습니다.", "Nothing sent yet."),
-    "last_result": ("{items}건, 운영자 {sent}명에게 전달", "{items} item(s) to {sent} operator(s)"),
+    "last_result": ("{items}건, 운영자 {sent}명에게 전달", "{items|# item|# items} to {sent|# operator|# operators}"),
     "reason.dm_closed": ("운영자가 서버 멤버의 DM을 막아 두어 전달하지 못했습니다. Discord 개인정보 설정에서 이 서버의 DM을 허용하세요.",
                          "The operator does not accept DMs from server members. Allow DMs for this server in Discord's privacy settings."),
     "reason.dm_closed_some": ("일부 운영자가 DM을 막아 두어 전달하지 못했습니다.", "Some operators do not accept DMs, so they did not get it."),
@@ -2607,7 +2607,7 @@ add("disaster", {
     "legacy_regions_clear": ("이전 설정 지우기", "Clear old setting"),
     "marine": ("해상 특보 포함", "Include sea areas"), "marine_hint": ("먼바다·앞바다 풍랑 같은 해상 특보도 알립니다. 보통 끄는 게 조용합니다.", "Sea-area warnings (풍랑 on 먼바다 …) too. Usually quieter off."),
     "min_domestic": ("국내 지진 최소 규모", "Smallest domestic magnitude"), "min_overseas": ("국외 지진 최소 규모", "Smallest overseas magnitude"),
-    "state.off": ("꺼짐", "Off"), "state.on": ("켜짐 · 채널 {n}개", "On · {n} channel(s)"),
+    "state.off": ("꺼짐", "Off"), "state.on": ("켜짐 · 채널 {n}개", "On · {n|# channel|# channels}"),
     "state.never": ("켜짐 · 아직 확인 전이에요", "On · not checked yet"), "state.failing": ("기상청 확인이 실패하고 있어요", "KMA checks are failing"),
     "waiting.no_kma_key": ("기상청 키가 없어 확인하지 못합니다", "No KMA key: nothing is checked"), "waiting.discord_offline": ("Discord가 연결되면 시작합니다", "Starts when Discord is connected"),
     "waiting.no_channels": ("알림을 받을 채널이 없습니다", "No channel takes the alerts"), "waiting.off": ("꺼짐", "Off"),
@@ -2619,7 +2619,7 @@ add("disaster", {
     "feature_on": ("'재난·특보' 기능을 켰습니다", "Disasters feature turned on"),
     "last_ok.earthquake": ("마지막으로 성공한 지진 확인", "Last successful earthquake check"), "last_ok.warning": ("마지막으로 성공한 특보 확인", "Last successful warning check"),
     "last_sent": ("마지막 알림", "Last announcement"), "last_error": ("마지막 오류", "Last error"), "never": ("아직 없음", "Not yet"),
-    "kind.earthquake": ("지진", "earthquake"), "kind.warning": ("특보", "warning"), "sent_channels": ("채널 {n}개", "{n} channel(s)"),
+    "kind.earthquake": ("지진", "earthquake"), "kind.warning": ("특보", "warning"), "sent_channels": ("채널 {n}개", "{n|# channel|# channels}"),
     "saved": ("지진·특보 알림 설정을 저장했습니다", "Alert settings saved"),
 })
 add("room", {
@@ -2662,8 +2662,8 @@ add("room", {
 })
 # a room's area that matches nothing gets no weather warnings: said on the home page and to the operators
 add("attention", {
-    "disaster_area_unmatched": ("특보가 오지 않는 알림 구역이 {n}개 있어요. 이름이나 코드가 기상청이 지금까지 알린 구역과 맞지 않아요. 예: {room}의 ‘{area}’. 혹시 ‘{suggestion}’인가요?", "{n} alert area(s) get no weather warnings: the name or code matches no area KMA has reported so far. Example: ‘{area}’ in {room}. Did you mean ‘{suggestion}’?"),
-    "disaster_area_unseen": ("특보를 받을 구역 {n}개가 기상청 특보에 아직 나온 적이 없어서, 지금은 그 구역으로 특보가 오지 않아요. 예: {room}의 ‘{area}’. 이름이나 코드가 정확한지 확인해 주세요. 맞게 적었어도 아직 특보가 없었던 구역이면 이렇게 보여요.", "{n} alert area(s) match no area KMA has reported so far, so no weather warning has come for them. Example: ‘{area}’ in {room}. Check the exact name or code. An area that has had no warning yet also shows here."),
+    "disaster_area_unmatched": ("특보가 오지 않는 알림 구역이 {n}개 있어요. 이름이나 코드가 기상청이 지금까지 알린 구역과 맞지 않아요. 예: {room}의 ‘{area}’. 혹시 ‘{suggestion}’인가요?", "{n|# alert area gets|# alert areas get} no weather warnings: the name or code matches no area KMA has reported so far. Example: ‘{area}’ in {room}. Did you mean ‘{suggestion}’?"),
+    "disaster_area_unseen": ("특보를 받을 구역 {n}개가 기상청 특보에 아직 나온 적이 없어서, 지금은 그 구역으로 특보가 오지 않아요. 예: {room}의 ‘{area}’. 이름이나 코드가 정확한지 확인해 주세요. 맞게 적었어도 아직 특보가 없었던 구역이면 이렇게 보여요.", "{n|# alert area matches|# alert areas match} no area KMA has reported so far, and no weather warning has come there. Example: ‘{area}’ in {room}. Check the exact name or code. An area that has had no warning yet also shows here."),
 })
 add("attention.fix", {
     "disaster_area_unmatched": ("구역 고치기", "Fix the area"), "disaster_area_unseen": ("구역 확인", "Check the area"),
@@ -2894,8 +2894,8 @@ add("conn", {
 add("outcome", {"no_vision": ("사진 못 봄", "Picture not seen")})
 add("outcome", {"not_addressed": ("봇에게 한 말 아님", "Not for the bot"), "reacted": ("반응만 함", "Reacted only"), "canceled": ("취소됨", "Canceled")})
 add("turns", {
-    "vision.native": ("사진 {n}장을 답변 모델이 직접 봤습니다", "The answer model looked at {n} picture(s)"),
-    "vision.described": ("사진 {n}장을 {model} 모델이 설명해 메시지에 넣었습니다", "{model} described {n} picture(s) into the message"),
+    "vision.native": ("사진 {n}장을 답변 모델이 직접 봤습니다", "The answer model looked at {n|# picture|# pictures}"),
+    "vision.described": ("사진 {n}장을 {model} 모델이 설명해 메시지에 넣었습니다", "{model} described {n|# picture|# pictures} into the message"),
     "vision.skipped": ("사진을 보지 못했습니다", "The picture was not looked at"),
     "vision.reason.off": ("이미지 이해 꺼짐", "image understanding off"), "vision.reason.no_vision_model": ("사진을 받는 모델 없음", "no model takes pictures"),
     "vision.reason.describe_failed": ("설명 실패", "description failed"),
@@ -3269,9 +3269,9 @@ add("", {
     "feature.timezone": ("시간대", "Time zone"),
     "feature.memory_timezone": ("기억의 시간대", "Memory time zone"),
     "feature.maintenance_files": ("복원·백업이 남긴 파일", "Files left by a restore or backup"),
-    "attention.changes_waiting": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있어요. 반영될 때까지 그 메시지가 있는 방 {rooms}곳에서는 봇이 답하지 않아요. 자동으로 계속 다시 시도하고 있어요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}. Until they do, the bot stays silent in the {rooms} room(s) of those messages. It keeps trying on its own."),
+    "attention.changes_waiting": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있어요. 반영될 때까지 그 메시지가 있는 방 {rooms}곳에서는 봇이 답하지 않아요. 자동으로 계속 다시 시도하고 있어요.", "{n|# edit or deletion of a message has|# edits or deletions of messages have} not reached the database since {since}. Until then, the bot stays silent in {rooms|the room|the # rooms} concerned. It keeps trying on its own."),
     "attention.fix.changes_waiting": ("처리 방법 보기", "See what to do"),
-    "attention.changes_waiting_everywhere": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있고, 그중에 어느 방의 것인지 알 수 없는 기록이 있어요. 해결될 때까지 봇이 모든 방에서 답하지 않아요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}, and at least one record does not say which room it is about. Until that is settled, the bot stays silent in every room."),
+    "attention.changes_waiting_everywhere": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있고, 그중에 어느 방의 것인지 알 수 없는 기록이 있어요. 해결될 때까지 봇이 모든 방에서 답하지 않아요.", "{n|# edit or deletion of a message has|# edits or deletions of messages have} not reached the database since {since}, and at least one record does not say which room it is about. Until that is settled, the bot stays silent in every room."),
     "attention.fix.changes_waiting_everywhere": ("처리 방법 보기", "See what to do"),
     "feature.waiting_changes": ("반영을 기다리는 수정·삭제", "Edits and deletions waiting"),
     "logs.changes_retry": ("지금 다시 시도", "Try again now"),
@@ -3329,7 +3329,7 @@ add("", {
     "block.quick.unprepared": ("아직 준비하지 않은 블록은 처음 한 번 위의 백그라운드 준비로 전체를 색인해야 합니다.", "A block that has not been prepared needs one full run first; use the background run above."),
     "block.quick.too_big_known": ("이 블록은 이미 처리할 조각이 많습니다. 위의 백그라운드 준비로 진행하세요.", "This block already has a lot waiting. Use the background run above."),
     "block.quick.too_big": ("이 작업은 이 화면에서 바로 실행하기에는 큽니다. 끝날 때까지 이 화면이 기다려야 해서 작은 서버에서는 멈춘 것처럼 보일 수 있습니다. 위의 백그라운드 준비로 진행하세요. (여기서는 조각 {n}개 미만, 예상 {sec}초 이하만 실행합니다.)", "This job is too big to run on this page: the page would wait for it and look hung on a small server. Use the background run above. (Running here is limited to under {n} pieces and an estimated {sec} seconds or less.)"),
-    "block.quick.sync_failed": ("이 블록의 방 {n}곳을 동기화하지 못해 작업을 끝내지 못했습니다. 잠시 뒤 '비용 미리 보기'를 다시 눌러 재시도하세요. 계속되면 로그·진단 화면을 확인하세요.", "Syncing failed for {n} room(s) of this block, so the work is not finished. Try Preview again in a moment; if it keeps failing, check Logs & diagnostics."),
+    "block.quick.sync_failed": ("이 블록의 방 {n}곳을 동기화하지 못해 작업을 끝내지 못했습니다. 잠시 뒤 '비용 미리 보기'를 다시 눌러 재시도하세요. 계속되면 로그·진단 화면을 확인하세요.", "Syncing failed for {n|# room|# rooms} of this block, so the work is not finished. Try Preview again in a moment; if it keeps failing, check Logs & diagnostics."),
     "block.quick.stopped": ("작업이 중간에 멈췄습니다. {reason} 남은 분량은 미리 보기를 다시 눌러 이어서 하거나 위의 백그라운드 준비로 진행하세요.", "The work stopped part-way. {reason} Preview again to continue with what is left, or use the background run above."),
     "block.quick.partial": ("일부만 갱신했습니다. 아래 안내를 확인하세요", "Only partly updated. See the notes below"),
     "block.quick.run_failed": ("실행을 끝내지 못했습니다. 미리 보기를 다시 눌러 상태를 확인한 뒤 재시도하세요.", "The run did not finish. Preview again to check the state, then retry."),
@@ -3569,7 +3569,7 @@ add("lab.rank", {
 
 # plural forms for strings that take {n}
 S["savebar.count.one"] = ("저장하지 않은 변경 {n}개", "{n} unsaved change")
-S["topbar.notifications.one"] = ("읽지 않은 알림 {n}건", "{n} unread notification")
+S["topbar.notifications.one"] = ("읽지 않은 알림: {n}", "{n} unread notification")
 
 out = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "..", "locales", "ui"))
 for i, lang in enumerate(["ko", "en"]):

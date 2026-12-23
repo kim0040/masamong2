@@ -318,16 +318,15 @@ func askedAt(req action.Request) time.Time {
 
 // afterWithdraw deletes what a feature kept about a person who just withdrew its scope (memory has its
 // own durable withdrawal job).
-func (s *Service) afterWithdraw(ctx context.Context, userID, scope string) {
+func (s *Service) afterWithdraw(ctx context.Context, userID, scope string) error {
 	switch scope {
 	case privacy.Participation:
 		// what collect mode recorded about them goes now: it was kept only with their agreement
 		s.dropCollected(ctx, userID)
 	case privacy.Profile:
-		if err := s.dropProfile(ctx, userID); err != nil {
-			s.Log.Warn("privacy: profile cards not deleted", "err", err.Error())
-		}
+		return s.dropProfile(ctx, userID)
 	}
+	return nil
 }
 
 // privacyConsent is the privacy.consent Action.
@@ -399,7 +398,12 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 	card := action.Card{Title: s.msg(req, "privacy.card.granted", "scope", name), Ephemeral: true}
 	if status == privacy.Withdrawn {
 		card.Title, card.Tone = s.msg(req, "privacy.card.withdrawn", "scope", name), "neutral"
-		card.Text = s.msg(req, "privacy.card.withdrawn_kept")
+		switch scope {
+		case privacy.Participation, privacy.Profile: // nothing of theirs waits to be used again
+			card.Text = s.msg(req, "privacy.card.withdrawn_"+scope)
+		default:
+			card.Text = s.msg(req, "privacy.card.withdrawn_kept")
+		}
 	}
 	if scope == privacy.Memory && status == privacy.Withdrawn {
 		// copies of their messages in turns, reviews and eval runs: queued before the messages go,
@@ -413,7 +417,10 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 			return s.failErr(req, errcode.IO, "error.storage", err, out)
 		}
 		out["removed_messages"] = n
-		card.Text = s.msg(req, "privacy.card.memory_removed", "n", n)
+		card.Text = s.msg(req, "privacy.card.memory_off")
+		if n > 0 {
+			card.Text = s.msg(req, "privacy.card.memory_removed", "n", n)
+		}
 		s.kickRedaction()
 		if s.practice {
 			s.drainRedactions(context.Background())
@@ -436,9 +443,11 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 		}
 	}
 	if status == privacy.Withdrawn {
-		s.afterWithdraw(ctx, userID, scope)
+		if err := s.afterWithdraw(ctx, userID, scope); err != nil { // asking again deletes it again
+			return s.failErr(req, errcode.IO, "error.storage", err, out)
+		}
 	}
-	if scope != privacy.Memory && status == privacy.Withdrawn {
+	if status == privacy.Withdrawn && scope != privacy.Memory && scope != privacy.Participation && scope != privacy.Profile {
 		out["kept_data"] = true // the feature's data stays until its delete command; agreeing again resumes
 	}
 	return action.WithCard(action.OK(req, out), card)

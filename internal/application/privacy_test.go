@@ -110,3 +110,38 @@ func TestWithdrawnMemoryConsentCanBeTurnedBackOn(t *testing.T) {
 		t.Fatalf("grant: %+v", r)
 	}
 }
+
+// What a withdrawal leaves behind is told as it is: a subscription stays for later, but the notes about a person are
+// gone, and nothing is counted when nothing was there.
+func TestAWithdrawalSaysWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	for scope, key := range map[string]string{
+		"fortune": "privacy.card.withdrawn_kept", "school_notice": "privacy.card.withdrawn_kept",
+		"participation": "privacy.card.withdrawn_participation", "profile": "privacy.card.withdrawn_profile",
+		"memory": "privacy.card.memory_off",
+	} {
+		r := asUser(svc, "u1", "privacy.consent", map[string]any{"scope": scope, "decision": "withdraw"})
+		if !r.OK || card(t, r).Text != svc.I18n.T("en", key) {
+			t.Errorf("%s: %v %q", scope, r.Error, card(t, r).Text)
+		}
+		if _, kept := r.Output["kept_data"]; kept != (key == "privacy.card.withdrawn_kept") {
+			t.Errorf("%s: kept_data %v", scope, kept)
+		}
+	}
+}
+
+// Forgetting everything is offered to a person nothing is stored about as well, without counting to zero.
+func TestForgettingBeforeAnythingWasKept(t *testing.T) {
+	t.Parallel()
+	svc, _, _ := memorySvc(t)
+	r := as(svc, "memory.mine.forget", map[string]any{}, inChannel("u9"))
+	c := card(t, r)
+	if !r.OK || len(c.Buttons) != 1 || c.Text != svc.I18n.T("en", "memory.forget.none_yet") {
+		t.Fatalf("the preview: %+v", c)
+	}
+	r = as(svc, "memory.mine.forget", map[string]any{"scope": "all", "confirm": r.Output["token"]}, inChannel("u9"))
+	if !r.OK || r.Output["applied"] != true || card(t, r).Text != svc.I18n.T("en", "memory.forget.done_none") {
+		t.Fatalf("confirmed: %+v", r)
+	}
+}

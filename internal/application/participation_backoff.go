@@ -148,7 +148,7 @@ func (s *Service) backoffAfter(m ObservedMessage, react, logged string) {
 		if _, err := s.decideConsent(m.AuthorID, privacy.Participation, privacy.Withdrawn, "chat"); err != nil {
 			return
 		}
-		s.afterWithdraw(context.Background(), m.AuthorID, privacy.Participation)
+		_ = s.afterWithdraw(context.Background(), m.AuthorID, privacy.Participation)
 	}
 	s.logConversation(convDecision{Guild: m.GuildID, Channel: m.ChannelID, Message: m.MessageID, Author: m.AuthorID, Kind: convBackoff, Decision: logged})
 	if r, ok := s.Discord().(ChannelReactor); ok && react != "" && s.Discord() != nil && s.Discord().Connected() {

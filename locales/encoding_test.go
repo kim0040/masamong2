@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -52,5 +53,29 @@ func TestCatalogTextSurvivedItsEncoding(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		walk("", v)
+	}
+}
+
+// "3 room(s)" is no way to talk: a number that changes a word has both, {n|# room|# rooms}.
+func TestTextsChooseTheWordForANumber(t *testing.T) {
+	both := regexp.MustCompile(`[a-záéíóúñ]\((s|es)\)`)
+	for _, name := range []string{"en.json", "es.json", "ui/en.json", "ui/es.json"} {
+		fsys := fs.FS(FS)
+		if strings.HasPrefix(name, "ui/") {
+			fsys = UIFS
+		}
+		raw, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var texts map[string]string
+		if err := json.Unmarshal(raw, &texts); err != nil {
+			t.Fatal(err)
+		}
+		for key, text := range texts {
+			if both.MatchString(text) {
+				t.Errorf("%s %s: %q", name, key, text)
+			}
+		}
 	}
 }

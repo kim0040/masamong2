@@ -51,6 +51,7 @@
   const paused = $derived(allPaused(overview.data?.pause))
   const attention = $derived((overview.data?.attention ?? []) as Attention[])
   const unread = $derived(attention.filter((a) => !isAttentionRead(a)))
+  const unreadShown = $derived(unread.length > 99 ? '99+' : unread.length)
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
   let pausing = $state(false)
   let switching = $state(false)
@@ -89,8 +90,9 @@
   {#if practice.on}<a class="prac" href="/" title={t('practice.badge_title')}><I.FlaskConical size={14} aria-hidden="true" /><span class="prac-label">{t('practice.badge')}</span></a>{/if}
   <span class="live {live.status}" title={t(`live.${live.status}`)} role="status"><span class="d" aria-hidden="true"></span><span class={live.status === 'live' ? 'sr-only' : 'lt'}>{t(`live.${live.status}`)}</span></span>
 
-  <button type="button" class="search" onclick={onsearch} aria-label={t('palette.placeholder_short')} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
-    <I.Search size={16} aria-hidden="true" /><span class="ph">{t('palette.placeholder_short')}</span><kbd aria-hidden="true">{isMac ? '⌘' : 'Ctrl'} K</kbd>
+  <!-- named by the words it shows: voice control finds it by them, and a screen reader says the shortcut -->
+  <button type="button" class="search" onclick={onsearch}>
+    <I.Search size={16} aria-hidden="true" /><span class="ph">{t('palette.placeholder_short')}</span> <kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
   </button>
 
   <div class="right">
@@ -106,9 +108,9 @@
 
     <Popover label={t('topbar.attention')} width={340}>
       {#snippet trigger({ toggle, expanded, id })}
-        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.notifications', { n: unread.length })}>
+        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.notifications', { n: unreadShown })}>
           <I.Bell size={18} strokeWidth={1.75} aria-hidden="true" />
-          {#if unread.length}<span class="badge num" aria-hidden="true">{unread.length > 99 ? '99+' : unread.length}</span>{/if}
+          {#if unread.length}<span class="badge num" aria-hidden="true">{unreadShown}</span>{/if}
         </button>
       {/snippet}
       {#snippet children({ close })}
@@ -550,11 +552,16 @@
     }
   }
   @media (max-width: 720px) {
-    .search .ph,
     .search kbd,
     .name,
     .cost {
       display: none;
+    }
+    .search .ph {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip: rect(0 0 0 0);
     }
     .search {
       flex: 0 0 36px;

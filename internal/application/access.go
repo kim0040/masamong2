@@ -270,7 +270,7 @@ func (s *Service) discordAdmin(req action.Request) action.Result {
 	case "block", "unblock":
 		m := mentionRE.FindStringSubmatch(strings.TrimSpace(strVal(in, "user", "")))
 		if m == nil {
-			return action.Fail(req, errcode.InvalidInput, "access.need_user", s.msg(req, "access.need_user"), nil)
+			return s.refuse(req, errcode.InvalidInput, "access.need_user")
 		}
 		target = m[1] + m[2]
 		if op == "block" {
