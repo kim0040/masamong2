@@ -19,7 +19,7 @@ func v160(t *testing.T, tag, key string) string {
 
 // The v1.6.0 room-memory prompts stay as they were: the new person section of episode_extract only
 // adds lines between its fences, every old sentence of every language is still there byte for byte,
-// and removing the section gives the old text exactly. The room-state prompts did not change at all.
+// and removing the section gives the old text exactly.
 func TestEpisodeExtractKeepsTheV160Text(t *testing.T) {
 	for _, tag := range Available() {
 		p, _ := Get(tag)
@@ -56,16 +56,7 @@ func TestEpisodeExtractKeepsTheV160Text(t *testing.T) {
 				t.Errorf("%s: the status topic %q is not named in both person prompts", tag, key)
 			}
 		}
-		for _, k := range []string{"episode_extract_system", "channel_state_system", "channel_state"} {
-			var got string
-			switch k {
-			case "episode_extract_system":
-				got = p.Memory.EpisodeExtractSystem
-			case "channel_state_system":
-				got = p.Memory.ChannelStateSystem
-			case "channel_state":
-				got = p.Memory.ChannelState
-			}
+		for k, got := range map[string]string{"episode_extract_system": p.Memory.EpisodeExtractSystem, "channel_state_system": p.Memory.ChannelStateSystem} {
 			if got != v160(t, tag, k) {
 				t.Errorf("%s: %s changed", tag, k)
 			}
@@ -74,6 +65,26 @@ func TestEpisodeExtractKeepsTheV160Text(t *testing.T) {
 		example := section[strings.Index(section, `"people":[{`):]
 		example = strings.TrimSpace(example[:strings.Index(example, "\n")])
 		checkPeopleExample(t, tag+" episode_extract", "{"+example+"}")
+	}
+}
+
+// The prompt for a room's state asks for the topics in progress and for nothing that no answer uses. It is written for
+// every active room all day, so a change of it is a decision: the texts are pinned.
+func TestChannelStateAsksForTopicsOnly(t *testing.T) {
+	for _, tag := range Available() {
+		p, _ := Get(tag)
+		want, err := os.ReadFile(filepath.Join("testdata", "channel_state", tag+".txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Memory.ChannelState != strings.TrimSuffix(string(want), "\n") {
+			t.Errorf("%s: channel_state changed", tag)
+		}
+		for _, unused := range []string{"mood", "banter", "question", "[q", `"q`} {
+			if strings.Contains(p.Memory.ChannelState, unused) {
+				t.Errorf("%s: channel_state still asks for %q", tag, unused)
+			}
+		}
 	}
 }
 

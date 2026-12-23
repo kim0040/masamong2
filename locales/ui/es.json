@@ -3745,7 +3745,7 @@
   "cfg.memory.episodes": "Usar episodios de la sala en las respuestas",
   "cfg.memory.episodes.hint": "Las respuestas consultan los episodios creados a partir de conversaciones pasadas, como planes y decisiones, que tengan que ver con la charla actual. Activado por defecto.",
   "cfg.memory.state": "Usar el estado de la sala en las respuestas",
-  "cfg.memory.state.hint": "Las respuestas consultan de qué se habla ahora en la sala y sus preguntas abiertas. Activado por defecto.",
+  "cfg.memory.state.hint": "Las respuestas consultan de qué se habla ahora en la sala. Activado por defecto.",
   "cfg.chat.tool_model": "Modelo del bucle de herramientas",
   "cfg.chat.tool_model.v.planner": "Modelo planificador (predeterminado, más barato)",
   "cfg.chat.tool_model.v.response": "Modelo de respuesta (modo preciso, cuesta más)",

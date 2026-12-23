@@ -3745,7 +3745,7 @@
   "cfg.memory.episodes": "返信でルームのエピソードを使う",
   "cfg.memory.episodes.hint": "過去の会話から作った予定や決定などのエピソードのうち、今の話に関係するものを返信で参考にします。初期設定はオンです。",
   "cfg.memory.state": "返信でルームの状態を使う",
-  "cfg.memory.state.hint": "ルームで今話している話題と未解決の質問を返信で参考にします。初期設定はオンです。",
+  "cfg.memory.state.hint": "ルームで今話している話題を返信で参考にします。初期設定はオンです。",
   "cfg.chat.tool_model": "ツールループが使うモデル",
   "cfg.chat.tool_model.v.planner": "判断モデル（既定・低コスト）",
   "cfg.chat.tool_model.v.response": "応答モデル（精密モード・コスト増）",

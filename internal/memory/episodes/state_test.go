@@ -1,6 +1,7 @@
 package episodes
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -9,19 +10,30 @@ import (
 
 func TestParseStateValidatesAndCarries(t *testing.T) {
 	p := tripPrompt(t)
-	prev := State{Threads: []Thread{{Label: "{@ref-은비} 이사", Who: []string{"ref-은비"}, Status: "active", Last: "old1", LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old1"}}},
-		OpenQuestions: []Question{{Q: "누가 차 가져와?", Who: []string{"ref-민수"}, LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old2"}}}}
+	// a state stored by an older version also has questions and notes: they load and are not shown to the model
+	var prev State
+	if err := json.Unmarshal([]byte(`{"threads":[{"label":"{@ref-은비} 이사","who":["ref-은비"],"status":"active","last":"old1","last_at":"2026-10-09T11:00:00Z","ev":["old1"]}],
+		"open_questions":[{"q":"누가 차 가져와?","who":["ref-민수"],"last_at":"2026-10-09T11:00:00Z","ev":["old2"]}],"mood":{"text":"신남","last_at":"2026-10-09T11:00:00Z","ev":["old3"]}}`), &prev); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(prev.Evidence(), []string{"old1", "old2", "old3"}) || !slices.Equal(prev.Refs(), []string{"ref-은비", "ref-민수"}) {
+		t.Fatalf("a deletion still finds what an older state cites: %v %v", prev.Evidence(), prev.Refs())
+	}
 	rendered := p.Previous(prev)
-	if rendered != "[t1] {p4} 이사 (p4; active)\n[q1] ? 누가 차 가져와? (p1)" {
+	if rendered != "[t1] {p4} 이사 (p4; active)" {
 		t.Fatalf("previous: %q", rendered)
 	}
+	if rest := p.Previous(State{OpenQuestions: prev.OpenQuestions}); rest != "-" {
+		t.Fatalf("a state without topics: %q", rest)
+	}
+	p.Previous(prev)
 	st, problems, err := p.ParseState(`{"threads":[
 		{"from":null,"label":"가평 캠핑","gist":"{p1}와 {p2}가 27일로 정함","who":["p1","p2"],"status":"active","ev":["m2","m4"]},
 		{"from":"t1","label":"{p4} 이사","who":[],"status":"cooling","ev":[]},
 		{"label":"봇 칭찬","who":[],"ev":["m3"]},
 		{"label":"근거 없음","ev":[]}],
 		"open_questions":[{"from":"q1","q":"누가 차 가져와?","who":["p1"],"ev":[]}],
-		"mood":{"text":"신남","ev":["m4"]},"banter":{"text":"","ev":[]}}`)
+		"mood":{"text":"신남","ev":[]},"banter":"서로 놀림"}`, false)
 	if err != nil || len(problems) != 2 {
 		t.Fatalf("%v %v", err, problems)
 	}
@@ -31,10 +43,10 @@ func TestParseStateValidatesAndCarries(t *testing.T) {
 	if c := st.Threads[1]; c.Status != "cooling" || !slices.Equal(c.Ev, []string{"old1"}) || c.LastAt != "2026-10-09T11:00:00Z" || !slices.Equal(c.Who, []string{"ref-은비"}) {
 		t.Fatalf("carried thread: %+v", c)
 	}
-	if len(st.OpenQuestions) != 1 || !slices.Equal(st.OpenQuestions[0].Ev, []string{"old2"}) || st.Mood == nil || st.Banter != nil {
-		t.Fatalf("questions/notes: %+v", st)
+	if st.OpenQuestions != nil || st.Mood != nil || st.Banter != nil {
+		t.Fatalf("only topics are read from an answer: %+v", st)
 	}
-	if !slices.Equal(st.Evidence(), []string{"t2", "t4", "old1", "old2"}) {
+	if !slices.Equal(st.Evidence(), []string{"t2", "t4", "old1"}) {
 		t.Fatalf("evidence: %v", st.Evidence())
 	}
 	if !slices.Equal(st.Refs(), []string{"ref-민수", "ref-지영", "ref-은비"}) {
@@ -45,15 +57,52 @@ func TestParseStateValidatesAndCarries(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		many = append(many, `{"label":"화제","ev":["m1"]}`)
 	}
-	st, problems, _ = p.ParseState(`{"threads":[` + strings.Join(many, ",") + `]}`)
+	st, problems, _ = p.ParseState(`{"threads":[`+strings.Join(many, ",")+`]}`, false)
 	if len(st.Threads) != MaxThreads || len(problems) != 2 {
 		t.Fatalf("cap: %d %v", len(st.Threads), problems)
 	}
-	if _, _, err := p.ParseState(`{"mood":"x"}`); err != ErrParse {
+	if _, _, err := p.ParseState(`{"mood":"x"}`, true); err != ErrParse {
 		t.Fatal("threads key is required")
 	}
-	if _, problems, _ := p.ParseState(`{"threads":[{"label":"` + strings.Repeat("가", 41) + `","ev":["m1"]}]}`); len(problems) != 1 {
+	if _, problems, _ := p.ParseState(`{"threads":[{"label":"`+strings.Repeat("가", 41)+`","ev":["m1"]}]}`, false); len(problems) != 1 {
 		t.Fatal("long label")
+	}
+}
+
+// An answer that was cut off at its length gives the topics it has in full; a broken one that was not cut gives none.
+func TestParseStateReadsTheCompleteTopicsOfACutAnswer(t *testing.T) {
+	p := tripPrompt(t)
+	const trip = `{"label":"가평 캠핑","gist":"{p1}와 {p2}가 27일로 정함","who":["p1","p2"],"status":"active","ev":["m2","m4"]}`
+	const car = `{"label":"차편","gist":"","who":["p1"],"status":"active","ev":["m4"]}`
+	for _, c := range []struct {
+		name, answer string
+		topics       []string
+		problems     int
+	}{
+		{"in the second topic", `{"threads":[` + trip + `,{"label":"차편","gist":"{p1}가 차를`, []string{"가평 캠핑"}, 1},
+		{"between two topics", `{"threads":[` + trip + `,`, []string{"가평 캠핑"}, 1},
+		{"after the list", `{"threads":[` + trip + `,` + car + `]`, []string{"가평 캠핑", "차편"}, 1},
+		{"in a fenced block", "```json\n" + `{"threads":[` + trip + `,{"label"`, []string{"가평 캠핑"}, 1},
+		{"after another member", `{"note":{"a":[1,2]},"threads":[` + trip + `,{`, []string{"가평 캠핑"}, 1},
+		{"a complete topic without evidence", `{"threads":[{"label":"근거 없음","ev":[]},` + trip + `,{"la`, []string{"가평 캠핑"}, 2},
+		{"after everything", `{"threads":[` + trip + `]}` + "\n설명: ", []string{"가평 캠핑"}, 0},
+	} {
+		st, problems, err := p.ParseState(c.answer, true)
+		var got []string
+		for _, th := range st.Threads {
+			got = append(got, th.Label)
+		}
+		if err != nil || !slices.Equal(got, c.topics) || len(problems) != c.problems {
+			t.Errorf("cut %s: topics %v problems %v err %v", c.name, got, problems, err)
+		}
+		if _, _, err := p.ParseState(c.answer, false); (err == nil) != (c.problems == 0) {
+			t.Errorf("%s, not cut: %v", c.name, err)
+		}
+	}
+	for _, none := range []string{"", "{", `{"thr`, `{"threads"`, `{"threads":`, `{"threads":[`, `{"threads":[{"label":"가평 캠핑","gist":"{p1}와`, `{"threads":null`, `{"mood":{"text":"신`, "생각해 보면 이 방은"} {
+		if st, _, err := p.ParseState(none, true); err != ErrParse {
+			t.Errorf("nothing complete in %q: %+v %v", none, st, err)
+		}
 	}
 }
 

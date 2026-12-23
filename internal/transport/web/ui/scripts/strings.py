@@ -2850,7 +2850,7 @@ add("", {
     "cfg.memory.episodes": ("답변에 방 에피소드 쓰기", "Use room episodes in replies"),
     "cfg.memory.episodes.hint": ("대화에서 만든 계획·결정 같은 에피소드 중 지금 이야기와 관련된 것을 답변에 참고합니다. 기본은 켬입니다.", "Replies look at episodes made from past talk, such as plans and decisions, that bear on the current conversation. On by default."),
     "cfg.memory.state": ("답변에 방 상태 쓰기", "Use the room state in replies"),
-    "cfg.memory.state.hint": ("방에서 지금 오가는 화제와 열린 질문을 답변에 참고합니다. 기본은 켬입니다.", "Replies look at what the room is talking about now and its open questions. On by default."),
+    "cfg.memory.state.hint": ("방에서 지금 오가는 화제를 답변에 참고합니다. 기본은 켬입니다.", "Replies look at what the room is talking about now. On by default."),
     "cfg.memory.cards": ("인물 카드 만들기와 쓰기", "Make and use person cards"),
     "cfg.memory.cards.hint": ("여러 날에 걸쳐 나온 사실을 서버마다 사람별 짧은 카드로 모아 답변에 참고합니다. 기본은 꺼짐입니다.", "Facts that came up on several days are kept as a short card per person and server, and replies look at them. Off by default."),
     "cfg.memory.warm_query": ("질문을 미리 임베딩해 두기", "Embed the message ahead of the plan"),

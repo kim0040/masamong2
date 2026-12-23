@@ -60,7 +60,7 @@ const (
 	roomWindow      = 3000
 	stateLines      = 60
 	extractTokens   = 1400
-	stateTokens     = 1400
+	stateTokens     = 3000 // only what is written is paid for; a room with four topics was cut off at 1400
 	extractTemp     = 0.2
 	initialLookBack = 24 * time.Hour
 )
@@ -689,24 +689,35 @@ func segmentMessages(lines []roomLine, bots []episodes.Message) []episodes.Messa
 	return out
 }
 
+// askedAnswer is an answer askValidated asked for.
+type askedAnswer struct {
+	text  string
+	cut   bool // it was cut off at the output limit: the end is missing
+	final bool // it is the last one asked for
+}
+
 // askValidated calls the summary model and validates the answer, once more when it does not validate.
-// validate is told when the answer is the last one asked for: a caller may then keep the entries that
-// validated rather than nothing.
-func (s *Service) askValidated(ctx context.Context, kind, system, prompt string, maxTokens int, validate func(text string, final bool) error) error {
+// validate may keep the entries that are valid, rather than nothing, when the answer is the last one or was
+// cut off. An answer that was cut off with nothing to keep is asked for with twice the room: the same
+// request would be cut off again.
+func (s *Service) askValidated(ctx context.Context, kind, system, prompt string, maxTokens int, validate func(askedAnswer) error) error {
 	var last error
 	for attempt := 0; attempt < 2; attempt++ {
 		if !s.derivedAllows(kind) {
 			return errRoomMemoryStop
 		}
-		text, _, err := s.featureText(ctx, "summary", kind, system, prompt, maxTokens, extractTemp)
+		r, err := s.featureAsk(ctx, "summary", kind, system, prompt, maxTokens, extractTemp, false)
 		if err != nil {
 			return err
 		}
-		if last = validate(text, attempt == 1); last == nil {
+		if last = validate(askedAnswer{text: r.text, cut: r.cut, final: attempt == 1}); last == nil {
 			return nil
 		}
 		if errors.Is(last, episodes.ErrParse) {
-			last = fmt.Errorf("%w (%s)", last, answerShape(text))
+			last = fmt.Errorf("%w (%s)", last, answerShape(r.text))
+		}
+		if r.cut {
+			maxTokens *= 2
 		}
 	}
 	if errors.Is(last, episodes.ErrParse) || errors.Is(last, errExtractInvalid) {
@@ -777,9 +788,9 @@ func (s *Service) extractSegment(ctx context.Context, db *storage.Store, r memRo
 	prompt := p.FillExtract(pack.Memory.EpisodeExtract)
 	var res episodes.Result
 	var facts []episodes.PersonFact
-	err := s.askValidated(ctx, spendEpisode, system, prompt, extractTokens, func(text string, final bool) error {
+	err := s.askValidated(ctx, spendEpisode, system, prompt, extractTokens, func(a askedAnswer) error {
 		var err error
-		res, err = p.Parse(text)
+		res, err = p.Parse(a.text)
 		if err != nil {
 			return err
 		}
@@ -787,13 +798,13 @@ func (s *Service) extractSegment(ctx context.Context, db *storage.Store, r memRo
 		// answer cut inside it keeps its episodes and only the people are lost (never asked again)
 		facts = nil
 		if !res.PeopleLost {
-			facts, _ = p.ParsePeople(text, episodes.PeopleOptions{})
+			facts, _ = p.ParsePeople(a.text, episodes.PeopleOptions{})
 		}
 		if !res.Clean() {
 			// Every episode and item that is kept passed its own checks, so on the last answer the
 			// valid ones are saved: one item citing the bot's line used to drop the whole conversation
 			// (9 conversations in a week on the live bot, 2026-10-29).
-			return s.keepValidPart("episodes", final && len(res.Ops) > 0, res.Problems)
+			return s.keepValidPart("episodes", a.final && len(res.Ops) > 0, res.Problems)
 		}
 		return nil
 	})
@@ -1244,14 +1255,14 @@ func (s *Service) regenerateEpisodes(ctx context.Context, db *storage.Store, now
 		var res episodes.Result
 		var facts []episodes.PersonFact
 		// a regeneration replaces the episode, so it takes a clean answer only
-		err = s.askValidated(ctx, spendEpisode, system, prompt, extractTokens, func(text string, _ bool) error {
+		err = s.askValidated(ctx, spendEpisode, system, prompt, extractTokens, func(a askedAnswer) error {
 			var err error
-			if res, err = p.Parse(text); err != nil {
+			if res, err = p.Parse(a.text); err != nil {
 				return err
 			}
 			facts = nil // apart: a bad list costs only the claims, and a list cut after the episodes only the people
 			if !res.PeopleLost {
-				facts, _ = p.ParsePeople(text, episodes.PeopleOptions{})
+				facts, _ = p.ParsePeople(a.text, episodes.PeopleOptions{})
 			}
 			if !res.Clean() {
 				return invalidAnswer(res.Problems)
@@ -1361,17 +1372,17 @@ func (s *Service) updateRoomState(ctx context.Context, db *storage.Store, r memR
 	system := lang.Fill(pack.Memory.ChannelStateSystem, "bot", botName)
 	prompt := lang.Fill(pack.Memory.ChannelState, "now", p.Now, "people", p.People(), "previous", previous, "lines", p.Lines)
 	var st episodes.State
-	err = s.askValidated(ctx, spendState, system, prompt, stateTokens, func(text string, final bool) error {
+	err = s.askValidated(ctx, spendState, system, prompt, stateTokens, func(a askedAnswer) error {
 		var problems []string
 		var err error
-		if st, problems, err = p.ParseState(text); err != nil {
+		if st, problems, err = p.ParseState(a.text, a.cut); err != nil {
 			return err
 		}
 		if len(problems) > 0 {
-			// as with episodes: entries that validated are kept from the last answer (a banter note
-			// without evidence left the whole state unchanged 16 times in a week). A state with no entry
-			// left would erase the room's topics, so that one is still refused.
-			return s.keepValidPart("state", final && !st.Empty(), problems)
+			// as with episodes: entries that validated are kept from the last answer, and the topics that were
+			// complete from one that was cut off. A state with no entry left would erase the room's topics, so
+			// that one is still refused.
+			return s.keepValidPart("state", (a.final || a.cut) && !st.Empty(), problems)
 		}
 		return nil
 	})

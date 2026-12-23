@@ -17,7 +17,8 @@ import (
 // digests). A missing role uses the response model. It respects the monthly model budget and records
 // what it spent under kind, like chat turns do.
 func (s *Service) featureText(ctx context.Context, role, kind, system, prompt string, maxTokens int, temperature float64) (string, float64, error) {
-	return s.featureAsk(ctx, role, kind, system, prompt, maxTokens, temperature, false)
+	r, err := s.featureAsk(ctx, role, kind, system, prompt, maxTokens, temperature, false)
+	return r.text, r.costUSD, err
 }
 
 // errNoText is an answer with no text: a call that was made and charged.
@@ -27,13 +28,21 @@ var errNoText = errors.New("returned no text")
 // people backfill sends): an answer cut at the output limit with no text is not asked again without
 // thinking or with more room, and comes back as errNoText.
 func (s *Service) featureTextOnce(ctx context.Context, role, kind, system, prompt string, maxTokens int, temperature float64) (string, float64, error) {
-	return s.featureAsk(ctx, role, kind, system, prompt, maxTokens, temperature, true)
+	r, err := s.featureAsk(ctx, role, kind, system, prompt, maxTokens, temperature, true)
+	return r.text, r.costUSD, err
 }
 
-func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt string, maxTokens int, temperature float64, once bool) (string, float64, error) {
+// featureReply is the answer to a feature's prompt.
+type featureReply struct {
+	text    string
+	costUSD float64
+	cut     bool // it ends where the output limit was reached
+}
+
+func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt string, maxTokens int, temperature float64, once bool) (featureReply, error) {
 	if budget := parseUSD(s.Doc().Limits.MonthlyBudgetUSD, 0); budget > 0 {
 		if _, spent, ok := s.monthSpend(); ok && spent >= budget {
-			return "", 0, ErrChatBudget
+			return featureReply{}, ErrChatBudget
 		}
 	}
 	doc := s.Doc()
@@ -43,11 +52,11 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	}
 	m, ok := modelOf(doc, src)
 	if !ok {
-		return "", 0, fmt.Errorf("models.%s not configured", src)
+		return featureReply{}, fmt.Errorf("models.%s not configured", src)
 	}
 	a, err := s.llmAdapter(src)
 	if err != nil {
-		return "", 0, err
+		return featureReply{}, err
 	}
 	var msgs []openai.Message
 	if strings.TrimSpace(system) != "" {
@@ -98,5 +107,5 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	servedProvider, servedModel := servedBy(m.Provider, m.Model, res) // a fallback that answered is named, and flagged
 	s.noteLLMCall(ctx, llmCall{Role: kind, Model: servedModel, Provider: servedProvider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
 		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: took, CostUSD: cost, Class: class, Fallback: res.Fallback})
-	return strings.TrimSpace(res.Content), cost, err
+	return featureReply{text: strings.TrimSpace(res.Content), costUSD: cost, cut: res.FinishReason == "length"}, err
 }

@@ -8,9 +8,10 @@ import (
 	"time"
 )
 
-// State is a room's live state (L1, docs/plan-memory-conversation.md §5.4.2): the topics in progress,
-// questions nobody answered, the mood and running jokes. Every entry carries the observation IDs it came
-// from; people are stored references and texts use {@ref} for people.
+// State is a room's live state (L1, docs/plan-memory-conversation.md §5.4.2): the topics in progress.
+// Every entry carries the observation IDs it came from; people are stored references and texts use {@ref}
+// for people. Open questions, the mood and running jokes are only read from what older versions stored, and
+// leave with the room's next update: no answer ever used them, and writing them was a good part of the cost.
 type State struct {
 	Threads       []Thread   `json:"threads"`
 	OpenQuestions []Question `json:"open_questions"`
@@ -154,18 +155,11 @@ type carried struct {
 	lastAt string
 }
 
-// Previous renders an earlier state for an incremental update: topics as [tN], questions as [qN], people
-// as the prompt's tokens. It returns "-" when there is nothing.
+// Previous renders an earlier state for an incremental update: topics as [tN], people as the prompt's
+// tokens. It returns "-" when there is nothing.
 func (p *Prompt) Previous(prev State) string {
 	p.prev = map[string]carried{}
 	var rows []string
-	toks := func(refs []string) string {
-		var t []string
-		for _, r := range refs {
-			t = append(t, p.personOf(r).Token)
-		}
-		return strings.Join(t, ", ")
-	}
 	for i, t := range prev.Threads {
 		label := "t" + strconv.Itoa(i+1)
 		p.prev[label] = carried{who: t.Who, ev: t.Ev, last: t.Last, lastAt: t.LastAt}
@@ -173,18 +167,11 @@ func (p *Prompt) Previous(prev State) string {
 		if t.Gist != "" {
 			row += " — " + p.tokensFor(t.Gist)
 		}
-		rows = append(rows, row+" ("+toks(t.Who)+"; "+t.Status+")")
-	}
-	for i, q := range prev.OpenQuestions {
-		label := "q" + strconv.Itoa(i+1)
-		p.prev[label] = carried{who: q.Who, ev: q.Ev, lastAt: q.LastAt}
-		rows = append(rows, "["+label+"] ? "+p.tokensFor(q.Q)+" ("+toks(q.Who)+")")
-	}
-	if prev.Mood != nil {
-		rows = append(rows, "mood: "+p.tokensFor(prev.Mood.Text))
-	}
-	if prev.Banter != nil {
-		rows = append(rows, "banter: "+p.tokensFor(prev.Banter.Text))
+		var who []string
+		for _, r := range t.Who {
+			who = append(who, p.personOf(r).Token)
+		}
+		rows = append(rows, row+" ("+strings.Join(who, ", ")+"; "+t.Status+")")
 	}
 	if len(rows) == 0 {
 		return "-"
@@ -201,37 +188,64 @@ type rawThread struct {
 	Ev     []string        `json:"ev"`
 }
 
-type rawQuestion struct {
-	From *string         `json:"from"`
-	Q    string          `json:"q"`
-	Who  json.RawMessage `json:"who"`
-	Ev   []string        `json:"ev"`
-}
-
-type rawNote struct {
-	Text string   `json:"text"`
-	Ev   []string `json:"ev"`
-}
-
-// ParseState validates a room-state answer like Parse does for episodes: every entry needs evidence from
-// the input that is not the bot's (or continues an earlier entry, keeping that entry's evidence), people
-// must be known, texts must fit, at most MaxThreads topics.
-func (p Prompt) ParseState(raw string) (State, []string, error) {
-	obj, ok := JSONObject(raw)
-	if !ok {
-		return State{}, nil, ErrParse
+// completeThreads reads the topics that an answer which was cut off has in full.
+func completeThreads(raw string) (threads []rawThread) {
+	at := strings.Index(raw, "{")
+	if at < 0 {
+		return nil
 	}
+	dec := json.NewDecoder(strings.NewReader(raw[at:]))
+	if _, err := dec.Token(); err != nil {
+		return nil
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return threads
+		}
+		if key != "threads" {
+			var other json.RawMessage
+			if dec.Decode(&other) != nil {
+				return threads
+			}
+			continue
+		}
+		if open, err := dec.Token(); err != nil || open != json.Delim('[') {
+			return threads
+		}
+		for dec.More() {
+			var t rawThread
+			if dec.Decode(&t) != nil {
+				return threads
+			}
+			threads = append(threads, t)
+		}
+		return threads
+	}
+	return threads
+}
+
+// ParseState validates a room-state answer like Parse does for episodes: every topic needs evidence from
+// the input that is not the bot's (or continues an earlier topic, keeping that one's evidence), people
+// must be known, texts must fit, at most MaxThreads topics. cut says that the answer was cut off at its
+// length: the topics that are complete are read, and the missing end is one of the problems.
+func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 	var doc struct {
-		Threads   *[]rawThread  `json:"threads"`
-		Questions []rawQuestion `json:"open_questions"`
-		Mood      *rawNote      `json:"mood"`
-		Banter    *rawNote      `json:"banter"`
+		Threads *[]rawThread `json:"threads"`
 	}
-	if err := json.Unmarshal([]byte(obj), &doc); err != nil || doc.Threads == nil {
-		return State{}, nil, ErrParse
+	var problems []string
+	if obj, ok := JSONObject(raw); !ok || json.Unmarshal([]byte(obj), &doc) != nil || doc.Threads == nil {
+		var whole []rawThread
+		if cut {
+			whole = completeThreads(raw)
+		}
+		if len(whole) == 0 {
+			return State{}, nil, ErrParse
+		}
+		doc.Threads = &whole
+		problems = append(problems, fmt.Sprintf("cut off after %d topics", len(whole)))
 	}
 	var st State
-	var problems []string
 	for i, rt := range *doc.Threads {
 		if len(st.Threads) == MaxThreads {
 			problems = append(problems, fmt.Sprintf("thread %d: more than %d topics", i+1, MaxThreads))
@@ -260,36 +274,6 @@ func (p Prompt) ParseState(raw string) (State, []string, error) {
 		t.Ev, t.Last, t.LastAt, t.Who = ev, last, lastAt, who
 		st.Threads = append(st.Threads, t)
 	}
-	for i, rq := range doc.Questions {
-		q, err := p.storeText(strings.TrimSpace(rq.Q), MaxText)
-		if err != "" {
-			problems = append(problems, fmt.Sprintf("question %d: %s", i+1, err))
-			continue
-		}
-		ev, _, lastAt, who, err := p.stateEvidence(rq.Ev, rq.From, rq.Who)
-		if err != "" {
-			problems = append(problems, fmt.Sprintf("question %d: %s", i+1, err))
-			continue
-		}
-		st.OpenQuestions = append(st.OpenQuestions, Question{Q: q, Who: who, LastAt: lastAt, Ev: ev})
-	}
-	note := func(name string, rn *rawNote) *Note {
-		if rn == nil || strings.TrimSpace(rn.Text) == "" {
-			return nil
-		}
-		text, err := p.storeText(strings.TrimSpace(rn.Text), MaxText)
-		if err != "" {
-			problems = append(problems, name+": "+err)
-			return nil
-		}
-		ev, _, lastAt, _, err := p.stateEvidence(rn.Ev, nil, nil)
-		if err != "" {
-			problems = append(problems, name+": "+err)
-			return nil
-		}
-		return &Note{Text: text, LastAt: lastAt, Ev: ev}
-	}
-	st.Mood, st.Banter = note("mood", doc.Mood), note("banter", doc.Banter)
 	return st, problems, nil
 }
 

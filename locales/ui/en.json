@@ -514,7 +514,7 @@
   "cfg.memory.retrieve.v.off": "Memory off",
   "cfg.memory.retrieve.v.rerank": "Rerank",
   "cfg.memory.state": "Use the room state in replies",
-  "cfg.memory.state.hint": "Replies look at what the room is talking about now and its open questions. On by default.",
+  "cfg.memory.state.hint": "Replies look at what the room is talking about now. On by default.",
   "cfg.memory.summaries": "Chunk summaries",
   "cfg.memory.turn_budget_usd": "Memory budget per reply",
   "cfg.memory.warm_query": "Embed the message ahead of the plan",

@@ -514,7 +514,7 @@
   "cfg.memory.retrieve.v.off": "기억 검색 끄기",
   "cfg.memory.retrieve.v.rerank": "재정렬",
   "cfg.memory.state": "답변에 방 상태 쓰기",
-  "cfg.memory.state.hint": "방에서 지금 오가는 화제와 열린 질문을 답변에 참고합니다. 기본은 켬입니다.",
+  "cfg.memory.state.hint": "방에서 지금 오가는 화제를 답변에 참고합니다. 기본은 켬입니다.",
   "cfg.memory.summaries": "청크 요약",
   "cfg.memory.turn_budget_usd": "턴당 기억 검색 예산 (USD)",
   "cfg.memory.warm_query": "질문을 미리 임베딩해 두기",

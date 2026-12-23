@@ -3745,7 +3745,7 @@
   "cfg.memory.episodes": "回复时使用房间事件",
   "cfg.memory.episodes.hint": "回复会参考由过往对话生成、与当前话题相关的事件，例如计划和决定。默认开启。",
   "cfg.memory.state": "回复时使用房间状态",
-  "cfg.memory.state.hint": "回复会参考房间当前聊的话题和未解决的问题。默认开启。",
+  "cfg.memory.state.hint": "回复会参考房间当前聊的话题。默认开启。",
   "cfg.chat.tool_model": "工具循环使用的模型",
   "cfg.chat.tool_model.v.planner": "判断模型（默认，较便宜）",
   "cfg.chat.tool_model.v.response": "回复模型（精准模式，费用更高）",
