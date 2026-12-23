@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sort"
 	"strings"
 
@@ -115,6 +116,33 @@ func (s *Service) reviewedSearch(ctx context.Context, eng *engine.Engine, req en
 	return res, used, nil
 }
 
+// noteReviews says on a turn's memory hits what can still be done about them: a piece that is not in the memory any more
+// takes no correction ("gone"), and one that the operator corrected or left out shows it ("review").
+func (s *Service) noteReviews(body map[string]any) {
+	hits, _ := body["hits"].([]any)
+	if len(hits) == 0 {
+		return
+	}
+	reviews := map[string]memoryReview{}
+	for _, r := range s.memoryReviewList("") {
+		reviews[r.LeafID] = r
+	}
+	for _, it := range hits {
+		hit, _ := it.(map[string]any)
+		id, _ := hit["doc_id"].(string)
+		if id == "" {
+			continue
+		}
+		if r, ok := reviews[id]; ok {
+			hit["review"] = map[string]any{"kind": r.Kind, "note": r.Note}
+		}
+		var there int
+		if err := s.Store.Reader().QueryRow(`SELECT 1 FROM memory_leaves WHERE leaf_id=?`, id).Scan(&there); errors.Is(err, sql.ErrNoRows) {
+			hit["gone"] = true
+		}
+	}
+}
+
 func (s *Service) memoryReviewAction(req action.Request) action.Result {
 	db, err := s.adminDB()
 	if err != nil {
@@ -163,6 +191,9 @@ func (s *Service) memoryReviewAction(req action.Request) action.Result {
 			ON CONFLICT(leaf_id) DO UPDATE SET kind=excluded.kind,note=excluded.note,excerpt=excluded.excerpt,at=excluded.at,actor=excluded.actor,evidence_state=1`, leaf, room, kind, clip(note, 1000), clip(body, 300), s.nowString(), actorName(req))
 		return err
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return action.Fail(req, errcode.InvalidInput, "memory.piece_gone", s.msg(req, "memory.piece_gone"), nil)
+	}
 	if err != nil {
 		return s.evidenceWriteError(req, err)
 	}

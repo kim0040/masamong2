@@ -5,6 +5,7 @@ export type Timing = {
   bars: Bar[]
   total: number // the whole width
   first: number // when the first message could be read (0: not known)
+  hold: number // the part of it before the turn began: the wait for more messages
   longest?: Bar
   placed: boolean // false: an older record that knows how long a step took and not when it ran
   waitedOn: string // the side the answer waited for: loop, planner or ''
@@ -32,7 +33,7 @@ export function timingOf(b: Record_, whole = 0): Timing | null {
   const first = ms.first_send ? hold + ms.first_send : 0
   const total = Math.max(1, first, whole ? hold + whole : 0, ...bars.map((x) => x.end))
   const longest = bars.reduce((a, x) => (x.end - x.start > a.end - a.start ? x : a))
-  return { bars, total, first, longest, placed, waitedOn: b.waited_on ?? '' }
+  return { bars, total, first, hold, longest, placed, waitedOn: b.waited_on ?? '' }
 }
 
 /** A step's name for the page; a step this console does not know yet shows its own word. */

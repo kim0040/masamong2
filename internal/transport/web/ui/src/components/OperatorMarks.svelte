@@ -2,18 +2,23 @@
   import { t, toolName } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
   import { num } from '../lib/format'
+  import { turnsHref } from '../lib/turnlist'
   import Segmented from './Segmented.svelte'
   import Button from './Button.svelte'
 
-  // turns.marks on the Turns page: the verdicts the operator gave, in total and per tool. Counts only; they
-  // are kept apart from the ratings people gave (FeedbackSummary) and never change how the bot behaves.
+  // turns.marks on the Turns page: the verdicts the operator gave, in total, by what the answers rested on and by tool.
+  // Counts only; they are kept apart from the ratings people gave (FeedbackSummary) and never change how the bot behaves.
   type Totals = { right: number; wrong: number; stale: number }
   type ToolRow = { tool: string } & Totals
+  type KindRow = { kind: string } & Totals
   let days = $state<'7' | '30' | '90'>('30')
-  const sum = resource<{ total: Totals; tools: ToolRow[] }>('turns.marks', () => ({ days: Number(days) }), { live: ['turn'] })
+  const sum = resource<{ total: Totals; tools: ToolRow[]; kinds?: KindRow[] }>('turns.marks', () => ({ days: Number(days) }), { live: ['turn'] })
   const total = $derived(sum.data?.total ?? { right: 0, wrong: 0, stale: 0 })
   const all = $derived(total.right + total.wrong + total.stale)
-  const tools = $derived(sum.data?.tools ?? [])
+  const parts = $derived([
+    { title: t('turns.marks.kind'), rows: (sum.data?.kinds ?? []).map((r) => ({ ...r, id: r.kind, label: t(`turns.kind.${r.kind}`) })) },
+    { title: t('turns.marks.tool'), rows: (sum.data?.tools ?? []).map((r) => ({ ...r, id: r.tool, label: toolName(r.tool) })) },
+  ].filter((p) => p.rows.length))
 </script>
 
 {#if !sum.data && sum.error}
@@ -29,21 +34,21 @@
     {#if all === 0}
       <span class="small muted">{t('turns.marks.none')}</span>
     {:else}
-      <span class="chip">{t('turns.mark.right')} <span class="num">{num(total.right)}</span></span>
-      <span class="chip bad">{t('turns.mark.wrong')} <span class="num">{num(total.wrong)}</span></span>
-      <span class="chip warn">{t('turns.mark.stale')} <span class="num">{num(total.stale)}</span></span>
+      {#each ['right', 'wrong', 'stale'] as const as v (v)}<a class="chip {v}" href={turnsHref(v, days)}>{t(`turns.mark.${v}`)} <span class="num">{num(total[v])}</span></a>{/each}
       <span class="small muted num">{t('turns.marks.accuracy', { pct: Math.round((100 * total.right) / all) })}</span>
-      {#if tools.length}
-        <details class="by-tool">
-          <summary class="small">{t('turns.marks.by_tool')}</summary>
-          <table class="table">
-            <thead><tr><th>{t('turns.marks.tool')}</th><th class="r">{t('turns.mark.right')}</th><th class="r">{t('turns.mark.wrong')}</th><th class="r">{t('turns.mark.stale')}</th><th class="r">{t('turns.marks.total')}</th></tr></thead>
-            <tbody>
-              {#each tools as r (r.tool)}
-                <tr><td>{toolName(r.tool)}</td><td class="r num">{num(r.right)}</td><td class="r num">{num(r.wrong)}</td><td class="r num">{num(r.stale)}</td><td class="r num">{num(r.right + r.wrong + r.stale)}</td></tr>
-              {/each}
-            </tbody>
-          </table>
+      {#if parts.length}
+        <details class="parts">
+          <summary class="small">{t('turns.marks.parts')}</summary>
+          {#each parts as p (p.title)}
+            <table class="table">
+              <thead><tr><th>{p.title}</th><th class="r">{t('turns.mark.right')}</th><th class="r">{t('turns.mark.wrong')}</th><th class="r">{t('turns.mark.stale')}</th><th class="r">{t('turns.marks.total')}</th></tr></thead>
+              <tbody>
+                {#each p.rows as r (r.id)}
+                  <tr><td>{r.label}</td><td class="r num">{num(r.right)}</td><td class="r num">{num(r.wrong)}</td><td class="r num">{num(r.stale)}</td><td class="r num">{num(r.right + r.wrong + r.stale)}</td></tr>
+                {/each}
+              </tbody>
+            </table>
+          {/each}
         </details>
       {/if}
     {/if}
@@ -61,17 +66,27 @@
   .bad {
     color: var(--danger);
   }
-  .chip.warn {
+  a.chip {
+    color: inherit;
+    text-decoration: none;
+  }
+  a.chip:hover {
+    text-decoration: underline;
+  }
+  a.chip.wrong {
+    color: var(--danger);
+  }
+  a.chip.stale {
     color: var(--warn);
   }
-  .by-tool {
+  .parts {
     flex-basis: 100%;
   }
-  .by-tool summary {
+  .parts summary {
     cursor: pointer;
     width: fit-content;
   }
-  .by-tool table {
+  .parts table {
     margin-top: var(--s-2);
     max-width: 520px;
   }

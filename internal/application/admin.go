@@ -779,6 +779,7 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 		if t.Body["body_free"] == nil { // a channel's logging level keeps its text out of the history; do not rebuild it
 			s.resolveEvidence(t.Body)
 		}
+		s.noteReviews(t.Body)
 		return action.OK(req, map[string]any{"turn": t, "ledger": s.turnLedgers(t.ID)})
 	}
 	where := []string{"1=1"}

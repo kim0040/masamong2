@@ -2,6 +2,7 @@
   import { t } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
   import { num } from '../lib/format'
+  import { turnsHref } from '../lib/turnlist'
   import Segmented from './Segmented.svelte'
   import Button from './Button.svelte'
 
@@ -33,8 +34,8 @@
     {#if total === 0}
       <span class="small muted">{t('turns.fbs.none')}</span>
     {:else}
-      <span class="num">👍 {num(good)}</span>
-      <span class="num bad">👎 {num(bad)}</span>
+      <a class="num" href={turnsHref('good', days)} aria-label={t('turns.fbs.show_good', { n: good })}>👍 {num(good)}</a>
+      <a class="num bad" href={turnsHref('bad', days)} aria-label={t('turns.fbs.show_bad', { n: bad })}>👎 {num(bad)}</a>
       <span class="small muted num">{t('turns.fbs.share', { pct: Math.round((100 * good) / total) })}</span>
       {#if reasons.length}
         <span class="xs muted">{t('turns.fbs.reasons')}</span>
@@ -43,7 +44,7 @@
     {/if}
     {#if implicit.length}
       <span class="xs muted" title={t('turns.implicit_title')}>{t('turns.implicit_label')}</span>
-      {#each implicit as [k, n] (k)}<span class="chip auto">{t(`turns.implicit.${k}`)} <span class="num">{num(n)}</span></span>{/each}
+      {#each implicit as [k, n] (k)}<a class="chip auto" href={turnsHref(k, days)}>{t(`turns.implicit.${k}`)} <span class="num">{num(n)}</span></a>{/each}
     {/if}
   </div>
 {/if}
@@ -62,5 +63,15 @@
   }
   .bad {
     color: var(--danger);
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  a.bad {
+    color: var(--danger);
+  }
+  a:hover {
+    text-decoration: underline;
   }
 </style>

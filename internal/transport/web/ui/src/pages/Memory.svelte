@@ -20,6 +20,7 @@
   import Select from '../components/Select.svelte'
   import Field from '../components/Field.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import MemoryReview from '../components/MemoryReview.svelte'
   import EmptyState from '../components/EmptyState.svelte'
   import Status from '../components/Status.svelte'
   import Skeleton from '../components/Skeleton.svelte'
@@ -99,24 +100,8 @@
 
   // reviews
   const reviews = resource<any>('memory.reviews', () => ({}), { live: ['memory'] })
-  let revFor = $state<any>(null)
-  let revKind = $state<'exclude' | 'correct'>('correct')
-  let revNote = $state('')
-  let revOpen = $state(false)
-  let revBusy = $state(false)
-  function openReview(h: any, kind: 'exclude' | 'correct') {
-    revFor = h
-    revKind = kind
-    revNote = corrected[h.doc_id]?.note ?? ''
-    revOpen = true
-  }
-  async function saveReview() {
-    revBusy = true
-    const r = await call('memory.review', { leaf_id: revFor.doc_id, kind: revKind, note: revNote.trim() })
-    revBusy = false
-    if (!r.ok) return toast('error', t('common.failed'), r.error?.message)
-    revOpen = false
-    toast('ok', revKind === 'exclude' ? t('memory.excluded') : t('memory.corrected'))
+  let review = $state<MemoryReview>()
+  function reviewed() {
     void reviews.refresh()
     if (hits) void search()
   }
@@ -229,8 +214,8 @@
               {#if h.packing_status}<span class="xs subtle">{codeLabel('memory.packing', h.packing_status)}</span>{/if}
               <span class="spacer"></span>
               {#if searchMode === 'memory' && can('memory.review')}
-                <Button size="sm" variant="ghost" icon={I.PencilLine} onclick={() => openReview(h, 'correct')}>{t('memory.correct')}</Button>
-                <Button size="sm" variant="danger-ghost" icon={I.EyeOff} onclick={() => openReview(h, 'exclude')}>{t('memory.exclude')}</Button>
+                <Button size="sm" variant="ghost" icon={I.PencilLine} onclick={() => review?.ask(h, 'correct', corrected[h.doc_id]?.note)}>{t('memory.correct')}</Button>
+                <Button size="sm" variant="danger-ghost" icon={I.EyeOff} onclick={() => review?.ask(h, 'exclude', corrected[h.doc_id]?.note)}>{t('memory.exclude')}</Button>
               {/if}
             </footer>
           </article>
@@ -308,20 +293,7 @@
   {/if}
 </div>
 
-<Dialog bind:open={revOpen} title={revKind === 'exclude' ? t('memory.exclude_title') : t('memory.correct_title')} description={revKind === 'exclude' ? t('memory.exclude_desc') : t('memory.correct_desc')}>
-  <div class="stack">
-    {#if revFor}<pre class="quote small"><DiscordText text={splitExcerpt(revFor.excerpt).body.slice(0, 600)} /></pre>{/if}
-    {#if revKind === 'correct'}
-      <Field id="rv-note" label={t('memory.correct_note')} hint={t('memory.correct_note_hint')}>{#snippet children({ id, describedby })}<TextArea {id} aria-describedby={describedby} bind:value={revNote} rows={3} maxlength={1000} />{/snippet}</Field>
-    {:else}
-      <Field id="rv-why" label={t('memory.exclude_note')}>{#snippet children({ id })}<Input {id} bind:value={revNote} maxlength={300} />{/snippet}</Field>
-    {/if}
-  </div>
-  {#snippet footer()}
-    <Button variant="ghost" onclick={() => (revOpen = false)}>{t('common.cancel')}</Button>
-    <Button variant={revKind === 'exclude' ? 'danger' : 'primary'} loading={revBusy} disabled={revKind === 'correct' && !revNote.trim()} onclick={saveReview}>{revKind === 'exclude' ? t('memory.exclude') : t('memory.correct')}</Button>
-  {/snippet}
-</Dialog>
+<MemoryReview bind:this={review} onsaved={reviewed} />
 
 <Dialog bind:open={linkOpen} title={t('memory.link_title')} description={t('memory.link_desc')}>
   <div class="stack">
@@ -389,20 +361,13 @@
     gap: 8px;
     min-width: 0;
   }
-  .hit pre,
-  .quote {
+  .hit pre {
     margin: 0;
     font-family: var(--font);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     max-height: 260px;
     overflow: auto;
-  }
-  .quote {
-    padding: 10px 12px;
-    border-radius: var(--r);
-    background: var(--surface-2);
-    max-height: 180px;
   }
   .sum {
     color: var(--text-muted);

@@ -9,6 +9,9 @@
   import TimingBars from './TimingBars.svelte'
   import { timingOf, timingLabel } from '../lib/timing'
   import TurnMark from './TurnMark.svelte'
+  import MemoryReview from './MemoryReview.svelte'
+  import { basisOf } from '../lib/basis'
+  import { can } from '../lib/api.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -17,6 +20,15 @@
   const b = $derived(turn.body ?? {})
   const tools = $derived((b.tools ?? []) as { tool: string; ok: boolean; status?: string; error?: string; data?: any }[])
   const hits = $derived((b.hits ?? []) as any[])
+  const basis = $derived(basisOf(turn))
+  const roomParts = (r: { episodes: number; topics: number; people: number }) => (['episodes', 'topics', 'people'] as const).filter((k) => r[k]).map((k) => t(`turns.basis.${k}`, { n: r[k] })).join(', ')
+  // what the operator says about a piece of memory while the turn is open; the record itself comes from the server
+  let review = $state<MemoryReview>()
+  let said = $state<Record<string, { kind: string; note: string }>>({})
+  $effect(() => {
+    void turn.id
+    said = {}
+  })
   const plan = $derived((b.plan ?? []) as { tool_name: string; parameters?: any; state?: string }[])
   // body-free call records written next to the turn (model calls, tool calls, Discord delivery)
   const llm = $derived((ledger?.llm_calls ?? []) as any[])
@@ -39,7 +51,8 @@
   const time = $derived(timingOf(b, turn.latency_ms))
   const timeLine = $derived.by(() => {
     if (!time) return ''
-    const parts = time.first ? [t('timing.first', { ms: ms(time.first) })] : []
+    // the list and the header count from when the turn began; this line counts from the person's last message
+    const parts = time.first ? [time.hold >= 500 ? t('timing.first_held', { ms: ms(time.first), hold: ms(time.hold) }) : t('timing.first', { ms: ms(time.first) })] : []
     if (time.longest) parts.push(t('timing.longest', { step: timingLabel(time.longest.name, t, has, toolName), ms: ms(time.longest.end - time.longest.start) }))
     if (time.waitedOn) parts.push(t(`timing.waited.${time.waitedOn}`))
     return parts.join(' ')
@@ -106,18 +119,30 @@
         </div>
       </li>
     {/if}
-    {#if hits.length}
+    {#if hits.length || basis?.bare || basis?.room}
       <li>
         <span class="dot"><I.Brain size={14} aria-hidden="true" /></span>
         <div>
-          <h3>{t('turns.step.evidence', { n: hits.length })}</h3>
+          <h3>{hits.length ? t('turns.step.evidence', { n: hits.length }) : t('turns.step.basis')}</h3>
+          {#if basis?.bare}<p class="small">{t('turns.basis.bare')} {t(`turns.basis.memory.${basis.memory}`)} {t(`turns.basis.tools.${basis.tools}`)}</p>{/if}
+          {#if basis?.room}<p class="small muted">{t('turns.basis.room', { parts: roomParts(basis.room) })}</p>{/if}
           <ul class="hits">
             {#each hits as h, i}
+              {@const note = said[h.doc_id] ?? h.review}
               <li>
                 <div class="row xs muted"><span class="chip">#{h.rank}</span>{h.room} · {h.date}{h.speakers?.length ? ` · ${h.speakers.join(', ')}` : ''}<span class="spacer"></span>{#if h.rerank_score !== undefined}<span class="num">rerank {h.rerank_score.toFixed(3)}</span>{/if}<span class="num">cos {(h.dense_cos ?? 0).toFixed(3)}</span></div>
                 {#if h.summary}<p class="small sum">{h.summary}</p>{/if}
                 {#if shownIn(hits, i)}<p class="xs muted">{t('evidence.shown_in', { n: shownIn(hits, i) })}</p>{/if}
                 <pre class="ex">{h.excerpt}</pre>
+                {#if note}<p class="xs">{note.kind === 'exclude' ? t('turns.hit.excluded') : t('turns.hit.corrected', { note: note.note })}</p>{/if}
+                {#if h.gone}
+                  <p class="xs muted">{t('turns.hit.gone')}</p>
+                {:else if h.doc_id && can('memory.review')}
+                  <div class="row acts">
+                    <Button size="sm" variant="ghost" icon={I.PencilLine} onclick={() => review?.ask(h, 'correct', note?.kind === 'correct' ? note.note : '')}>{t('memory.correct')}</Button>
+                    {#if note?.kind !== 'exclude'}<Button size="sm" variant="danger-ghost" icon={I.EyeOff} onclick={() => review?.ask(h, 'exclude')}>{t('memory.exclude')}</Button>{/if}
+                  </div>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -126,7 +151,7 @@
     {/if}
     <li>
       <span class="dot accent"><I.Bot size={14} aria-hidden="true" /></span>
-      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}<TurnMark {turn} {onmark} /></div>
+      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}{#if b.answer_retry}<p class="xs muted">{t('turns.answer_retry')}</p>{/if}{#if b.answer_loop}<p class="xs muted">{t('turns.answer_loop')}</p>{/if}<TurnMark {turn} {onmark} /></div>
     </li>
     {#if llm.length}
       <li>
@@ -182,11 +207,12 @@
   </ol>
 
   <div class="row">
-    <Button href={labHref} size="sm" icon={I.FlaskConical}>{t('turns.rerun')}</Button>
+    <Button href={labHref} size="sm" icon={I.FlaskConical} title={t('turns.rerun_hint')}>{t('turns.rerun')}</Button>
     <Button href="/rooms/{turn.guild_id}/{turn.channel_id}" size="sm" variant="ghost" icon={I.Hash}>{t('turns.room_settings')}</Button>
   </div>
   <JsonView value={turn} />
 </article>
+<MemoryReview bind:this={review} onsaved={(leaf, kind, note) => (said = { ...said, [leaf]: { kind, note } })} />
 
 <style>
   .td {
@@ -332,6 +358,9 @@
   }
   .sum {
     color: var(--text-muted);
+  }
+  .acts {
+    gap: 4px;
   }
   .err {
     color: var(--danger);

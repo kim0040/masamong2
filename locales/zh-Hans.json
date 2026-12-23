@@ -36,6 +36,7 @@
   "alerts.unreachable": "未能向任何运维人员发送提醒。详情请查看服务日志。",
   "memory.not_ready": "记忆功能尚未就绪。请完成初始设置，并在设置中检查记忆所用的模型。",
   "memory.failed": "记忆处理未能完成。详情请查看服务日志。",
+  "memory.piece_gone": "这段记忆已经不存在：原消息已被删除，或记忆已重新生成。",
   "memory.provider_missing": "此记忆处理尚未配置模型。请在设置中添加密钥。",
   "backup.invalid_name": "这不是有效的备份名称。请从备份列表中选择。",
   "backup.verify_failed": "备份未通过校验，因此没有使用。未做任何更改。",

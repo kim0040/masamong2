@@ -19,7 +19,7 @@
   // a field that belongs to its own form)
   function enter(e: KeyboardEvent) {
     const field = e.target
-    if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
     if (!(field instanceof HTMLInputElement) || field.form || ['checkbox', 'radio', 'button', 'submit', 'file', 'range'].includes(field.type)) return
     const main = el?.querySelector<HTMLButtonElement>('footer .btn.primary, footer .btn.danger')
     if (main && !main.disabled) {

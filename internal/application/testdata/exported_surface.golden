@@ -407,6 +407,7 @@ type TurnRecord struct
   field ChannelName string
   field CostUSD float64
   field Feedback map[string]any
+  field FirstMS int
   field Fragments []string
   field GuildID string
   field Hits int

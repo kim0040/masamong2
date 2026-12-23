@@ -18,6 +18,7 @@ test('the bars begin at the last message: the wait for more of them comes first'
   assert.equal(time.total, 10500, 'steps that ran at once are not added together')
   assert.equal(time.longest.name, 'answer')
   assert.deepEqual(time.bars.map((b) => b.waiting), [true, false, false, false])
+  assert.equal(time.first - time.hold, 8700, 'the wait before the turn is told apart: the list counts without it')
   assert.equal(time.waitedOn, 'loop')
 })
 
