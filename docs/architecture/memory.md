@@ -39,12 +39,12 @@ L0은 [message-flow.md](message-flow.md)의 "문맥 읽기"에서 다룬다. 표
 <details>
 <summary><b>1. 원문이 들어오는 길</b></summary>
 
-코드: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memory/engine/messages.go`](../../internal/memory/engine/messages.go) `Engine.Capture`, `Edit`, `Delete`, `ImportKakaoCSV`, `ImportRaw`; 꺼진 동안 채우기는 [`internal/application/backfill.go`](../../internal/application/backfill.go).
+코드: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memory/engine/messages.go`](../../internal/memory/engine/messages.go) `Engine.Capture`, `Edit`, `Delete`, `ImportKakaoCSV`, `ImportRaw`; 꺼진 동안 채우기는 [`internal/application/backfill.go`](../../internal/application/backfill.go), 방마다 어디까지 빠짐없이 저장했는지는 [`backfill_marks.go`](../../internal/application/backfill_marks.go).
 
 | 길 | 어떻게 | 주의 |
 |---|---|---|
 | Discord 실시간 | Gateway의 새 글·수정·삭제·일괄 삭제 이벤트 | 먼저 원문 revision이나 tombstone을 저장하고, 그다음 방의 증분 작업을 예약한다 |
-| Discord 꺼진 동안 | 다시 연결되면 수집을 켠 채널마다 마지막 저장 이후를 읽는다(기본 7일, 최대 30일) | 채운 메시지에는 답하지 않는다. 수집을 켠 뒤 저장한 적 없는 채널은 건너뛴다 |
+| Discord 꺼진 동안 | 연결이 끊기면 채널마다 마지막으로 저장한 글에 표시를 남기고, 다시 연결되면 그 표시부터 읽는다(기본 7일, 최대 30일). 표시는 끝까지 읽었을 때만 지운다 | 채운 메시지에는 답하지 않는다. 저장한 적 없는 채널과 수집을 꺼 둔 동안의 글은 읽지 않는다 |
 | 카카오톡 CSV | 콘솔의 기억 블록에서 가져온다 | 계정 ID가 없어 표시 이름으로 사람을 합치지 않는다. 시간대가 없는 시각에 UTC offset을 지어내지 않는다 |
 | 오프라인 원문 | `imports.start`로 원문 형식 파일을 가져온다 | 같은 관찰 ID는 중복 저장하지 않는다 |
 
@@ -68,7 +68,7 @@ L0은 [message-flow.md](message-flow.md)의 "문맥 읽기"에서 다룬다. 표
 - **메시지 벡터**: 닫힌 leaf 안의 메시지(의미 있는 글자 6자 이상)를 하나씩 따로 임베딩한다. 결과 단위는 여전히 leaf이고, 메시지 벡터는 "질문과 가까운 한 줄이 든 leaf"를 후보에 올리는 보조 신호다. MRL 모델은 512차원으로 저장한다.
 - **임베딩 공간(embed space)**: 모델과 폭이 같은 벡터의 묶음이다. 모델을 바꾸면 새 공간을 만들고, 준비와 검증이 끝나기 전에는 바꿔 끼우지 않는다. 폭을 줄일 때는 저장된 벡터를 잘라 옮긴다(호출 없음).
 - **백그라운드 색인**: 기억 워커가 `memory.index_interval_min`(기본 10분)마다, 새 메시지가 생긴 방만, 한 번의 예산(`memory.index_budget_usd`) 안에서 한다. 못 끝낸 방은 다음 회차로 넘어간다.
-- **증분**: 순서대로 들어온 새 메시지는 방의 꼬리만 다시 자른다. 늦게 들어온 과거 메시지, 수정·삭제, 규칙 변경이 있을 때만 방 전체를 다시 맞춘다.
+- **증분**: 순서대로 들어온 새 메시지는 방의 꼬리만 다시 자른다. 늦게 들어온 과거 메시지, 수정·삭제, 규칙 변경이 있을 때만 방 전체를 다시 맞춘다. 그때도 본문이 그대로인 leaf는 요약과 벡터를 그대로 둔다.
 - **색인 교체**: 새 색인을 다 만든 뒤 포인터를 바꾼다. 변하지 않은 벡터 행은 이전 색인과 공유한다. 옛 색인은 진행 중인 검색이 끝날 시간을 준 뒤 닫는다.
 - **큰 가져오기**: 처음 준비할 때는 공급자의 배치 API를 쓸 수 있다(`memory.blocks.prepare`의 `mode=batch`, [`batch_prepare.go`](../../internal/memory/engine/batch_prepare.go) `Engine.PrepareBatch`).
 

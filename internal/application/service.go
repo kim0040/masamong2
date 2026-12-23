@@ -238,6 +238,7 @@ type Service struct {
 	leftovers atomic.Pointer[[]string]
 	// redaction is the worker that erases copies of changed messages (evidence_index.go)
 	redaction redactionState
+	catchUp   catchUpState // where channels may miss messages (backfill_marks.go)
 }
 
 // configSnapshot is one committed configuration with the provider registry built from it.

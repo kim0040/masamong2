@@ -95,6 +95,9 @@ type Gateway struct {
 	merge merger
 	// health is the gateway diagnostic state (health.go)
 	health gatewayHealth
+	// session is which session delivers the messages (catch_up.go); catchUpWait shortens guildSettle in tests
+	session     gatewaySession
+	catchUpWait time.Duration
 	// msgs is the message catalog this gateway speaks from (its service's, so operator locale bundles apply).
 	// Start sets it; a gateway built without it reads the service's, or the built-in one (catalog).
 	msgs *i18n.Catalog
@@ -210,7 +213,12 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 // "connecting" instead of a disconnect until the first attempt has an outcome.
 func (g *Gateway) startConnect() {
 	g.setStartupStatus(application.DiscordStartupStatus{Connecting: true})
-	g.work(func(context.Context) { g.connect() })
+	lost := g.session.drop(time.Now())
+	g.work(func(ctx context.Context) {
+		// before the connection opens: after it, the newest stored message may be a live one
+		g.svc.MarkDiscordGap(ctx, lost)
+		g.connect()
+	})
 }
 
 // connect retries transient failures from the first gateway Open. DiscordGo owns reconnects after
@@ -696,13 +704,9 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	// (A resumed session replays missed events itself and sends no Ready.)
 	if g.cfg.MessageContent {
 		g.work(func(ctx context.Context) {
-			// let the guild state fill in first
-			select {
-			case <-time.After(5 * time.Second):
-			case <-ctx.Done():
-				return
+			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) {
+				g.svc.BackfillAfterConnect(ctx)
 			}
-			g.svc.BackfillAfterConnect(ctx)
 		})
 	}
 }
@@ -731,8 +735,8 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 
 // History reads a channel's messages after afterID (application.DiscordHistory). Each message of the page is
 // decoded on its own: DiscordGo's own call gives up on the page, and so on the channel's catch-up, for one
-// message it cannot decode. A message that cannot be read keeps its place, with only its ID, so a full page
-// still counts as full.
+// message it cannot decode. A message that cannot be read keeps its place, with only its ID if it has one, so a
+// full page still counts as full: a shorter one ends the catch-up.
 func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit int) ([]application.HistoryMessage, error) {
 	query := url.Values{}
 	if limit > 0 {
@@ -744,11 +748,11 @@ func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit 
 	endpoint := discordgo.EndpointChannelMessages(channelID)
 	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint+"?"+query.Encode(), nil, endpoint, discordgo.WithContext(ctx))
 	if err != nil {
-		return nil, err
+		return nil, historyError(err)
 	}
 	var page []json.RawMessage
 	if err := json.Unmarshal(body, &page); err != nil {
-		return nil, fmt.Errorf("discord history page: %w", err)
+		return nil, historyFailure{fmt.Errorf("discord history page: %w", err), errclass.Format}
 	}
 	out := make([]application.HistoryMessage, 0, len(page))
 	for _, raw := range page {
@@ -757,9 +761,8 @@ func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit 
 			var bare struct {
 				ID string `json:"id"`
 			}
-			if err := json.Unmarshal(raw, &bare); err == nil && bare.ID != "" {
-				out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
-			}
+			_ = json.Unmarshal(raw, &bare)
+			out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
 			continue
 		}
 		out = append(out, application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),

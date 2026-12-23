@@ -110,6 +110,8 @@ type DiscordReconciliationReporter interface
   method ReconciliationBlocked() int
 type DiscordSender interface
   method SendDM(ctx context.Context, userID string, card masamong/internal/action.Card, imageID string) error
+type DiscordSession interface
+  method Session() (since time.Time, lost time.Time)
 type DiscordStartupReporter interface
   method StartupStatus() DiscordStartupStatus
 type DiscordStartupStatus struct
@@ -118,6 +120,7 @@ type DiscordStartupStatus struct
   field LastError string
   field NextRetry string
 const EmbedReindexRequiredKey untyped string = "models.embed_reindex_required"
+var ErrChannelGone error
 var ErrChatBudget error
 var ErrChatBusy error
 var ErrChatDisabled error
@@ -297,6 +300,7 @@ type Service struct
   method (*Service) DeclineThread(guildID string, channelID string, callerID string)
   method (*Service) DeliverReplyContinuation(ctx context.Context, guildID string, channelID string, headID string, send func() (string, []string, []int)) error
   method (*Service) Discord() DiscordInfo
+  method (*Service) DiscordResumed(ctx context.Context, lost time.Time)
   method (*Service) Doc() masamong/internal/config.Document
   method (*Service) DrainRedactions(ctx context.Context) error
   method (*Service) Enqueue(typ string, idempotency string, payload string) (masamong/internal/jobs.Job, error)
@@ -314,6 +318,7 @@ type Service struct
   method (*Service) LocaleFor(userID string, fallback string) string
   method (*Service) LogDeletes(guildID string, channelID string, msgs []DeletedMessage)
   method (*Service) LogProblem(guildID string, channelID string, kind string, tool string, class masamong/internal/errclass.Class)
+  method (*Service) MarkDiscordGap(ctx context.Context, lost time.Time)
   method (*Service) MemoryAllowed(accountID string) bool
   method (*Service) MemoryEngine() (*masamong/internal/memory/engine.Engine, error)
   method (*Service) MessageEdited(guildID string, channelID string, messageID string, content string, at time.Time) error

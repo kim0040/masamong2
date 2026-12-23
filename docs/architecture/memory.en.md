@@ -39,12 +39,12 @@ L0 is covered under "Reading the context" in [message-flow.en.md](message-flow.e
 <details>
 <summary><b>1. How raw messages come in</b></summary>
 
-Code: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memory/engine/messages.go`](../../internal/memory/engine/messages.go) `Engine.Capture`, `Edit`, `Delete`, `ImportKakaoCSV`, `ImportRaw`; the catch-up after downtime is in [`internal/application/backfill.go`](../../internal/application/backfill.go).
+Code: [`internal/memory/corpus`](../../internal/memory/corpus), [`internal/memory/engine/messages.go`](../../internal/memory/engine/messages.go) `Engine.Capture`, `Edit`, `Delete`, `ImportKakaoCSV`, `ImportRaw`; the catch-up after downtime is in [`internal/application/backfill.go`](../../internal/application/backfill.go), and up to where each channel is complete in [`backfill_marks.go`](../../internal/application/backfill_marks.go).
 
 | Path | How | Note |
 |---|---|---|
 | Discord, live | The Gateway's create, edit, delete and bulk-delete events | The raw revision or tombstone is stored first, then the room's incremental work is scheduled |
-| Discord, while the bot was off | On reconnect each capturing channel is read from its last stored message (7 days by default, 30 at most) | Messages filled in this way are not answered. A channel that never stored anything since capture was turned on is skipped |
+| Discord, while the bot was off | When the connection is lost, each capturing channel gets a mark at its last stored message; on reconnect it is read from that mark (7 days by default, 30 at most). The mark goes only once the channel was read to its end | Messages filled in this way are not answered. A channel that never stored anything is skipped, and so is the time in which its capture was off |
 | KakaoTalk CSV | Imported from a memory block in the console | There are no account IDs, so people are not merged by display name. A time without a zone is not given a made-up UTC offset |
 | Offline raw files | `imports.start` reads a file in the raw observation format | The same observation ID is never stored twice |
 
@@ -68,7 +68,7 @@ Code: [`internal/memory/leaves/leaves.go`](../../internal/memory/leaves/leaves.g
 - **Message vectors**: each message of a closed leaf with at least six meaningful characters is embedded on its own. The result unit is still the leaf; the message vector only lifts "the leaf that holds the line closest to the question" into the candidates. Models with Matryoshka vectors store them 512 wide.
 - **Embedding space**: the set of vectors that share a model and a width. A new model means a new space, and it is not switched in before it is prepared and verified. Narrowing the width truncates the stored vectors without any call.
 - **Background indexing**: the memory worker runs every `memory.index_interval_min` (10 minutes by default), only for rooms with new messages, within the budget of one pass (`memory.index_budget_usd`). A room it could not finish waits for the next pass.
-- **Incremental**: new messages that arrive in order re-cut only the room's tail. A whole room is re-cut only for late messages from the past, edits and deletes, or a rule change.
+- **Incremental**: new messages that arrive in order re-cut only the room's tail. A whole room is re-cut only for late messages from the past, edits and deletes, or a rule change. Even then a leaf whose text did not change keeps its summary and vectors.
 - **Swapping the index**: the new index is built completely, then the pointer changes. Vector rows that did not change are shared with the previous index, which closes after running searches have had time to finish.
 - **Large imports**: the first preparation can use a provider's batch API (`memory.blocks.prepare` with `mode=batch`, [`batch_prepare.go`](../../internal/memory/engine/batch_prepare.go) `Engine.PrepareBatch`).
 

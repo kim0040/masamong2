@@ -13,9 +13,9 @@ import (
 func (g *Gateway) registerHandlers(sess *discordgo.Session) {
 	sess.SyncEvents = true // none of the funcs below blocks the event loop: each only starts a goroutine
 	sess.AddHandler(g.onRawEvent)
-	sess.AddHandler(spawn(g.onReady))
-	sess.AddHandler(spawn(g.onDisconnect))
-	sess.AddHandler(spawn(g.onResumed))
+	sess.AddHandler(g.sessionBegun)
+	sess.AddHandler(g.connectionLost)
+	sess.AddHandler(g.sessionResumed)
 	sess.AddHandler(spawn(g.onInteraction))
 	sess.AddHandler(spawn(g.onMessage))
 	sess.AddHandler(counted(&g.changes, g.onMessageUpdate))

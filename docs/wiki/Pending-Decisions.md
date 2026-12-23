@@ -113,7 +113,8 @@ Panics are now caught and logged, so this is rare, but exits that cannot be caug
 ## 7. Filling in Discord messages missed while off
 
 > **Built (2026-09-28)**: the operator chose "automatic, last 7 days".
-> - Once connected, after 5 seconds, each room with collection (`capture`) on is read from the last stored message onward. Rooms that never stored anything after collection was turned on are skipped (`never_captured`), so nothing from before collection began is pulled in.
+> - Once connected, after 5 seconds, each room with collection (`capture`) on is read from the last message stored before the connection was lost. Rooms that never stored anything are skipped (`never_captured`), and messages from a time when collection was off are not read after it is turned on again, so nothing from before collection began is pulled in.
+> - Each room keeps a mark of how far it is complete. A new message that comes in first, a read that fails halfway, the message limit or a restart do not lose the rest: the next read goes on from the mark. A room that could not be read is tried again after 1, 5 and 30 minutes, and then at the next connection. The log has one warning per such room.
 > - The period is `memory.backfill_days` (0 = 7 days, -1 = off, at most 30); each room reads at most `memory.backfill_max_messages` (0 = 4000) at once.
 > - The bot does not reply to filled-in messages, and messages from people who withdrew memory consent are not stored (the same rules as live collection). Edits and deletions reach memory through live events.
 > - Console: the room's **Memory → Catch up missed messages** shows the last result and fills now. CLI: `memory backfill`.

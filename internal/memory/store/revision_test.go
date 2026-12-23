@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +123,55 @@ func TestLatestNativeIDOrdersSnowflakesNumerically(t *testing.T) {
 	}
 	if id, _ := st.LatestNativeID("discord:1:3"); id != "" {
 		t.Fatalf("empty room: %q", id)
+	}
+}
+
+// A lost connection is noted after the fact, so the newest message is asked for as of that moment. The room is
+// read from its end: neither a long history nor the messages stored since are walked through or change the answer.
+func TestLatestNativeIDBeforeAMoment(t *testing.T) {
+	st := openStore(t)
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	id := func(i int) string { return strconv.Itoa(900 + i) } // 900 … 1399: the length changes on the way
+	var batch []corpus.Observation
+	for i := range 500 {
+		o := mk(i, base.Add(time.Duration(i)*time.Minute))
+		o.NativeMessageID = id(i)
+		batch = append(batch, o)
+	}
+	import0 := mk(500, base.Add(600*time.Minute)) // a merged import has no message ID
+	import0.NativeMessageID = ""
+	if _, err := st.InsertObservations(append(batch, import0), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ before, want string }{
+		{"", id(499)}, {id(499), id(498)}, {id(100), id(99)}, {id(50), id(49)}, {id(1), id(0)}, {id(0), ""}, {"99999", id(499)},
+	} {
+		got, err := LatestNativeIDBefore(context.Background(), st.DB.Reader(), "discord:1:2", tc.before)
+		if err != nil || got != tc.want {
+			t.Errorf("before %q: got %q (%v), want %q", tc.before, got, err, tc.want)
+		}
+	}
+	rows, err := st.DB.Reader().Query(`EXPLAIN QUERY PLAN `+latestNativeSQL, "discord:1:2", "", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var a, b, c int
+		var step string
+		if err := rows.Scan(&a, &b, &c, &step); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, step)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// one sort is of the 200 newest; a second one would be of the whole room
+	steps := strings.Join(plan, "\n")
+	if !strings.Contains(steps, "SEARCH memory_observations USING INDEX idx_memory_obs_room (room=?)") || strings.Count(steps, "TEMP B-TREE") != 1 {
+		t.Errorf("the whole room is read to find its newest message:\n%s", steps)
 	}
 }
 

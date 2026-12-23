@@ -49,8 +49,8 @@
       "docs/architecture/glossary.md": "5b8de1ada72af6b1"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "43f162b2d940a240",
-      "docs/architecture/memory.md": "0da13181bb5233f7"
+      "docs/architecture/memory.en.md": "09840fc6da057b42",
+      "docs/architecture/memory.md": "67412d38f51131ff"
     },
     "docs/architecture/message-flow": {
       "docs/architecture/message-flow.en.md": "e5704c3e3e2092be",
@@ -69,8 +69,8 @@
       "docs/wiki/CLI-명령어.md": "2e6a6ac2bbf82afc"
     },
     "wiki/Discord-연결": {
-      "docs/wiki/Connecting-Discord.md": "2a38fb674d6f5e35",
-      "docs/wiki/Discord-연결.md": "7884d20bb94a02fe"
+      "docs/wiki/Connecting-Discord.md": "a068fb0d6a8b5d18",
+      "docs/wiki/Discord-연결.md": "da6a1292b60ea961"
     },
     "wiki/Home": {
       "docs/wiki/English.md": "39d56d6ea2330be0",
@@ -105,8 +105,8 @@
       "docs/wiki/문제-해결.md": "f98b169d4ded60f3"
     },
     "wiki/보류-중인-결정": {
-      "docs/wiki/Pending-Decisions.md": "d4fcd126d8b2ba63",
-      "docs/wiki/보류-중인-결정.md": "82e4b3bec4270bcd"
+      "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
+      "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
       "docs/wiki/Security-and-Privacy.md": "6c3a3f952336dc27",

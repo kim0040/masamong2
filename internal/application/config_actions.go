@@ -370,7 +370,9 @@ func (s *Service) applyCandidateLocked(req action.Request, candidate []byte, bas
 	if err != nil {
 		return s.configFail(req, errcode.ConfigInvalid, err, nil)
 	}
+	s.noteCapture() // which channels were off until now, so that a switch-on is seen as one
 	s.setDoc(doc, prep.Revision)
+	s.noteCapture()
 	s.emit("config", "", map[string]any{"revision": prep.Revision})
 	res := action.OK(req, map[string]any{
 		"revision": prep.Revision,

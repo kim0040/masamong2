@@ -242,17 +242,15 @@ func (h *historyPage) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // One message the library cannot decode used to fail the page it is on, and with it the channel's whole
 // catch-up. Each message of a page is read on its own: 99 others stay, the odd one is read without its
-// components, and one that cannot be read at all keeps its place (its ID), so a full page still counts as
-// full.
+// components, and one that cannot be read at all keeps its place, so a full page still counts as full.
 func TestHistoryReadsAPageWithAnUndecodableMessage(t *testing.T) {
 	for _, tc := range []struct {
 		name, odd string
 		want      string // the odd message's text; "" = it could not be read
-		messages  int
 	}{
-		{"unknown component", rawMessage("100100000000005050", `"content":"the odd one","components":[{"type":18,"id":1}]`), "the odd one", 100},
-		{"nothing readable but the ID", `{"id":"100100000000005050","content":{"not":"a string"},"author":7}`, "", 100},
-		{"not even an ID", `{"content":["?"]}`, "", 99},
+		{"unknown component", rawMessage("100100000000005050", `"content":"the odd one","components":[{"type":18,"id":1}]`), "the odd one"},
+		{"nothing readable but the ID", `{"id":"100100000000005050","content":{"not":"a string"},"author":7}`, ""},
+		{"not even an ID", `{"content":["?"]}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, _ := gatewayWithFakeDiscord(t)
@@ -280,12 +278,12 @@ func TestHistoryReadsAPageWithAnUndecodableMessage(t *testing.T) {
 			if page.query != "after=100100000000004999&limit=100" {
 				t.Fatalf("asked for %q", page.query)
 			}
-			if len(got) != tc.messages {
-				t.Fatalf("%d messages, want %d", len(got), tc.messages)
+			if len(got) != 100 {
+				t.Fatalf("%d messages, want the full page", len(got))
 			}
 			read := 0
 			for _, m := range got {
-				if m.ID == "100100000000005050" {
+				if m.ID == "100100000000005050" || m.ID == "" {
 					if m.Content != tc.want || m.Unreadable != (tc.want == "") {
 						t.Errorf("the odd message came back as %+v, want the text %q", m, tc.want)
 					}
