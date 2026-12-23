@@ -266,7 +266,7 @@ func TestRenderNeverMentionsAndLabelsFixtures(t *testing.T) {
 	cmd, _ := ByName(shippedCatalog(), "weather")
 	res := svc.Execute(context.Background(), requestFor(cmd, map[string]string{"region": "서울"}, InvokeContext{Locale: "ko"}, "t"))
 	r := Render(shippedCatalog(), res, cmd, "ko")
-	if r.Embed == nil || !strings.Contains(r.Embed.Description, "인증키") {
+	if r.Embed == nil || r.Embed.Description != shippedCatalog().T("ko", "tool.not_ready") {
 		t.Fatalf("unconfigured weather must say so in Korean: %+v", r.Embed)
 	}
 	if noMentions.Parse == nil || len(noMentions.Parse) != 0 {
@@ -520,7 +520,7 @@ func TestHelpListsOnlyReadyLiveSurfaces(t *testing.T) {
 	svc := svcForTest(t)
 	withoutWorldWeather(t, svc)
 	g := &Gateway{svc: svc, cfg: config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: true}}
-	r := g.renderCommand(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, "ko", false)
+	r := g.renderInvoked(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, InvokeContext{Locale: "ko"})
 	description := r.Embed.Description
 	for _, want := range []string{"**슬래시 명령**", "**접두 명령**", "/poll", "!도움말", "답변 평가"} {
 		if !strings.Contains(description, want) {

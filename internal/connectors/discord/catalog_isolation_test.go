@@ -18,7 +18,7 @@ func TestTwoGatewaysKeepTheirOwnCatalog(t *testing.T) {
 	gA, gB := &Gateway{svc: svcA}, &Gateway{svc: svcB, msgs: svcB.I18n}
 
 	help := func(g *Gateway) string {
-		r := g.renderCommand(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, "en", false)
+		r := g.renderInvoked(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, InvokeContext{Locale: "en"})
 		return r.Embed.Title
 	}
 	if got := help(gB); got != "Custom title" {

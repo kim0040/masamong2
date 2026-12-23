@@ -126,7 +126,7 @@ func (s *Service) storageMigrate(ctx context.Context, req action.Request) action
 		}
 		if len(foreign) > 0 {
 			return action.Fail(req, errcode.InvalidInput, "storage.migrate.foreign", s.msg(req, "storage.migrate.foreign", "n", len(foreign)),
-				map[string]any{"foreign_tables": foreign[:min(len(foreign), 5)], "foreign_count": len(foreign)})
+				map[string]any{"n": len(foreign), "foreign_tables": foreign[:min(len(foreign), 5)], "foreign_count": len(foreign)})
 		}
 		if len(existing) == 0 && !boolVal(in, "confirm") {
 			// an empty database stays empty until the move itself runs

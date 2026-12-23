@@ -186,7 +186,7 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		return action.OK(req, map[string]any{"deleted": name})
 	case "backup.restore":
 		if s.practice {
-			return action.Fail(req, errcode.InvalidInput, "generic.error", "restore is not available in practice mode", nil)
+			return s.refuse(req, errcode.InvalidInput, "practice.blocked")
 		}
 		name := strVal(in, "name", "")
 		target, err := s.backupPath(name)

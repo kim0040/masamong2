@@ -24,6 +24,7 @@ type Command struct {
 	Name      string
 	Desc      string
 	Action    string
+	Label     string   // an operator's own tool as people know it (its first word); else empty: the catalog names it
 	Aliases   []string // default prefix words: every locale's discord.command.<name>.aliases
 	Options   []*discordgo.ApplicationCommandOption
 	Build     func(opts map[string]string, ctx InvokeContext) (string, map[string]any) // returns action id + input
@@ -518,6 +519,9 @@ func fnv64(b []byte) uint64 {
 
 // LocalName is the command's name in locale (falls back to the canonical name).
 func LocalName(cat *i18n.Catalog, c Command, locale string) string {
+	if c.Label != "" {
+		return c.Label
+	}
 	if v, ok := cat.Lookup(locale, "discord.command."+c.Name+".name"); ok {
 		return v
 	}
@@ -620,6 +624,9 @@ func (t PrefixTable) byAlias(alias string) (Command, bool) {
 func customCommand(c ToolCommand) Command {
 	param := c.FirstParam
 	cmd := Command{Name: c.Tool, Desc: c.Tool, Action: c.Tool, Aliases: c.Aliases}
+	if len(c.Aliases) > 0 {
+		cmd.Label = c.Aliases[0]
+	}
 	if param != "" {
 		cmd.Options = []*discordgo.ApplicationCommandOption{option(discordgo.ApplicationCommandOptionString, param, param, false)}
 	}
@@ -719,5 +726,5 @@ func requestFor(cmd Command, opts map[string]string, ctx InvokeContext, requestI
 	act, input := cmd.Build(opts, ctx)
 	raw, _ := json.Marshal(input)
 	return action.Request{RequestID: requestID, Action: act, Input: raw, Locale: ctx.Locale,
-		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Name: ctx.UserName}}
+		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Slash: !ctx.Typed, Name: ctx.UserName}}
 }

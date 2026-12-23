@@ -706,7 +706,7 @@ func (s *Service) noticesStatus(ctx context.Context, req action.Request) action.
 	in := inputMap(req)
 	c, origin, err := s.noticeCatalog()
 	if err != nil {
-		return action.Fail(req, errcode.InvalidInput, "notices.catalog_invalid", s.msg(req, "notices.catalog_invalid", "error", err.Error()), nil)
+		return s.refuse(req, errcode.InvalidInput, "notices.catalog_invalid", "error", err.Error())
 	}
 	userID, private, fromDiscord := fortuneInvoker(req)
 	if !fromDiscord {
@@ -875,7 +875,7 @@ func (s *Service) noticesSubscribe(ctx context.Context, req action.Request) acti
 	in := inputMap(req)
 	c, _, err := s.noticeCatalog()
 	if err != nil {
-		return action.Fail(req, errcode.InvalidInput, "notices.catalog_invalid", s.msg(req, "notices.catalog_invalid", "error", err.Error()), nil)
+		return s.refuse(req, errcode.InvalidInput, "notices.catalog_invalid", "error", err.Error())
 	}
 	kind := strVal(in, "kind", notices.KindSchool)
 	op := strVal(in, "op", "status")
@@ -927,14 +927,17 @@ func (s *Service) noticesSubscribe(ctx context.Context, req action.Request) acti
 	case "register", "subscribe":
 		if kind == notices.KindTransfer {
 			ids, unknown := pickUniversities(c, strVal(in, "universities", strVal(in, "text", "")))
-			if len(unknown) > 0 || len(ids) == 0 {
-				return action.Fail(req, errcode.InvalidInput, "notices.bad_university", s.msg(req, "notices.bad_university", "names", strings.Join(unknown, ", "), "list", universityList(c)), nil)
+			if len(unknown) > 0 {
+				return s.refuse(req, errcode.InvalidInput, "notices.bad_university", "names", clip(strings.Join(unknown, ", "), 80), "list", universityList(c))
+			}
+			if len(ids) == 0 {
+				return s.refuse(req, errcode.InvalidInput, "notices.need_university", "list", universityList(c))
 			}
 			sub.Sources = ids
 		} else {
 			p, bad := s.parseSchoolProfile(req, c, in, sub.Profile)
-			if bad != "" {
-				return action.Fail(req, errcode.InvalidInput, "notices.bad_profile", bad, nil)
+			if bad != nil {
+				return *bad
 			}
 			sub.Profile = p
 		}
@@ -971,7 +974,7 @@ func (s *Service) noticesSubscribe(ctx context.Context, req action.Request) acti
 		}
 		topic, ok := c.TopicID(strVal(in, "topic", strVal(in, "text", "")))
 		if !ok {
-			return action.Fail(req, errcode.InvalidInput, "notices.bad_topic", s.msg(req, "notices.bad_topic", "list", topicList(c)), nil)
+			return s.refuse(req, errcode.InvalidInput, "notices.bad_topic", "list", topicList(c))
 		}
 		muted := removeString(sub.Profile.Muted, topic)
 		if op == "mute" {
@@ -989,8 +992,12 @@ func (s *Service) noticesSubscribe(ctx context.Context, req action.Request) acti
 }
 
 // parseSchoolProfile reads the fields of a school profile (or "전북대 학부 2학년 소프트웨어공학과" as text).
-func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in map[string]any, base notices.Profile) (notices.Profile, string) {
+func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in map[string]any, base notices.Profile) (notices.Profile, *action.Result) {
 	p := base
+	bad := func(key string, pairs ...any) (notices.Profile, *action.Result) {
+		res := s.refuse(req, errcode.InvalidInput, key, pairs...)
+		return p, &res
+	}
 	if text := strings.TrimSpace(strVal(in, "text", "")); text != "" && strVal(in, "school", "") == "" {
 		in = s.splitSchoolText(c, text)
 	}
@@ -1008,12 +1015,12 @@ func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in 
 			for _, sc := range c.Schools {
 				names = append(names, sc.Name)
 			}
-			return p, s.msg(req, "notices.bad_school", "name", v, "list", strings.Join(names, ", "))
+			return bad("notices.bad_school", "name", clip(v, 40), "list", strings.Join(names, ", "))
 		}
 		p.School = id
 	}
 	if p.School == "" {
-		return p, s.msg(req, "notices.need_school")
+		return bad("notices.need_school")
 	}
 	if v := strings.TrimSpace(strVal(in, "degree", "")); v != "" {
 		words := map[string]string{}
@@ -1023,7 +1030,7 @@ func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in 
 		}
 		d, ok := words[squash(v)]
 		if !ok {
-			return p, s.msg(req, "notices.bad_degree")
+			return bad("notices.bad_degree")
 		}
 		p.Degree = d
 	}
@@ -1032,7 +1039,7 @@ func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in 
 	}
 	if g := intVal(in, "grade", 0); g != 0 {
 		if g < 1 || g > 6 {
-			return p, s.msg(req, "notices.bad_grade")
+			return bad("notices.bad_grade")
 		}
 		p.Grade = g
 	}
@@ -1048,11 +1055,11 @@ func (s *Service) parseSchoolProfile(req action.Request, c *notices.Catalog, in 
 			if id, ok := c.TopicID(w); ok && !contains(p.Interests, id) {
 				p.Interests = append(p.Interests, id)
 			} else if !ok {
-				return p, s.msg(req, "notices.bad_topic", "list", topicList(c))
+				return bad("notices.bad_topic", "list", topicList(c))
 			}
 		}
 	}
-	return p, ""
+	return p, nil
 }
 
 // splitSchoolText reads a one-line profile: a school name, a degree word, "N학년"-style grade (the
@@ -1151,14 +1158,14 @@ func (s *Service) transferRecent(req action.Request) action.Result {
 	in := inputMap(req)
 	c, _, err := s.noticeCatalog()
 	if err != nil {
-		return action.Fail(req, errcode.InvalidInput, "notices.catalog_invalid", s.msg(req, "notices.catalog_invalid", "error", err.Error()), nil)
+		return s.refuse(req, errcode.InvalidInput, "notices.catalog_invalid", "error", err.Error())
 	}
 	var ids []string
 	if names := strings.TrimSpace(strVal(in, "universities", "")); names != "" {
 		var unknown []string
 		ids, unknown = pickUniversities(c, names)
 		if len(unknown) > 0 {
-			return action.Fail(req, errcode.InvalidInput, "notices.bad_university", s.msg(req, "notices.bad_university", "names", strings.Join(unknown, ", "), "list", universityList(c)), nil)
+			return s.refuse(req, errcode.InvalidInput, "notices.bad_university", "names", clip(strings.Join(unknown, ", "), 80), "list", universityList(c))
 		}
 	} else if userID, _, ok := fortuneInvoker(req); ok {
 		if sub, has := s.noticeSub(userID, notices.KindTransfer); has && s.ConsentAllows(userID, privacy.TransferNotice) {

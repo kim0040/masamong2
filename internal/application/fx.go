@@ -18,16 +18,6 @@ import (
 	"masamong/internal/providers/fx"
 )
 
-// fxInputErrors are the message keys of a refusal of what the person typed. Such a result is an answer
-// (the person is told how to write it), so a command never carries on from it as a conversation.
-var fxInputErrors = map[string]bool{"fx.invalid_currency": true, "fx.invalid_amount": true, "fx.unsupported_currency": true}
-
-// IsFXInputError reports whether res is finance.fx telling the person their currency or amount cannot be
-// used. The Discord connector answers it privately.
-func IsFXInputError(res action.Result) bool {
-	return !res.OK && res.Action == "finance.fx" && res.Error != nil && res.Error.Code == errcode.InvalidInput && fxInputErrors[res.Error.MessageKey]
-}
-
 func (s *Service) fxInvalid(req action.Request, key string) action.Result {
 	if key == "fx.invalid_amount" { // says what an amount may be, in the way the locale writes it
 		maxText, example := currency.MaxAmountText(req.Locale), currency.AmountExample(req.Locale)
@@ -146,7 +136,7 @@ func (s *Service) financeFX(ctx context.Context, req action.Request, in map[stri
 		return *refused
 	}
 	if s.Registry().FX == nil {
-		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "message": s.msg(req, "provider.unconfigured", "provider", "exchangerate")})
+		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "exchangerate"))})
 	}
 	if err := s.Registry().reserve(s.Registry().fxID); err != nil {
 		return s.providerFail(req, s.Registry().fxID, err)

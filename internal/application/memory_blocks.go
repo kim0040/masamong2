@@ -251,7 +251,7 @@ func (s *Service) prepareMemoryBlock(ctx context.Context, req action.Request, in
 	}
 	if eng.LLM == nil || !eng.LLM.Configured() {
 		return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", s.Doc().Models["embed"].Provider),
-			map[string]any{"source_room": candidate.SourceRoom})
+			map[string]any{"provider": s.Doc().Models["embed"].Provider, "source_room": candidate.SourceRoom})
 	}
 	payload := preparePayload{SourceRoom: candidate.SourceRoom, BudgetUSD: budget, Limit: limit, Mode: mode}
 	// a batch waits up to a day for its results: it always runs as a background job

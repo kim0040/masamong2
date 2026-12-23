@@ -337,7 +337,7 @@ func (s *Service) applyCandidateLocked(req action.Request, candidate []byte, bas
 		if containsFold(err.Error(), errcode.ConfigInvalid) || containsFold(err.Error(), "parse") || containsFold(err.Error(), "unsupported") {
 			code = errcode.ConfigInvalid
 		}
-		details := map[string]any{"expected": s.Revision(), "actual": base, "detail": err.Error()}
+		details := map[string]any{"expected": s.Revision(), "actual": base, "detail": err.Error(), "reason": err.Error()}
 		if code == errcode.ConfigInvalid {
 			// not a conflict with another change: the operator needs the rule that failed (BeginApply keeps
 			// only the text of its cause, so a key written into a tool is looked for in the candidate itself)

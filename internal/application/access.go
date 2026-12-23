@@ -123,7 +123,7 @@ func (s *Service) accessPolicy(req action.Request) action.Result {
 		}
 		for _, id := range ids {
 			if !snowflakeRE.MatchString(id) {
-				return action.Fail(req, errcode.InvalidInput, "access.bad_id", s.msg(req, "access.bad_id", "id", id), nil)
+				return s.refuse(req, errcode.InvalidInput, "access.bad_id", "id", id)
 			}
 		}
 		if (block != "" || unblock != "") && guild == "" {

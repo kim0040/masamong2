@@ -190,7 +190,7 @@ func (s *Service) updatesAction(ctx context.Context, req action.Request) action.
 	var st updateState
 	if req.Action == "updates.check" {
 		if s.practice {
-			return action.Fail(req, errcode.InvalidInput, "generic.error", "not available in practice mode", nil)
+			return s.refuse(req, errcode.InvalidInput, "practice.blocked")
 		}
 		st = s.checkUpdate(ctx)
 	} else {

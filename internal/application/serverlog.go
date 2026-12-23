@@ -343,10 +343,7 @@ func (s *Service) LogProblem(guildID, channelID, kind, tool string, class errcla
 	st.mu.Unlock()
 	s.serverLogPost(serverLogEntry{guild: guildID, channel: logCh, card: func(locale string) action.Card {
 		t := func(key string, args ...any) string { return s.I18n.T(locale, key, args...) }
-		name := tool
-		if label, ok := uiCatalog().Lookup(locale, "tool."+tool); ok {
-			name = label
-		}
+		name := s.toolName(locale, tool)
 		card := action.Card{Tone: "warn", Title: t("serverlog.problem."+kind+".title", "tool", name), Text: t("serverlog.problem."+kind, "tool", name),
 			Footer: t("serverlog.problem.footer"), Timestamp: now.UTC().Format(time.RFC3339)}
 		if channelID != "" {

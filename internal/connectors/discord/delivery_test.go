@@ -406,7 +406,7 @@ func TestHelpOffersOnlyWhatCanRun(t *testing.T) {
 	withoutWorldWeather(t, svc)
 	help := func(cfg config.Discord) string {
 		g := &Gateway{svc: svc, cfg: cfg}
-		return g.renderCommand(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, "ko", false).Embed.Description
+		return g.renderInvoked(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, InvokeContext{Locale: "ko"}).Embed.Description
 	}
 	both := help(config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: true})
 	for _, want := range []string{"**슬래시 명령**", "**접두 명령**", "/poll", "!도움말"} {

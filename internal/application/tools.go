@@ -117,12 +117,13 @@ func (s *Service) reserveTool(req action.Request, r tools.Resolved) *action.Resu
 	if dec.OK {
 		return nil
 	}
-	args := map[string]any{"tool": r.ID, "scope": dec.Scope, "used": dec.Used, "limit": dec.Limit}
-	key, msg := "tool.limited", s.msg(req, "tool.limited", "tool", r.ID, "used", dec.Used, "limit", dec.Limit)
+	name := s.toolName(req.Locale, r.ID)
+	args := map[string]any{"tool": name, "tool_id": r.ID, "scope": dec.Scope, "used": dec.Used, "limit": dec.Limit}
+	key, msg := "tool.limited", s.msg(req, "tool.limited", "tool", name, "used", dec.Used, "limit", dec.Limit)
 	if dec.Scope == "cooldown" {
 		secs := int(dec.RetryAfter.Seconds())
-		args["retry_after_s"] = secs
-		key, msg = "tool.cooldown", s.msg(req, "tool.cooldown", "tool", r.ID, "seconds", secs)
+		args["seconds"] = secs
+		key, msg = "tool.cooldown", s.msg(req, "tool.cooldown", "tool", name, "seconds", secs)
 	}
 	res := action.Fail(req, errcode.ToolLimited, key, msg, args)
 	res.Error.Retryable = dec.Scope == "cooldown"
@@ -137,7 +138,8 @@ func (s *Service) gateTool(req action.Request) (action.Request, *action.Result) 
 		return req, nil
 	}
 	if !r.Enabled {
-		res := action.Fail(req, errcode.FeatureDisabled, "tool.disabled", s.msg(req, "tool.disabled", "tool", r.ID), map[string]any{"tool": r.ID, "reason": r.Reason})
+		name := s.toolName(req.Locale, r.ID)
+		res := action.Fail(req, errcode.FeatureDisabled, "tool.disabled", s.msg(req, "tool.disabled", "tool", name), map[string]any{"tool": name, "tool_id": r.ID, "reason": r.Reason})
 		return req, &res
 	}
 	if inv := req.Invoker; inv != nil && (inv.Via == viaChat || inv.Via == viaTask || inv.Via == "command") && s.Paused(inv.GuildID, inv.ChannelID) {
@@ -145,7 +147,8 @@ func (s *Service) gateTool(req action.Request) (action.Request, *action.Result) 
 		return req, &res
 	}
 	if ok, key := s.toolAllowedHere(r, req.Invoker); !ok {
-		res := action.Fail(req, errcode.FeatureDisabled, key, s.msg(req, key, "tool", r.ID), map[string]any{"tool": r.ID})
+		name := s.toolName(req.Locale, r.ID)
+		res := action.Fail(req, errcode.FeatureDisabled, key, s.msg(req, key, "tool", name), map[string]any{"tool": name, "tool_id": r.ID})
 		return req, &res
 	}
 	if len(r.Defaults) > 0 {
@@ -180,7 +183,12 @@ func (s *Service) gateTool(req action.Request) (action.Request, *action.Result) 
 // toolInputChecks are the tools that check what they were asked before their limits are counted (gateTool).
 // A check returns the failure to give, or nil.
 var toolInputChecks = map[string]func(*Service, action.Request) *action.Result{
-	"finance.fx": (*Service).checkFXInput,
+	"finance.fx":      (*Service).checkFXInput,
+	"search.web":      (*Service).checkWords,
+	"places.search":   (*Service).checkWords,
+	"finance.quote":   (*Service).checkWords,
+	"images.generate": (*Service).checkWords,
+	"polls.create":    (*Service).checkWords,
 }
 
 // ---------------------------------------------------------------------------
@@ -189,9 +197,11 @@ var toolInputChecks = map[string]func(*Service, action.Request) *action.Result{
 
 func (s *Service) runHTTPTool(ctx context.Context, req action.Request, r tools.Resolved) action.Result {
 	h := r.HTTP
-	in := inputMap(req)
+	in, name := inputMap(req), s.toolName(req.Locale, r.ID)
 	if missing := missingInputs(in, r.Required); len(missing) > 0 {
-		return action.Fail(req, errcode.InvalidInput, "tool.missing_params", s.msg(req, "tool.missing_params", "tool", r.ID, "params", strings.Join(missing, ", ")), map[string]any{"missing": missing})
+		said := strings.Join(s.paramWords(r.ID, missing), ", ")
+		return action.Fail(req, errcode.InvalidInput, "tool.missing_params", s.msg(req, "tool.missing_params", "tool", name, "params", said),
+			map[string]any{"tool": name, "params": said, "missing": missing})
 	}
 	if err := tools.DirectSecret(r.ID, h); err != nil {
 		// a configuration an earlier release accepted: it still runs, and the operator is told (the message
@@ -203,7 +213,7 @@ func (s *Service) runHTTPTool(ctx context.Context, req action.Request, r tools.R
 		cred, err := s.credential(h.CredentialRef)
 		if err != nil || !cred.Present() {
 			return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "tool": r.ID,
-				"message": s.msg(req, "provider.unconfigured", "provider", r.ID)})
+				"message": s.msg(req, "provider.unconfigured", "provider", name)})
 		}
 		secret = cred.Value()
 	}
@@ -224,7 +234,7 @@ func (s *Service) runHTTPTool(ctx context.Context, req action.Request, r tools.R
 	if secret != "" && !scrub.active() {
 		// a key the response cannot be cleaned of could come back to the chat or the console: not sent
 		s.Log.WarnContext(ctx, "tool credential is too short to scrub from responses; the call was not made", "tool", r.ID, "min_chars", minScrubbedSecret)
-		return action.Fail(req, errcode.ConfigInvalid, "tool.key_too_short", s.msg(req, "tool.key_too_short", "tool", r.ID), map[string]any{"tool": r.ID})
+		return action.Fail(req, errcode.ConfigInvalid, "tool.key_too_short", s.msg(req, "tool.key_too_short", "tool", name), map[string]any{"tool": name, "tool_id": r.ID})
 	}
 	client := providers.NewClient(timeout, s.Log)
 	client.MaxBody = 2 << 20
@@ -235,11 +245,11 @@ func (s *Service) runHTTPTool(ctx context.Context, req action.Request, r tools.R
 		// request's URL (either can repeat the key back); the scrubbed text goes to the log
 		var pe *providers.Error
 		retry := !(errors.As(err, &pe) && !pe.Retryable())
-		args := map[string]any{"tool": r.ID, "host": host}
+		args := map[string]any{"tool": name, "tool_id": r.ID, "host": host}
 		if pe != nil {
 			args["kind"], args["status"] = pe.Kind, pe.Status
 		}
-		res := s.failErr(req, errcode.ProviderUnavailable, "tool.http_failed", errors.New(scrub.text(err.Error())), args, "tool", r.ID)
+		res := s.failErr(req, errcode.ProviderUnavailable, "tool.http_failed", errors.New(scrub.text(err.Error())), args, "tool", name)
 		res.Error.Retryable = retry
 		return res
 	}

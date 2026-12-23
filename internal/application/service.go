@@ -662,7 +662,7 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 
 // notSetUp answers whatever needs the database before the first setup has made one.
 func (s *Service) notSetUp(req action.Request) action.Result {
-	return action.Fail(req, errcode.NotSetup, "setup.needed", s.setupNeeded(req.Locale), nil)
+	return action.Fail(req, errcode.NotSetup, "setup.needed", s.setupNeeded(req.Locale), map[string]any{"command": launcher.CommandFor(s.DataRoot, "open")})
 }
 
 func (s *Service) setupNeeded(locale string) string {
@@ -681,7 +681,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 				return s.notSetUp(req)
 			}
 			if s.practice {
-				return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: HTTP tools call real servers", map[string]any{"action": req.Action})
+				return action.Fail(req, errcode.InvalidInput, "practice.blocked", s.msg(req, "practice.blocked"), map[string]any{"action": req.Action})
 			}
 			req, refused := s.gateTool(req)
 			if refused != nil {
@@ -700,7 +700,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		})
 	}
 	if s.practice && practiceBlocked[req.Action] {
-		return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: this changes the real installation", map[string]any{"action": req.Action})
+		return action.Fail(req, errcode.InvalidInput, "practice.blocked", s.msg(req, "practice.blocked"), map[string]any{"action": req.Action})
 	}
 	// the service must be stoppable and restartable before setup has created the database
 	if s.Store == nil {

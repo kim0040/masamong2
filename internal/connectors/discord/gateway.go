@@ -461,9 +461,12 @@ func (g *Gateway) commandToolEnabled(action string) bool {
 // renderInvoked renders a result for the person who ran the command. Only someone who may administer
 // the bot (an operator, or a server manager where managers may) also sees the error code.
 func (g *Gateway) renderInvoked(res action.Result, cmd Command, ictx InvokeContext) Rendered {
-	r := g.renderCommand(res, cmd, ictx.Locale, ictx.Manager)
+	if res.OK && res.Action == "help.version" {
+		return g.renderHelp(ictx)
+	}
+	r := renderFor(g.catalog(), res, cmd, ictx.Locale, g.svc != nil && g.svc.IsOperator(ictx.UserID))
 	if !res.OK && res.Error != nil && res.Error.Code != "" && r.Embed != nil && g.mayAdmin(ictx) {
-		r.Embed.Footer = &discordgo.MessageEmbedFooter{Text: res.Error.Code}
+		r.Embed.Footer = &discordgo.MessageEmbedFooter{Text: failureNote(res.Error)}
 	}
 	return r
 }
@@ -476,10 +479,9 @@ func (g *Gateway) mayAdmin(ictx InvokeContext) bool {
 	return g.svc.IsOperator(ictx.UserID) || ictx.Manager && ictx.GuildID != "" && g.svc.Doc().Access.GuildAdminsAllowed()
 }
 
-func (g *Gateway) renderCommand(res action.Result, cmd Command, locale string, manager bool) Rendered {
-	if !res.OK || res.Action != "help.version" {
-		return Render(g.catalog(), res, cmd, locale)
-	}
+// renderHelp is the list of what the person who asked can run, where they asked.
+func (g *Gateway) renderHelp(ictx InvokeContext) Rendered {
+	locale, manager := ictx.Locale, ictx.Manager
 	var slash, prefixes []string
 	var registeredCommands []*discordgo.ApplicationCommand
 	if g.cfg.RegisterCommands { // slash commands exist only when the bot registers them
@@ -989,7 +991,7 @@ func (g *Gateway) handleCommand(s *discordgo.Session, i *discordgo.InteractionCr
 		req := requestFor(cmd, opts, ictx, "dc:"+i.ID)
 		mark := g.svc.SettledMark() // before the command reads anything: its result may go on into a chat turn
 		res := g.svc.Execute(ctx, req)
-		if application.IsFXInputError(res) && !ictx.Private {
+		if application.IsInputError(res) && !ictx.Private {
 			g.answerPrivately(base, s, i, res, cmd, ictx)
 			return
 		}

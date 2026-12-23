@@ -47,9 +47,9 @@ func (s *Service) providerResult(req action.Request, provider string, err error)
 	}
 	switch {
 	case errors.Is(err, providers.ErrNoCredential):
-		return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", provider), args)
+		return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, provider)), args)
 	case errors.Is(err, errQuota):
-		return action.Fail(req, errcode.BudgetExceeded, "provider.quota", s.msg(req, "provider.quota", "provider", provider), args)
+		return action.Fail(req, errcode.BudgetExceeded, "provider.quota", s.msg(req, "provider.quota", "provider", providerName(req.Locale, provider)), args)
 	case errors.Is(err, decode.ErrHTMLResponse), errors.Is(err, decode.ErrUnexpected):
 		return action.Fail(req, errcode.ProviderFormat, "generic.error", "provider returned an unexpected format", args)
 	case errors.Is(err, websearch.ErrNotPublic):
@@ -173,14 +173,15 @@ func (s *Service) weatherFor(ctx context.Context, req action.Request) action.Res
 	kmaReady := s.Registry().KMA != nil && s.Registry().KMA.Configured()
 	if gridErr != nil && (source == "kma" || s.Registry().OpenMeteo == nil) {
 		// only KMA could answer, and it does not know this name
-		return action.Fail(req, errcode.InvalidInput, "weather.place_unknown", s.msg(req, "weather.place_unknown", "region", clip(region, 80)), map[string]any{"known_regions": kma.Regions()})
+		return action.Fail(req, errcode.InvalidInput, "weather.place_unknown", s.msg(req, "weather.place_unknown", "region", clip(region, 80)),
+			map[string]any{"region": clip(region, 80), "known_regions": kma.Regions()})
 	}
 	if source == "kma" || (source == "auto" && gridErr == nil && day == 0 && kmaReady) {
 		if !kmaReady {
 			if s.Registry().OpenMeteo == nil || source == "kma" {
 				return action.OK(req, map[string]any{
 					"region": g.Name, "status": "unconfigured", "live": false, "source": "none",
-					"message": s.msg(req, "provider.unconfigured", "provider", "kma"),
+					"message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "kma")),
 				})
 			}
 		} else if source == "kma" || s.Registry().OpenMeteo == nil {
@@ -192,7 +193,7 @@ func (s *Service) weatherFor(ctx context.Context, req action.Request) action.Res
 	}
 	if s.Registry().OpenMeteo == nil {
 		return action.OK(req, map[string]any{"region": region, "status": "unconfigured", "live": false, "source": "none",
-			"message": s.msg(req, "provider.unconfigured", "provider", "open_meteo")})
+			"message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "open_meteo"))})
 	}
 	if gridErr == nil {
 		return s.weatherGlobal(ctx, req, region, &g, day)
@@ -375,7 +376,7 @@ func (s *Service) disasters(ctx context.Context, req action.Request) action.Resu
 		case "none":
 			return action.OK(req, map[string]any{"status": "none", "live": false, "source": "fixture", "events": []any{}, "note": "no_active_alert_not_safety_claim"})
 		}
-		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "source": "none", "message": s.msg(req, "provider.unconfigured", "provider", "kma")})
+		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "source": "none", "message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "kma"))})
 	}
 	out := map[string]any{"live": true, "source": "kma"}
 	status := "none"
@@ -460,7 +461,7 @@ func (s *Service) finance(ctx context.Context, req action.Request) action.Result
 		if res, ok := s.quoteBySearch(ctx, req, symbol, "no_quote_provider"); ok {
 			return res
 		}
-		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "symbol": symbol, "message": s.msg(req, "provider.unconfigured", "provider", "finnhub")})
+		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "symbol": symbol, "message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "finnhub"))})
 	}
 	if err := s.Registry().reserve(s.Registry().finnhubID); err != nil {
 		return s.providerFail(req, s.Registry().finnhubID, err)
@@ -478,7 +479,7 @@ func (s *Service) finance(ctx context.Context, req action.Request) action.Result
 		}
 	}
 	if errors.Is(err, finnhub.ErrUnknownSymbol) {
-		return action.Fail(req, errcode.InvalidInput, "generic.error", "unknown symbol "+symbol, map[string]any{"symbol": symbol})
+		return s.refuse(req, errcode.InvalidInput, "finance.unknown_symbol", "symbol", symbol)
 	}
 	if err != nil {
 		return s.providerFail(req, s.Registry().finnhubID, err)
@@ -556,7 +557,7 @@ func (s *Service) placesSearch(ctx context.Context, req action.Request) action.R
 	}
 	r := s.Registry()
 	if r.Places == nil || !r.Places.Configured() {
-		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "query": query, "message": s.msg(req, "provider.unconfigured", "provider", "Kakao")})
+		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "query": query, "message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "kakao"))})
 	}
 	if err := r.reserve(r.placesID); err != nil {
 		return s.providerFail(req, r.placesID, err)
@@ -1094,7 +1095,7 @@ func (s *Service) search(ctx context.Context, req action.Request) action.Result 
 	order := s.searchOrder()
 	if want := strVal(in, "provider", ""); want != "" {
 		if !slices.Contains(order, want) {
-			return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", want), map[string]any{"provider": want, "usable": order})
+			return action.Fail(req, errcode.ProviderUnconfigured, "provider.unconfigured", s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, want)), map[string]any{"provider": want, "usable": order})
 		}
 		order = []string{want}
 	}
@@ -1211,7 +1212,7 @@ func (s *Service) webRead(ctx context.Context, req action.Request) action.Result
 		}
 	}
 	if reg.Reader == nil {
-		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "url": target, "message": s.msg(req, "provider.unconfigured", "provider", "jina")})
+		return action.OK(req, map[string]any{"status": "unconfigured", "live": false, "url": target, "message": s.msg(req, "provider.unconfigured", "provider", providerName(req.Locale, "jina"))})
 	}
 	if err := reg.reserve(reg.readerID); err != nil {
 		return s.providerFail(req, reg.readerID, err)

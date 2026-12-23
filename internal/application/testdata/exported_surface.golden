@@ -188,7 +188,7 @@ type ImagePoster interface
 const ImageUploadLimit untyped int = 10485760
 var ImplicitKinds []string
 func InstallDir() (string, error)
-func IsFXInputError(res masamong/internal/action.Result) bool
+func IsInputError(res masamong/internal/action.Result) bool
 type Lifecycle string
 func MaintenanceAnswer(dataRoot string, req masamong/internal/action.Request, stopped bool) masamong/internal/action.Result
 func MaintenanceCase(dataRoot string) (string, []string)

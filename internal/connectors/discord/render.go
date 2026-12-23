@@ -49,33 +49,22 @@ type Rendered struct {
 // live; fixture or unconfigured outputs are never dressed up as real observations.
 // locale picks the catalog language (discord.render.* keys); unknown locales fall back to English.
 func Render(cat *i18n.Catalog, res action.Result, cmd Command, locale string) Rendered {
-	t := func(key string, args ...any) string { return cat.T(locale, "discord.render."+key, args...) }
+	return renderFor(cat, res, cmd, locale, false)
+}
+
+// renderFor is Render for a member, or for an operator, who also reads what has to be set up.
+func renderFor(cat *i18n.Catalog, res action.Result, cmd Command, locale string, operator bool) Rendered {
 	if !res.OK {
-		e := &discordgo.MessageEmbed{Color: colorError, Title: t("failed_title", "command", LocalName(cat, cmd, locale))}
-		msg := cat.T(locale, "generic.error")
-		if res.Error != nil {
-			if cat.Has(res.Error.MessageKey) {
-				args, dropped := errorMessageArgs(res.Error.Args)
-				// a sentence whose subject was withheld ("no such pair {pair}") would read as broken
-				// text: the generic line says less but is true
-				if !needsAny(cat, locale, res.Error.MessageKey, dropped) {
-					msg = cat.T(locale, res.Error.MessageKey, args...)
-				}
-			}
-			if res.Error.Retryable {
-				msg += "\n" + t("retry")
-			}
-		}
-		e.Description = truncate(msg, 1000)
-		return Rendered{Embed: e, Ephemeral: true}
+		return renderFailure(cat, res, cmd, locale, operator)
 	}
+	t := func(key string, args ...any) string { return cat.T(locale, "discord.render."+key, args...) }
 	out := res.Output
 	if c, ok := out["card"].(action.Card); ok {
 		return renderCard(c, cmd.Ephemeral)
 	}
 	status, _ := out["status"].(string)
 	live, _ := out["live"].(bool)
-	in := renderInput{out: out, status: status, live: live, cmd: cmd, locale: locale, cat: cat, t: t}
+	in := renderInput{out: out, status: status, live: live, cmd: cmd, locale: locale, cat: cat, t: t, operator: operator}
 	e := &discordgo.MessageEmbed{Color: colorOK}
 	switch res.Action {
 	case "weather.query":
@@ -107,10 +96,8 @@ func Render(cat *i18n.Catalog, res action.Result, cmd Command, locale string) Re
 	case "help.version":
 		return RenderHelp(cat, locale, nil, nil)
 	default:
-		e.Title = res.Action
-		e.Description = truncate(fmt.Sprint(out), 1000)
+		return renderTool(in, e)
 	}
-	return Rendered{Embed: e, Ephemeral: cmd.Ephemeral}
 }
 
 // renderInput is what every result renderer reads: the Action's output and the command it answers.
@@ -122,11 +109,23 @@ type renderInput struct {
 	locale string
 	cat    *i18n.Catalog                        // the catalog t and the other texts read
 	t      func(key string, args ...any) string // a discord.render.* text in locale
+
+	operator bool // the reader can change the bot's settings
 }
 
 // embedOnly is a result shown as its embed alone, private when the command is.
 func (in renderInput) embedOnly(e *discordgo.MessageEmbed) Rendered {
 	return Rendered{Embed: e, Ephemeral: in.cmd.Ephemeral}
+}
+
+// notReady is the card of something that is not set up: an operator reads what is missing, everybody else that it is
+// not ready.
+func (in renderInput) notReady(e *discordgo.MessageEmbed) Rendered {
+	e.Color, e.Description = colorWarn, in.cat.T(in.locale, "tool.not_ready")
+	if in.operator {
+		e.Description = in.t("setup_needed", "command", LocalName(in.cat, in.cmd, in.locale))
+	}
+	return in.embedOnly(e)
 }
 
 // errorMessageArgs picks the values of an error that a member may be shown. It keeps ordinary values

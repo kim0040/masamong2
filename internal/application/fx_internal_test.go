@@ -122,7 +122,7 @@ func TestFXInputErrorIsNotUnanswered(t *testing.T) {
 	for _, in := range []string{"U$D", "BTN"} {
 		raw, _ := json.Marshal(map[string]any{"base": in})
 		res := s.Execute(context.Background(), action.Request{Action: "finance.fx", Locale: "ko", Input: raw})
-		if res.OK || !IsFXInputError(res) || Unanswered(res) {
+		if res.OK || !IsInputError(res) || Unanswered(res) {
 			t.Errorf("%s: want a terminal input error, got %+v unanswered=%v", in, res, Unanswered(res))
 		}
 	}
@@ -230,7 +230,7 @@ func TestFXHomeRequest(t *testing.T) {
 	for _, bad := range []string{`{"home":"KRW","currency":""}`, `{"home":"KRW","currency":"   "}`, `{"home":"KRW","currency":"U$D"}`, `{"home":"KRW","amount":"x"}`} {
 		before := calls.Load()
 		res = s.Execute(context.Background(), action.Request{Action: "finance.fx", Locale: "ko", Input: []byte(bad)})
-		if !IsFXInputError(res) || calls.Load() != before {
+		if !IsInputError(res) || calls.Load() != before {
 			t.Errorf("%s: %+v calls %d", bad, res, calls.Load()-before)
 		}
 	}
@@ -311,7 +311,7 @@ func TestFXRawInputKeepsItsOldMeaning(t *testing.T) {
 	// a command's own blank option is not the default
 	before := calls.Load()
 	res := s.Execute(context.Background(), action.Request{Action: "finance.fx", Locale: "ko", Input: []byte(`{"home":"","currency":"  "}`)})
-	if !IsFXInputError(res) || calls.Load() != before {
+	if !IsInputError(res) || calls.Load() != before {
 		t.Errorf("blank command option: %+v", res)
 	}
 }

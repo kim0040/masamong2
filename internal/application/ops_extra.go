@@ -158,7 +158,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		}
 		doc, err := config.ValidateCandidate([]byte(yaml))
 		if err != nil {
-			return s.failErr(req, errcode.ConfigInvalid, "config.invalid", err, nil, "reason", err.Error())
+			return s.failErr(req, errcode.ConfigInvalid, "config.invalid", err, map[string]any{"reason": err.Error()}, "reason", err.Error())
 		}
 		// keep what must follow this machine, not the snapshot: instance identity and console address
 		doc.Instance.ID, doc.Instance.DataDir, doc.Admin = s.Doc().Instance.ID, s.Doc().Instance.DataDir, s.Doc().Admin

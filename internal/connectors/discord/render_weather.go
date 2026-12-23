@@ -18,7 +18,7 @@ func renderWeather(in renderInput, e *discordgo.MessageEmbed) Rendered {
 	e.Title = t("weather.title", "region", region)
 	switch status {
 	case "unconfigured":
-		e.Color, e.Description = colorWarn, t("weather.unconfigured")
+		return in.notReady(e)
 	case "empty":
 		e.Color, e.Description = colorWarn, t("weather.empty")
 	default:
@@ -87,7 +87,7 @@ func renderDisasters(in renderInput, e *discordgo.MessageEmbed) Rendered {
 	e.Title = t("alerts.title")
 	switch status {
 	case "unconfigured":
-		e.Color, e.Description = colorWarn, t("alerts.unconfigured")
+		return in.notReady(e)
 	case "unconfirmed":
 		e.Color, e.Description = colorWarn, t("alerts.unconfirmed")
 	case "none":

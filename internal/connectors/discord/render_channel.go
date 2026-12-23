@@ -98,8 +98,7 @@ func renderImage(in renderInput, e *discordgo.MessageEmbed) Rendered {
 	out, status, t := in.out, in.status, in.t
 	e.Title = t("image.title")
 	if status == "not_implemented" || status == "unconfigured" {
-		e.Color, e.Description = colorWarn, t("image.unconfigured")
-		return in.embedOnly(e)
+		return in.notReady(e)
 	}
 	e.Description = truncate(fmt.Sprint(out["url"]), 1000)
 	return in.embedOnly(e)

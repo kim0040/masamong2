@@ -14,8 +14,7 @@ func renderSearch(in renderInput, e *discordgo.MessageEmbed) Rendered {
 	out, status, cmd, t := in.out, in.status, in.cmd, in.t
 	e.Title = t("search.title", "query", fmt.Sprint(out["query"]))
 	if status == "unconfigured" {
-		e.Color, e.Description = colorWarn, t("search.unconfigured")
-		return in.embedOnly(e)
+		return in.notReady(e)
 	}
 	results, _ := out["results"].([]any)
 	if len(results) == 0 {
@@ -53,8 +52,7 @@ func renderPlaces(in renderInput, e *discordgo.MessageEmbed) Rendered {
 	out, status, cmd, t := in.out, in.status, in.cmd, in.t
 	e.Title = t("places.title", "query", fmt.Sprint(out["query"]))
 	if status == "unconfigured" {
-		e.Color, e.Description = colorWarn, t("places.unconfigured")
-		return in.embedOnly(e)
+		return in.notReady(e)
 	}
 	places, _ := out["places"].([]map[string]any)
 	if places == nil {

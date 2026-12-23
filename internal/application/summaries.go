@@ -167,12 +167,19 @@ func (s *Service) channelSummary(ctx context.Context, req action.Request) action
 	}
 	title := s.msg(req, "summary.title")
 	if len(msgs) < max(1, intVal(in, "min_messages", summaryMinMessages)) {
-		hint := "summary.too_few"
+		hint := s.msg(req, "summary.too_few")
 		if !s.channelPolicy(guildID, channelID).Capture || !s.Doc().Memory.Capture {
-			hint = "summary.not_capturing"
+			switch {
+			case s.forOperator(req):
+				hint = s.msg(req, "summary.not_capturing")
+			case s.adminsTurnOn():
+				hint = s.msg(req, "summary.not_saved") + " " + s.msg(req, "summary.turn_on", "command", s.commandWord(req, "admin"))
+			default:
+				hint = s.msg(req, "summary.not_saved") + " " + s.msg(req, "discord.render.ask_operator")
+			}
 		}
 		return action.WithCard(action.OK(req, map[string]any{"status": "empty", "messages": len(msgs)}),
-			action.Card{Title: title, Text: s.msg(req, hint), Tone: "warn"})
+			action.Card{Title: title, Text: hint, Tone: "warn"})
 	}
 	last := msgs[len(msgs)-1]
 	prev, havePrev := s.loadChannelSummary(guildID, channelID)

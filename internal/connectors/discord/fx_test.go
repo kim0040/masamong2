@@ -256,7 +256,7 @@ func TestFXMissingRateIsAnInputError(t *testing.T) {
 	adapter.OpenBase, adapter.KeyedBase = server.URL, server.URL
 	cmd, _ := ByName(shippedCatalog(), "fx")
 	res := svc.Execute(context.Background(), requestFor(cmd, map[string]string{"currency": "BTN", "base": "KRW"}, InvokeContext{Locale: "ko", UserID: "tester"}, ""))
-	if !application.IsFXInputError(res) || res.Error.MessageKey != "fx.unsupported_currency" {
+	if !application.IsInputError(res) || res.Error.MessageKey != "fx.unsupported_currency" {
 		t.Fatalf("got %+v", res)
 	}
 }

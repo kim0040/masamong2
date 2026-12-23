@@ -602,7 +602,7 @@ func (s *Service) restartPending() bool {
 
 func (s *Service) runtimeRestart(req action.Request) action.Result {
 	if s.practice {
-		return action.Fail(req, errcode.InvalidInput, "generic.error", "not available in practice mode", nil)
+		return s.refuse(req, errcode.InvalidInput, "practice.blocked")
 	}
 	if !s.Daemon {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "the service does not run in this process: use `masamong stop` or `masamong restart`", nil)

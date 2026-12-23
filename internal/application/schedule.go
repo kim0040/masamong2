@@ -485,7 +485,7 @@ func (s *Service) runtimeHistory(req action.Request) action.Result {
 // autostartAction reads or changes starting at login for this data folder (current OS user only).
 func (s *Service) autostartAction(req action.Request) action.Result {
 	if s.practice {
-		return action.Fail(req, errcode.InvalidInput, "generic.error", "not available in practice mode", nil)
+		return s.refuse(req, errcode.InvalidInput, "practice.blocked")
 	}
 	if req.Action == "runtime.autostart.set" {
 		in := inputMap(req)
