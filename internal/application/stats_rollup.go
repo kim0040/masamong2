@@ -12,6 +12,7 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/config"
+	"masamong/internal/errclass"
 	"masamong/internal/errcode"
 	"masamong/internal/storage"
 )
@@ -500,24 +501,25 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 			})
 	case statsGroupLLM:
 		err = statsScan(ctx, db, `SELECT role, model, provider, call_count, prompt_tokens, completion_tokens, cached_tokens, latency_ms,
-			cost_usd, class, fallback, finish_reason, job_id FROM llm_calls WHERE created_at>=? AND created_at<?`, span,
+			cost_usd, class, fallback, finish_reason, job_id, reasoning_tokens FROM llm_calls WHERE created_at>=? AND created_at<?`, span,
 			func(r *sql.Rows) error {
 				var role, model, provider, class, finish, job string
-				var calls, prompt, completion, cached, latency, fallback int64
+				var calls, prompt, completion, cached, latency, fallback, thinking int64
 				var cost float64
-				if err := r.Scan(&role, &model, &provider, &calls, &prompt, &completion, &cached, &latency, &cost, &class, &fallback, &finish, &job); err != nil {
+				if err := r.Scan(&role, &model, &provider, &calls, &prompt, &completion, &cached, &latency, &cost, &class, &fallback, &finish, &job, &thinking); err != nil {
 					return err
 				}
 				calls = max(calls, 1)
-				failed := class != "" && class != "none"
+				canceled := class == string(errclass.Canceled) // the bot gave the call up (a hedge that lost, a prefetch not needed): no failure
+				failed := class != "" && class != "none" && !canceled
 				vals := map[string]float64{"prompt_tokens": float64(prompt), "completion_tokens": float64(completion),
 					"cached_tokens": float64(cached), "cost_usd": cost, "errors": statsB(failed), "fallback": statsB(fallback != 0),
-					"job_rows": statsB(job != "")}
+					"job_rows": statsB(job != ""), "canceled": statsB(canceled), "reasoning_tokens": float64(thinking)}
 				if prompt+completion > 0 && cost == 0 {
 					vals["zero_cost"] = float64(calls)
 				}
 				var hist []int64
-				if calls == 1 { // a job aggregate's latency is the sum of its calls (M3)
+				if calls == 1 && !canceled { // a job aggregate's latency is the sum of its calls (M3); a given-up call's is when it was given up
 					hist = statsHistAdd(nil, latency)
 				}
 				add("llm.calls", map[string]string{"role": role, "model": model, "provider": statsProviderFamily(doc, provider)}, calls, vals, hist)

@@ -225,6 +225,7 @@ type Service struct {
 	logs        *logRing                      // the console's live log (logring.go), its own allocation so a captured logger keeps only the ring
 	mem         memoryState                   // the memory engine of the live configuration (memory_engine.go)
 	resync      resyncQueue                   // rooms to resync after edits and deletions (revisions.go)
+	taskAnswers sync.Map                      // answers of scheduled tasks whose post was refused: reminder id → heldAnswer (reminders_task.go)
 	runs        runFlags                      // "one at a time" marks of background passes (run_flags.go)
 	drains      batchDrainSet                 // the rooms' background batch drains (memory_blocks.go)
 	adminReady  adminMigration                // whether the admin tables are in the store (admin.go)

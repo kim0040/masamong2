@@ -180,9 +180,6 @@ func TestImageSceneRecheckedAfterTheBrief(t *testing.T) {
 func TestImageSceneNeverLoadsTheIndex(t *testing.T) {
 	t.Parallel()
 	svc, host, eng, _, _ := sceneSvcWith(t, false, false)
-	if eng.Index() != nil {
-		t.Skip("the fixture's index is already loaded")
-	}
 	if r := drawIn(svc, "g", "u1", map[string]any{"prompt": "our picnic day"}); !r.OK {
 		t.Fatalf("draw: %+v", r)
 	}

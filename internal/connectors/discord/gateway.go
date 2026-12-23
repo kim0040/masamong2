@@ -2180,7 +2180,12 @@ func (g *Gateway) sendChatNotice(ctx context.Context, s *discordgo.Session, m *d
 }
 
 func (g *Gateway) sendChatNoticeWith(ctx context.Context, m *discordgo.MessageCreate, key string, addressed bool, send func(context.Context, *discordgo.MessageSend) error) {
-	if key == "" || !addressed || ctx.Err() != nil || m == nil || m.Author == nil || !g.claimNotice(m.Author.ID, m.ChannelID) {
+	if key == "" || !addressed || ctx.Err() != nil || m == nil || m.Author == nil {
+		return
+	}
+	if !g.claimNotice(m.Author.ID, m.ChannelID) {
+		// the person sees nothing this time: the log says so, or the operator could not explain the silence
+		g.log.Info("discord: notice held back, one was sent here a moment ago", "notice", key)
 		return
 	}
 	msg := &discordgo.MessageSend{Content: g.catalog().T(g.noticeLocale(m), key), Reference: m.Reference(), AllowedMentions: noMentions}

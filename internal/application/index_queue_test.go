@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"masamong/internal/application"
+	"masamong/internal/clock"
 	"masamong/internal/config"
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/retrieval"
@@ -99,6 +100,7 @@ func TestMemoryPassMessageVectorWidthRepairQueuesQuietRoom(t *testing.T) {
 		t.Fatalf("quiet room must stay queued until convergence: widths=%d/%d err=%v", lo, hi, err)
 	}
 	f.expensive.Store(false)
+	svc.Clock = clock.Fixed{T: time.Now().Add(25 * time.Hour)} // the expensive pass used up its day (index_guard.go)
 	eng.Settings.EmbedBatch = 64
 	for pass := 0; pass < 3 && len(eng.QueuedRooms()) > 0; pass++ {
 		svc.MemoryPassForTest(ctx)

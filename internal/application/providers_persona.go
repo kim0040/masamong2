@@ -1079,7 +1079,7 @@ func (s *Service) proveModelKey(ctx context.Context, snap *configSnapshot, id st
 					return aerr
 				}
 				s.noteLLMCall(ctx, llmCall{Role: "key_proof", Model: m.Model, Provider: id, FinishReason: res.FinishReason,
-					PromptTokens: res.PromptTokens, CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens,
+					PromptTokens: res.PromptTokens, CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream,
 					Latency: res.Elapsed, CostUSD: cost, Class: errclass.Of(err)})
 			}
 			if err != nil {

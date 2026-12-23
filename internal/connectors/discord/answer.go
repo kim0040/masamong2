@@ -30,7 +30,7 @@ type answerTurn struct {
 	still    *interim
 	turnDone chan struct{}
 	// replied: something of the answer reached the channel (a part of the text or a post of a tool).
-	// unsent: there was an answer to post and none of it did.
+	// unsent: nothing did, because the post failed or because the model wrote nothing.
 	delivered, replied, unsent bool
 }
 
@@ -96,7 +96,10 @@ func (t *answerTurn) deliver(deliverCtx context.Context, res chat.Result) string
 	if strings.TrimSpace(res.Answer) == "" {
 		g.log.Warn("discord: chat turn produced no reply text", "tools", len(res.Tools))
 		t.delivered = true // nothing to say is not a cut-off reply
-		t.replied = true   // nor an answer that did not come: there was none to send
+		// a post of a tool, or a picture still being drawn, is an answer; without one the person who called
+		// would get nothing at all, so report sends the short failure line
+		t.replied = posted || chat.PictureComing(res.Tools)
+		t.unsent = !t.replied
 		return ""
 	}
 	shape := g.svc.ChannelPolicyFor(m.GuildID, m.ChannelID).Conversation.ReplyShape
@@ -153,9 +156,9 @@ func (t *answerTurn) report(ctx, base context.Context, err error) {
 		g.log.Warn("discord: reply skipped: monthly model budget reached")
 		g.sendChatNotice(ctx, s, m, chatNoticeKey(err), t.addressed.Load())
 	case err == nil && t.unsent && !t.replied:
-		// the answer was made and none of it reached the channel (the first send failed, or the turn's time
-		// ran out before it): the person called the bot and got nothing, so the same short line as for a turn
-		// that failed, on a context that does not carry the turn's own (possibly expired) deadline
+		// nothing reached the channel (the first send failed, the turn's time ran out before it, or the model
+		// wrote no text): the person called the bot and got nothing, so the same short line as for a turn that
+		// failed, on a context that does not carry the turn's own (possibly expired) deadline
 		g.log.Warn("discord: chat answer not delivered")
 		if key := chatFailureKey(errNothingDelivered, t.replied); key != "" && base.Err() == nil && !g.stopping.Load() {
 			nctx, ncancel := g.finalContext(base)

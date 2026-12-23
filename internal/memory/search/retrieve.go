@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"masamong/internal/errclass"
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/leaves"
 	"masamong/internal/memory/lexical"
@@ -663,6 +664,9 @@ func errorKind(err error) string {
 	var k interface{ Kind() string }
 	if errors.As(err, &k) {
 		return k.Kind()
+	}
+	if errclass.Of(err) == errclass.Timeout {
+		return "timeout"
 	}
 	return "rerank_error"
 }

@@ -199,7 +199,8 @@ add("memstate", {"search": ("기억 검색함", "memory searched"), "skip": ("�
                  "blocked_disabled": ("이 방은 기억 꺼짐", "memory off here"), "unparsed": ("의도 파악 결과 해석 실패", "plan not parsed"), "unknown": ("알 수 없음", "unknown"),
                  "not_attempted": ("기억 검색 안 함", "memory search not run"), "candidates": ("검색 후보 있음", "candidate memories found"),
                  "empty_in_allowed_scope": ("검색 범위에 기억 없음", "no memories in scope"),
-                 "insufficient_authorized_candidates": ("기준 점수를 넘은 후보 없음", "no candidates met the score threshold")})
+                 "insufficient_authorized_candidates": ("기준 점수를 넘은 후보 없음", "no candidates met the score threshold"),
+                 "memory_unavailable": ("기억 정리 중", "memory is being updated")})
 
 add("login", {
     
@@ -363,6 +364,10 @@ add("turns", {
     "empty_body": ("필터를 변경하거나, 대화 테스트을 통해 첫 대화 기록을 만들어 보세요.", "Change the filters, or make a first record with a test chat."),
     "detail": ("대화 상세", "Conversation detail"), "step.message": ("받은 메시지", "Message"), "step.decision": ("판단", "Decision"), "step.tools": ("도구 실행", "Tools"),
     "step.evidence": ("기억 근거 {n}개", "{n} memory snippets"), "step.answer": ("답변", "Answer"), "memory_state": ("기억: {state}", "Memory: {state}"), "ranking": ("순위 방식 {mode}", "ranking {mode}"),
+    "memory_error.timeout": ("기억 검색 서비스가 제때 답하지 않아 기억 없이 답했습니다", "The search service did not answer in time, so the reply was made without memory"),
+    "memory_error.index_not_ready": ("기억이 아직 준비되지 않아(봇이 막 켜졌거나 메시지 수정·삭제를 반영하는 중) 기억 없이 답했습니다", "The memory was not ready (the bot had just started, or an edit or a deletion was being applied), so the reply was made without it"),
+    "memory_error.error": ("기억 검색이 실패해 기억 없이 답했습니다", "The memory search failed, so the reply was made without memory"),
+    "rerank_error": ("재정렬 모델이 답하지 않아 처음 찾은 순서대로 썼습니다", "The rerank model did not answer, so the memories kept their first order"),
     "rerun": ("실험실에서 다시 실행", "Re-run in the lab"), "room_settings": ("방 설정", "Room settings"),
 })
 add("jobs", {
@@ -651,6 +656,8 @@ add("memory", {
     "q_required": ("검색할 내용을 입력하세요.", "Type what to look for."), "rooms_required": ("검색할 대화 자료를 하나 이상 선택하세요.", "Pick at least one source."),
     "start": ("검색을 시작해 보세요", "Start searching"), "start_body": ("인물 이름, 장소, 특정 사건이나 약속 키워드로 검색하면 관련 기억을 효과적으로 찾을 수 있습니다.", "Names, places and events work best."),
     "none": ("'{q}'와(과) 일치하는 기억을 찾지 못했습니다", "No memories match '{q}'"), "none_body": ("다른 키워드로 검색하거나 검색 대상 자료를 추가해 보세요.", "Try other words or more sources."),
+    "updating": ("기억을 다시 정리하고 있습니다", "Memory is being updated"),
+    "updating_body": ("조금 전 이 범위의 메시지가 수정되거나 삭제되었습니다. 잠시 뒤 다시 검색해 주세요.", "A message in this scope was edited or deleted a moment ago. Search again in a few seconds."),
     "found": ("기억 {n}개 발견", "{n} memories"),
 })
 add("stats", {
@@ -698,7 +705,7 @@ add("usage", {
     "budgets": ("예산 설정", "Budgets"), "budgets_desc": ("월간 예산을 초과하면 봇이 자동으로 응답을 중단합니다.", "Over the monthly budget the bot stops answering."),
     "b.monthly": ("월간 예산(달러)", "Monthly budget ($)"), "b.monthly_hint": ("0으로 설정하면 한도 없음", "0 means no limit"), "b.request": ("답변당 예산", "Per reply"), "b.request_hint": ("답변 하나가 이만큼 쓰면 남은 도구와 기억 검색은 건너뜁니다. 답변은 그래도 합니다", "Once a reply has spent this, its remaining tools and memory search are skipped. The reply is still made"),
     "b.turn": ("1회 답변당 기억 검색 예산", "Memory budget per reply"), "b.turn_hint": ("리랭킹 및 임베딩 API 호출 상한", "Cap on rerank and embedding calls"),
-    "b.index": ("1회 인덱싱 최대 예산", "Budget per indexing pass"), "b.index_hint": ("자동 색인 1회 실행 시 사용할 수 있는 최대 금액", "Max spend per automatic indexing pass"),
+    "b.index": ("자동 색인 하루 예산", "Automatic indexing per day"), "b.index_hint": ("새 대화를 자동으로 색인하는 데 24시간 동안 쓸 수 있는 금액이에요. 0이면 한도가 없어요", "What indexing new conversation by itself may cost in 24 hours. 0 means no limit"),
     "err.money": ("금액은 0.00 형식의 숫자로 입력하세요.", "Enter amounts as numbers like 0.00."),
     "tools": ("도구별 한도", "Tool limits"), "tools_desc": ("값을 수정한 후 하단 저장 막대에서 저장하세요.", "Edit a cell and save from the bar below."),
     "today": ("오늘", "Today"), "chat_note": ("여기 한도를 설정하면 봇의 전체 답변 횟수 자체가 제한됩니다.", "A limit here caps the bot's replies."),
@@ -774,7 +781,10 @@ add("turns", {
 # call ledgers, delivery and context choice shown with a turn (all body-free)
 add("turns", {
     "step.calls": ("모델 호출 {n}회", "{n} model calls"), "step.tool_calls": ("도구 호출 기록 {n}건", "{n} tool call records"), "step.delivery": ("Discord 전송", "Discord delivery"),
-    "calls.fallback": ("대체 모델", "stand-in model"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
+    "calls.fallback": ("대체 모델", "stand-in model"), "calls.given_up": ("필요 없어 취소", "not needed, canceled"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
+    "calls.thinking": ("생각에 쓴 토큰 {n}", "thinking tokens {n}"),
+    "calls.thinking_hint": ("모델이 답을 쓰기 전에 생각하는 데 쓴 토큰입니다. 보이지 않지만 시간과 비용이 듭니다. 공급자가 알려 줄 때만 나옵니다.", "Tokens the model spent thinking before it wrote the answer. You do not see them, but they take time and money. Shown only when the provider reports them."),
+    "calls.upstream_hint": ("이 호출을 실제로 처리한 곳", "The host that really served this call"),
     "calls.tokens_hint": ("입력 토큰 / 출력 토큰 / 그중 캐시에서 처리된 입력 토큰", "Input tokens / output tokens / input tokens served from the prompt cache"),
     "tool.params": ("넘긴 값 이름", "Values passed"), "tool.skipped": ("한도에 걸려 건너뜀", "skipped by the turn's limits"), "tool.result": ("결과 {n}자", "result {n} chars"),
     "tool.source.message": ("메시지", "message"), "tool.source.conversation": ("대화", "conversation"), "tool.source.default": ("기본값", "default"),
@@ -942,7 +952,7 @@ add("cfg", {
     "instance.data_dir": ("데이터 디렉터리", "Data folder"), "instance.profile": ("프로필", "Profile"),
     "memory.capture": ("실시간 메시지 수집", "Capture live messages"), "memory.embed": ("자동 색인 생성", "Automatic indexing"), "memory.summaries": ("청크 요약", "Chunk summaries"),
     "memory.extract": ("주장(Claim) 추출 (미구현)", "Claim extraction (not built)"), "memory.naive_timezone": ("카카오톡 메시지 시간대", "Time zone of KakaoTalk times"),
-    "memory.index_budget_usd": ("색인 1회당 예산 (USD)", "Budget per indexing pass"), "memory.turn_budget_usd": ("턴당 기억 검색 예산 (USD)", "Memory budget per reply"),
+    "memory.index_budget_usd": ("자동 색인 하루 예산 (USD)", "Automatic indexing budget per day (USD)"), "memory.turn_budget_usd": ("턴당 기억 검색 예산 (USD)", "Memory budget per reply"),
     "memory.index_interval_min": ("자동 색인 주기(분)", "Auto-index interval (min)"), "memory.chat_tools": ("대화 도구 (레거시)", "Chat tools (legacy)"),
     "memory.index_workers": ("색인 동시 요청 수", "Indexing requests at once"),
     "memory.index_workers.hint": ("색인할 때 임베딩·요약 요청을 한 번에 몇 개까지 보낼지 정합니다. 기본 8, 1~256. 임베딩 서비스가 요청 한도 초과(429)를 자주 알리면 낮추세요.", "How many embedding and summary requests indexing sends at once. Default 8, 1–256. Lower it if the embedding service often says you hit its rate limit (429)."),
@@ -1319,6 +1329,10 @@ add("", {
     "conv.thread_recap.plan": ("계획·결정이 나온 경우만 (기본)", "Only when a plan or decision came out (default)"),
     "conv.thread_recap.always": ("항상", "Always"),
     "conv.thread_recap.off": ("남기지 않음", "Never"),
+    "conv.reply_length": ("답 길이", "Length of replies"),
+    "conv.reply_length.hint": ("'짧게'를 고르면 수다에는 한두 문장, 질문에는 결론부터 세 문장 안팎으로 답하라고 모델에 한 줄 더 알려 줍니다. 자세히 알려 달라고 하면 그때는 길게 답합니다.", "Short adds one line to what the model is told: a sentence or two for small talk, the conclusion and about three sentences for a question. When someone asks for detail the reply may still be long."),
+    "conv.reply_length.persona": ("페르소나에 맡김 (기본)", "Up to the persona (default)"),
+    "conv.reply_length.short": ("짧게", "Short"),
     "conv.reply_shape": ("답 보내는 모양", "How replies are sent"),
     "conv.reply_shape.hint": ("말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보내고, 긴 답은 한 번에 다 보냅니다. \"더 보기\" 버튼은 '길면 \"더 보기\" 버튼만'을 고른 방에서만 붙습니다.", "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing; a longer reply goes out whole. The \"more\" button appears only in rooms set to 'Only a \"more\" button when long'."),
     "conv.reply_shape.bubbles": ("짧은 말풍선으로 나눠서 (기본)", "Short bubbles (default)"),
@@ -1645,7 +1659,7 @@ add("blocks", {
     "stop.store_error": ("저장소 쓰기 오류로 중단되었습니다. 스토리지 상태를 점검하면 다음 주기에서 이어서 처리됩니다.", "Could not write to storage. Once storage is reachable, the next pass continues."),
     "set.prepare": ("블록 색인 방식", "How blocks are prepared"),
     "set.prepare_desc": ("모든 기억 블록에 공통 적용됩니다. 설정을 변경하면 다음 색인 작업부터 새 방식이 적용됩니다.", "Applies to every block, from the next preparation on."),
-    "set.budget": ("색인 1회당 기본 예산 (USD)", "Default budget per run (USD)"), "set.budget_hint": ("블록마다 개별 예산을 지정할 수도 있습니다.", "Each block can set its own."),
+    "set.budget": ("색인 예산 (USD)", "Indexing budget (USD)"), "set.budget_hint": ("자동 색인은 24시간 동안 이 금액까지만 써요. 블록을 직접 준비할 때는 한 번의 기본 예산이고, 블록마다 따로 정할 수도 있어요.", "Automatic indexing spends at most this in 24 hours. For a block you prepare yourself it is the default for one run, and each block can set its own."),
     "set.live": ("Discord 실시간 대화 수집", "Live Discord messages"),
     "set.live_desc": ("수집이 활성화된 채널의 새 메시지를 저장하고, 설정된 주기에 맞춰 검색 색인에 자동 반영합니다.", "Stores new messages from channels with collection on and adds them to search periodically."),
     "set.search": ("답변 생성 시 기억 검색 방식", "Searching when replying"),
@@ -2052,6 +2066,13 @@ add("rooms", {"practice": ("연습 채널", "Practice channel")})
 add("tour", {"show": ("이 화면 안내", "Tour this page")})
 add("attention", {"embed_model_changed": ("임베딩 모델이 바뀌어 기억 검색이 비어 있습니다. 기억 블록을 다시 준비하세요.", "The embedding model changed, so memory search is empty until the blocks are prepared again.")})
 add("attention.fix", {"embed_model_changed": ("기억 블록 준비", "Prepare memory blocks")})
+add("attention", {
+    "memory_history_waits": ("오래된 기억 {n}개가 검색 준비를 기다려요(방 {rooms}개, 비용은 최대 {usd}달러). 저절로 시작하지 않으니 기억 블록에서 직접 준비해 주세요.",
+                             "{n} older memory pieces wait to be prepared for search (rooms: {rooms}, at most ${usd}). This does not start by itself: prepare them under Memory blocks."),
+    "memory_day_budget": ("자동 색인이 하루 예산({budget}달러)을 다 썼어요. 새 대화는 계속 저장되고, 검색 준비는 24시간 안에 이어져요.",
+                          "Automatic indexing has used its budget for the day (${budget}). New messages are still stored, and it goes on within 24 hours."),
+})
+add("attention.fix", {"memory_history_waits": ("기억 블록 준비", "Prepare memory blocks"), "memory_day_budget": ("예산 조정", "Adjust budget")})
 add("attention", {"price_unknown": ("단가를 모르는 모델이 있어 월 예산이 그 비용을 막지 못합니다: {roles}. 연결 화면에서 단가를 넣으세요.", "Some models have no known price, so the monthly budget cannot stop their cost: {roles}. Set a price on the Connections page.")})
 add("attention.fix", {"price_unknown": ("단가 넣기", "Set prices")})
 add("conn", {"price_src.reference": ("참고 단가 (OpenRouter 같은 모델 기준, 실제 청구와 다를 수 있음)", "Reference price (the same model on OpenRouter; the real bill may differ)")})

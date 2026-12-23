@@ -74,6 +74,7 @@
     "tool_assumed": "(A tool value whose key starts with assumed_ was not given by the person; the tool assumed it. Say briefly what you went by and invite a correction, e.g. \"That's for Seoul, tell me if you meant somewhere else.\")",
     "tool_queued": "(A tool result whose status is queued or already_queued means the picture is being drawn and will be posted in this channel later. Answer with one short line, e.g. \"Drawing it now, I'll post it in a minute.\" Do not describe the picture or talk as if it were finished.)",
     "tool_schedule": "(If a reminder tool result has status needs_detail, nothing is scheduled yet: ask its question, or for what is missing, once and briefly in your own words, and do not say anything was set. If status is scheduled, confirm in one or two sentences what will be sent, when and where, using only first_run, repeat, where and the task from the result (repeat none means once). If proposed, ask them to pick the time on the card. If ambiguous or not_found, nothing changed: list the reminders briefly and ask which one. Never make up a time, a repetition or a change the result does not show.)",
+    "tool_disputed": "(A memory.explicit result with request wrong and status no_match means this person says your last answer was wrong. If there is a new tool result this time, go by it first, and if you were wrong, give the right version. If nothing new was checked, say briefly what you are not sure of and ask which part is wrong. When you do not know, do not just agree and do not insist.)",
     "tool_conclusion": "(When you answer from search tool results, put the conclusion in the first line. For a question about one value you may stop there. For a question about a reason, a way or a situation, follow with two or three sentences of the concrete facts, numbers and reasons the results give. Do not list sources or evidence one by one.)",
     "tool_conclusion_deep": "(When you answer from a deep search, put the conclusion in the first line, then a well-organized synthesis that covers each aspect asked about. Where sources disagree, compare them. Name sources briefly inside your sentences (site names only) instead of listing them. Say what is uncertain or may be out of date.)"
   },
@@ -711,6 +712,7 @@
       "how about"
     ],
     "banter_rules": "Someone talked about you in fun (teasing or grumbling). Answer back with one light line only: tease yourself, or say they're no better. Never touch a person's looks, family, health, money or mistakes. No apology, no explanation, no tool results. At most one emoji. If it is a real complaint or not the moment for a light comeback, write nothing (an empty reply).",
+    "reply_short": "[Reply length] Keep replies in this room short: a sentence or two for small talk; for a question, the conclusion first and about three sentences in all. Write more only when the person asks for detail or when it has to be long (a list, steps, code). Your voice and personality stay the same.",
     "banter_emoji": [
       "😏",
       "🙄",

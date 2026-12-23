@@ -192,7 +192,8 @@ func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *scen
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(open) // before srv.Close: a waiting handler must not hold it
-	svc := embedSvc(t, t.TempDir(), srv.URL)
+	dir := t.TempDir()
+	svc := embedSvc(t, dir, srv.URL)
 	serveAnyServer(t, svc)
 	applyDoc(t, svc, func(d *config.Document) {
 		d.Models["response"] = config.Model{Provider: "openrouter", Model: "fake/answer"}
@@ -229,6 +230,22 @@ func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *scen
 		if _, err := eng.Reload(); err != nil {
 			t.Fatal(err)
 		}
+		return svc, h, eng, open, gw
+	}
+	// the pass loaded the index: only a new start has none
+	if err := svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	svc = embedSvc(t, dir, "")
+	svc.SetEnvForTest(t, "FAKE_OR_KEY", "k")
+	if gw != nil {
+		svc.SetDiscord(gw)
+	}
+	if eng, err = svc.MemoryEngine(); err != nil {
+		t.Fatal(err)
+	}
+	if eng.Index() != nil {
+		t.Fatal("the index is loaded already")
 	}
 	return svc, h, eng, open, gw
 }
@@ -574,5 +591,35 @@ func TestImagePreviewOnlyForOperators(t *testing.T) {
 	}
 	if images, _ := host.counts(); images != 0 {
 		t.Fatalf("a dry run drew %d pictures", images)
+	}
+}
+
+// Right after a start, a picture asked for in a turn waits a little for the index that turn is loading and has
+// the room's details; when nothing is loading it is drawn at once, without them.
+func TestAPictureWaitsForTheIndexItsTurnIsLoading(t *testing.T) {
+	t.Parallel()
+	svc, host, _, _, _ := sceneSvcWith(t, false, false)
+	started := time.Now()
+	if r := drawIn(svc, "g", "u1", map[string]any{"prompt": "our picnic day"}); !r.OK {
+		t.Fatalf("draw: %+v", r)
+	}
+	if scene := sceneBody(host.drawn(t)); scene != "" || time.Since(started) > longWait {
+		t.Fatalf("nothing is loading: scene %q after %v", scene, time.Since(started))
+	}
+	release := svc.HoldIndexLoadForTest(t)
+	done := make(chan action.Result, 1)
+	go func() { done <- drawIn(svc, "g", "u2", map[string]any{"prompt": "our picnic day again"}) }()
+	select {
+	case r := <-done:
+		release()
+		t.Fatalf("the picture did not wait: %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	if r := <-done; !r.OK {
+		t.Fatalf("draw: %+v", r)
+	}
+	if scene := sceneBody(host.drawn(t)); !strings.Contains(scene, sceneMarker) {
+		t.Fatalf("the picture lacks the room's details: %q", scene)
 	}
 }

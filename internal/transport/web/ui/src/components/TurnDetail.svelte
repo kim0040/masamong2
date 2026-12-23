@@ -62,6 +62,7 @@
       <div>
         <h3>{t('turns.step.decision')}</h3>
         <p class="small">{t('turns.memory_state', { state: t(`memstate.${b.memory_state ?? 'unknown'}`) })}{b.ranking ? ` · ${t('turns.ranking', { mode: has(`lab.rank.${b.ranking}`) ? t(`lab.rank.${b.ranking}`) : b.ranking })}` : ''}</p>
+        {#if b.memory_error}<p class="small err">{code('turns.memory_error', b.memory_error)}</p>{:else if b.rerank_error}<p class="small muted">{t('turns.rerank_error')}</p>{/if}
         {#if attribution.mode}
           <p class="small">{t('turns.ctx.mode', { mode: t(`turns.ctx.mode.${attribution.mode}`) })} · {t('turns.ctx.counts', { included: attribution.included ?? 0, excluded: attribution.excluded ?? 0, candidates: attribution.candidates ?? 0, referenced: attribution.referenced ?? 0 })}</p>
           {#if reasons.length}<p class="xs muted">{#each reasons as [why, n]}<span class="chip">{code('turns.ctx.why', why)} ×{n}</span> {/each}</p>{/if}
@@ -112,8 +113,8 @@
           <ul class="calls">
             {#each llm as c}
               <li>
-                <div class="row small"><span class="chip">{t(`role.${c.role}`)}</span><span class="mono break">{c.model}</span>{#if c.fallback}<span class="chip warn">{t('turns.calls.fallback')}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)} · {usd(c.cost_usd, 4)}</span></div>
-                <div class="row xs muted"><span class="num" title={t('turns.calls.tokens_hint')}>{t('turns.calls.tokens')} {tokens(c)}</span>{#if c.class}<span class="chip err">{cls(c.class)}</span>{:else if c.finish_reason}<span>{c.finish_reason}</span>{/if}</div>
+                <div class="row small"><span class="chip">{t(`role.${c.role}`)}</span><span class="mono break">{c.model}</span>{#if c.upstream}<span class="chip mono" title={t('turns.calls.upstream_hint')}>{c.upstream}</span>{/if}{#if c.fallback}<span class="chip warn">{t('turns.calls.fallback')}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)} · {usd(c.cost_usd, 4)}</span></div>
+                <div class="row xs muted"><span class="num" title={t('turns.calls.tokens_hint')}>{t('turns.calls.tokens')} {tokens(c)}</span>{#if c.reasoning_tokens > 0}<span class="num" title={t('turns.calls.thinking_hint')}>{t('turns.calls.thinking', { n: num(c.reasoning_tokens) })}</span>{/if}{#if c.class === 'canceled'}<span class="chip">{t('turns.calls.given_up')}</span>{:else if c.class}<span class="chip err">{cls(c.class)}</span>{:else if c.finish_reason}<span>{c.finish_reason}</span>{/if}</div>
               </li>
             {/each}
           </ul>
@@ -128,7 +129,7 @@
           <ul class="calls">
             {#each toolCalls as c}
               <li>
-                <div class="row small"><span class="chip">{toolName(c.tool)}</span>{#if c.provider}<span class="chip mono">{c.provider}</span>{/if}<span class="muted">{c.guard === 'skipped' ? t('turns.tool.skipped') : code('turns.tool_status', c.status)}</span>{#if c.class}<span class="chip err">{cls(c.class)}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)}{c.cost_usd ? ` · ${usd(c.cost_usd, 4)}` : ''}</span></div>
+                <div class="row small"><span class="chip">{toolName(c.tool)}</span>{#if c.provider}<span class="chip mono">{c.provider}</span>{/if}<span class="muted">{c.guard === 'skipped' ? t('turns.tool.skipped') : code('turns.tool_status', c.status)}</span>{#if c.class}<span class="chip" class:err={c.class !== 'canceled'}>{cls(c.class)}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)}{c.cost_usd ? ` · ${usd(c.cost_usd, 4)}` : ''}</span></div>
                 <div class="row xs muted">
                   {#if c.param_keys?.length}<span>{t('turns.tool.params')}</span>{#each c.param_keys as k}<span class="chip mono">{k}{#if c.param_sources?.[k]} · {t(`turns.tool.source.${c.param_sources[k]}`)}{/if}</span>{/each}{/if}
                   {#if c.result_chars}<span class="num">{t('turns.tool.result', { n: num(c.result_chars) })}</span>{/if}
@@ -147,7 +148,7 @@
           <ul class="calls">
             {#each deliveries as d}
               <li>
-                <div class="row small"><Status tone={d.sent === d.parts && !d.class ? 'ok' : 'warn'} label={t('turns.delivery.parts', { sent: d.sent, parts: d.parts })} size="sm" />{#if d.retries}<span class="muted">{t('turns.delivery.retries', { n: d.retries })}</span>{/if}{#if d.class}<span class="chip err">{cls(d.class)}</span>{/if}</div>
+                <div class="row small"><Status tone={d.sent === d.parts && !d.class ? 'ok' : 'warn'} label={t('turns.delivery.parts', { sent: d.sent, parts: d.parts })} size="sm" />{#if d.retries}<span class="muted">{t('turns.delivery.retries', { n: d.retries })}</span>{/if}{#if d.class}<span class="chip" class:err={d.class !== 'canceled'}>{cls(d.class)}</span>{/if}</div>
                 {#if d.reference_dropped}<p class="xs muted">{t('turns.delivery.reference_dropped')}</p>{/if}
               </li>
             {/each}

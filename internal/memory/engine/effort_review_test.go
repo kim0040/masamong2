@@ -96,7 +96,7 @@ func TestRerankPartFailureIsCharged(t *testing.T) {
 	for i := range docs {
 		docs[i] = "doc " + strconv.Itoa(i)
 	}
-	if _, err := (reranker{e}).Rerank(context.Background(), "q", docs, 3); err == nil || calls.Load() != 2 {
+	if _, err := (reranker{e: e}).Rerank(context.Background(), "q", docs, 3); err == nil || calls.Load() != 2 {
 		t.Fatalf("the second part fails: %v after %d calls", err, calls.Load())
 	}
 	if len(logged) != 1 || logged[0].CostUSD != 0.002 || logged[0].PromptTokens != 1024 {

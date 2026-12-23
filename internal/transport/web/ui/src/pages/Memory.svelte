@@ -198,6 +198,9 @@
       <Card><Skeleton lines={8} /></Card>
     {:else if hits === null}
       <Card><EmptyState pose="search" title={t('memory.start')} description={t('memory.start_body')} /></Card>
+    {:else if hits.length === 0 && ragState === 'memory_unavailable'}
+      <!-- there may be matches: the room's memory is hidden until an edit or a deletion is in the index -->
+      <Card><EmptyState pose="search" title={t('memory.updating')} description={t('memory.updating_body')} /></Card>
     {:else if hits.length === 0}
       <Card><EmptyState pose="search" title={t('memory.none', { q })} description={t('memory.none_body')}>
         {#if ragState}<span class="chip">{stateLabel(ragState)}</span>{/if}

@@ -607,6 +607,7 @@ func (s *Service) endPrepare(ctx context.Context, eng *engine.Engine, prepared b
 	if owned != nil && !owned() {
 		return prepared, report, errJobTaken
 	}
+	s.recountHeldWork(ctx, prepared.SourceRoom)
 	// a cancel during the last batch wave makes the in-flight embedding fail, which the index reports as
 	// a provider error; it was the cancel
 	if report.StoppedBy == "provider_error" && ctx.Err() != nil && (s.jobCtx == nil || s.jobCtx.Err() == nil) {
@@ -1265,6 +1266,7 @@ func (s *Service) deleteMemoryBlock(req action.Request, in map[string]any) actio
 	}
 	s.dropPreparedBlocks(b.SourceRoom)
 	_ = s.kvDelete(blockMetaKey(b.SourceRoom))
+	s.noteHeldWork([]string{b.SourceRoom}, engine.IndexReport{})
 	s.ownedGo("memory reload", func(context.Context) { _, _ = eng.Reload() })
 	s.emit("memory", b.ID, map[string]any{"source_room": b.SourceRoom, "deleted": true})
 	return action.OK(req, map[string]any{"source_room": b.SourceRoom, "messages_removed": removed, "channels_detached": detached,

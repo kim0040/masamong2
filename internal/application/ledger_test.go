@@ -22,9 +22,11 @@ func usageServer(t *testing.T, content string) string {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}, "finish_reason": "stop"}},
+			"provider": "Up Host",
+			"choices":  []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}, "finish_reason": "stop"}},
 			"usage": map[string]any{"prompt_tokens": 120, "completion_tokens": 30, "cost": 0.0002,
-				"prompt_tokens_details": map[string]any{"cached_tokens": 40}},
+				"prompt_tokens_details":     map[string]any{"cached_tokens": 40},
+				"completion_tokens_details": map[string]any{"reasoning_tokens": 22}},
 		})
 	}))
 	t.Cleanup(srv.Close)
@@ -112,6 +114,12 @@ func TestChatTurnWritesCallLedgers(t *testing.T) {
 	if resp == nil || resp["model"] != "shared/model" || resp["provider"] != "resp-host" || resp["call_count"] != float64(1) || resp["prompt_tokens"] != float64(120) ||
 		resp["completion_tokens"] != float64(30) || resp["cached_tokens"] != float64(40) || resp["class"] != "" || resp["fallback"] != false || resp["finish_reason"] != "stop" {
 		t.Fatalf("response call: %+v", resp)
+	}
+	if resp["reasoning_tokens"] != float64(22) || resp["upstream"] != "Up Host" {
+		t.Fatalf("the thinking and the host behind the provider: %+v", resp)
+	}
+	if p := byRole["planner"]; p != nil && (p["reasoning_tokens"] != float64(0) || p["upstream"] != "") {
+		t.Fatalf("a host that says neither: %+v", p)
 	}
 	if byRole["planner"] == nil || byRole["planner"]["prompt_tokens"] != float64(10) {
 		t.Fatalf("planner call: %+v", byRole["planner"])

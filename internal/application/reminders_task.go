@@ -113,7 +113,47 @@ func (s *Service) taskProposed(req action.Request, r reminder, private bool, now
 // spent, DMs closed to chat): nothing is posted and a series goes on to its next occurrence.
 var errTaskHeld = fmt.Errorf("%w: replies are held here", ErrNotDelivered)
 
-// deliverTask runs a due task and posts its answer (or a short line saying it could not be done).
+// heldAnswer is the answer of a task whose post Discord refused, kept for the next try: the run cost model
+// and tool calls, and minutes later what it found still holds. It is in memory only; after a restart the
+// task runs again.
+type heldAnswer struct {
+	task, answer string
+	at           time.Time
+}
+
+// heldAnswerFor is how long an answer waits for the next try; the tries come one and four minutes after a
+// refusal (reminderRetryDelay).
+const heldAnswerFor = 10 * time.Minute
+
+// triedAgain reports whether a refused post of r gets another try (oneOffOutcome, finishSeriesSend): a
+// reminder that runs once, up to its last try, and of a series only the last occurrence. A series that goes
+// on moves to its next occurrence, which runs anew.
+func triedAgain(r reminder) bool {
+	return r.Attempts < reminderMaxAttempts && (r.Repeat == nil || r.DueAt == "")
+}
+
+// takeHeldAnswer returns the answer kept for r's next try and forgets it.
+func (s *Service) takeHeldAnswer(r reminder) (string, bool) {
+	v, ok := s.taskAnswers.LoadAndDelete(r.ID)
+	if !ok {
+		return "", false
+	}
+	h := v.(heldAnswer)
+	return h.answer, h.task == r.Task && s.Clock.Now().Sub(h.at) <= heldAnswerFor
+}
+
+// dropOldAnswers forgets the kept answers nobody came back for (a cancelled task, one held by a pause).
+func (s *Service) dropOldAnswers(now time.Time) {
+	s.taskAnswers.Range(func(id, v any) bool {
+		if now.Sub(v.(heldAnswer).at) > heldAnswerFor {
+			s.taskAnswers.Delete(id)
+		}
+		return true
+	})
+}
+
+// deliverTask runs a due task and posts its answer (or a short line saying it could not be done). When
+// Discord refused the last post of it, the answer of that run is posted.
 func (s *Service) deliverTask(ctx context.Context, r reminder, at time.Time, locale string, dm DiscordSender, poster ChannelPoster) (string, error) {
 	if err := s.taskOpen(ctx, r); err != nil {
 		s.Log.Info("reminders: scheduled task held", "reminder", r.ID, "reason", err)
@@ -121,13 +161,19 @@ func (s *Service) deliverTask(ctx context.Context, r reminder, at time.Time, loc
 	}
 	req := action.Request{Locale: locale}
 	loc := s.reminderLoc(r)
-	runCtx, cancel := context.WithTimeout(ctx, taskRunTimeout)
-	answer, runErr := s.runTask(runCtx, r, at, locale)
-	cancel()
+	answer, answered := s.takeHeldAnswer(r)
+	var runErr error
+	if !answered {
+		runCtx, cancel := context.WithTimeout(ctx, taskRunTimeout)
+		answer, runErr = s.runTask(runCtx, r, at, locale)
+		cancel()
+		answered = runErr == nil && strings.TrimSpace(answer) != ""
+	}
 	if ctx.Err() != nil {
 		return "", ctx.Err() // the daemon is stopping: this occurrence is left unknown, not half-posted
 	}
-	if runErr != nil || strings.TrimSpace(answer) == "" {
+	text := answer
+	if !answered {
 		s.Log.Warn("reminders: scheduled task produced no answer", "reminder", r.ID, "err", runErr)
 		if r.Destination == "channel" {
 			class := errclass.Of(runErr)
@@ -136,7 +182,7 @@ func (s *Service) deliverTask(ctx context.Context, r reminder, at time.Time, loc
 			}
 			s.LogProblem(r.GuildID, r.ChannelID, logTaskFailed, "", class)
 		}
-		answer = s.msg(req, "reminders.task_failed", "name", clip(r.Content, 80))
+		text = s.msg(req, "reminders.task_failed", "name", clip(r.Content, 80))
 	}
 	when := s.whenText(locale, at, loc)
 	if r.Repeat != nil {
@@ -145,13 +191,17 @@ func (s *Service) deliverTask(ctx context.Context, r reminder, at time.Time, loc
 	header := s.msg(req, "reminders.task_header", "name", clip(r.Content, 80), "when", when)
 	sendCtx, cancelSend := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelSend()
+	msgID, err := "", ErrNotDelivered
 	switch {
 	case r.Destination == "channel" && poster != nil:
-		return poster.PostChannel(sendCtx, r.ChannelID, "", "-# "+header+"\n"+answer, nil)
+		msgID, err = poster.PostChannel(sendCtx, r.ChannelID, "", "-# "+header+"\n"+text, nil)
 	case r.Destination == "dm" && dm != nil:
-		return "", dm.SendDM(sendCtx, r.OwnerID, action.Card{Title: header, Text: clip(answer, 3900), Tone: "reminder"}, "")
+		err = dm.SendDM(sendCtx, r.OwnerID, action.Card{Title: header, Text: clip(text, 3900), Tone: "reminder"}, "")
 	}
-	return "", ErrNotDelivered
+	if answered && errors.Is(err, ErrNotDelivered) && triedAgain(r) {
+		s.taskAnswers.Store(r.ID, heldAnswer{task: r.Task, answer: answer, at: s.Clock.Now()})
+	}
+	return msgID, err
 }
 
 // taskOpen is whether the bot may answer where the task posts: replies not paused or off there (a

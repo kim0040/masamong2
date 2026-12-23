@@ -421,13 +421,17 @@ func BuildAnswerMessages(v Voice, in AnswerInput) []Msg {
 			// a tool filled a value nobody said (the weather's area): the reply says so (principle 7)
 			toolBlock += "\n" + c.ToolAssumed
 		}
-		if queuedResults(in.Tools) && strings.TrimSpace(c.ToolQueued) != "" {
+		if PictureComing(in.Tools) && strings.TrimSpace(c.ToolQueued) != "" {
 			// a picture is being drawn in the background: one short line, nothing described as done
 			toolBlock += "\n" + c.ToolQueued
 		}
 		if scheduleResults(in.Tools) && strings.TrimSpace(c.ToolSchedule) != "" {
 			// a reminder or task: ask what is still missing, confirm only what the result says was set
 			toolBlock += "\n" + c.ToolSchedule
+		}
+		if disputedAnswer(in.Tools) && strings.TrimSpace(c.ToolDisputed) != "" {
+			// "that's wrong" about the last answer: neither simply agree nor insist
+			toolBlock += "\n" + c.ToolDisputed
 		}
 		if conclusion := c.ToolConclusion; searchResults(in.Tools) {
 			// a web search answered: the conclusion comes first, sources are not listed one by one. After a
@@ -554,7 +558,18 @@ func lineTime(v Voice, now, at time.Time, show bool) string {
 	return "(" + lang.Fill(tpl, "date", lt.Format("01-02"), "time", lt.Format("15:04")) + ")"
 }
 
-// assumedValues reports whether a tool result carries a value the tool assumed (an assumed_* key).
+// disputedAnswer reports whether the person said the last answer was wrong and none of what the bot keeps
+// is what they meant: the memory request's result (application/explicit.go) alone would not tell the model.
+func disputedAnswer(results []ToolResult) bool {
+	for _, r := range results {
+		if r.Tool == "memory.explicit" && r.Status == "no_match" && r.Data["request"] == "wrong" {
+			return true
+		}
+	}
+	return false
+}
+
+// scheduleResults reports whether a reminder or task tool answered.
 func scheduleResults(results []ToolResult) bool {
 	for _, r := range results {
 		if strings.HasPrefix(r.Tool, "reminders.") {
@@ -583,7 +598,8 @@ func searchResults(results []ToolResult) bool {
 	return false
 }
 
-func queuedResults(results []ToolResult) bool {
+// PictureComing reports whether a picture is being drawn in the background: it is posted after the reply.
+func PictureComing(results []ToolResult) bool {
 	for _, r := range results {
 		if r.OK && (r.Status == "queued" || r.Status == "already_queued") {
 			return true
@@ -592,6 +608,7 @@ func queuedResults(results []ToolResult) bool {
 	return false
 }
 
+// assumedValues reports whether a tool result carries a value the tool assumed (an assumed_* key).
 func assumedValues(results []ToolResult) bool {
 	for _, r := range results {
 		for k := range r.Data {

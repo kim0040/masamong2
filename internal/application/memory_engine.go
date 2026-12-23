@@ -455,7 +455,7 @@ func migrateMemory(db *storage.Store) error {
 }
 
 // RunMemoryWorker loads the memory index and, when memory.embed is on, periodically resyncs rooms
-// with newly captured messages and embeds closed leaves under memory.index_budget_usd per pass.
+// with newly captured messages and embeds closed leaves within the bounds of index_guard.go.
 // It blocks until ctx is done (the daemon runs it in a goroutine).
 func (s *Service) RunMemoryWorker(ctx context.Context) {
 	ctx, done, ok := s.beginWork(ctx)
@@ -495,7 +495,7 @@ func (s *Service) RunMemoryWorker(ctx context.Context) {
 // memoryPass indexes the rooms with newly captured messages (one tick of RunMemoryWorker).
 func (s *Service) memoryPass(ctx context.Context) {
 	roomMemoryCtx := ctx
-	ctx = memoryJobContext(ctx, "memory_index_")
+	ctx = memoryJobContext(ctx, autoIndexJob)
 	defer s.flushMemoryLLMCalls(ctx)
 	defer s.roomMemoryPass(roomMemoryCtx) // room memory (episodes.go) runs after indexing, with or without embeddings
 	if !s.Doc().Memory.Embed {
@@ -511,7 +511,8 @@ func (s *Service) memoryPass(ctx context.Context) {
 		s.Log.Warn("memory: leaf width check failed", "err", err)
 		return
 	}
-	eng.MarkDirty(repairRooms...)
+	held := s.heldWork() // a room whose repair waits for a person is looked at again when somebody speaks there
+	eng.MarkDirty(slices.DeleteFunc(repairRooms, func(room string) bool { _, waits := held[room]; return waits })...)
 	rooms := []string{}
 	for _, room := range eng.DirtyRooms() {
 		if s.blockMeta(room).autoUpdate() {
@@ -523,7 +524,14 @@ func (s *Service) memoryPass(ctx context.Context) {
 		return
 	}
 	started := s.Clock.Now()
-	rep, err := eng.IndexRooms(ctx, engine.IndexOptions{Rooms: rooms, BudgetUSD: parseUSD(s.Doc().Memory.IndexBudgetUSD, 1.0)}, nil)
+	opts, err := s.autoIndexOptions(rooms)
+	var rep engine.IndexReport
+	if err == nil {
+		rep, err = eng.IndexRooms(ctx, opts, nil)
+	}
+	if err == nil {
+		s.noteHeldWork(rooms, rep)
+	}
 	s.saveIndexRates(eng)
 	// DirtyRooms took the rooms off the queue. A pass that failed or stopped early (provider error,
 	// budget, storage) leaves closed leaves unembedded, and only embedded leaves are searchable: put
@@ -552,7 +560,10 @@ func (s *Service) memoryPass(ctx context.Context) {
 		if len(rep.FailedRooms) > 0 {
 			st.Detail["failed_rooms"] = len(rep.FailedRooms)
 		}
-		// a budget stop is the per-pass limit working; anything else means memory is falling behind
+		if len(rep.Held) > 0 {
+			st.Detail["held_rooms"] = len(rep.Held)
+		}
+		// a budget stop is the limit working (indexAttention tells the operator); anything else means memory is falling behind
 		if (rep.StoppedBy != "" && rep.StoppedBy != "budget") || len(rep.FailedRooms) > 0 {
 			st.OK = false
 			st.Error = indexPassProblem(rep)

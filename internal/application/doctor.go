@@ -459,6 +459,10 @@ func checkMemory(r *doctorRun) {
 	}
 	// identity: who is who, resolved from the same memory index
 	r.put("identity", r.memStatus, r.memDetail)
+	if n, _, _ := s.historyWaits(); n > 0 && r.memDetail != "embed_model_changed" { // that one asks for the same run
+		arg := strconv.Itoa(n)
+		r.flagText("memory", "memory_history_waits:"+arg, "memory_history_waits", arg)
+	}
 }
 
 // memoryUsable is whether the memory index can answer: the vector-index and residency steps skip

@@ -67,7 +67,7 @@ L0은 [message-flow.md](message-flow.md)의 "문맥 읽기"에서 다룬다. 표
 - **leaf 요약**: 요약 모델이 만든 짧은 요약도 어휘·벡터 후보원이 된다. 색인 비용의 대부분이 여기서 나온다(`memory.summaries`).
 - **메시지 벡터**: 닫힌 leaf 안의 메시지(의미 있는 글자 6자 이상)를 하나씩 따로 임베딩한다. 결과 단위는 여전히 leaf이고, 메시지 벡터는 "질문과 가까운 한 줄이 든 leaf"를 후보에 올리는 보조 신호다. MRL 모델은 512차원으로 저장한다.
 - **임베딩 공간(embed space)**: 모델과 폭이 같은 벡터의 묶음이다. 모델을 바꾸면 새 공간을 만들고, 준비와 검증이 끝나기 전에는 바꿔 끼우지 않는다. 폭을 줄일 때는 저장된 벡터를 잘라 옮긴다(호출 없음).
-- **백그라운드 색인**: 기억 워커가 `memory.index_interval_min`(기본 10분)마다, 새 메시지가 생긴 방만, 한 번의 예산(`memory.index_budget_usd`) 안에서 한다. 못 끝낸 방은 다음 회차로 넘어간다.
+- **백그라운드 색인**: 기억 워커가 `memory.index_interval_min`(기본 10분)마다, 새 메시지가 생긴 방만, 24시간 합계 예산(`memory.index_budget_usd`) 안에서 한다. 못 끝낸 방은 다음 회차로 넘어간다. 2주보다 오래된 일이 한 방에 많이 밀리면 하지 않고 운영자에게 알린다([`index_guard.go`](../../internal/application/index_guard.go), [C-9](decisions.md#c-9)).
 - **증분**: 순서대로 들어온 새 메시지는 방의 꼬리만 다시 자른다. 늦게 들어온 과거 메시지, 수정·삭제, 규칙 변경이 있을 때만 방 전체를 다시 맞춘다.
 - **색인 교체**: 새 색인을 다 만든 뒤 포인터를 바꾼다. 변하지 않은 벡터 행은 이전 색인과 공유한다. 옛 색인은 진행 중인 검색이 끝날 시간을 준 뒤 닫는다.
 - **큰 가져오기**: 처음 준비할 때는 공급자의 배치 API를 쓸 수 있다(`memory.blocks.prepare`의 `mode=batch`, [`batch_prepare.go`](../../internal/memory/engine/batch_prepare.go) `Engine.PrepareBatch`).
@@ -235,7 +235,7 @@ flowchart TB
 
 | 무엇 | 언제 | 한도 | 장부 |
 |---|---|---|---|
-| 임베딩·요약(색인) | 백그라운드 색인, 블록 준비 | `memory.index_budget_usd`(회차당), 블록 준비 때 정한 예산 | `memory_spend`, `llm_calls` |
+| 임베딩·요약(색인) | 백그라운드 색인, 블록 준비 | `memory.index_budget_usd`(백그라운드 색인의 24시간 합계), 블록 준비 때 정한 예산 | `memory_spend`, `llm_calls` |
 | 방 기억 추출·방 상태·방 말투 | 기억 워커 회차 | `memory.derived_budget_usd`(월 3달러 기본, 0이면 끔). 한도에 가까우면 방 상태부터 멈춘다 | `memory_spend` |
 | 질의 임베딩·재순위 | 답할 때 | 답 하나의 예산과 외부 호출 수, 월 예산 | `llm_calls`, 턴 기록 |
 | 사람 기억 백필 | 운영자가 시작할 때만 | 서버별 합계 한도 | `memory_spend`(종류 `people_backfill`) |

@@ -115,6 +115,7 @@ Code: `openTurn`, `readTurnContext`, `turnTools`, `turnMemory`, `turnRequest` ([
 - **What was read is recorded.** The turn keeps which lines and which earlier turns the answer read, so that a later deletion of a line can be followed to this answer (see deletion reach in [memory.en.md](memory.en.md)).
 - **The tool list**: the model sees only the tools that are on for this room and this person, and ready.
 - **The memory scope**: this channel's room, its parent channel and threads, and the rooms of the memory blocks attached to the channel. Code sets the scope and the model cannot change it.
+- **Nobody waits for the index here.** Right after a start, when the memory index is not loaded yet, the turn only starts the load in the background (`loadIndex`). A turn that searches no memory answers at once; one that does waits a little, in its search.
 - **Pictures**: pictures attached to a call are fetched here. If the answer model can see pictures it gets them; otherwise the vision role describes them in words.
 
 </details>
@@ -132,6 +133,7 @@ Code: [`internal/chat/runtime.go`](../../internal/chat/runtime.go) `Runtime.Answ
    - If the loop failed (the model takes no tools), asks the planner once more, this time to choose the tools too.
 2. **`runPlan`**: runs the tools the planner chose (on the fallback path) and the memory search, up to four at a time.
 3. **`readMemory`**: if nothing was found inside the planner's time range, searches once more without it. The result is checked again for anything outside the requested rooms (`inScope`).
+   - **The waiting has an end** (`memoryLimits`): 5 s for the index after a start, 12 s for the query embeddings (shared by the queries of one search), 5 s for the reranker. Without the index or the embedding the reply is made without memory, and the model is told that memory could not be checked. Without the reranker the memories keep their first order. The reason is kept in the turn's record (`memory_error`, `rerank_error`) and shown in the conversation detail. Indexing, evaluation and searches in the console have no such limits.
 4. **`answer`**: builds the answer prompt and calls the answer model. An answer that repeats itself is cut (`loopguard.go`), and if the model says the prompt is too long, the conversation and memory are cut back and it is asked once more.
 
 **The turn's guard** ([`internal/chat/guard.go`](../../internal/chat/guard.go)) counts the budget of one reply (`per_request_budget_usd`) and its outside calls (`max_external_attempts`). Past either, the remaining tools and the memory search are skipped and the skipped steps are recorded. The answer itself is still given.

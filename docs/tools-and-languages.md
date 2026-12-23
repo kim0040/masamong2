@@ -230,7 +230,7 @@ MASAMONG_LIVE_KEYS_DIR=~/keys MASAMONG_SCENARIO_REPORT=/tmp/report.json \
 | 팩 키 | 쓰는 곳 |
 |---|---|
 | `conversation.name_call(_system)` | 이름만 부른 말이 봇에게 한 말인지, 봇에 대한 말인지, 어조(playful·neutral·annoyed)는 무엇인지 |
-| `conversation.refer*`, `follow*`, 스레드 문구(`offer`·`seed`·`recap`·`summary*` 등), `banter_rules`, `banter_emoji` | "저거" 같은 지시어 대상 찾기, 이어 말하기 분류, 스레드 제안·요약, 장난 받아치기(실험) |
+| `conversation.refer*`, `follow*`, 스레드 문구(`offer`·`seed`·`recap`·`summary*` 등), `banter_rules`, `banter_emoji`, `reply_short` | "저거" 같은 지시어 대상 찾기, 이어 말하기 분류, 스레드 제안·요약, 장난 받아치기(실험), 답을 짧게 쓰는 방의 지시 |
 | `features.room_style(_system)`, `room_style_note`, `room_style_header`, `room_style_kinds` | 방 말투 특징 뽑기와 승인 메모의 틀(실험) |
 | `features.quiet_cues`, `chime_off_cues` | 끼어들기 물러서기의 "조용히 해"·"끼어들기 꺼"(메시지 전체가 같을 때만) |
 | `features.thanks_cues`, `laugh_cues`, `correction_cues` | 답변 뒤 짧은 메시지의 고마움·웃음·정정 표현(영어 단어는 낱말 단위로 맞춤). `turn_feedback`에 `implicit:*`로 남는 의심 턴 선별용 신호이며 점수나 경보가 아님. ko·en만 있고 나머지 언어는 목록이 없어 신호도 없음 |

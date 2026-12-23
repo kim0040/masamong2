@@ -229,7 +229,7 @@ func (s *Service) plainHistory(in ChatInput, turns []store.ChatTurn, cutoff time
 }
 
 // turnTools picks the tools the turn may use and whether it searches memory. A banter line uses none.
-func (s *Service) turnTools(ctx context.Context, in ChatInput, t *turnRun) {
+func (s *Service) turnTools(in ChatInput, t *turnRun) {
 	t.toolset = s.chatToolset(t.voice, in.GuildID, in.ChannelID)
 	_, memTool := toolsetHas(t.toolset, "memory.search")
 	t.memoryOn = t.pol.MemoryUse != "off" && t.doc.Memory.Retrieve != "off" && memTool
@@ -237,11 +237,20 @@ func (s *Service) turnTools(ctx context.Context, in ChatInput, t *turnRun) {
 		// one light line back: nothing looked up, nothing run
 		t.memoryOn, t.toolset = false, chat.Toolset{Known: map[string]bool{}}
 	}
-	if t.memoryOn {
-		if err := t.eng.EnsureLoaded(); err != nil {
+	if t.memoryOn && t.eng.Index() == nil {
+		s.loadIndex(t.eng)
+	}
+}
+
+// loadIndex loads an engine's first index in the background, one load at a time. Turns do not wait for it
+// here, since most of them search no memory: a turn that does waits in its search, for a few seconds at
+// most (engine.Limits). The next turn tries again when a load failed.
+func (s *Service) loadIndex(eng *engine.Engine) {
+	s.ownedSingleFlight(context.Background(), &s.runs.indexLoad, "memory load", func(ctx context.Context) {
+		if err := eng.EnsureLoaded(); err != nil {
 			s.Log.WarnContext(ctx, "memory reload failed", "err", err)
 		}
-	}
+	})
 }
 
 // turnRuntime writes the turn's rules and persona and builds the runtime that answers it.
@@ -256,6 +265,11 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 	}
 	if note := s.roomStyleRules(in.GuildID, in.ChannelID, t.pol, t.voice.Pack); note != "" && !in.DryRun {
 		rules = strings.TrimSpace(rules + "\n\n" + note)
+	}
+	// last, so that it stands after the persona's and the room style's say about length; a remark of the
+	// bot's own has its own rule above
+	if t.pol.Conversation.ReplyLength == "short" && !in.Proactive && !in.banter {
+		rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Conversation.ReplyShort)
 	}
 	t.rules = rules
 	mem := gatedMemory{s: s, eng: t.eng, inv: &action.Invoker{Via: "chat", GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID}, noWarm: !s.warmsQueries(t.doc, in)}

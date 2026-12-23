@@ -35,6 +35,7 @@ import (
 type fakeProvider struct {
 	embedCalls, rerankCalls, chatCalls atomic.Int32
 	embedDelay                         atomic.Int64 // nanoseconds every /embeddings call takes (0 = none)
+	rerankDelay                        atomic.Int64 // the same for /rerank
 	embedStatus                        atomic.Int32 // 0 = success; otherwise return this HTTP status
 	chatStatus                         atomic.Int32 // 0 = success; otherwise /chat/completions returns this HTTP status
 }
@@ -80,6 +81,9 @@ func (f *fakeProvider) handler() http.Handler {
 	})
 	mux.HandleFunc("/rerank", func(w http.ResponseWriter, r *http.Request) {
 		f.rerankCalls.Add(1)
+		if d := f.rerankDelay.Load(); d > 0 {
+			time.Sleep(time.Duration(d))
+		}
 		var req struct {
 			Documents []string `json:"documents"`
 			TopN      int      `json:"top_n"`
@@ -618,5 +622,78 @@ func TestDeletedMessageLeavesSearchAtOnce(t *testing.T) {
 	msgs, _ := e.Store.Messages([]string{"discord:1:10"})
 	if msgs[0].Content != "생각해 보니 싫어" {
 		t.Fatalf("edit not stored: %+v", msgs[0])
+	}
+}
+
+// An edit hides its room until the index holds the change. When that leaves nothing, the search says that
+// the memory cannot be read now: under "candidates" the answer would get an empty memory block and no word
+// that something is missing.
+func TestSearchAfterAnEditSaysTheMemoryIsUnavailable(t *testing.T) {
+	e, _ := newEngine(t, false)
+	base := time.Now().Add(-48 * time.Hour)
+	var batch []corpus.Observation
+	for room, lines := range map[string][]string{
+		"discord:1:10": {"주말에 가평으로 캠핑 가자", "좋아 텐트는 내가 챙길게", "고기는 누가 사?", "내가 살게"},
+		"discord:1:20": {"캠핑 의자 새로 샀어", "오 어디서 샀어?", "마트에서", "나도 사야지"},
+	} {
+		for i, l := range lines {
+			o := obs(room, i, "철수", l, base.Add(time.Duration(i)*time.Minute))
+			o.NativeMessageID = room[len(room)-2:] + "n" + itoa(i)
+			batch = append(batch, o)
+		}
+	}
+	if _, err := e.Store.InsertObservations(batch, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := e.IndexRooms(ctx, IndexOptions{BudgetUSD: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	find := func(rooms ...string) search.Result {
+		t.Helper()
+		res, err := e.Search(ctx, SearchRequest{Query: "캠핑 텐트", Rooms: rooms, Ranking: retrieval.Hybrid,
+			Intent: search.Intent{Kind: "other", Source: "none"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	before := find("discord:1:10")
+	if len(before.Hits) == 0 || before.State != retrieval.StateCandidates || before.Trace["dropped_revised"] != nil {
+		t.Fatalf("before the edit: %d hits, state %s, trace %v", len(before.Hits), before.State, before.Trace["dropped_revised"])
+	}
+	if ok, err := e.Edit("10n3", "내가 살게!", time.Now()); err != nil || !ok {
+		t.Fatalf("edit: %v %v", ok, err)
+	}
+	res := find("discord:1:10")
+	if len(res.Hits) != 0 || res.State != StateUnavailable || res.Trace["abstain_reason"] != "revised" || res.Trace["dropped_revised"] != len(before.Hits) {
+		t.Fatalf("after the edit: %d hits, state %s, reason %v, dropped %v", len(res.Hits), res.State, res.Trace["abstain_reason"], res.Trace["dropped_revised"])
+	}
+	// with another room in scope its hits stay, and the state with them; the trace still counts what is missing
+	both := find("discord:1:10", "discord:1:20")
+	if len(both.Hits) == 0 || both.State != retrieval.StateCandidates || both.Trace["abstain_reason"] != nil {
+		t.Fatalf("another room: %d hits, state %s, reason %v", len(both.Hits), both.State, both.Trace["abstain_reason"])
+	}
+	for i, h := range both.Hits {
+		if h.Room != "discord:1:20" || h.Rank != i+1 {
+			t.Fatalf("a hidden room's hit or a gap in the ranks: %+v", h)
+		}
+	}
+	if n, _ := both.Trace["dropped_revised"].(int); n == 0 {
+		t.Fatal("the trace does not count the hits left out")
+	}
+	if err := e.Resync([]string{"discord:1:10"}); err != nil {
+		t.Fatal(err)
+	}
+	// the index holds the change: what the room has now is what the search reports, also when it is nothing
+	// (its only piece was edited and waits for its vector)
+	if again := find("discord:1:10"); again.State == StateUnavailable || again.Trace["dropped_revised"] != nil {
+		t.Fatalf("after the resync: state %s, dropped %v", again.State, again.Trace["dropped_revised"])
+	}
+	if _, err := e.IndexRooms(ctx, IndexOptions{BudgetUSD: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if again := find("discord:1:10"); len(again.Hits) == 0 || again.State != retrieval.StateCandidates {
+		t.Fatalf("after the next pass: %d hits, state %s", len(again.Hits), again.State)
 	}
 }

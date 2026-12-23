@@ -30,7 +30,10 @@ export function resource<T = any>(action: string, input: () => Record<string, un
   })
   let key = ''
   const loads = latest()
-  async function load(poll = false) {
+  let newest: Promise<void> | undefined
+  // whoever waits for a refresh gets the data on screen, not only the end of a request whose answer was dropped
+  const load = (poll = false): Promise<void> => (newest = read(poll))
+  async function read(poll: boolean) {
     if (!canLoadProtectedActions(session.value)) {
       s.loading = false
       s.error = undefined
@@ -44,7 +47,7 @@ export function resource<T = any>(action: string, input: () => Record<string, un
     } else if (s.data === undefined) s.loading = true
     const live = loads.start()
     const r = await call<T>(action, inp, { poll })
-    if (!live()) return
+    if (!live()) return newest
     s.loading = false
     if (r.ok) {
       s.data = r.output

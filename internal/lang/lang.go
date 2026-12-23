@@ -123,6 +123,8 @@ type Conversation struct {
 	FollowupCues []string `json:"followup_cues,omitempty"`
 	// BanterRules are added to a turn that answers a playful mention of the bot (one light line).
 	BanterRules string `json:"banter_rules"`
+	// ReplyShort is added to the rules of a room whose replies are set to short.
+	ReplyShort string `json:"reply_short"`
 	// BanterEmoji are the reactions a playful mention may get instead of a line.
 	BanterEmoji []string `json:"banter_emoji,omitempty"`
 }
@@ -264,6 +266,9 @@ type Chat struct {
 	// ToolSchedule is added when a reminder or task tool answered (reminders.*): a question still to ask
 	// (needs_detail) is asked and nothing is claimed as set; what was set is confirmed from the result.
 	ToolSchedule string `json:"tool_schedule"`
+	// ToolDisputed is added when the person says the last answer was wrong and nothing the bot keeps
+	// matches (memory.explicit: request wrong, status no_match): go by what was checked now, else say what is not certain.
+	ToolDisputed string `json:"tool_disputed"`
 	// ToolConclusion is added when a web search tool answered (search.*, web.*, places.*): the conclusion goes in the reply's first line, sources are not listed one by
 	// one. Optional: a pack without it adds nothing. It lives in the tool block, not in answer_template
 	// or memory_rules, which stay byte-identical to the sandbox.
@@ -506,7 +511,7 @@ func (p *Pack) missing() []string {
 		"chat.continue_answer": c.ContinueAnswer, "chat.incomplete_answer": c.IncompleteAnswer, "chat.memory_rules": c.MemoryRules,
 		"chat.security_rules": c.SecurityRules, "chat.evidence_line": c.EvidenceLine, "chat.correction_line": c.CorrectionLine, "chat.summary_line": c.SummaryLine,
 		"chat.none": c.None, "chat.default_speaker": c.DefaultSpeaker, "chat.answer_template": c.AnswerTemplate,
-		"chat.tool_policy": c.ToolPolicy, "chat.tool_assumed": c.ToolAssumed, "chat.tool_queued": c.ToolQueued, "chat.tool_schedule": c.ToolSchedule,
+		"chat.tool_policy": c.ToolPolicy, "chat.tool_assumed": c.ToolAssumed, "chat.tool_queued": c.ToolQueued, "chat.tool_schedule": c.ToolSchedule, "chat.tool_disputed": c.ToolDisputed,
 		"memory.summary_prompt": p.Memory.SummaryPrompt, "memory.query_instruction": p.Memory.QueryInstruction,
 		"memory.episode_extract_system": p.Memory.EpisodeExtractSystem, "memory.episode_extract": p.Memory.EpisodeExtract,
 		"memory.channel_state_system": p.Memory.ChannelStateSystem, "memory.channel_state": p.Memory.ChannelState,
@@ -535,6 +540,7 @@ func (p *Pack) missing() []string {
 		"conversation.refer_system": p.Conversation.ReferSystem, "conversation.refer": p.Conversation.Refer,
 		"conversation.name_call_system": p.Conversation.NameCallSystem, "conversation.name_call": p.Conversation.NameCall,
 		"conversation.banter_rules":  p.Conversation.BanterRules,
+		"conversation.reply_short":   p.Conversation.ReplyShort,
 		"conversation.follow_system": p.Conversation.FollowSystem, "conversation.follow": p.Conversation.Follow,
 		"thread.offer": p.Thread.Offer, "thread.open": p.Thread.Open, "thread.stay": p.Thread.Stay, "thread.stop": p.Thread.Stop,
 		"thread.name": p.Thread.Name, "thread.seed": p.Thread.Seed, "thread.seed_plain": p.Thread.SeedPlain, "thread.bye": p.Thread.Bye,

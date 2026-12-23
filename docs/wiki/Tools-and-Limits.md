@@ -171,7 +171,7 @@ When a tool's limit is reached, the bot says so politely in the user's language.
 | `limits.max_concurrent_turns` | Replies generated at the same time (default 8) — [Concurrency and performance](https://github.com/kim0040/masamong2/wiki/Concurrency-and-Performance) |
 | `providers.<id>.daily_limit` | Requests per day to one outside provider |
 | `memory.turn_budget_usd` | Memory search / rerank budget for one turn |
-| `memory.index_budget_usd` | Budget for one background indexing run |
+| `memory.index_budget_usd` | Budget for background indexing in 24 hours |
 
 > [!TIP]
 > In rooms set to `always`, set `cooldown_sec: 3` and `per_user_per_day: 200` on `chat.respond` to stop someone spamming the bot.

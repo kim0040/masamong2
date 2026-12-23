@@ -27,6 +27,7 @@
     thread: ['offer', 'auto_task', 'off'],
     thread_follow: ['participants', 'all'],
     thread_recap: ['plan', 'always', 'off'],
+    reply_length: ['persona', 'short'],
     reply_shape: ['bubbles', 'trim', 'plain'],
     banter: ['off', 'shadow', 'on'],
   } as const
@@ -118,6 +119,9 @@
       {/if}
     </div>
 
+    <Field id="conv-length" label={t('conv.reply_length')} hint={t('conv.reply_length.hint')}>
+      {#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} value={current('reply_length')} onchange={(e) => choose('reply_length', e.currentTarget.value)} options={options('reply_length')} />{/snippet}
+    </Field>
     <Field id="conv-shape" label={t('conv.reply_shape')} hint={t('conv.reply_shape.hint')}>
       {#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} value={current('reply_shape')} onchange={(e) => choose('reply_shape', e.currentTarget.value)} options={options('reply_shape')} />{/snippet}
     </Field>

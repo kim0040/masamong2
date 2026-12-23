@@ -132,7 +132,7 @@ flowchart TB
 | 공급자 일일 한도 | `providers.<id>.daily_limit` | 그 공급자를 그날 부르지 않는다 | [`internal/providers/quota.go`](../../internal/providers/quota.go) |
 | 도구 한도 | `tools.<id>.limits`(사람·채널·전체, 하루) | 그 호출을 거절한다 | [`internal/tools/usage.go`](../../internal/tools/usage.go) |
 | DM 한도 | `dm.per_user_per_day`, `dm.per_day` | DM에 안내 한 번 | [`dm.go`](../../internal/application/dm.go) |
-| 색인 예산 | `memory.index_budget_usd`(회차당) | 새 유료 호출을 시작하지 않는다 | [`internal/memory/engine/indexing.go`](../../internal/memory/engine/indexing.go) |
+| 색인 예산 | `memory.index_budget_usd`(백그라운드 색인의 24시간 합계) | 새 유료 호출을 시작하지 않는다 | [`internal/memory/engine/indexing.go`](../../internal/memory/engine/indexing.go) |
 | 방 기억 예산 | `memory.derived_budget_usd`(월) | 방 상태부터 멈추고, 다 쓰면 추출도 멈춘다 | [`episodes.go`](../../internal/application/episodes.go) `derivedAllows` |
 | 백필 한도 | 서버별 합계 | 다음 묶음을 보내지 않는다 | [`internal/memory/peoplebackfill/cost.go`](../../internal/memory/peoplebackfill/cost.go) `CanSubmit` |
 

@@ -281,7 +281,7 @@ func (s *Service) finishSeriesSend(r reminder, msgID string, err error, stamp st
 		_, _ = db.DB.Exec(`UPDATE reminders SET status=CASE WHEN due_at='' THEN 'sent' ELSE 'scheduled' END, attempts=0, delivered_id=?, error='', updated_at=? WHERE id=? AND status='sending'`, msgID, stamp, r.ID)
 	case errors.Is(err, ErrDMClosed):
 		_, _ = db.DB.Exec(`UPDATE reminders SET status='failed', error='dm_closed', updated_at=? WHERE id=? AND status='sending'`, stamp, r.ID)
-	case errors.Is(err, ErrNotDelivered) && r.DueAt == "" && r.Attempts < 3:
+	case errors.Is(err, ErrNotDelivered) && triedAgain(r):
 		// the last occurrence has no next one to fall back on: try again a little later, as a one-time reminder does
 		retry := s.Clock.Now().Add(time.Duration(r.Attempts*r.Attempts) * time.Minute).UTC().Format(time.RFC3339)
 		_, _ = db.DB.Exec(`UPDATE reminders SET status='scheduled', due_at=?, occurrences=occurrences-1, error=?, updated_at=? WHERE id=? AND status='sending'`, retry, clip(err.Error(), 300), stamp, r.ID)

@@ -20,6 +20,7 @@
     }
   })
   function leave() {
+    onreset() // the edits are dropped also when the next address shows this same page (?tab=)
     pending?.(true)
     pending = null
   }

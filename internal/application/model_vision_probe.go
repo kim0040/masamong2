@@ -111,7 +111,7 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 		}
 	}
 	s.noteLLMCall(ctx, llmCall{Role: "vision_probe", Model: model, Provider: id, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
-		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, Latency: res.Elapsed, CostUSD: cost, Class: class})
+		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: res.Elapsed, CostUSD: cost, Class: class})
 	// Spend and ledger above belong to the probe whichever config was live. What follows decides
 	// whether the answer may stand as evidence for the account now in config: one locked local section
 	// after all network I/O, so a concurrent rotation cannot slip between the check and the health write.

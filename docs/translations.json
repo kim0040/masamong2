@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "6fa5beafbc307956"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "dd615a573bd538c3",
-      "docs/architecture/decisions.md": "275b802f569d5081"
+      "docs/architecture/decisions.en.md": "d646a85b30abc968",
+      "docs/architecture/decisions.md": "0a1562b021832749"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -49,16 +49,16 @@
       "docs/architecture/glossary.md": "5b8de1ada72af6b1"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "43f162b2d940a240",
-      "docs/architecture/memory.md": "0da13181bb5233f7"
+      "docs/architecture/memory.en.md": "07c3f270705d7ca1",
+      "docs/architecture/memory.md": "494cfb2ff0be6f05"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "e5704c3e3e2092be",
-      "docs/architecture/message-flow.md": "8655a80cf821e65b"
+      "docs/architecture/message-flow.en.md": "711a593c36544c67",
+      "docs/architecture/message-flow.md": "61b73055d10493f7"
     },
     "docs/architecture/providers-and-tools": {
-      "docs/architecture/providers-and-tools.en.md": "7f5d853994b64dda",
-      "docs/architecture/providers-and-tools.md": "279e0c27b1b89cc9"
+      "docs/architecture/providers-and-tools.en.md": "2c5c37f09608d9bb",
+      "docs/architecture/providers-and-tools.md": "7123b7d8de16cc2f"
     },
     "docs/architecture/system": {
       "docs/architecture/system.en.md": "430dca5fa0f49dbb",
@@ -85,12 +85,12 @@
       "docs/wiki/관리-콘솔.md": "78408747d192a887"
     },
     "wiki/기억-블록": {
-      "docs/wiki/Memory-Blocks.md": "cb1e1ffb5c7f6bd9",
-      "docs/wiki/기억-블록.md": "70b03a045c01028f"
+      "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
+      "docs/wiki/기억-블록.md": "2ce5e628c78168a2"
     },
     "wiki/도구와-한도": {
-      "docs/wiki/Tools-and-Limits.md": "49a71be85fe57eec",
-      "docs/wiki/도구와-한도.md": "84e60f6c4bedf50e"
+      "docs/wiki/Tools-and-Limits.md": "720681adfa00cfa5",
+      "docs/wiki/도구와-한도.md": "8909468e0a466ca1"
     },
     "wiki/동시-처리와-성능": {
       "docs/wiki/Concurrency-and-Performance.md": "18b67a936d16a6a3",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "82e4b3bec4270bcd"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "6c3a3f952336dc27",
-      "docs/wiki/보안과-개인정보.md": "65230153fe3fde06"
+      "docs/wiki/Security-and-Privacy.md": "8fa5fd834ac7f0bc",
+      "docs/wiki/보안과-개인정보.md": "f4610dc3201c0180"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "5c947bb91af06284",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "03a4489d1fe42530"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "ed4ae3463f45dd9f",
-      "docs/wiki/설정-레퍼런스.md": "762349836e8de4b1"
+      "docs/wiki/Configuration-Reference.md": "ae18deefcd2062fa",
+      "docs/wiki/설정-레퍼런스.md": "10d32ffa3f74c360"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "0fadd96bae14101a",

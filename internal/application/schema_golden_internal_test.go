@@ -276,6 +276,11 @@ func TestSchemaGoldenUpgradeFromOlderShape(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("llm_calls.call_count of the old row = %d, want 1", calls)
 	}
+	var thinking int
+	var upstream string
+	if err := st.DB.QueryRow(`SELECT reasoning_tokens, upstream FROM llm_calls`).Scan(&thinking, &upstream); err != nil || thinking != 0 || upstream != "" {
+		t.Errorf("llm_calls of the old row: reasoning_tokens=%d upstream=%q err=%v; want 0 and empty", thinking, upstream, err)
+	}
 
 	// migrating again changes nothing
 	if err := migrateAdmin(st); err != nil {

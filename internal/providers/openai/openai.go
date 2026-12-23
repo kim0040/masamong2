@@ -918,9 +918,12 @@ type ChatResult struct {
 	// cache_creation_input_tokens), billed above the input price
 	CacheWriteTokens int
 	// ReasoningTokens is the part of CompletionTokens spent thinking, when the host says
-	// (Anthropic output_tokens_details.thinking_tokens)
+	// (usage.completion_tokens_details.reasoning_tokens; Anthropic output_tokens_details.thinking_tokens)
 	ReasoningTokens int
-	Elapsed         time.Duration
+	// Upstream is the host that served the call behind a reseller, when the answer names it (OpenRouter's
+	// "provider"): the same model can be fast on one and slow on the next
+	Upstream string
+	Elapsed  time.Duration
 	// CostUSD is the provider-reported usage.cost (OpenRouter), else tokens × Price; nil when neither is known.
 	CostUSD       *float64
 	CostEstimated bool
@@ -1113,7 +1116,7 @@ func ParseChat(contentType string, body []byte) (ChatResult, error) {
 	if err := json.Unmarshal(obj["choices"], &choices); err != nil || len(choices) == 0 {
 		return ChatResult{}, fmt.Errorf("%w: choices missing", decode.ErrUnexpected)
 	}
-	out := ChatResult{FinishReason: choices[0].FinishReason, Model: decode.Str(obj["model"])}
+	out := ChatResult{FinishReason: choices[0].FinishReason, Model: decode.Str(obj["model"]), Upstream: upstreamName(obj["provider"])}
 	// content may be a string or a list of {type:"text",text:...} parts.
 	var msg struct {
 		Content   json.RawMessage `json:"content"`
@@ -1161,6 +1164,7 @@ func ParseChat(contentType string, body []byte) (ChatResult, error) {
 			}
 			out.CachedTokens = cachedTokens(usage)
 			out.CacheWriteTokens = cacheWriteTokens(usage)
+			out.ReasoningTokens = reasoningTokens(usage)
 			out.CostUSD = usageCost(usage)
 		}
 	}
@@ -1208,6 +1212,30 @@ func cacheWriteTokens(usage map[string]json.RawMessage) int {
 		}
 	}
 	return 0
+}
+
+// reasoningTokens reads what a call spent thinking: OpenAI, OpenRouter and most hosts of the format report
+// completion_tokens_details.reasoning_tokens.
+func reasoningTokens(usage map[string]json.RawMessage) int {
+	var details map[string]json.RawMessage
+	if json.Unmarshal(usage["completion_tokens_details"], &details) == nil {
+		if n, ok := decode.Number(details["reasoning_tokens"]); ok && n > 0 {
+			return int(n)
+		}
+	}
+	return 0
+}
+
+// upstreamName is the name in an answer's top-level "provider", or "" when it holds anything but a name.
+func upstreamName(raw json.RawMessage) string {
+	var name string
+	if json.Unmarshal(raw, &name) != nil {
+		return ""
+	}
+	if r := []rune(strings.TrimSpace(name)); len(r) > 64 {
+		return string(r[:64])
+	}
+	return strings.TrimSpace(name)
 }
 
 // usageCost is what a call cost. OpenRouter's usage.cost is what it charged; a request it ran on

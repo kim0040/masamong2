@@ -85,6 +85,32 @@ func TestParseEmbeddingsRejectsMalformedBatches(t *testing.T) {
 	}
 }
 
+// What a call spent thinking and which host really served it are read when the answer says so, and never
+// break an answer that says something else there.
+func TestParseChatReadsThinkingAndUpstream(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		thinking   int
+		upstream   string
+	}{
+		{"both", `{"provider":"Novita","choices":[{"message":{"content":"hi"}}],"usage":{"completion_tokens":300,"completion_tokens_details":{"reasoning_tokens":260}}}`, 260, "Novita"},
+		{"neither", `{"choices":[{"message":{"content":"hi"}}],"usage":{"completion_tokens":300}}`, 0, ""},
+		{"null", `{"provider":null,"choices":[{"message":{"content":"hi"}}],"usage":{"completion_tokens":300,"completion_tokens_details":null}}`, 0, ""},
+		{"other types", `{"provider":{"name":"x"},"choices":[{"message":{"content":"hi"}}],"usage":{"completion_tokens":300,"completion_tokens_details":{"reasoning_tokens":"many"}}}`, 0, ""},
+		{"negative", `{"choices":[{"message":{"content":"hi"}}],"usage":{"completion_tokens_details":{"reasoning_tokens":-5}}}`, 0, ""},
+		{"a long name", `{"provider":"` + strings.Repeat("가", 200) + `","choices":[{"message":{"content":"hi"}}]}`, 0, strings.Repeat("가", 64)},
+	} {
+		out, err := ParseChat("application/json", []byte(c.body))
+		if err != nil || out.Content != "hi" {
+			t.Errorf("%s: %v %q", c.name, err, out.Content)
+			continue
+		}
+		if out.ReasoningTokens != c.thinking || out.Upstream != c.upstream {
+			t.Errorf("%s: thinking %d, upstream %q", c.name, out.ReasoningTokens, out.Upstream)
+		}
+	}
+}
+
 func TestParseChatVariants(t *testing.T) {
 	str := `{"id":"x","model":"m","choices":[{"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":"12","completion_tokens":3}}`
 	r, err := ParseChat("application/json", []byte(str))

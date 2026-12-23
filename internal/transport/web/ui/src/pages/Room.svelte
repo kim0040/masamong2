@@ -55,8 +55,7 @@
   const perms = resource<any>('channels.permissions', () => ({ guild_id: g, channel_id: c }), { live: ['discord', 'config'] })
 
   let tab = $state(route.query.get('tab') ?? 'behavior')
-  // a ?tab= link that arrives while this page is already open (same component, new params or query)
-  // selects that tab
+  // a ?tab= link to this room that arrives while its page is already open selects that tab
   // (only the query is tracked: a click on another tab is not undone by the link that opened the page)
   $effect(() => {
     const qt = route.query.get('tab')
@@ -108,17 +107,20 @@
       input.watch_level = Object.fromEntries(entries)
     }
     saving = true
-    const r = await call('channels.configure', input, input.watch_level ? { base_revision: watchRev } : {})
-    saving = false
-    if (r.ok) {
-      toast('ok', t('rooms.saved'))
-      base = ''
-      await Promise.all([list.refresh(), loadConfig(true)])
-    } else if (r.error?.code === 'CONFIG_CONFLICT') {
-      // the levels were saved elsewhere since this form read them: show the newest, then save again on purpose
-      await Promise.all([list.refresh(), loadConfig(true)])
-      toast('warn', t('config.conflict_title'), t('config.conflict_body'))
-    } else toast('error', t('config.save_failed'), r.error?.message)
+    try {
+      const r = await call('channels.configure', input, input.watch_level ? { base_revision: watchRev } : {})
+      if (r.ok) {
+        toast('ok', t('rooms.saved'))
+        await Promise.all([list.refresh(), loadConfig(true)])
+        base = '' // only now: before the new values are here the form would jump back to the old ones
+      } else if (r.error?.code === 'CONFIG_CONFLICT') {
+        // the levels were saved elsewhere since this form read them: show the newest, then save again on purpose
+        await Promise.all([list.refresh(), loadConfig(true)])
+        toast('warn', t('config.conflict_title'), t('config.conflict_body'))
+      } else toast('error', t('config.save_failed'), r.error?.message)
+    } finally {
+      saving = false // not before the new values are here: until then the bar would offer what was just saved again
+    }
   }
 
   async function setPause(v: boolean) {

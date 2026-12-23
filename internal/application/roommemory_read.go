@@ -464,9 +464,19 @@ func (s *Service) liveLine(tx *sql.Tx, id string, naive, loc *time.Location) (ch
 	}
 	l := chat.RoomLine{Author: author, Text: strings.TrimSpace(text)}
 	if t, ok := s.obsTime(at, naive); ok {
-		l.Date = t.In(loc).Format("01-02")
+		l.Date = lineDate(t.In(loc), s.Clock.Now().In(loc))
 	}
 	return l, true
+}
+
+// lineDate is the date a room event's line is shown with: month and day, and the year in front when it is
+// not this year's. A room can be linked to years of imported history, and in January "12-20" alone reads as
+// a day of the new year.
+func lineDate(t, now time.Time) string {
+	if t.Year() != now.Year() {
+		return t.Format(time.DateOnly)
+	}
+	return t.Format("01-02")
 }
 
 func episodeLeaves(tx *sql.Tx, id string) []string {
