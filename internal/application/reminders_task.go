@@ -122,8 +122,15 @@ type heldAnswer struct {
 }
 
 // heldAnswerFor is how long an answer waits for the next try; the tries come one and four minutes after a
-// refusal (reminderRetryDelay), so another occurrence of a series never gets an old answer.
+// refusal (reminderRetryDelay).
 const heldAnswerFor = 10 * time.Minute
+
+// triedAgain reports whether a refused post of r gets another try (oneOffOutcome, finishSeriesSend): a
+// reminder that runs once, up to its last try, and of a series only the last occurrence. A series that goes
+// on moves to its next occurrence, which runs anew.
+func triedAgain(r reminder) bool {
+	return r.Attempts < reminderMaxAttempts && (r.Repeat == nil || r.DueAt == "")
+}
 
 // takeHeldAnswer returns the answer kept for r's next try and forgets it.
 func (s *Service) takeHeldAnswer(r reminder) (string, bool) {
@@ -135,7 +142,7 @@ func (s *Service) takeHeldAnswer(r reminder) (string, bool) {
 	return h.answer, h.task == r.Task && s.Clock.Now().Sub(h.at) <= heldAnswerFor
 }
 
-// dropOldAnswers forgets the kept answers nobody came back for (a cancelled task, one that ran out of tries).
+// dropOldAnswers forgets the kept answers nobody came back for (a cancelled task, one held by a pause).
 func (s *Service) dropOldAnswers(now time.Time) {
 	s.taskAnswers.Range(func(id, v any) bool {
 		if now.Sub(v.(heldAnswer).at) > heldAnswerFor {
@@ -191,7 +198,7 @@ func (s *Service) deliverTask(ctx context.Context, r reminder, at time.Time, loc
 	case r.Destination == "dm" && dm != nil:
 		err = dm.SendDM(sendCtx, r.OwnerID, action.Card{Title: header, Text: clip(text, 3900), Tone: "reminder"}, "")
 	}
-	if answered && errors.Is(err, ErrNotDelivered) {
+	if answered && errors.Is(err, ErrNotDelivered) && triedAgain(r) {
 		s.taskAnswers.Store(r.ID, heldAnswer{task: r.Task, answer: answer, at: s.Clock.Now()})
 	}
 	return msgID, err

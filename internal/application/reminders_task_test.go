@@ -102,8 +102,8 @@ func TestARefusedTaskPostDoesNotRunTheTaskAgain(t *testing.T) {
 	}
 }
 
-// A kept answer does not outlive its tries: not when the task is cancelled in between, and not for another
-// day's run.
+// An answer is kept only for a try that comes: a series that goes on runs its next occurrence anew, and a
+// task cancelled between two tries leaves nothing behind.
 func TestAKeptTaskAnswerDoesNotStay(t *testing.T) {
 	t.Parallel()
 	seoul, _ := time.LoadLocation("Asia/Seoul")
@@ -111,28 +111,39 @@ func TestAKeptTaskAnswerDoesNotStay(t *testing.T) {
 	svc, f := chatSvc(t, `{"memory_requirement":"none","question_kind":"other","tool_plan":[]}`)
 	serveAnyServer(t, svc)
 	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
-	gw := &postGateway{failCh: fmt.Errorf("%w: missing access", application.ErrNotDelivered)}
+	refused := fmt.Errorf("%w: missing access", application.ErrNotDelivered)
+	gw := &postGateway{failCh: refused}
 	svc.SetDiscord(gw)
 	svc.Clock = at(15, 20, 0, 0)
-	if r := as(svc, "reminders.propose", map[string]any{"kind": "task", "when": "오후 9시", "repeat": "daily", "what": "국제 정세 뉴스",
-		"task": "오늘 국제 정세 주요 뉴스를 찾아 정리해 줘"}, viaChat("u1")); r.Output["status"] != "scheduled" {
-		t.Fatalf("set: %+v", r)
+	for name, in := range map[string]map[string]any{
+		"series": {"kind": "task", "when": "오후 9시", "repeat": "daily", "what": "국제 정세 뉴스", "task": "오늘 국제 정세 주요 뉴스를 찾아 정리해 줘"},
+		"once":   {"kind": "task", "when": "모레 오후 9시", "what": "경기 결과", "task": "오늘 야구 경기 결과를 찾아 정리해 줘"},
+	} {
+		if r := as(svc, "reminders.propose", in, viaChat("u1")); r.Output["status"] != "scheduled" {
+			t.Fatalf("%s: %+v", name, r)
+		}
 	}
 	svc.Clock = at(15, 21, 0, 20)
 	application.DeliverRemindersForTest(svc, context.Background())
+	if n := application.HeldTaskAnswersForTest(svc); n != 0 || f.calls("fake/response") != 1 {
+		t.Fatalf("a series that goes on: %d answers kept, %d runs", n, f.calls("fake/response"))
+	}
 	gw.failCh = nil
 	svc.Clock = at(16, 21, 0, 20)
 	application.DeliverRemindersForTest(svc, context.Background())
 	if n := f.calls("fake/response"); n != 2 || gw.postCount() != 1 {
 		t.Fatalf("the next day's run: %d runs, %d posts", n, gw.postCount())
 	}
-	if n := application.HeldTaskAnswersForTest(svc); n != 0 {
-		t.Fatalf("%d answers are still kept", n)
+	if r := as(svc, "reminders.update", map[string]any{"op": "cancel", "match": "뉴스"}, viaChat("u1")); r.Output["status"] != "cancelled" {
+		t.Fatalf("cancel the series: %+v", r)
 	}
-	gw.failCh = fmt.Errorf("%w: missing access", application.ErrNotDelivered)
+	gw.failCh = refused
 	svc.Clock = at(17, 21, 0, 20)
 	application.DeliverRemindersForTest(svc, context.Background())
-	if r := as(svc, "reminders.update", map[string]any{"op": "cancel", "match": "뉴스"}, viaChat("u1")); r.Output["status"] != "cancelled" {
+	if n := application.HeldTaskAnswersForTest(svc); n != 1 {
+		t.Fatalf("a task that runs once is tried again: %d answers kept", n)
+	}
+	if r := as(svc, "reminders.update", map[string]any{"op": "cancel", "match": "경기"}, viaChat("u1")); r.Output["status"] != "cancelled" {
 		t.Fatalf("cancel: %+v", r)
 	}
 	svc.Clock = at(17, 21, 20, 0)
