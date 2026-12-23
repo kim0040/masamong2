@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"time"
@@ -12,7 +13,8 @@ import (
 // A config change makes a new engine. It takes over from the one before while that one may still be indexing, building an
 // index or storing a message, so two things must hold: nothing the old engine learns after the change is lost, and no index
 // is closed that the new one uses. Under Engine.handover an engine is replaced, publishes an index or queues a room, one
-// at a time; whatever the old engine is told afterwards it passes on.
+// at a time; whatever the old engine is told afterwards it passes on. Nothing outside the engine is called under it: the
+// owner's callbacks take locks of their own, and hold them while they ask the engine something.
 
 // inputs are what an index is built from besides the stored messages.
 type inputs struct {
@@ -45,6 +47,15 @@ func (e *Engine) Replace(old *Engine) (rebuild bool) {
 	if old == nil {
 		return false
 	}
+	recut, rebuild := e.takeOver(old)
+	for _, room := range recut {
+		e.queueRoom(room)
+	}
+	return rebuild
+}
+
+// takeOver is Replace without the callbacks: recut are the rooms to queue because the recipe changed.
+func (e *Engine) takeOver(old *Engine) (recut []string, rebuild bool) {
 	// an index built without message vectors is not handed to an engine that wants them (or the reverse): its search
 	// config would keep the old setting until the next rebuild
 	fits := old.EmbedSpace() == e.EmbedSpace() && old.Settings.MessageVectors == e.Settings.MessageVectors && old.MessageSpace() == e.MessageSpace()
@@ -64,13 +75,11 @@ func (e *Engine) Replace(old *Engine) (rebuild bool) {
 	})
 	ix := old.idx.Load()
 	if ix != nil && old.Settings.Recipe.Version() != e.Settings.Recipe.Version() {
-		for room := range ix.RoomSigs {
-			e.queueRoom(room)
-		}
+		recut = slices.Sorted(maps.Keys(ix.RoomSigs))
 	}
 	if ix != nil && fits && ix.Recipe == e.Settings.Recipe.Version() {
 		e.idx.Store(ix)
-		e.builtWith = old.builtWith
+		e.builtWith, e.changes, e.indexed = old.builtWith, old.changes, old.indexed
 		e.loadedAt.Store(old.loadedAt.Load())
 		e.lastReload.Store(old.lastReload.Load())
 		e.lastRead.Store(old.lastRead.Load())
@@ -78,7 +87,7 @@ func (e *Engine) Replace(old *Engine) (rebuild bool) {
 		e.indexThere()
 	}
 	old.replaceBy(e)
-	return ix != nil && !e.indexFits()
+	return recut, ix != nil && !e.current()
 }
 
 // replaceBy ends e's time in use. next is nil when nothing follows. The caller holds e.handover.
@@ -91,11 +100,31 @@ func (e *Engine) replaceBy(next *Engine) {
 	}
 }
 
-// indexFits says whether the loaded index was built with e's own settings.
-func (e *Engine) indexFits() bool {
+// current says whether the loaded index is what a build would give now (Refresh).
+func (e *Engine) current() bool {
 	e.handover.Lock()
 	defer e.handover.Unlock()
-	return e.idx.Load() != nil && e.builtWith != nil && inputs{e.Models, e.Settings}.buildsSame(*e.builtWith)
+	return e.idx.Load() != nil && e.changes == e.indexed && e.builtWith != nil && inputs{e.Models, e.Settings}.buildsSame(*e.builtWith)
+}
+
+// noteStored says that something was stored that the index of the engine in use does not hold yet.
+func (e *Engine) noteStored() {
+	e.handover.Lock()
+	next := e.next
+	if next == nil {
+		e.changes++
+	}
+	e.handover.Unlock()
+	if next != nil {
+		next.noteStored()
+	}
+}
+
+// stored is how often something was stored so far. A build reads it before it reads anything else.
+func (e *Engine) stored() int64 {
+	e.handover.Lock()
+	defer e.handover.Unlock()
+	return e.changes
 }
 
 // successor is the engine that replaced e, nil while e is in use.
@@ -105,8 +134,29 @@ func (e *Engine) successor() *Engine {
 	return e.next
 }
 
-// publish puts a built index in place, unless e was replaced or is closing.
-func (e *Engine) publish(ix *search.Index) bool {
+// inUse is the engine in use now: e, or the last of those that followed it.
+func (e *Engine) inUse() *Engine {
+	for next := e.successor(); next != nil; next = e.successor() {
+		e = next
+	}
+	return e
+}
+
+// superseded says that vectors of the space are of no use any more: the embedding model or its width was changed. A leaf
+// holds one vector, and by the time an answer arrives here it may be the one of the new model.
+func (e *Engine) superseded(space string) bool {
+	return e.inUse().EmbedSpace() != space
+}
+
+// messagesSuperseded is superseded for message vectors, which have a width of their own and can be switched off.
+func (e *Engine) messagesSuperseded(space string) bool {
+	next := e.inUse()
+	return next != e && (!next.Settings.MessageVectors || next.MessageSpace() != space)
+}
+
+// publish puts a built index in place, unless e was replaced or is closing. seen is what e.stored gave when the build
+// began.
+func (e *Engine) publish(ix *search.Index, seen int64) bool {
 	e.handover.Lock()
 	defer e.handover.Unlock()
 	if e.reloadStopped("publish") {
@@ -115,7 +165,7 @@ func (e *Engine) publish(ix *search.Index) bool {
 	if old := e.idx.Swap(ix); old != nil {
 		e.closeLater(old)
 	}
-	e.builtWith = &inputs{e.Models, e.Settings}
+	e.builtWith, e.indexed = &inputs{e.Models, e.Settings}, seen
 	e.loadedAt.Store(time.Now().UnixNano())
 	e.indexThere()
 	return true

@@ -558,7 +558,7 @@ func dumpCandidates(root, gold, out, resident, tapePath, rrMode string, syntheti
 					}
 					for _, merged := range h.MergedLeafIDs {
 						if leaf, ok := ix.Leaf(merged); ok {
-							for _, id := range leaf.ObservationIDs {
+							for id := range ix.LeafObservations(leaf) {
 								row.Correct = row.Correct || want[id]
 							}
 						}

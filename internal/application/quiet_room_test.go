@@ -3,6 +3,8 @@ package application_test
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,5 +130,31 @@ func TestAQuietRoomStartsNothingElse(t *testing.T) {
 	}
 	if q := eng.QueuedRooms(); len(q) != 0 {
 		t.Fatalf("queued: %v", q)
+	}
+}
+
+// The pass closes the end of a talk before it pays for its vector. A process that dies in between finds the room in the
+// recorded queue: a closed piece is not looked for again by itself.
+func TestTheEndOfAConversationOutlivesTheProcess(t *testing.T) {
+	t.Parallel()
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	now := time.Now().Truncate(time.Second)
+	speak(t, svc, "talk", 11, now)
+	svc.MemoryPassForTest(context.Background())
+	if q := svc.IndexQueueForTest(); len(q) != 0 {
+		t.Fatalf("the queue is %v to begin with", q)
+	}
+	var recorded atomic.Pointer[[]string]
+	asked := func() { q := svc.IndexQueueForTest(); recorded.Store(&q) }
+	f.asked.Store(&asked)
+	svc.Clock = clock.Fixed{T: now.Add(40 * time.Minute)}
+	engineOf(t, svc).Now = svc.Clock.Now
+	svc.MemoryPassForTest(context.Background())
+	if q := recorded.Load(); q == nil || !slices.Equal(*q, []string{"discord:g:talk"}) {
+		t.Fatalf("while the vector is on its way the queue is %v", q)
+	}
+	if q := svc.IndexQueueForTest(); len(q) != 0 || embedded(t, svc, "discord:g:talk") != 2 {
+		t.Fatalf("after the pass the queue is %v", q)
 	}
 }

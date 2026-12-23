@@ -269,6 +269,26 @@ func (s *Service) keepIndexState(st scheduleState) {
 	_ = s.kvSet("schedule:index", st)
 }
 
+// keepEmptyPass records a background pass that looked at no room: it failed before the first one, or there was nothing to
+// do. The latter is worth a record only when it ends a failure.
+func (s *Service) keepEmptyPass(started time.Time, err error) {
+	var last scheduleState
+	_, _ = s.kvGet("schedule:index", &last)
+	if s.lifeErr() != nil || err == nil && (last.OK || last.LastRun == "") {
+		return // the service is closing, or there is nothing to tell
+	}
+	st := scheduleState{LastRun: started.UTC().Format(time.RFC3339), OK: err == nil, DurationMS: s.Clock.Now().Sub(started).Milliseconds(),
+		Detail: map[string]any{"rooms": 0}}
+	if err != nil {
+		s.Log.Warn("memory: index pass failed", "err", err)
+		st.Error = err.Error()
+	}
+	if last.Detail["width_mixed"] == true {
+		st.Detail["width_mixed"] = true // nobody looked again
+	}
+	s.keepIndexState(st)
+}
+
 // indexAttention tells the operator when new conversation does not get into memory search or not all of the old one:
 // older work that waits for a person, passes that keep failing, and an amount that is used up. history is false when
 // another item already asks for the same run.

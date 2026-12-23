@@ -128,11 +128,14 @@ type Engine struct {
 	// retired is set when a newer engine replaced this one (a config change): a rebuild still running
 	// here must not install an index nobody will ever close.
 	retired atomic.Bool
-	// handover guards the change to the next engine (replace.go): next, builtWith (what the loaded index was built from), and
-	// against it the publishing of an index and the queueing of rooms
+	// handover guards the change to the next engine (replace.go): next, builtWith (what the loaded index was built from),
+	// changes and indexed, and against it the publishing of an index and the queueing of rooms
 	handover  sync.Mutex
 	next      *Engine
 	builtWith *inputs
+	// changes counts what was stored for an index to hold, and indexed is that count when the build of the loaded index
+	// began. While they differ, a build that should have followed failed or was not started (Refresh).
+	changes, indexed int64
 	// stopping is set when the owner shuts down (StopReload): a rebuild stops at its next stage
 	stopping atomic.Bool
 	// adapted is set once stored vectors of a larger dimensionality were moved to this space
@@ -452,13 +455,26 @@ func (e *Engine) AwaitIndex(ctx context.Context, limit time.Duration) *search.In
 }
 
 // Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in. An engine that was replaced
-// meanwhile has the one in use now rebuilt: what the caller stored must be found there.
+// meanwhile has the one in use now rebuilt: what the caller stored must be found there. A build that fails is made up for
+// by the next Refresh.
 func (e *Engine) Reload() (map[string]int, error) {
+	e.noteStored()
+	return e.Refresh()
+}
+
+// Refresh builds the index again unless the loaded one is what a build would give now: made with e's settings, and from
+// all that was stored. Callers that arrive while a build is running wait for it.
+func (e *Engine) Refresh() (info map[string]int, err error) {
+	if next := e.successor(); next != nil {
+		return next.Refresh()
+	}
 	e.reloadMu.Lock()
-	info, err := e.reload()
+	if !e.current() {
+		info, err = e.reload()
+	}
 	e.reloadMu.Unlock()
 	if next := e.successor(); next != nil && errors.Is(err, errRetired) {
-		return next.Reload()
+		return next.Refresh()
 	}
 	return info, err
 }
@@ -487,6 +503,7 @@ func (e *Engine) reload() (map[string]int, error) {
 func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	started := time.Now()
 	defer func() { e.lastReload.Store(int64(time.Since(started))) }()
+	seen := e.stored()
 	if _, err := e.adaptSpace(); err != nil {
 		return nil, err
 	}
@@ -795,7 +812,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	for _, r := range rooms {
 		ix.RoomRevisions[r.Room.Room] = r.Revision
 	}
-	if !e.publish(ix) {
+	if !e.publish(ix, seen) {
 		// each index holds in-memory SQLite databases (a goroutine and memory each), so an unused one is closed
 		ix.Close()
 		return nil, errRetired

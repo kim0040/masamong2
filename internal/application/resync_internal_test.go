@@ -2,6 +2,7 @@ package application
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -140,5 +141,34 @@ func TestTheOperatorHearsOfAnIndexPassThatKeepsFailing(t *testing.T) {
 	note(4*time.Hour, false)
 	if h := failing(); h != nil {
 		t.Fatalf("a new failure starts anew: %v", h)
+	}
+}
+
+// A pass that looked at no room says how it ended. That the stored vectors have two widths is known from the last pass
+// that looked, and still holds. One with nothing to do is recorded only when it ends a failure.
+func TestAPassThatLookedAtNoRoomKeepsWhatIsKnown(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	state := func() (st scheduleState) {
+		t.Helper()
+		if _, err := s.kvGet("schedule:index", &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if s.keepEmptyPass(at, nil); state().LastRun != "" {
+		t.Fatal("a pass with nothing to do is recorded before any other")
+	}
+	s.keepIndexState(scheduleState{LastRun: at.Format(time.RFC3339), OK: true, Detail: map[string]any{"rooms": 3, "width_mixed": true, "stopped_by": "budget"}})
+	if s.keepEmptyPass(at.Add(time.Hour), nil); state().LastRun != at.Format(time.RFC3339) {
+		t.Fatal("a pass with nothing to do replaces the last one that worked")
+	}
+	for i, err := range []error{errors.New("x"), nil} {
+		s.keepEmptyPass(at.Add(time.Duration(i+2)*time.Hour), err)
+		st := state()
+		if st.OK != (err == nil) || (st.Error == "") != (err == nil) || (st.FailingSince == "") != (err == nil) || st.Detail["width_mixed"] != true || st.Detail["stopped_by"] != nil {
+			t.Fatalf("after %v: %+v", err, st)
+		}
 	}
 }

@@ -27,7 +27,8 @@ type flakyEmbedder struct {
 	width     atomic.Int32
 	calls     atomic.Int32
 	expensive atomic.Bool
-	writes    atomic.Bool // it writes summaries as well
+	writes    atomic.Bool            // it writes summaries as well
+	asked     atomic.Pointer[func()] // runs before an answer
 }
 
 func (f *flakyEmbedder) server(t *testing.T) *httptest.Server {
@@ -45,6 +46,9 @@ func (f *flakyEmbedder) server(t *testing.T) *httptest.Server {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		f.calls.Add(1)
+		if asked := f.asked.Load(); asked != nil {
+			(*asked)()
+		}
 		var data []map[string]any
 		for i := range req.Input {
 			dims := int(f.width.Load())
