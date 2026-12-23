@@ -12,18 +12,21 @@
   type ToolRow = { tool: string } & Totals
   type KindRow = { kind: string } & Totals
   let days = $state<'7' | '30' | '90'>('30')
-  const sum = resource<{ total: Totals; tools: ToolRow[]; kinds?: KindRow[] }>('turns.marks', () => ({ days: Number(days) }), { live: ['turn'] })
-  const total = $derived(sum.data?.total ?? { right: 0, wrong: 0, stale: 0 })
+  const sum = resource<{ days: number; total: Totals; tools: ToolRow[]; kinds?: KindRow[] }>('turns.marks', () => ({ days: Number(days) }), { live: ['turn'] })
+  // the numbers of other days would lead to lists that count differently
+  const got = $derived(sum.data?.days === Number(days) ? sum.data : undefined)
+  const total = $derived(got?.total ?? { right: 0, wrong: 0, stale: 0 })
   const all = $derived(total.right + total.wrong + total.stale)
   const parts = $derived([
-    { title: t('turns.marks.kind'), rows: (sum.data?.kinds ?? []).map((r) => ({ ...r, id: r.kind, label: t(`turns.kind.${r.kind}`) })) },
-    { title: t('turns.marks.tool'), rows: (sum.data?.tools ?? []).map((r) => ({ ...r, id: r.tool, label: toolName(r.tool) })) },
+    { title: t('turns.marks.kind'), rows: (got?.kinds ?? []).map((r) => ({ ...r, id: r.kind, label: t(`turns.kind.${r.kind}`) })) },
+    { title: t('turns.marks.tool'), rows: (got?.tools ?? []).map((r) => ({ ...r, id: r.tool, label: toolName(r.tool) })) },
   ].filter((p) => p.rows.length))
 </script>
 
-{#if !sum.data && sum.error}
+{#if !got && sum.error}
   <div class="ops" role="alert">
     <strong class="small">{t('turns.mark.title')}</strong>
+    <Segmented size="sm" label={t('turns.fbs.period')} bind:value={days} options={(['7', '30', '90'] as const).map((d) => ({ value: d, label: t('turns.fbs.days', { n: d }) }))} />
     <span class="small bad">{t('turns.marks.failed')}{sum.error.message ? ` (${sum.error.message})` : ''}</span>
     <Button size="sm" variant="ghost" loading={sum.loading} onclick={() => void sum.refresh()}>{t('common.retry')}</Button>
   </div>
@@ -31,7 +34,9 @@
   <div class="ops" title={t('turns.marks.hint')}>
     <strong class="small">{t('turns.mark.title')}</strong>
     <Segmented size="sm" label={t('turns.fbs.period')} bind:value={days} options={(['7', '30', '90'] as const).map((d) => ({ value: d, label: t('turns.fbs.days', { n: d }) }))} />
-    {#if all === 0}
+    {#if !got}
+      <span class="small muted">{t('common.loading')}</span>
+    {:else if all === 0}
       <span class="small muted">{t('turns.marks.none')}</span>
     {:else}
       {#each ['right', 'wrong', 'stale'] as const as v (v)}<a class="chip {v}" href={turnsHref(v, days)}>{t(`turns.mark.${v}`)} <span class="num">{num(total[v])}</span></a>{/each}

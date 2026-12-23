@@ -200,7 +200,7 @@ func (s *Service) turnSampleAction(req action.Request) action.Result {
 		where = append(where, "lab=0")
 	}
 	if d := intVal(in, "days", 0); d > 0 {
-		where, args = append(where, "at>=?"), append(args, s.Clock.Now().AddDate(0, 0, -d).UTC().Format(time.RFC3339))
+		where, args = append(where, "day>=?"), append(args, s.lastDays(d).Format(time.DateOnly))
 	}
 	if !boolVal(in, "include_marked") {
 		where, args = append(where, "id NOT IN (SELECT turn_id FROM turn_feedback WHERE source=?)"), append(args, operatorSource)
@@ -241,7 +241,8 @@ func (s *Service) turnMarksAction(req action.Request) action.Result {
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	first := s.lastDays(intVal(inputMap(req), "days", 30))
+	days := intVal(inputMap(req), "days", 30)
+	first := s.lastDays(days)
 	rows, err := db.Reader().Query(`SELECT f.rating, f.reason, turn_log.tools, `+turnKindColumns(db)+` FROM turn_feedback f JOIN turn_log ON turn_log.id=f.turn_id WHERE f.source=? AND turn_log.lab=0 AND turn_log.day>=?`, operatorSource, first.Format(time.DateOnly))
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
@@ -303,5 +304,5 @@ func (s *Service) turnMarksAction(req action.Request) action.Result {
 			kinds = append(kinds, map[string]any{"kind": k, "right": c["right"], "wrong": c["wrong"], "stale": c["stale"]})
 		}
 	}
-	return action.OK(req, map[string]any{"total": total, "kinds": kinds, "tools": list, "since": first.UTC().Format(time.RFC3339)})
+	return action.OK(req, map[string]any{"total": total, "kinds": kinds, "tools": list, "days": days, "since": first.UTC().Format(time.RFC3339)})
 }

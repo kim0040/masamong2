@@ -68,7 +68,7 @@ func (s *Service) memoryReviews(kind string) ([]memoryReview, error) {
 		q += ` WHERE kind=?`
 		args = append(args, kind)
 	}
-	rows, err := db.DB.Query(q+` ORDER BY at DESC`, args...)
+	rows, err := db.Reader().Query(q+` ORDER BY at DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

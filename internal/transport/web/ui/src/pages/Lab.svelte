@@ -33,7 +33,7 @@
   import { useRooms } from '../lib/rooms.svelte'
   import PlanSimulator from '../components/PlanSimulator.svelte'
   import TimingBars from '../components/TimingBars.svelte'
-  import { timingOf, type Timing } from '../lib/timing'
+  import { timingOf, timingLine, type Timing } from '../lib/timing'
   import { pressCost, batchCost, type LabPrices, type LabCost } from '../lib/labcost'
   import { personaOptionsFor } from '../lib/persona'
   import * as I from '../lib/icons'
@@ -338,7 +338,7 @@
             {#key selected.id}
               <div class="stack" in:fade={{ duration: 160 * d }}>
                 <div class="row xs"><span class="chip">{selected.kind === 'chat' ? t('lab.kind.chat') : t('lab.kind.search')}</span><span class="chip">{t(`lab.rank.${selected.ranking}`)}</span>{#if selected.rag}<span class="chip">{stateLabel(selected.rag)}</span>{/if}</div>
-                {#if selected.time}<div><TimingBars time={selected.time} /></div>{/if}
+                {#if selected.time}<div><p class="small">{timingLine(selected.time, t, has, toolName, ms)}</p><TimingBars time={selected.time} /></div>{/if}
                 {#if selected.plan}
                   <div>
                     <div class="section-title">{t('lab.diag.plan')}</div>
@@ -403,7 +403,7 @@
   {:else}
     <div class="stack">
       <Card title={t('lab.eval_title')} description={t('lab.eval_desc')}>
-        {#snippet actions()}<Button variant="primary" icon={I.Play} loading={evaluating} disabled={!evalPlan.data?.cases || !evalModes.length || evalCost.short || !can('eval.run')} onclick={runEval}>{t('lab.eval_run')}</Button>{/snippet}
+        {#snippet actions()}<Button variant="primary" icon={I.Play} loading={evaluating} disabled={!evalPlan.data?.cases || !evalModes.length || evalCost?.short || !can('eval.run')} onclick={runEval}>{t('lab.eval_run')}</Button>{/snippet}
         <div class="stack">
           <div>
             <div class="lbl">{t('lab.eval_modes')}</div>
@@ -417,7 +417,7 @@
             <label class="lbl" for="etk">{t('lab.eval_topk')}</label>
             <div style:width="100px"><Select id="etk" bind:value={evalTopK} options={['3', '5', '8', '10'].map((v) => ({ value: v, label: v }))} /></div>
             <span class="spacer"></span>
-            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })} · {priced(evalCost)}</span>{/if}
+            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })}{#if evalCost} · {priced(evalCost)}{/if}</span>{/if}
           </div>
           {#if evalPlan.data && evalPlan.data.cases === 0}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('lab.eval_need_reviews')}</span></div>{/if}
         </div>
@@ -462,7 +462,7 @@
         {/if}
       </Card>
       <Card title={t('lab.batch_title')} description={t('lab.batch_desc', { a: t(`lab.rank.${rankingA}`), b: t(`lab.rank.${rankingB}`) })}>
-        {#snippet actions()}<Button icon={I.Play} loading={batching} disabled={!batchQuestions.length || compareCost.short} onclick={runBatch}>{t('lab.batch_run')}</Button>{/snippet}
+        {#snippet actions()}<Button icon={I.Play} loading={batching} disabled={!batchQuestions.length || !compareCost || compareCost.short} onclick={runBatch}>{t('lab.batch_run')}</Button>{/snippet}
         {#if batch.length}
           <div use:scrollable class="table-scroll">
             <table class="table">
@@ -471,7 +471,7 @@
             </table>
           </div>
         {:else}
-          <p class="small muted">{#if batchQuestions.length}{t('lab.eval_cases', { n: batchQuestions.length })} · {priced(compareCost)}{:else}{t('lab.batch_none')}{/if}</p>
+          <p class="small muted">{#if batchQuestions.length}{t('lab.eval_cases', { n: batchQuestions.length })}{#if compareCost} · {priced(compareCost)}{/if}{:else}{t('lab.batch_none')}{/if}</p>
         {/if}
       </Card>
     </div>

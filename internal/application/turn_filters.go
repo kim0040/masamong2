@@ -6,17 +6,19 @@ import (
 	"strings"
 	"time"
 
+	"masamong/internal/chat"
 	"masamong/internal/storage"
 )
 
 // Which turns a list shows (turns.list) and which ones a random draw is made from (turns.sample).
 
 // turnKinds are the kinds of answers whose quality is looked at apart: what was right among one kind says nothing about
-// another. A turn can be of two kinds, or of none ("other").
+// another. A turn can be of two kinds, or of none ("other"); one that ended without an answer is of none.
 //   - search: a web search was used
 //   - memory: something the memory search found was used
 //   - unchecked: it states something, a number or at some length, and nothing was looked up for it. That makes it worth
-//     a look, not wrong. A picture the model saw counts as looking.
+//     a look, not wrong. A picture the model saw counts as looking, and so does a search that found only what the
+//     room's own memory, which the answer had beside it, already said.
 var turnKinds = []string{"search", "memory", "unchecked"}
 
 const (
@@ -40,16 +42,16 @@ func turnKindSQL(db *storage.Store, kind string) string {
 		for _, p := range searchPrefixes {
 			uses = append(uses, "tools LIKE '"+p+"%'", "tools LIKE '%,"+p+"%'")
 		}
-		return "(" + strings.Join(uses, " OR ") + ")"
+		return "(outcome='answered' AND (" + strings.Join(uses, " OR ") + "))"
 	case "memory":
-		return "hits>0"
+		return "(outcome='answered' AND hits>0)"
 	case "unchecked":
 		digit := `json_extract(body,'$.answer') GLOB '*[0-9]*'`
 		if !db.IsSQLite() {
 			digit = `json_extract(body,'$.answer') REGEXP '[0-9]'`
 		}
-		return `(outcome='answered' AND tools='' AND hits=0 AND CASE WHEN json_valid(body) THEN json_extract(body,'$.vision') IS NULL
-			AND COALESCE(json_extract(body,'$.answer'),'')<>'' AND (` + digit + ` OR LENGTH(json_extract(body,'$.answer'))>=` + fmt.Sprint(uncheckedChars) + `) ELSE 0 END)`
+		return `(outcome='answered' AND tools='' AND hits=0 AND CASE WHEN json_valid(body) THEN COALESCE(json_extract(body,'$.vision.mode'),'skipped')='skipped'
+			AND COALESCE(json_extract(body,'$.rag_state'),'')<>'` + chat.RagCoveredByRoomMemory + `' AND COALESCE(json_extract(body,'$.answer'),'')<>'' AND (` + digit + ` OR LENGTH(json_extract(body,'$.answer'))>=` + fmt.Sprint(uncheckedChars) + `) ELSE 0 END)`
 	}
 	return "1=1"
 }
