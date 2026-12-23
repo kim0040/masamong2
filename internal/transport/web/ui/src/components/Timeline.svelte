@@ -13,7 +13,7 @@
   let input = $state('')
   let query = $state('')
   // the parent renders this only with a scope (a channel, or at least one room)
-  const tl = resource<any>('events.timeline', () => ({ ...scope, limit: 40, ...(query ? { query } : {}) }), { live: ['memory'] })
+  const tl = resource<any>('events.timeline', () => ({ ...scope, limit: 40, ...(query ? { query } : {}) }), { live: ['memory', 'config'] }) // config: which blocks a room has
   const clock = (iso: string) => (iso?.length >= 16 ? iso.slice(11, 16) : '')
 </script>
 
