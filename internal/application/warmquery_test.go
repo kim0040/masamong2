@@ -78,9 +78,14 @@ func (f *warmProvider) server(t *testing.T) *httptest.Server {
 
 func warmSvc(t *testing.T, plan string) (*application.Service, *warmProvider) {
 	t.Helper()
+	return warmSvcAt(t, t.TempDir(), plan)
+}
+
+func warmSvcAt(t *testing.T, dir, plan string) (*application.Service, *warmProvider) {
+	t.Helper()
 	f := &warmProvider{}
 	f.plan.Store(&plan)
-	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	svc := embedSvc(t, dir, f.server(t).URL)
 	applyDoc(t, svc, func(d *config.Document) {
 		d.Models["planner"] = config.Model{Provider: "openrouter", Model: "fake/planner"}
 		d.Models["response"] = config.Model{Provider: "openrouter", Model: "fake/response"}

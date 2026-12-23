@@ -97,8 +97,11 @@ type Engine struct {
 
 	idx      atomic.Pointer[search.Index]
 	loadedAt atomic.Int64
-	reloadMu sync.Mutex
-	indexMu  sync.Mutex
+	// loaded is closed once the engine has its first index (indexThere): a search right after a start waits on it
+	loaded     chan struct{}
+	loadedOnce sync.Once
+	reloadMu   sync.Mutex
+	indexMu    sync.Mutex
 	// Observed fitted width repairs non-MRL leaves without changing their space names.
 	leafReturnDims                             atomic.Int64
 	messageWidthMu                             sync.Mutex
@@ -172,7 +175,8 @@ func New(st *store.Store, llm *openai.Adapter, m Models, s Settings) *Engine {
 	if s.HedgeAfter == 0 {
 		s.HedgeAfter = 800 * time.Millisecond
 	}
-	return &Engine{Store: st, LLM: llm, Models: m, Settings: s, closers: &indexClosers{timers: map[*time.Timer]func(){}}}
+	return &Engine{Store: st, LLM: llm, Models: m, Settings: s, closers: &indexClosers{timers: map[*time.Timer]func(){}},
+		loaded: make(chan struct{})}
 }
 
 // nowT is the engine's current time for stored and behavioural timestamps; durations use time.Since.
@@ -315,6 +319,7 @@ func (e *Engine) Inherit(old *Engine) {
 		old.Settings.MessageVectors == e.Settings.MessageVectors && old.MessageSpace() == e.MessageSpace() {
 		e.idx.Store(ix)
 		e.loadedAt.Store(old.loadedAt.Load())
+		e.indexThere()
 	}
 }
 
@@ -456,6 +461,31 @@ func (e *Engine) EnsureLoaded() error {
 	}
 	_, err := e.reload()
 	return err
+}
+
+// indexThere wakes the searches that wait for the engine's first index (awaitIndex).
+func (e *Engine) indexThere() {
+	e.loadedOnce.Do(func() {
+		if e.loaded != nil {
+			close(e.loaded)
+		}
+	})
+}
+
+// awaitIndex is the loaded index. While the first one is still being built it waits for it as long as ctx
+// lasts, at most limit (0 = not at all), and gives nil when there is none by then. It starts no build.
+func (e *Engine) awaitIndex(ctx context.Context, limit time.Duration) *search.Index {
+	if ix := e.Index(); ix != nil || limit <= 0 {
+		return ix
+	}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-e.loaded:
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	return e.Index()
 }
 
 // Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in.
@@ -804,6 +834,7 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 		e.closeLater(old)
 	}
 	e.loadedAt.Store(time.Now().UnixNano())
+	e.indexThere()
 	return info, nil
 }
 
@@ -907,7 +938,26 @@ func (e *Engine) summaryLLM() *openai.Adapter {
 	return e.LLM
 }
 
-type reranker struct{ e *Engine }
+// queryEmbedder embeds the queries of one search. They share the time until until (zero = no limit): the
+// limit is this caller's own, so an embedding it shares with others (queryFlight) goes on for them.
+type queryEmbedder struct {
+	e     *Engine
+	until time.Time
+}
+
+func (q queryEmbedder) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
+	if !q.until.IsZero() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, q.until)
+		defer cancel()
+	}
+	return q.e.EmbedQuery(ctx, text)
+}
+
+type reranker struct {
+	e      *Engine
+	within time.Duration // 0 = no limit
+}
 
 // Available is false where the rerank role's provider has no rerank endpoint (OpenAI, Gemini): search
 // then ranks by fusion instead of failing a call per question.
@@ -925,6 +975,11 @@ func (r reranker) Rerank(ctx context.Context, q string, docs []string, topN int)
 	called := a != nil && a.Configured() && a.CanRerank() && r.e.Models.Rerank != "" && strings.TrimSpace(q) != "" && len(docs) > 0 && topN >= 1 && topN <= len(docs)
 	if a == nil {
 		return search.RerankResult{}, errors.New("memory: rerank provider not configured")
+	}
+	if r.within > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, r.within)
+		defer cancel()
 	}
 	began := time.Now()
 	res, err := a.Rerank(ctx, r.e.Models.Rerank, q, docs, topN)
@@ -966,6 +1021,16 @@ type SearchRequest struct {
 	RemainingUSD float64
 	Now          time.Time
 	Exclude      []string // leaf ids an operator excluded (memory.review)
+	Limits       Limits
+}
+
+// Limits bound what one search waits for, so that a service that hangs or an index still being built does
+// not hold up a reply. Embed and Rerank at zero set no limit of their own: the search waits as long as its
+// ctx lasts (the provider client gives up after minutes).
+type Limits struct {
+	Index  time.Duration // the first index after a start; zero = not at all, the search fails with ErrNotReady
+	Embed  time.Duration // the embeddings of the search's queries, together
+	Rerank time.Duration // the reranker; past it the hits keep the fusion order
 }
 
 // ErrNotReady means no index is loaded yet.
@@ -981,11 +1046,18 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 		return search.Result{}, ErrNotReady
 	}
 
-	ix := e.Index()
+	ix := e.awaitIndex(ctx, req.Limits.Index)
 	if ix == nil || ix.Recipe != e.Settings.Recipe.Version() {
+		if err := ctx.Err(); err != nil {
+			return search.Result{}, err // given up while it waited for the index
+		}
 		return search.Result{}, ErrNotReady
 	}
-	vec, err := e.EmbedQuery(ctx, req.Query)
+	emb := queryEmbedder{e: e}
+	if req.Limits.Embed > 0 {
+		emb.until = time.Now().Add(req.Limits.Embed)
+	}
+	vec, err := emb.EmbedQuery(ctx, req.Query)
 	if err != nil {
 		return search.Result{}, err
 	}
@@ -1001,7 +1073,7 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 	res, err := ix.Retrieve(ctx, search.Request{
 		Query: req.Query, QueryVector: vec, Intent: req.Intent, Ranking: req.Ranking, Scope: search.Scope{Rooms: req.Rooms, Exclude: setOf(req.Exclude)},
 		TopK: req.TopK, RemainingUSD: req.RemainingUSD, TimeReference: ref,
-	}, e, reranker{e})
+	}, emb, reranker{e: e, within: req.Limits.Rerank})
 	if err == nil {
 		// Recheck the durable revisions after model calls. This also covers
 		// direct store mutations and the interval before OnRevised is delivered.

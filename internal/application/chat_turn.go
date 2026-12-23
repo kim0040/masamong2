@@ -138,11 +138,23 @@ func chatTurnBody(in ChatInput, res chat.Result, err error, outcome string) map[
 	if errors.As(err, &na) {
 		body["name_call"] = map[string]any{"decision": na.decision, "tone": na.tone} // closed values, never model text
 	}
+	noteMemoryTrouble(body, res)
 	addToolLoop(body, res)
 	addTurnSpans(body, res)
 	visionRecord(body, in.vision)
 	noteRoomMemory(body, res)
 	return body
+}
+
+// noteMemoryTrouble records why a turn's memory search gave nothing or a rougher order than usual: closed
+// values only (timeout, index_not_ready, error; for the reranker timeout, rerank_error), so a room whose
+// words are not kept has them too.
+func noteMemoryTrouble(body map[string]any, res chat.Result) {
+	if why, _ := res.Retrieve["error"].(string); why != "" {
+		body["memory_error"] = why
+	} else if why, _ := res.Retrieve["rerank_error"].(string); why != "" && len(res.Hits) > 0 { // without hits there was nothing to rank
+		body["rerank_error"] = why
+	}
 }
 
 // recordChatTurn records the turn's outcome in the turn log (answered, refused and failed turns alike) and
@@ -197,7 +209,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		return chat.Result{}, err
 	}
 	s.readTurnContext(ctx, &in, t)
-	s.turnTools(ctx, in, t)
+	s.turnTools(in, t)
 	rt := s.turnRuntime(in, t)
 	s.turnMemory(ctx, &in, t)
 	var images []chat.Image

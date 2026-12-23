@@ -634,6 +634,24 @@ func deepSearched(loop *LoopTrace, loopRan bool, steps []Step, planned []*ToolRe
 	return false
 }
 
+// memoryLimits is what a turn's memory search may wait for. A reply made without memory, which the model is
+// told, is better than one that comes minutes later: the provider client itself waits two minutes and tries
+// again twice. In 60 days of a live bot 3 of 874 questions took more than 12 s to embed (up to 35 s) and
+// no rerank more than 2.5 s; the index takes 15 to 22 s to load after a start.
+var memoryLimits = engine.Limits{Index: 5 * time.Second, Embed: 12 * time.Second, Rerank: 5 * time.Second}
+
+// noteLateMemory logs, once per search, that a service or the index was not there in time.
+func noteLateMemory(ctx context.Context, sr search.Result, err error) {
+	switch {
+	case errors.Is(err, engine.ErrNotReady):
+		slog.Default().WarnContext(ctx, "chat: the memory index is not loaded; the reply goes on without memory", "waited_up_to", memoryLimits.Index)
+	case err != nil && errKind(err) == "timeout":
+		slog.Default().WarnContext(ctx, "chat: the question was not embedded in time; the reply goes on without memory", "limit", memoryLimits.Embed)
+	case err == nil && sr.Trace["rerank_error"] == "timeout":
+		slog.Default().WarnContext(ctx, "chat: the reranker did not answer in time; the memories keep their first order", "limit", memoryLimits.Rerank)
+	}
+}
+
 // searchMemory searches the turn's rooms. When the planner's time window finds nothing it searches
 // once more without it: the window is often a guess (a year-less date read as this year, "recently" for
 // a months-old talk); hits carry their dates.
@@ -647,14 +665,15 @@ func (rt *Runtime) searchMemory(ctx context.Context, req Request, msg string, in
 		out.ms = ms(t2)
 	}()
 	out.sr, out.err = rt.Memory.Search(ctx, engine.SearchRequest{Query: msg, Intent: intent, Rooms: req.Rooms, Ranking: req.Ranking,
-		RemainingUSD: remaining, Now: nowT})
+		RemainingUSD: remaining, Now: nowT, Limits: memoryLimits})
+	noteLateMemory(ctx, out.sr, out.err)
 	sr := out.sr
 	if out.err == nil && len(sr.Hits) == 0 && sr.Trace["abstain_reason"] == "empty_in_allowed_scope" && (intent.Recent || (intent.Time != nil && intent.Time.Kind != "" && intent.Time.Kind != "any")) {
 		wide := intent
 		wide.Time, wide.Recent = nil, false
 		first, _ := sr.Trace["rerank_cost_usd"].(float64)
 		again, err2 := rt.Memory.Search(ctx, engine.SearchRequest{Query: msg, Intent: wide, Rooms: req.Rooms, Ranking: req.Ranking,
-			RemainingUSD: max(0, remaining-first), Now: nowT})
+			RemainingUSD: max(0, remaining-first), Now: nowT, Limits: memoryLimits})
 		if err2 == nil {
 			req.Guard.Spend(first) // the first search's reranker: its cost counts, it takes no call from the tools
 			out.sr, out.relaxed, out.firstRerank, out.intent = again, true, first, wide
@@ -724,7 +743,7 @@ func errKind(err error) string {
 	switch {
 	case errors.Is(err, engine.ErrNotReady):
 		return "index_not_ready"
-	case errors.Is(err, context.DeadlineExceeded):
+	case errclass.Of(err) == errclass.Timeout: // also a provider's error, which no longer wraps the deadline
 		return "timeout"
 	}
 	return "error"

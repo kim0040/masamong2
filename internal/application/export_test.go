@@ -84,6 +84,25 @@ func (s *Service) SetPendingRecountGapForTest(d time.Duration) {
 	s.pendingMsgs.mu.Unlock()
 }
 
+// HoldIndexLoadForTest keeps a turn's background load of the memory index from starting, as if the load
+// took long; release lets it through and loads the index.
+func (s *Service) HoldIndexLoadForTest(t testing.TB) (release func()) {
+	t.Helper()
+	if !s.runs.indexLoad.CompareAndSwap(false, true) {
+		t.Fatal("an index load is running already")
+	}
+	return func() {
+		s.runs.indexLoad.Store(false)
+		eng, err := s.MemoryEngine()
+		if err == nil {
+			err = eng.EnsureLoaded()
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // MemoryPassForTest runs one tick of the memory index worker.
 func (s *Service) MemoryPassForTest(ctx context.Context) { s.memoryPass(ctx) }
 

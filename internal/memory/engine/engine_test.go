@@ -35,6 +35,7 @@ import (
 type fakeProvider struct {
 	embedCalls, rerankCalls, chatCalls atomic.Int32
 	embedDelay                         atomic.Int64 // nanoseconds every /embeddings call takes (0 = none)
+	rerankDelay                        atomic.Int64 // the same for /rerank
 	embedStatus                        atomic.Int32 // 0 = success; otherwise return this HTTP status
 	chatStatus                         atomic.Int32 // 0 = success; otherwise /chat/completions returns this HTTP status
 }
@@ -80,6 +81,9 @@ func (f *fakeProvider) handler() http.Handler {
 	})
 	mux.HandleFunc("/rerank", func(w http.ResponseWriter, r *http.Request) {
 		f.rerankCalls.Add(1)
+		if d := f.rerankDelay.Load(); d > 0 {
+			time.Sleep(time.Duration(d))
+		}
 		var req struct {
 			Documents []string `json:"documents"`
 			TopN      int      `json:"top_n"`

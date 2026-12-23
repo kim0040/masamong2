@@ -14,6 +14,7 @@ import (
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/retrieval"
 	"masamong/internal/memory/search"
+	"masamong/internal/providers"
 )
 
 func TestParsePlanStrictAndIntent(t *testing.T) {
@@ -116,11 +117,15 @@ func (f *fakeLLM) Chat(_ context.Context, model string, msgs []Msg, _ int, _ flo
 type fakeMemory struct {
 	req  engine.SearchRequest
 	fail bool
+	err  error        // what search fails with
 	hits []search.Hit // what search returns; default: one hit from the first requested room
 }
 
 func (f *fakeMemory) Search(_ context.Context, req engine.SearchRequest) (search.Result, error) {
 	f.req = req
+	if f.err != nil {
+		return search.Result{}, f.err
+	}
 	if f.fail {
 		return search.Result{}, errors.New("down")
 	}
@@ -226,6 +231,44 @@ func TestAnswerSurvivesMemoryFailureAndSkipsWhenOff(t *testing.T) {
 	res, _ = rt.Answer(context.Background(), Request{Message: "그때 뭐였지", Rooms: []string{"r"}, MemoryOn: false, PlannerModel: "planner", ResponseModel: "resp"})
 	if res.RagState != "memory_search_disabled" || mem.req.Query != "" {
 		t.Fatalf("memory off must not search: %+v", res)
+	}
+}
+
+// A search the provider did not answer in time costs the turn its memory, not its answer: the model is told,
+// the trace names the reason, and one log line says so. Both searches of a turn have their limits.
+func TestAnswerGoesOnWhenMemoryIsTooSlow(t *testing.T) {
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	for _, tc := range []struct {
+		err       error
+		why, line string
+	}{
+		{context.DeadlineExceeded, "timeout", "not embedded in time"},
+		{&providers.Error{Kind: "timeout", Err: errors.New("timeout")}, "timeout", "not embedded in time"}, // a provider's error no longer wraps the deadline
+		{engine.ErrNotReady, "index_not_ready", "index is not loaded"},
+	} {
+		log.Reset()
+		llm := &fakeLLM{plan: `{"memory_requirement":"required","tool_plan":[]}`}
+		mem := &fakeMemory{err: tc.err}
+		res, err := (&Runtime{LLM: llm, Memory: mem}).Answer(context.Background(), Request{Message: "그때 뭐였지", Rooms: []string{"r"}, MemoryOn: true,
+			PlannerModel: "planner", ResponseModel: "resp", Voice: koVoice()})
+		if err != nil || res.Answer == "" || res.RagState != "memory_unavailable" || res.Retrieve["error"] != tc.why {
+			t.Fatalf("%v: state %q, trace %v, error %v", tc.err, res.RagState, res.Retrieve, err)
+		}
+		if !strings.Contains(llm.seen[len(llm.seen)-1][1].Content, koVoice().pack().Chat.RagNotes["memory_unavailable"]) {
+			t.Fatalf("%v: the answer is not told that memory was not available", tc.err)
+		}
+		if n := strings.Count(log.String(), tc.line); n != 1 {
+			t.Fatalf("%v: %d log lines: %s", tc.err, n, log.String())
+		}
+		if mem.req.Limits != memoryLimits {
+			t.Fatalf("the search's limits: %+v", mem.req.Limits)
+		}
+	}
+	if memoryLimits.Index <= 0 || memoryLimits.Embed <= 0 || memoryLimits.Rerank <= 0 {
+		t.Fatalf("a turn's search has no limit: %+v", memoryLimits)
 	}
 }
 
@@ -431,6 +474,9 @@ func TestEmptyTimeWindowIsSearchedOnceMoreWithoutIt(t *testing.T) {
 	}
 	if mem.reqs[1].RemainingUSD >= mem.reqs[0].RemainingUSD {
 		t.Fatal("the second search spends what the first left")
+	}
+	if mem.reqs[0].Limits != memoryLimits || mem.reqs[1].Limits != memoryLimits {
+		t.Fatalf("both searches have the turn's limits: %+v %+v", mem.reqs[0].Limits, mem.reqs[1].Limits)
 	}
 	if strings.Contains(llm.seen[len(llm.seen)-1][1].Content, "recent") {
 		t.Fatal("the answer is told 'recent' about memory found outside the window")
