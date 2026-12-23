@@ -808,6 +808,11 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 	if v := strVal(in, "since", ""); v != "" {
 		where, args = append(where, "at>=?"), append(args, v)
 	}
+	more, moreArgs, since, err := turnConditions(db, in, s.Clock.Now())
+	if err != nil {
+		return action.Fail(req, errcode.InvalidInput, "generic.error", err.Error(), nil)
+	}
+	where, args = append(where, more...), append(args, moreArgs...)
 	limit := min(max(intVal(in, "limit", 50), 1), 500)
 	held := s.affectedRecords(ctx, store.AffectedNow(ctx, s.Store)) // before the rows are read (store.WaitingChanges)
 	rows, err := db.Reader().Query(`SELECT `+turnColumns+` FROM turn_log WHERE `+
@@ -825,6 +830,9 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 		list = append(list, t)
 	}
 	out := map[string]any{"turns": list}
+	if since != "" {
+		out["since"] = since // a filtered list goes back this far when no start is asked for
+	}
 	if len(list) == limit {
 		out["next_before"] = list[len(list)-1].At
 	}
@@ -901,7 +909,8 @@ func scanTurn(scan func(...any) error, withBody bool) (TurnRecord, error) {
 		t.Body = b
 	} else {
 		// the list shows short previews only
-		t.Body = map[string]any{"message": b["message"], "answer": b["answer_preview"], "speaker": b["speaker"], "rag_state": b["rag_state"], "error": b["error"], "name_call": b["name_call"], "body_free": b["body_free"]}
+		t.Body = map[string]any{"message": b["message"], "answer": b["answer_preview"], "speaker": b["speaker"], "rag_state": b["rag_state"], "error": b["error"], "name_call": b["name_call"], "body_free": b["body_free"],
+			"memory_state": b["memory_state"]}
 	}
 	return t, nil
 }
