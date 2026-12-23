@@ -4,6 +4,7 @@ import { call, canLoadProtectedActions, session, type ActionResult } from './api
 import { onLive } from './live.svelte'
 import { toast } from './toast.svelte'
 import { t } from './i18n.svelte'
+import { latest } from './seqload'
 
 export type Schema = {
   t: string
@@ -44,11 +45,16 @@ export function schemaExample(s: Schema, depth = 0): unknown {
 export const cfg = $state<{ doc: any; defaults: any; schema: Schema | null; revision: number; loaded: boolean; error?: string }>({ doc: null, defaults: null, schema: null, revision: 0, loaded: false })
 
 let loading: Promise<void> | null = null
+const loads = latest()
 export function loadConfig(force = false): Promise<void> {
   if (!canLoadProtectedActions(session.value)) return Promise.resolve()
   if (loading && !force) return loading
   loading = (async () => {
+    const live = loads.start()
     const r = await call('config.document')
+    // overtaken by a newer read: an older document (and its revision) must not replace the newer one, and
+    // whoever waits here waits for that one
+    if (!live()) return loading ?? undefined
     if (r.ok && r.output) {
       cfg.doc = r.output.document
       cfg.defaults = r.output.defaults

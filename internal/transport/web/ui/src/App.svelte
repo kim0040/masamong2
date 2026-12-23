@@ -19,7 +19,10 @@
 
   let booted = $state(false)
   let bootError = $state('')
-  let page = $state<{ C: Component<any> | null; params: Record<string, string>; bare: boolean }>({ C: null, params: {}, bare: true })
+  // about says what a page is about (its route and that route's parameters). Another room, tool or block is another
+  // page: it starts clean, so an edit left behind in one never shows up, or is saved, in the next. The query
+  // (?tab=) is not part of it.
+  let page = $state<{ C: Component<any> | null; params: Record<string, string>; bare: boolean; about: string }>({ C: null, params: {}, bare: true, about: '' })
   let slow = $state(false)
   let routeLoadFailed = $state(false)
   let routeRetry = $state(0)
@@ -84,9 +87,10 @@
     const key = found?.pattern ?? '*'
     const load = found?.load ?? notFound
     const bare = found?.bare ?? false
+    const about = key + ' ' + JSON.stringify(params)
     if (loaded.has(key)) {
       routeLoadFailed = false
-      page = { C: loaded.get(key)!, params, bare }
+      page = { C: loaded.get(key)!, params, bare, about }
       return
     }
     const generation = ++routeLoadGeneration
@@ -96,7 +100,7 @@
     void loadRoute(load, (component) => {
       clearTimeout(timer)
       loaded.set(key, component)
-      if (generation === routeLoadGeneration && route.path === path) page = { C: component, params, bare }
+      if (generation === routeLoadGeneration && route.path === path) page = { C: component, params, bare, about }
     }, () => {
       clearTimeout(timer)
       if (generation === routeLoadGeneration && route.path === path) {
@@ -137,7 +141,7 @@
     {#if routeLoadFailed}
       <LoadState res={routeFailure} />
     {:else if page.C}
-      {#key page.C}<page.C params={page.params} />{/key}
+      {#key page.about}<page.C params={page.params} />{/key}
     {:else if slow}
       <Loader label={t('common.loading')} />
     {/if}
