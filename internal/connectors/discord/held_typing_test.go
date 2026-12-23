@@ -100,7 +100,7 @@ func TestTypingWhileAMessageIsHeld(t *testing.T) {
 // Where the bot does not answer at the moment, nothing says that an answer is coming.
 func TestNoTypingWhereNothingIsAnswered(t *testing.T) {
 	for what, off := range map[string]action.Request{
-		"paused":               {Action: "runtime.pause", Input: testutil.MustJSON(t, map[string]any{"guild_id": "g", "channel_id": "c"})},
+		"paused":               {Action: "runtime.pause", Input: testutil.MustJSON(t, map[string]any{"scope": "channel", "guild_id": "g", "channel_id": "c"})},
 		"replies switched off": {Action: "config.patch", Input: testutil.MustJSON(t, map[string]any{"ops": []any{map[string]any{"path": []any{"tools", "chat.respond", "enabled"}, "value": false}}})},
 	} {
 		t.Run(what, func(t *testing.T) {
