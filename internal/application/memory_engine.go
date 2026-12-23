@@ -41,13 +41,21 @@ func (s *Service) memoryConfigKey(doc config.Document) string {
 	used := map[string]config.Provider{}
 	keys := map[string]string{}
 	for _, m := range doc.Models {
-		if p, ok := doc.Providers[m.Provider]; ok {
-			used[m.Provider] = p
+		ids := []string{m.Provider}
+		for _, fb := range m.Fallbacks {
+			ids = append(ids, fb.Provider)
+		}
+		for _, id := range ids {
+			p, ok := doc.Providers[id]
+			if _, seen := used[id]; !ok || seen {
+				continue
+			}
+			used[id] = p
 			// a key replaced under the same reference (keychain:/file:) must reach the engine's adapter;
 			// only a hash of it goes into the comparison
 			if cred, err := s.credential(p.CredentialRef); err == nil && cred.Present() {
 				sum := sha256.Sum256([]byte(cred.Value()))
-				keys[m.Provider] = hex.EncodeToString(sum[:8])
+				keys[id] = hex.EncodeToString(sum[:8])
 			}
 		}
 	}
@@ -83,9 +91,17 @@ func (st *memoryState) close() {
 	}
 }
 
+// modelOf is the model a role uses now. Nobody asks a service that is turned off (config.Provider.Disabled): the role's
+// first fallback on another one takes its place, and a role without one is as if it was never set. Only the embeddings
+// keep their model then: the stored vectors are found by it, and must not look like ones that have to be made again
+// (llmAdapterFor makes no adapter for them).
 func modelOf(d config.Document, role string) (config.Model, bool) {
 	m, ok := d.Models[role]
-	return m, ok && m.Model != ""
+	if !ok || m.Model == "" {
+		return m, false
+	}
+	m, ok = m.Without(func(id string) bool { return d.Providers[id].Disabled })
+	return m, ok || role == "embed"
 }
 
 // llmAdapter returns an OpenAI-compatible adapter for the provider behind a model role, with a long
@@ -134,6 +150,9 @@ func (s *Service) llmAdapterFor(doc config.Document, role string) (*openai.Adapt
 	}
 	if !ok || p.Kind != config.KindOpenAI {
 		return nil, fmt.Errorf("models.%s.provider %q is not an openai_compat provider", role, m.Provider)
+	}
+	if p.Disabled {
+		return nil, fmt.Errorf("models.%s.provider %q is turned off", role, m.Provider)
 	}
 	cred, err := s.credential(p.CredentialRef)
 	if err != nil {
@@ -379,8 +398,14 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 	}
 	for role, dst := range map[string]**openai.Adapter{"rerank": &st.eng.RerankLLM, summaryRole: &st.eng.SummaryLLM} {
 		if m, ok := modelOf(doc, role); ok && m.Provider != embedProvider {
-			if a, err := s.llmAdapterFor(doc, role); err == nil {
+			a, err := s.llmAdapterFor(doc, role)
+			switch {
+			case err == nil:
 				*dst = a
+			case !s.practice:
+				// its calls fail, as without a key. The embedding service must not get them: it does not know the model
+				s.Log.Warn("memory: a model's service cannot be used", "role", role, "provider", m.Provider, "err", err)
+				*dst = newLLMAdapter(providers.NewClient(time.Second, s.Log), doc.Providers[m.Provider], providers.Credential{})
 			}
 		}
 	}

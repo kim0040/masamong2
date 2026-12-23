@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -905,6 +906,23 @@ type Model struct {
 	// the same model, or another model. See internal/providers/openai/failover.go for what counts as a
 	// failure and how a failing model is skipped for a while.
 	Fallbacks []ModelFallback `yaml:"fallbacks,omitempty" json:"fallbacks,omitempty"`
+}
+
+// Without is the model as it is used without the services that gone names: they are no fallbacks, and the first fallback
+// left takes the place of a model on one of them. It returns false, with the model as it was, when nobody is left.
+func (m Model) Without(gone func(provider string) bool) (Model, bool) {
+	left := slices.DeleteFunc(slices.Clone(m.Fallbacks), func(f ModelFallback) bool { return gone(f.Provider) })
+	switch {
+	case !gone(m.Provider):
+		m.Fallbacks = left
+	case len(left) == 0:
+		return m, false
+	default:
+		f := left[0]
+		m = Model{Provider: f.Provider, Model: f.Model, PriceInPerMTok: f.PriceInPerMTok, PriceOutPerMTok: f.PriceOutPerMTok,
+			PriceCachedInPerMTok: f.PriceCachedInPerMTok, TimeoutSeconds: f.TimeoutSeconds, Effort: cmp.Or(f.Effort, m.Effort), Fallbacks: left[1:]}
+	}
+	return m, true
 }
 
 // ModelFallback is one stand-in for a role's model. Prices and the time limit work as on Model; a

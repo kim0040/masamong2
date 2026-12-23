@@ -276,13 +276,9 @@ func (p *parser) leaveOutServices(gone map[string]bool) {
 		d.WebSearch.Order = order
 	}
 	for role, m := range d.Models {
-		m.Fallbacks = slices.DeleteFunc(m.Fallbacks, func(f ModelFallback) bool { return gone[f.Provider] })
+		m, ok := m.Without(func(id string) bool { return gone[id] })
 		switch {
-		case !gone[m.Provider]:
-		case len(m.Fallbacks) > 0:
-			f := m.Fallbacks[0]
-			m = Model{Provider: f.Provider, Model: f.Model, PriceInPerMTok: f.PriceInPerMTok, PriceOutPerMTok: f.PriceOutPerMTok,
-				PriceCachedInPerMTok: f.PriceCachedInPerMTok, TimeoutSeconds: f.TimeoutSeconds, Effort: cmp.Or(f.Effort, m.Effort), Fallbacks: m.Fallbacks[1:]}
+		case ok:
 		case role == "embed":
 			m.Provider = ""
 		default:
