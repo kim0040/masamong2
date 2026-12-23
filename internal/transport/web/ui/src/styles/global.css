@@ -724,6 +724,25 @@ textarea {
     forced-color-adjust: none;
     background: Highlight !important;
   }
+  /* a border, not an outline: the focus ring stays apart from the mark of what is chosen */
+  .den.on,
+  .secs button.on,
+  .room.on,
+  .st li.cur {
+    border: 3px solid Highlight !important;
+  }
+  .table tbody tr.selected td {
+    border-block: 2px solid Highlight;
+  }
+  /* boxes whose edge is a shadow */
+  .searchbar .q,
+  .composer textarea {
+    border: 1px solid ButtonBorder !important;
+  }
+  .den .sample span {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
   /* drawn data */
   .pg {
     border: 1px solid CanvasText;
@@ -752,6 +771,10 @@ textarea {
   .legend i,
   .trow i {
     forced-color-adjust: none;
+  }
+  /* the up stretches are drawn in the text colour here, so their swatch is too */
+  .legend .lg.up {
+    background: CanvasText !important;
   }
   .live .d,
   nav.sb .dot,

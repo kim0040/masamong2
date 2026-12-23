@@ -18,3 +18,9 @@ test('every class the high-contrast rules name is used by a component', () => {
   const used = (n) => new RegExp(`class="[^"]*(?<![\\w-])${n}(?![\\w-])[^"]*"|class:${n}(?![\\w-])|'${n}'`).test(markup)
   assert.deepEqual(names.filter((n) => !used(n)), [])
 })
+
+test('what is chosen and the edges of boxes show without backgrounds and shadows', () => {
+  for (const s of ['.den.on', '.secs button.on', '.room.on', '.st li.cur', '.table tbody tr.selected td', '.searchbar .q', '.composer textarea', '.den .sample span'])
+    assert.ok(block.includes(`${s},`) || block.includes(`${s} {`), s)
+  assert.match(block, /\.legend \.lg\.up \{\s*background: CanvasText/)
+})
