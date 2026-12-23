@@ -9,6 +9,7 @@ type BackfillChannel struct
   field Skipped string
   field Stored int
   field Truncated bool
+  field Unreadable int
 type BackfillReport struct
   field At string
   field Channels []BackfillChannel
@@ -166,6 +167,7 @@ type HistoryMessage struct
   field Bot bool
   field Content string
   field ID string
+  field Unreadable bool
 type ImagePoster interface
   method PostPicture(ctx context.Context, channelID string, replyTo string, card masamong/internal/action.Card, imageID string) (string, error)
 const ImageUploadLimit untyped int = 10485760

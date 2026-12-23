@@ -24,6 +24,7 @@ type HistoryMessage struct {
 	ID, AuthorID, AuthorName, Content string
 	At                                time.Time
 	Bot                               bool
+	Unreadable                        bool // the connector could not decode it: only its ID is known
 }
 
 // DiscordHistory is implemented by a gateway that can read channel history.
@@ -45,6 +46,8 @@ type BackfillChannel struct {
 	Stored    int    `json:"stored"`
 	Skipped   string `json:"skipped,omitempty"` // never_captured | no_history | error text
 	Truncated bool   `json:"truncated,omitempty"`
+	// Unreadable counts the messages the connector could not decode (HistoryMessage.Unreadable)
+	Unreadable int `json:"unreadable,omitempty"`
 }
 
 // BackfillReport is one catch-up run.
@@ -172,6 +175,10 @@ func (s *Service) backfillChannel(ctx context.Context, eng *engine.Engine, h Dis
 		for _, m := range batch {
 			out.Read++
 			after = laterID(after, m.ID)
+			if m.Unreadable {
+				out.Unreadable++
+				continue
+			}
 			if m.Bot || strings.TrimSpace(m.Content) == "" || !s.MemoryAllowed(m.AuthorID) {
 				continue
 			}

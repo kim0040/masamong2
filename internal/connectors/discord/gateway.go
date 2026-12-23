@@ -11,6 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"math/rand"
+	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -75,6 +77,7 @@ type Gateway struct {
 	reactForTest      func(context.Context, string, string, string) error
 	recon             messageReconciler // edits and deletes that could not be applied yet (reconciliation.go)
 	changes           changeHandlers    // edit and delete handlers running now; Wait joins them (change_handlers.go)
+	decodes           decodeNotes       // messages DiscordGo could not decode, by cause (message_decode.go)
 	noticeMu          sync.Mutex
 	notices           map[string]time.Time // "user:channel" and "channel" -> last refusal notice
 	// timeout for one Action execution. The reply that follows (the result, or the error card after a
@@ -726,19 +729,41 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	}
 }
 
-// History reads a channel's messages after afterID (application.DiscordHistory).
+// History reads a channel's messages after afterID (application.DiscordHistory). Each message of the page is
+// decoded on its own: DiscordGo's own call gives up on the page, and so on the channel's catch-up, for one
+// message it cannot decode. A message that cannot be read keeps its place, with only its ID, so a full page
+// still counts as full.
 func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit int) ([]application.HistoryMessage, error) {
-	msgs, err := g.sess.ChannelMessages(channelID, limit, "", afterID, "", discordgo.WithContext(ctx))
+	query := url.Values{}
+	if limit > 0 {
+		query.Set("limit", strconv.Itoa(limit))
+	}
+	if afterID != "" {
+		query.Set("after", afterID)
+	}
+	endpoint := discordgo.EndpointChannelMessages(channelID)
+	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint+"?"+query.Encode(), nil, endpoint, discordgo.WithContext(ctx))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]application.HistoryMessage, 0, len(msgs))
-	for _, m := range msgs {
+	var page []json.RawMessage
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, fmt.Errorf("discord history page: %w", err)
+	}
+	out := make([]application.HistoryMessage, 0, len(page))
+	for _, raw := range page {
+		m := g.readMessage(raw)
 		if m == nil || m.Author == nil {
+			var bare struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal(raw, &bare); err == nil && bare.ID != "" {
+				out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
+			}
 			continue
 		}
 		out = append(out, application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
-			Content: m.Content, At: m.Timestamp, Bot: m.Author.Bot})
+			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot})
 	}
 	return out, nil
 }
