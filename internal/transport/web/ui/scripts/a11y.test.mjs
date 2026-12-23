@@ -145,7 +145,7 @@ test('Back and Forward name the page like a link does, and the menu leaves the f
 })
 
 test('a failure inside a dialog is announced where it shows', () => {
-  for (const [f, shown] of [['pages/Rooms', /role="alert">.*\{addErr\}/], ['pages/Persona', /role="alert">\{tryOut\.error\}/], ['pages/Persona', /role="alert">.*\{editErr\}/], ['pages/Settings', /role="alert">.*\{snapDiff\.error\}/], ['pages/Settings', /role="alert">.*\{changesOut\.error\}/], ['pages/Maintenance', /role="alert">.*\{previewErr\}/]])
+  for (const [f, shown] of [['pages/Rooms', /role="alert">.*\{addErr\}/], ['pages/Persona', /role="alert">\{tryOut\.error\}/], ['pages/Persona', /role="alert">.*\{editErr\}/], ['pages/Settings', /role="alert">.*\{snapDiff\.error\}/], ['pages/Settings', /role="alert">.*\{changesOut\.error\}/], ['pages/Maintenance', /role="alert">.*\{previewErr\}/], ['components/connections/ModelPicker', /role="alert">.*conn\.catalog_error_recovery/], ['components/connections/WidthDialog', /role="alert">.*conn\.width_read_failed_body/]])
     assert.match(file(`${f}.svelte`).replace(/\n\s*</g, '<'), shown, f)
   // the server's and the list's failures are not a box's error text, which nothing announces
   assert.doesNotMatch(file('pages/Persona.svelte'), /return \(editErr =/)

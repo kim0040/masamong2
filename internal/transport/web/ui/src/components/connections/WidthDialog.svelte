@@ -173,7 +173,7 @@
         </label>
       {/each}
     </div>
-    {#if !wi}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.width_read_failed_body')}</span><Button size="sm" variant="ghost" onclick={() => void loadWidth(false)}>{t('conn.width_reread')}</Button></div>{/if}
+    {#if !wi}<div class="callout warn" role="alert"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.width_read_failed_body')}</span><Button size="sm" variant="ghost" onclick={() => void loadWidth(false)}>{t('conn.width_reread')}</Button></div>{/if}
     {#if pickState === 'over'}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.width_over_note', { full: wi?.full_width ?? 0 })}</span></div>{/if}
     {#if pickNoRerank}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.width_norerank')}</span></div>{/if}
     {#if widthDir === 'raise'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.width_raise_note')}</span></div>{/if}

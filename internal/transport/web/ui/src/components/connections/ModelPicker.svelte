@@ -229,7 +229,7 @@
       {#if modelProv}<Button size="sm" variant="ghost" icon={I.RefreshCw} loading={loadingModels} onclick={() => loadModels(true)}>{t('conn.refresh_models')}</Button>{/if}
     </div>
     {#if listMeta.status === 'ok'}<p class="xs muted">{t('conn.catalog_not_inference')}</p>{/if}
-    {#if listState === 'error'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.catalog_error_recovery')}</span></div>{/if}
+    {#if listState === 'error'}<div class="callout warn" role="alert"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.catalog_error_recovery')}</span></div>{/if}
     {#if imageUnknown}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.vision_unknown_note')}</span></div>{/if}
     {#if chatRole(modelsFor) && modelList.some((m) => m.supports_tools === false)}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.no_tools_note')}</span></div>{/if}
     {#if modelsFor === 'embed'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.embed_change_note')}</span></div>{/if}
