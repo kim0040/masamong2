@@ -294,10 +294,10 @@ type Chat struct {
 	// answer can place "yesterday" and the conversation's times. Optional; "" adds nothing.
 	AnswerNow string `json:"answer_now,omitempty"`
 	// LineTime marks a conversation line with its own date and clock time ({date} {time}) in a short
-	// form — "11-20 23:40". A line's own stamp never changes once written — unlike an age relative to
-	// now, and unlike a same-day form that would gain a date at midnight — so the history part of the
-	// prompt stays the same between turns and the provider's prompt cache can reuse it. Optional; an
-	// empty form adds nothing.
+	// form — "11-20 23:40", with the year in front when it is not this year's. A line's own stamp does not
+	// change once written — unlike an age relative to now, and unlike a same-day form that would gain a
+	// date at midnight; the one exception is New Year's Day — so the history part of the prompt stays the
+	// same between turns and the provider's prompt cache can reuse it. Optional; an empty form adds nothing.
 	LineTime string `json:"line_time,omitempty"`
 }
 
