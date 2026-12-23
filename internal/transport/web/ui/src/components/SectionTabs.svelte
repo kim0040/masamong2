@@ -45,7 +45,7 @@
   a.on {
     background: var(--surface);
     color: var(--text);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
   }
   a:focus-visible {
     outline: 2px solid var(--focus);

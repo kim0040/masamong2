@@ -134,10 +134,12 @@ add("pause", {
     "undo": ("되돌리기", "Undo"), "failed": ("일시 중지 설정을 변경하지 못했습니다", "Unable to change the pause"),
 })
 add("banner", {
+    "region": ("알림", "Notices"),
     "offline": ("서버와의 연결이 끊겨 다시 연결하는 중입니다. 화면에 표시된 내용은 최신 상태가 아닐 수 있습니다.", "Connection to the service was lost. Reconnecting; values on screen may be stale."),
     "paused": ("모든 응답이 일시 중지된 상태입니다", "All replies are paused"),
     "restart_pending": ("저장소 설정이 변경되어 서비스를 다시 시작해야 적용됩니다.", "The storage change applies after the service restarts."),
 })
+add("result", {"shown": ("{n}개 표시", "{n} shown"), "none": ("결과 없음", "No results")})
 add("attention", {
     "paused": ("모든 응답이 일시 중지되어 있습니다.", "All replies are paused."), "db_error": ("데이터베이스에 연결할 수 없습니다.", "The database is unreachable."),
     "llm_unconfigured": ("대화 모델 API 키가 등록되지 않아 봇이 응답할 수 없습니다.", "No model key: the bot cannot answer."),
@@ -414,7 +416,7 @@ add("rooms.respond_hint", {
     "off": ("이 방에서는 대화에 답하지 않습니다. ! 명령과 슬래시 명령은 계속 동작합니다.", "Does not answer conversation in this room. ! and slash commands still work."),
 })
 add("room", {
-    "desc": ("서버: {guild}", "Server: {guild}"), "test_here": ("이 방으로 테스트", "Test in this room"), "pause": ("이 방 일시 중지", "Pause this room"), "resume": ("이 방 다시 켜기", "Resume this room"),
+    "desc": ("서버: {guild}", "Server: {guild}"), "ids": ("ID 보기", "Details"), "server_id": ("서버 ID", "Server ID"), "channel_id": ("채널 ID", "Channel ID"), "copy_server_id": ("서버 ID 복사", "Copy server ID"), "copy_channel_id": ("채널 ID 복사", "Copy channel ID"), "test_here": ("이 방으로 테스트", "Test in this room"), "pause": ("이 방 일시 중지", "Pause this room"), "resume": ("이 방 다시 켜기", "Resume this room"),
     "tab.behavior": ("응답·말투", "Replies & persona"), "tab.memory": ("기억", "Memory"), "tab.tools": ("도구", "Tools"), "tab.activity": ("기록", "Activity"), "tab.access": ("권한·초대", "Access"),
     "respond_title": ("응답 조건과 말투", "Reply mode and persona"), "respond_desc": ("이 방에서 언제, 어떤 말투로 답할지 정합니다.", "When and how the bot answers here."),
     "persona_hint": ("말투는 도구 권한이나 기억 범위를 바꾸지 않습니다.", "A persona never widens tool access or memory scope."),
@@ -1058,13 +1060,13 @@ add("error", {
     "INVALID_INPUT": ("입력값을 확인해 주세요.", "Check the input."),
     "ACTION_UNAVAILABLE": ("아직 지원하지 않는 기능입니다.", "This feature is not in the product yet."),
     "FEATURE_DISABLED": ("현재 비활성화된 기능입니다. 도구 또는 기능 스위치에서 활성화해 주세요.", "This feature is off. Turn it on under Tools."),
-    "TOOL_LIMITED": ("사용량 한도에 도달했습니다. [사용량 및 한도] 메뉴에서 상향할 수 있습니다.", "A usage limit was reached. Raise it under Usage & limits."),
-    "PROVIDER_UNCONFIGURED": ("외부 서비스 API 키가 없습니다. [외부 연결] 메뉴에서 키를 등록해 주세요.", "No key for this service. Add it under Connections."),
+    "TOOL_LIMITED": ("사용량 한도에 도달했습니다. [비용·한도] 메뉴에서 상향할 수 있습니다.", "A usage limit was reached. Raise it under Costs & limits."),
+    "PROVIDER_UNCONFIGURED": ("외부 서비스 API 키가 없습니다. [연결] 메뉴에서 키를 등록해 주세요.", "No key for this service. Add it under Connections."),
     "PROVIDER_UNAVAILABLE": ("외부 서비스에 연결할 수 없습니다. 서비스 주소와 네트워크 상태를 확인한 뒤 다시 시도해 주세요.", "Unable to reach the service. Check the address and network, then retry."),
     "PROVIDER_REJECTED": ("외부 서비스에서 요청이 거절되었습니다. API 키와 권한 설정을 확인해 주세요.", "The service rejected the request. Check the key and permissions."),
     "PROVIDER_RATE_LIMITED": ("외부 서비스 호출 한도(Rate Limit)를 초과했습니다. 잠시 후 다시 시도해 주세요.", "The service rate-limited the call. Try again shortly."),
-    "BUDGET_EXCEEDED": ("설정된 예산을 초과했습니다. [사용량 및 한도] 메뉴에서 예산을 조정해 주세요.", "Over budget. Adjust it under Usage & limits."),
-    "IO": ("데이터를 읽거나 쓰지 못했습니다. [로그 및 진단] 메뉴에서 원인을 확인해 주세요.", "Unable to read or write data. See Logs & diagnostics."),
+    "BUDGET_EXCEEDED": ("설정된 예산을 초과했습니다. [비용·한도] 메뉴에서 예산을 조정해 주세요.", "Over budget. Adjust it under Costs & limits."),
+    "IO": ("데이터를 읽거나 쓰지 못했습니다. [로그·진단] 메뉴에서 원인을 확인해 주세요.", "Unable to read or write data. See Logs & diagnostics."),
 })
 add("lab", {"delete_title": ("판정을 삭제할까요?", "Delete this verdict?"), "delete_body": ("검토 세트에서 이 질문과 판정 결과를 제거합니다.", "Removes this question and verdict from the review set."), "delete_confirm": ("판정 삭제", "Delete verdict")})
 add("cfg", {
@@ -1382,11 +1384,11 @@ add("fortune_ops", {
 add("persona", {
     "try_title": ("저장 전 이 말투로 테스트", "Try this style before saving"),
     "try_desc": ("선택한 방의 기억과 규칙에 현재 지시문을 적용하여 답변 생성을 미리 테스트합니다. Discord 채널로 전송되지 않습니다. (모델 API 요금 발생)", "Gets a reply with these instructions, using the chosen room's memory and rules. Nothing goes to Discord. Model calls are billed."),
-    "try_no_rooms": ("테스트할 방이 없습니다. 먼저 [서버 및 방] 메뉴에서 방을 등록해 주세요.", "No room to try in. Add one under Servers & rooms first."),
+    "try_no_rooms": ("테스트할 방이 없습니다. 먼저 [서버·방] 메뉴에서 방을 등록해 주세요.", "No room to try in. Add one under Servers & rooms first."),
 })
 add("tool", {
     "source.web": ("API 키가 필요 없습니다. 대학 공개 게시판을 robots.txt 규약을 준수하며 직접 조회합니다.", "No key needed. Reads public university boards directly, honoring robots.txt."),
-    "source.model": ("[외부 연결]에 등록된 AI 모델을 사용합니다. 모델 호출 비용은 [사용량 및 한도]의 월간 예산에 산입됩니다.", "Uses a model from Connections. Its cost counts toward the monthly budget under Usage & limits."),
+    "source.model": ("[연결]에 등록된 AI 모델을 사용합니다. 모델 호출 비용은 [비용·한도]의 월간 예산에 산입됩니다.", "Uses a model from Connections. Its cost counts toward the monthly budget under Costs & limits."),
 })
 add("part", {
     "title": ("먼저 말 걸기", "Chiming in"),
@@ -1644,6 +1646,7 @@ add("home.edit", {
     "start": ("화면 배치 편집", "Edit layout"), "done": ("편집 완료", "Done"), "region": ("홈 화면 카드 배치", "Edit the home layout"),
     "hint": ("카드를 드래그하거나 화살표를 눌러 순서를 변경하고, 불필요한 카드는 숨길 수 있습니다.", "Drag cards or use the arrows to reorder; hide the ones you don't need."),
     "hidden": ("숨겨진 카드:", "Hidden:"), "reset": ("기본 배치로 복원", "Reset layout"), "card": ("{name} 카드", "{name} card"),
+    "moved": ("{name} 카드를 {i}/{n} 위치로 옮겼어요", "{name} moved to position {i} of {n}"),
     "drag": ("드래그하여 이동", "Drag to move"), "earlier": ("{name} 카드를 앞으로", "Move {name} earlier"), "later": ("{name} 카드를 뒤로", "Move {name} later"), "hide": ("{name} 숨기기", "Hide {name}"),
 })
 add("home.card", {
@@ -1695,7 +1698,7 @@ add("nav", {"blocks": ("기억 블록", "Memory blocks"), "display": ("화면 �
 add("topbar", {"signed_in": ("관리자 로그인 완료", "Signed in to the console"), "display_page": ("화면 및 접속 설정", "Display & access")})
 add("display", {
     "density.compact": ("좁게 (컴팩트)", "Compact"), "density.normal": ("보통 (기본)", "Normal"), "density.large": ("넓게 (여유)", "Large"),
-    "density.compact_desc": ("작은 글꼴과 좁은 간격으로 더 많은 정보 표시", "More on screen, smaller text"),
+    "density.compact_desc": ("좁은 간격으로 더 많이 보여요. 글자는 12px보다 작아지지 않아요", "More on screen with tighter spacing; text stays readable"),
     "density.normal_desc": ("표준 글자 크기와 기본 간격", "The standard size"),
     "density.large_desc": ("큰 글자와 여유로운 여백", "Larger text, more room"),
 })
@@ -1803,7 +1806,7 @@ add("connect", {
     "title": ("'{name}' 블록에 연결할 채널", "Channels for '{name}'"),
     "desc": ("이 블록의 기억을 검색하여 활용할 채널을 선택하세요. 블록 원본은 복제되지 않으며, 연결을 해제해도 데이터는 삭제되지 않습니다.", "Pick the channels that search this block. It is never copied, and disconnecting deletes nothing."),
     "no_channels_title": ("등록된 채널이 없습니다", "No channels"),
-    "no_channels": ("아직 등록된 채널이 없습니다. Discord를 연결하거나 [서버 및 방] 메뉴에서 채널을 추가해 주세요.", "No channels yet. Connect Discord or add a channel under Servers & rooms."),
+    "no_channels": ("아직 등록된 채널이 없습니다. Discord를 연결하거나 [서버·방] 메뉴에서 채널을 추가해 주세요.", "No channels yet. Connect Discord or add a channel under Servers & rooms."),
     "search": ("채널 검색", "Search channels"), "memory_off": ("기억 검색 꺼짐", "Memory off"),
     "memory_off_hint": ("이 채널은 기억 검색 기능이 꺼져 있어, 블록을 연결해도 대화 시 검색하지 않습니다.", "Memory is off here, so the channel will not search it."),
     "own_note": ("채널 자체 블록은 목록에 표시되지 않습니다. 채널은 항상 자신의 대화 기억을 기본으로 검색합니다.", "The block's own channel is not listed; a channel always remembers its own conversation."),
@@ -2280,7 +2283,7 @@ add("cfg", {
     "access.server_approval": ("새 서버는 승인 후에만 사용", "New servers wait for approval"),
     "access.server_approval.hint": ("켜면 봇이 새로 초대된 서버에서는 서버·방 화면에서 승인할 때까지 대화를 저장하지도 답하지도 않습니다.", "The bot stores and answers nothing in a newly invited server until you approve it under Servers & rooms."),
     "access.servers": ("승인한 서버 ID", "Approved server IDs"), "access.servers.hint": ("서버·방 화면의 승인·승인 취소 버튼이 이 목록을 바꿉니다.", "The approve and revoke buttons under Servers & rooms change this list."),
-    "access.operators.hint": ("어느 서버에서든 Discord 관리 명령을 쓸 수 있는 사람입니다. 사람·동의 화면에서도 추가할 수 있습니다.", "May use the Discord admin command in any server. Also editable under People & consent."),
+    "access.operators.hint": ("어느 서버에서든 Discord 관리 명령을 쓸 수 있는 사람입니다. 사람·권한 화면에서도 추가할 수 있습니다.", "May use the Discord admin command in any server. Also editable under People & access."),
     "access.blocked_users.hint": ("봇이 모든 서버에서 무시하는 사람입니다.", "People the bot ignores in every server."),
     "memory.retrieve.v.auto": ("자동 (권장)", "Auto (recommended)"), "memory.retrieve.v.hybrid": ("단어·의미 검색", "Lexical + vector"), "memory.retrieve.v.rerank": ("재정렬", "Rerank"), "memory.retrieve.v.off": ("기억 검색 끄기", "Memory off"),
     "memory.leaf_split.v.time_gap": ("대화 공백 기준 (권장)", "By time gaps (recommended)"), "memory.leaf_split.v.fixed": ("고정 길이", "Fixed length"),
@@ -2305,7 +2308,11 @@ add("stopped", {
 })
 
 # 2026-09-29 sweep: readable names instead of IDs, empty states
-add("heatmap", {"day": ("요일", "Day")})
+add("heatmap", {
+    "day": ("요일", "Day"), "as_table": ("표로 보기", "Show as table"), "none": ("아직 기록이 없어요", "Nothing recorded yet"),
+    "cell": ("{day}요일 {hour}시 {n}건", "{day} {hour}:00, {n} messages"),
+    "busiest": ("가장 많은 시간: {day}요일 {hour}시 {n}건", "Busiest: {day} {hour}:00, {n} messages"),
+})
 add("conn", {"badge_rejected": ("키 거절됨", "Key rejected")})
 add("conn", {
     "provider.cometapi": ("CometAPI (통합 AI 모델)", "CometAPI (many vendors)"), "provider.nanogpt": ("NanoGPT (통합 AI 모델)", "NanoGPT (many vendors)"), "provider.opengateway": ("OpenGateway (통합 AI 모델)", "OpenGateway (many vendors)"),

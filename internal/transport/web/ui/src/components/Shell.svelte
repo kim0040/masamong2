@@ -7,6 +7,7 @@
   import Tour from './Tour.svelte'
   import SectionTabs from './SectionTabs.svelte'
   import { t } from '../lib/i18n.svelte'
+  import { pageName } from '../lib/title.svelte'
 
   let { children }: { children: Snippet } = $props()
   let paletteOpen = $state(false)
@@ -29,10 +30,13 @@
 <TopBar onsearch={() => (paletteOpen = true)} onmenu={() => (menuOpen = !menuOpen)} pinned={menuOpen || paletteOpen} {menuOpen} />
 <div class="body">
   <Sidebar bind:mobileOpen={menuOpen} />
-  <main id="main" tabindex="-1">
+  <div class="col">
+    <!-- outside main: a banner and its buttons are not part of the page that was opened -->
     <Banners />
-    <div class="page"><SectionTabs />{@render children()}</div>
-  </main>
+    <main id="main" tabindex="-1" aria-label={(!pageName.moving && pageName.value) || undefined}>
+      <div class="page"><SectionTabs />{@render children()}</div>
+    </main>
+  </div>
 </div>
 <Palette bind:open={paletteOpen} />
 <Tour />
@@ -42,6 +46,12 @@
     display: flex;
     min-height: calc(100dvh - var(--topbar-h));
   }
+  .col {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
   main {
     flex: 1;
     min-width: 0;
@@ -49,6 +59,6 @@
     view-transition-name: page;
   }
   .page {
-    padding: var(--s-6) clamp(16px, 2.2vw, 40px) var(--s-10);
+    padding: var(--s-6) clamp(16px, 2.2vw, 40px) calc(var(--s-10) + var(--savebar-h, 0px));
   }
 </style>

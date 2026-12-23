@@ -27,7 +27,7 @@
 
   function measurePill() {
     const el = listEl?.querySelector(`a[data-href="${active}"]`) as HTMLElement | null
-    if (el) pill = { y: el.offsetTop, h: el.offsetHeight, ready: true }
+    pill = el ? { y: el.offsetTop, h: el.offsetHeight, ready: true } : { ...pill, ready: false }
   }
   $effect(() => {
     void active
@@ -71,9 +71,8 @@
       main?.removeAttribute('inert')
       const now = document.activeElement
       if (now && now !== document.body && !navEl?.contains(now)) return // focus already went somewhere on purpose
-      // after choosing a page the router moves focus to the page; otherwise back to the menu button
-      if (route.path !== pathAtOpen) main?.focus({ preventScroll: true })
-      else if (from?.isConnected) from.focus()
+      // after choosing a page the router moves focus to it, once it has its name; otherwise back to the menu button
+      if (route.path === pathAtOpen && from?.isConnected) from.focus()
     }
   })
   function drawerKeys(e: KeyboardEvent) {

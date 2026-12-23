@@ -83,7 +83,7 @@
   "setup.complete": "Configuración completada.",
   "weather.ok": "Tiempo actual de la Administración Meteorológica de Corea.",
   "weather.fixture": "Datos meteorológicos de ejemplo. Configura una credencial de KMA para consultar datos en vivo.",
-  "provider.unconfigured": "No hay ninguna credencial configurada para {provider}. Añade una en Ajustes para habilitar las consultas en vivo.",
+  "provider.unconfigured": "No hay ninguna credencial configurada para {provider}. Añade una en Conexiones para habilitar las consultas en vivo.",
   "state.ready": "Listo",
   "state.disabled": "Desactivado",
   "state.unavailable": "No disponible",

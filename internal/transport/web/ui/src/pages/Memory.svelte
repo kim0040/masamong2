@@ -321,6 +321,8 @@
   }
   .q {
     flex: 1 1 320px;
+    /* a flex item is as wide as its input wants unless told otherwise: at large density that is wider than a phone */
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -328,7 +330,7 @@
     padding: 0 14px;
     border-radius: var(--r-lg);
     background: var(--surface);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
     color: var(--text-muted);
   }
   .q:focus-within {

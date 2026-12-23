@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte'
+  import { focusFirstInvalid } from '../lib/focus'
+  import { barHeight } from '../lib/barheight'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { call, session } from '../lib/api.svelte'
@@ -16,6 +19,7 @@
   import Field from '../components/Field.svelte'
   import Dialog from '../components/Dialog.svelte'
   import EmptyState from '../components/EmptyState.svelte'
+  import ResultCount from '../components/ResultCount.svelte'
   import Skeleton from '../components/Skeleton.svelte'
   import LoadState from '../components/LoadState.svelte'
   import Switch from '../components/Switch.svelte'
@@ -35,9 +39,14 @@
   let addOpen = $state(false)
   let add = $state({ guild: '', channel: '', respond: 'mention' })
   let addErr = $state('')
+  // which of the two ID boxes is wrong; neither for an answer from the server
+  let badID = $state({ guild: false, channel: false })
   let busy = $state(false)
   let progress = $state<{ done: number; total: number } | null>(null)
-  let barH = $state(0) // the bottom bar's height, kept free under the last table row
+  let bar = $state<HTMLDivElement>() // the bottom bar of the chosen rooms
+  $effect(() => {
+    if (bar) return barHeight(bar)
+  })
   let rev = $state(0) // bumped when a row switch has to snap back to what the server says
 
   const personaLabel = (id: string) => personaTitle(personas.data?.personas?.find((p: any) => p.id === id), id)
@@ -148,6 +157,22 @@
     const waiting = new Set((list.data?.guilds ?? []).filter((g: any) => g.allowed === false).map((g: any) => g.id))
     return [...selected].filter((k) => waiting.has(k.split(':')[0])).length
   })
+  // The bar goes with the last ticked room. A keyboard (or a click with no pointer: detail 0) is then put back on the
+  // first room that was ticked, instead of the top of the document.
+  let returnTo = ''
+  const noteBar = (byKeys: boolean) => (returnTo = byKeys ? ([...selected][0] ?? '') : '')
+  $effect.pre(() => {
+    if (selected.size || !returnTo) return
+    const room = returnTo
+    returnTo = ''
+    const was = bar
+    void tick().then(() => {
+      const now = document.activeElement
+      if (now && now !== document.body && !was?.contains(now)) return
+      const box = document.querySelector<HTMLElement>(`input[data-room="${room}"]`)
+      ;(box ?? document.getElementById('main'))?.focus()
+    })
+  })
   const clearSelection = () => {
     selected = new Set()
     bulkRespond = ''
@@ -216,6 +241,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented || !selected.size || busy || addOpen || leaveOpen) return
     const el = e.target as HTMLElement | null
     if (el?.closest('select, input[type="search"]')) return
+    if (el && bar?.contains(el)) noteBar(true)
     clearSelection()
   }
   // one room's persona straight from the table
@@ -227,7 +253,12 @@
   }
   const personaOptions = $derived(personaOptionsFor((personas.data?.personas ?? []) as any[], i18n.lang))
   async function addRoom() {
-    if (!/^\d{5,25}$/.test(add.guild.trim()) || !/^\d{5,25}$/.test(add.channel.trim())) return (addErr = t('setup.room.ids_invalid'))
+    badID = { guild: !/^\d{5,25}$/.test(add.guild.trim()), channel: !/^\d{5,25}$/.test(add.channel.trim()) }
+    if (badID.guild || badID.channel) {
+      addErr = t('setup.room.ids_invalid')
+      return void focusFirstInvalid()
+    }
+    addErr = ''
     busy = true
     const r = await call('channels.configure', { guild_id: add.guild.trim(), channel_id: add.channel.trim(), respond: add.respond })
     busy = false
@@ -244,7 +275,7 @@
 
 {#snippet row(c: any)}
     <tr class:selected={selected.has(key(c))}>
-      <td class="cb"><input type="checkbox" checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label.replace(/^#/, '') })} /></td>
+      <td class="cb"><input type="checkbox" data-room={key(c)} checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label.replace(/^#/, '') })} /></td>
       <td><a class="chname" href="/rooms/{c.guild_id}/{c.id}"><I.Hash size={14} aria-hidden="true" />{#if nm(c).hidden}<span class="unnamed" title={t('rooms.channel.unnamed')}>{nm(c).label}</span>{:else}{c.name}{/if}</a>{#if !c.configured}<span class="chip">{t('rooms.defaults')}</span>{/if}{@render watchChip(c)}</td>
       <td>
         <div class="rsp">
@@ -267,7 +298,7 @@
 
 <PageHeader title={t('rooms.title')} description={t('rooms.desc')}>
   {#snippet actions()}
-    <Button data-tour="rooms-add" icon={I.Plus} onclick={() => { addErr = ''; addOpen = true }}>{t('rooms.add')}</Button>
+    <Button data-tour="rooms-add" icon={I.Plus} onclick={() => { addErr = ''; badID = { guild: false, channel: false }; addOpen = true }}>{t('rooms.add')}</Button>
     <Button href="/connections" variant="ghost" icon={I.Bot}>{t('rooms.invite')}</Button>
   {/snippet}
 </PageHeader>
@@ -277,6 +308,8 @@
   {#if list.data}<Status tone={list.data.live ? 'ok' : list.data.discord_enabled ? 'warn' : 'neutral'} label={list.data.live ? t('rooms.gateway_live') : list.data.discord_enabled ? t('rooms.gateway_down') : t('rooms.gateway_off')} />{/if}
   {#if !selected.size}<span class="hint xs muted">{t('rooms.select_hint')}</span>{/if}
 </div>
+
+<ResultCount filter={q} count={guilds.reduce((n, g) => n + g.channels.length, 0)} loading={!list.data} />
 
 {#if list.data}
   <Card class="servers" title={t('rooms.server.title')} description={t('rooms.server.desc')} data-tour="rooms-servers">
@@ -392,8 +425,8 @@
 {/if}
 
 {#if selected.size}
-  <div class="sel-gap" style:height="{barH + 32}px" aria-hidden="true"></div>
-  <div class="sel" role="region" aria-label={t('rooms.bulk_label')} bind:clientHeight={barH}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only notes how the buttons inside were pressed) -->
+  <div class="sel" role="region" aria-label={t('rooms.bulk_label')} bind:this={bar} onclickcapture={(e) => noteBar(e.detail === 0)}>
     <div class="sel-row">
       <strong class="small">{t('rooms.selected', { n: selected.size })}</strong>
       {#if progress}<span class="small muted" role="status">{t('rooms.bulk_progress', { done: progress.done, total: progress.total })}</span>{/if}
@@ -424,15 +457,17 @@
 
 <Dialog bind:open={addOpen} title={t('rooms.add')} description={t('rooms.add_desc')} size="sm">
   <div class="stack">
-    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={addErr || undefined}>
-      {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={add.guild} inputmode="numeric" mono aria-describedby={describedby} {invalid} />{/snippet}
+    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild ? addErr || undefined : undefined} required>
+      {#snippet children({ id, describedby, required })}<Input {id} bind:value={add.guild} inputmode="numeric" mono aria-describedby={describedby} aria-required={required} invalid={badID.guild} />{/snippet}
     </Field>
-    <Field id="ac" label={t('setup.room.channel')}>
-      {#snippet children({ id })}<Input {id} bind:value={add.channel} inputmode="numeric" mono />{/snippet}
+    <Field id="ac" label={t('setup.room.channel')} error={badID.channel && !badID.guild ? addErr : undefined} required>
+      {#snippet children({ id, describedby, required })}<Input {id} bind:value={add.channel} inputmode="numeric" mono aria-describedby={describedby ?? (badID.channel ? 'ag-err' : undefined)} aria-required={required} invalid={badID.channel} />{/snippet}
     </Field>
     <Field id="ar" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${add.respond}`)}>
       {#snippet children({ id })}<Select {id} bind:value={add.respond} options={['always', 'mention', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
     </Field>
+    <!-- the server's refusal is about neither box: said aloud, where it shows -->
+    {#if addErr && !badID.guild && !badID.channel}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} aria-hidden="true" /></span><span class="break">{addErr}</span></div>{/if}
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (addOpen = false)}>{t('common.cancel')}</Button>

@@ -107,7 +107,7 @@
     bottom: 0;
     height: 2px;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--accent-line);
     opacity: 0;
   }
   .ind.ready {

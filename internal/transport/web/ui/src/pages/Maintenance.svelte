@@ -517,7 +517,7 @@
 <Dialog bind:open={restoreOpen} title={t('maint.restore_title', { name: restoreFor?.name ?? '' })} description={t('maint.restore_desc')} size="lg">
   <div class="stack">
     {#if previewErr}
-      <div class="callout danger"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{previewErr}</span></div>
+      <div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{previewErr}</span></div>
     {:else if !preview}
       <p class="small muted" role="status">{t('maint.restore_checking')}</p>
     {:else}

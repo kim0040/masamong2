@@ -154,7 +154,7 @@
       <summary class="xs muted">{t('settings.edit_direct')}</summary>
       <div class="ctl" style:margin-top="8px">
         <TextArea id={uid} mono rows={Math.min(18, Math.max(4, JSON.stringify(value ?? {}, null, 2).split('\n').length))} value={value === undefined ? '' : JSON.stringify(value, null, 2)} placeholder={example} onchange={json} invalid={!!jsonErr} spellcheck={false} aria-label={label} />
-        {#if jsonErr}<span class="xs err">{jsonErr}</span>{:else}<span class="xs muted">{t('settings.json_hint')}</span>{/if}
+        {#if jsonErr}<span class="xs err" role="alert">{jsonErr}</span>{:else}<span class="xs muted">{t('settings.json_hint')}</span>{/if}
         <details class="fmt"><summary class="xs muted">{t('settings.json_example')}</summary><div class="ex"><pre>{example}</pre><CopyButton text={example} /></div></details>
       </div>
     </details>
@@ -193,13 +193,13 @@
       {:else if schema.format === 'locale'}
         <Select id={uid} value={value ?? ''} onchange={(e) => onedit(path, (e.currentTarget as HTMLSelectElement).value || undefined)} options={localeOptions} />
       {:else if schema.format === 'usd'}
-        <span class="money"><span class="cur" aria-hidden="true">US$</span><input id={uid} class="inp num" inputmode="decimal" value={value ?? ''} {placeholder} onchange={usd} aria-invalid={numErr ? true : undefined} /></span>
-        {#if numErr}<span class="xs err" role="alert">{numErr}</span>{/if}
+        <span class="money"><span class="cur" aria-hidden="true">US$</span><input id={uid} class="inp num" inputmode="decimal" value={value ?? ''} {placeholder} onchange={usd} aria-invalid={numErr ? true : undefined} aria-describedby={numErr ? `${uid}-err` : undefined} /></span>
+        {#if numErr}<span class="xs err" id="{uid}-err" role="alert">{numErr}</span>{/if}
       {:else if schema.format === 'multiline'}
         <TextArea id={uid} rows={4} value={value ?? ''} {placeholder} onchange={(e) => onedit(path, (e.currentTarget as HTMLTextAreaElement).value.trim() || undefined)} />
       {:else if schema.t === 'int' || schema.t === 'float'}
-        <input id={uid} class="inp num" type="number" step={schema.t === 'int' ? 1 : 'any'} min={schema.min} max={schema.max} value={value ?? ''} {placeholder} onchange={num} aria-invalid={numErr ? true : undefined} />
-        {#if numErr}<span class="xs err" role="alert">{numErr}</span>{/if}
+        <input id={uid} class="inp num" type="number" step={schema.t === 'int' ? 1 : 'any'} min={schema.min} max={schema.max} value={value ?? ''} {placeholder} onchange={num} aria-invalid={numErr ? true : undefined} aria-describedby={numErr ? `${uid}-err` : undefined} />
+        {#if numErr}<span class="xs err" id="{uid}-err" role="alert">{numErr}</span>{/if}
       {:else if schema.t === 'string'}
         <input id={uid} class="inp" value={value ?? ''} {placeholder} onchange={(e) => onedit(path, (e.currentTarget as HTMLInputElement).value === '' ? undefined : (e.currentTarget as HTMLInputElement).value)} />
       {:else if scalarList}
@@ -231,7 +231,7 @@
         </div>
       {:else}
         <TextArea id={uid} mono rows={Math.min(14, Math.max(3, JSON.stringify(value ?? {}, null, 2).split('\n').length))} value={value === undefined ? '' : JSON.stringify(value, null, 2)} placeholder={example} onchange={json} invalid={!!jsonErr} spellcheck={false} />
-        {#if jsonErr}<span class="xs err">{jsonErr}</span>{:else}<span class="xs muted">{t('settings.json_hint')}</span>{/if}
+        {#if jsonErr}<span class="xs err" role="alert">{jsonErr}</span>{:else}<span class="xs muted">{t('settings.json_hint')}</span>{/if}
         <details class="fmt"><summary class="xs muted">{t('settings.json_example')}</summary><div class="ex"><pre>{example}</pre><CopyButton text={example} /></div></details>
       {/if}
     </div>
@@ -318,8 +318,11 @@
     border: 0;
     border-radius: var(--r);
     background: var(--surface);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
     color: var(--text);
+  }
+  .inp[aria-invalid='true'] {
+    box-shadow: 0 0 0 1px var(--danger);
   }
   .inp::placeholder {
     color: var(--text-subtle);

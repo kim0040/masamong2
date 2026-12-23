@@ -398,7 +398,7 @@
 
 <SaveBar count={Object.keys(edits).length} {saving} onsave={save} onreset={reset} note={t('settings.savebar_note')} />
 <Dialog bind:open={snapOpen} title={t('settings.snap_restore_title', { name: snapFor?.name ?? '' })} description={t('settings.snap_restore_desc')} size="lg">
-  {#if !snapDiff}<Skeleton lines={6} />{:else if snapDiff.error}<div class="callout danger"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{snapDiff.error}</span></div>
+  {#if !snapDiff}<Skeleton lines={6} />{:else if snapDiff.error}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{snapDiff.error}</span></div>
   {:else}<ChangeList changes={snapDiff.changes ?? []} />{/if}
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (snapOpen = false)}>{t('common.cancel')}</Button>
@@ -408,7 +408,7 @@
 <Confirm bind:open={snapConfirm} title={t('settings.snap_confirm_title')} body={t('settings.snap_confirm_body')} confirmLabel={t('settings.snap_restore')} onconfirm={restoreSnap} />
 <Confirm bind:open={importOpen} title={t('settings.apply_title')} body={t('settings.apply_body')} confirmLabel={t('settings.apply_confirm')} onconfirm={applyImport} />
 <Dialog bind:open={changesOpen} title={t('settings.h.changes_title', { from: changesFor?.revision_before ?? '', to: changesFor?.revision_after ?? '' })} description={changesFor ? `${actionLabel(changesFor.action)} · ${datetime(changesFor.at, true)}` : ''} size="lg">
-  {#if !changesOut}<Skeleton lines={5} />{:else if changesOut.error}<div class="callout danger"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{changesOut.error}</span></div>
+  {#if !changesOut}<Skeleton lines={5} />{:else if changesOut.error}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{changesOut.error}</span></div>
   {:else}<ChangeList changes={changesOut.changes ?? []} />{/if}
 </Dialog>
 <Confirm bind:open={rbOpen} title={t('settings.rollback_title')} body={t('settings.rollback_body', { rev: rollbackTo })} confirmLabel={t('settings.rollback_confirm', { rev: rollbackTo })} onconfirm={rollback} />

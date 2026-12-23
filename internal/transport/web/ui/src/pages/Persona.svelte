@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusFirstInvalid } from '../lib/focus'
   import { t, localeName, languageLabel, i18n, fetchStrings } from '../lib/i18n.svelte'
   import { prefs, setPrefs } from '../lib/prefs.svelte'
   import { resource } from '../lib/resource.svelte'
@@ -101,6 +102,8 @@
   // what the edit form opened with: only what differs from it is saved
   let opened: PersonaForm = { label: '', locale: '', style: '', register: '', waitText: '' }
   let editErr = $state('')
+  // the box the message belongs to
+  let errField = $state<'label' | 'id' | 'style' | 'form'>('label') // 'form': about no box, such as the server's refusal
   let saving = $state(false)
   let delFor = $state('')
   let delOpen = $state(false)
@@ -145,31 +148,42 @@
   async function saveEdit() {
     const changes = edit.isNew ? [] : personaEditOps(edit.id, opened, edit)
     if (!edit.isNew && !changes.length) return (editOpen = false)
-    if (!edit.label.trim()) return (editErr = t('persona.err.label'))
-    if (!/^[a-z][a-z0-9_]{1,40}$/.test(edit.id)) return (editErr = t('persona.err.id'))
-    if (!edit.style.trim()) return (editErr = t('persona.err.style'))
+    const refuse = (field: typeof errField, message: string) => {
+      errField = field
+      editErr = message
+      void focusFirstInvalid()
+    }
+    // a failure that is not one box's: said aloud above the buttons
+    const fail = (message: string) => {
+      errField = 'form'
+      editErr = message
+    }
+    errField = 'label'
+    if (!edit.label.trim()) return refuse('label', t('persona.err.label'))
+    if (!/^[a-z][a-z0-9_]{1,40}$/.test(edit.id)) return refuse('id', t('persona.err.id'))
+    if (!edit.style.trim()) return refuse('style', t('persona.err.style'))
     if (waitProblem) return
     saving = true
     // a new persona's ID is checked against the list, so the list has to be there
     if (edit.isNew && !personas.data) await personas.refresh()
     if (edit.isNew && !personas.data) {
       saving = false
-      return (editErr = personas.error?.message ?? t('common.failed'))
+      return fail(personas.error?.message ?? t('common.failed'))
     }
     // the save is checked against the saved document and based on its revision
     if (!cfg.loaded) await loadConfig()
     if (!cfg.loaded) {
       saving = false
-      return (editErr = cfg.error || t('common.failed'))
+      return fail(cfg.error || t('common.failed'))
     }
     if (edit.isNew && personaIdTaken(edit.id, personas.data.personas ?? [], cfg.doc?.personas)) {
       saving = false
-      return (editErr = t('persona.err.id_taken', { id: edit.id }))
+      return refuse('id', t('persona.err.id_taken', { id: edit.id }))
     }
     // editing single fields of a persona deleted elsewhere would leave a partial one behind
     if (!edit.isNew && !Object.hasOwn(cfg.doc?.personas ?? {}, edit.id)) {
       saving = false
-      return (editErr = t('persona.err.gone'))
+      return fail(t('persona.err.gone'))
     }
     const r = await patchConfig(edit.isNew ? [{ path: ['personas', edit.id], value: personaValue(edit) }] : changes, { success: t('persona.saved') })
     saving = false
@@ -181,7 +195,7 @@
       await personas.refresh()
       // a new persona is only useful in a room: go straight to choosing rooms
       if (saved.isNew && (chList.data?.channels ?? []).length) openApply(saved)
-    } else editErr = r.error?.message ?? ''
+    }
   }
   async function remove() {
     await patchConfig([{ path: ['personas', delFor], op: 'unset' }], { success: t('persona.deleted') })
@@ -318,7 +332,7 @@
 <Dialog bind:open={editOpen} title={edit.isNew ? t('persona.new') : t('persona.edit')} size="lg">
   <div class="stack">
     <div class="form-grid">
-      <Field id="plb" label={t('persona.label')} error={editErr || undefined}>{#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={edit.label} placeholder={t('persona.label_ph')} />{/snippet}</Field>
+      <Field id="plb" label={t('persona.label')} error={errField === 'label' ? editErr || undefined : undefined} required>{#snippet children({ id, describedby, invalid, required })}<Input {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={edit.label} placeholder={t('persona.label_ph')} />{/snippet}</Field>
       <Field id="plc" label={t('persona.locale')} hint={t('persona.locale_hint')}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={edit.locale} options={(locales.data?.bundled ?? locales.data?.loaded ?? ['ko', 'en']).map((l: string) => ({ value: l, label: languageLabel(l) }))} />{/snippet}</Field>
     </div>
     {#if edit.isNew && !edit.style.trim()}
@@ -327,14 +341,14 @@
         {#each templates as k}<button type="button" class="chip" onclick={() => { edit.style = tplText(k); if (!edit.label.trim()) edit.label = t(`persona.tpl_name.${k}`) }}>{t(`persona.tpl_name.${k}`)}</button>{/each}
       </div>
     {/if}
-    <Field id="pst" label={t('persona.style')} hint={t('persona.style_hint')}>{#snippet children({ id, describedby })}<TextArea {id} aria-describedby={describedby} bind:value={edit.style} rows={8} />{/snippet}</Field>
+    <Field id="pst" label={t('persona.style')} hint={t('persona.style_hint')} error={errField === 'style' ? editErr || undefined : undefined} required>{#snippet children({ id, describedby, invalid, required })}<TextArea {id} {invalid} aria-required={required} aria-describedby={describedby} bind:value={edit.style} rows={8} />{/snippet}</Field>
     <Field id="pwr" label={t('persona.register')} hint={t('persona.register_hint')}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={edit.register} options={registerOptions} />{/snippet}</Field>
     <Field id="pwl" label={t('persona.wait_lines')} hint={t('persona.wait_lines_hint', { n: waitLines(edit.waitText).length, max: WAIT_LINES_MAX, chars: WAIT_LINE_CHARS })} error={waitErr}>{#snippet children({ id, describedby, invalid })}<TextArea {id} aria-describedby={describedby} {invalid} bind:value={edit.waitText} rows={4} />{/snippet}</Field>
     <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('persona.scope_note')}</span></div>
     <details class="try">
       <summary class="small">{t('persona.more')}</summary>
       <div style:margin-top="10px">
-        <Field id="pid" label={t('persona.id')} hint={edit.isNew ? t('persona.id_hint') : t('persona.id_fixed')}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={edit.id} oninput={() => (idTouched = true)} mono disabled={!edit.isNew} />{/snippet}</Field>
+        <Field id="pid" label={t('persona.id')} hint={edit.isNew ? t('persona.id_hint') : t('persona.id_fixed')} error={errField === 'id' ? editErr || undefined : undefined}>{#snippet children({ id, describedby, invalid })}<Input {id} {invalid} aria-describedby={describedby} bind:value={edit.id} oninput={() => (idTouched = true)} mono disabled={!edit.isNew} />{/snippet}</Field>
       </div>
     </details>
     <details class="try">
@@ -348,11 +362,12 @@
             <div style:flex="1" style:min-width="160px"><Input bind:value={tryMsg} placeholder={t('room.try_ph')} aria-label={t('room.try_ph')} /></div>
             <Button type="submit" icon={I.Send} loading={trying} disabled={!tryMsg.trim() || !edit.style.trim()}>{t('room.try_send')}</Button>
           </form>
-          {#if tryOut?.error}<p class="small err">{tryOut.error}</p>
+          {#if tryOut?.error}<p class="small err" role="alert">{tryOut.error}</p>
           {:else if tryOut}<div class="ans"><p class="small">{tryOut.answer || t('room.try_no_answer')}</p><span class="xs subtle num">{t('room.try_meta', { cost: usd(tryOut.cost_usd ?? 0, 4), n: tryOut.hits ?? 0 })}</span></div>{/if}
         {/if}
       </div>
     </details>
+    {#if errField === 'form' && editErr}<div class="callout danger" role="alert"><span class="ic"><I.CircleAlert size={16} aria-hidden="true" /></span><span class="break">{editErr}</span></div>{/if}
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>

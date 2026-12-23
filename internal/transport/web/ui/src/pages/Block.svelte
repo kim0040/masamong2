@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusFirstInvalid } from '../lib/focus'
   import { t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { resource } from '../lib/resource.svelte'
@@ -60,7 +61,7 @@
   let nameErr = $state('')
   async function saveMeta() {
     nameErr = ''
-    if (!label.trim()) return void (nameErr = t('wizard.err.label'))
+    if (!label.trim()) return void ((nameErr = t('wizard.err.label')), focusFirstInvalid())
     saving = true
     const input: Record<string, unknown> = { source_room: room }
     if (label.trim() !== b.label) input.label = label.trim()
@@ -113,7 +114,7 @@
   let starting = $state(false)
   async function start() {
     const v = parseBudget(budget)
-    if (v === null) return void (estErr = t('wizard.err.budget'))
+    if (v === null) return void ((estErr = t('wizard.err.budget')), focusFirstInvalid())
     starting = true
     const r = await startPrepare(room, { budget: v, mode: chosen })
     starting = false

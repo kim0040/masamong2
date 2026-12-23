@@ -2,6 +2,7 @@
   // The daily call limit of one provider (providers.<id>.daily_limit): one key's calls per day in the
   // instance's time zone. Model providers count chat, embedding, rerank and image calls; when the limit
   // is reached their role's fallback answers.
+  import { focusFirstInvalid } from '../lib/focus'
   import { t } from '../lib/i18n.svelte'
   import { patchConfig } from '../lib/config.svelte'
   import { num } from '../lib/format'
@@ -24,7 +25,7 @@
   const presets = [100, 1000, 10000]
   async function save() {
     const n = value.trim() === '' ? 0 : Number(value)
-    if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return void (err = t('limit.invalid'))
+    if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return void ((err = t('limit.invalid')), focusFirstInvalid())
     busy = true
     const path = ['providers', id, 'daily_limit']
     const r = await patchConfig([n ? { path, value: n } : { path, op: 'unset' }], { success: n ? t('limit.saved', { name, n: num(n) }) : t('limit.cleared', { name }) })
@@ -32,7 +33,7 @@
     if (r.ok) {
       open = false
       onsaved?.()
-    } else err = r.error?.message ?? t('common.failed')
+    }
   }
 </script>
 

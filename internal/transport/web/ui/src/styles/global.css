@@ -11,6 +11,8 @@
   --surface-inverse: #1c1917;
   --border: #e7e5e4;
   --border-strong: #d6d3d1;
+  /* the edge of something to type in, pick or switch: at least 3:1 against what it sits on (WCAG 1.4.11) */
+  --control-border: #8a837d;
   --text: #1c1917;
   --text-muted: #625c57;
   --text-subtle: #6f6863;
@@ -23,6 +25,9 @@
   --accent-soft-hover: #fbdcc4;
   --accent-text: #b4480b;
   --on-accent: #1c1308;
+  /* thin marks that carry a state (tab underline, progress, a switch that is on): the brand apricot is too pale on
+     white for them. Large fills keep --accent. */
+  --accent-line: #c2590f;
 
   /* status (text on surface ≥ 4.5:1; soft backgrounds for pills) */
   --ok: #166534;
@@ -42,7 +47,7 @@
   /* charts */
   --chart-1: #f08a3c;
   --chart-2: #3b82f6;
-  --chart-3: #10b981;
+  --chart-3: #059669;
   --chart-4: #a855f7;
   --chart-5: #ef4444;
   --chart-6: #eab308;
@@ -127,9 +132,10 @@
     --surface-inverse: #f4f4f5;
     --border: #2a2a2f;
     --border-strong: #3a3a40;
+    --control-border: #72727c;
     --text: #f4f4f5;
     --text-muted: #a8a8b0;
-    --text-subtle: #8b8b94;
+    --text-subtle: #909099;
     --text-inverse: #0e0e10;
     --accent: #ff9f5a;
     --accent-hover: #ffb07a;
@@ -137,6 +143,7 @@
     --accent-soft-hover: #4a301c;
     --accent-text: #ffb27a;
     --on-accent: #1c1308;
+    --accent-line: var(--accent);
     --ok: #4ade80;
     --ok-soft: #12291b;
     --warn: #fbbf24;
@@ -148,6 +155,7 @@
     --info-soft: #172240;
     --practice: #c4a5ff;
     --practice-soft: #2a1d45;
+    --chart-3: #10b981;
     --chart-grid: #26262b;
     --focus: #7aa7ff;
     --scrim: rgb(0 0 0 / 0.6);
@@ -167,9 +175,10 @@
   --surface-inverse: #f4f4f5;
   --border: #2a2a2f;
   --border-strong: #3a3a40;
+  --control-border: #72727c;
   --text: #f4f4f5;
   --text-muted: #a8a8b0;
-  --text-subtle: #8b8b94;
+  --text-subtle: #909099;
   --text-inverse: #0e0e10;
   --accent: #ff9f5a;
   --accent-hover: #ffb07a;
@@ -177,6 +186,7 @@
   --accent-soft-hover: #4a301c;
   --accent-text: #ffb27a;
   --on-accent: #1c1308;
+  --accent-line: var(--accent);
   --ok: #4ade80;
   --ok-soft: #12291b;
   --warn: #fbbf24;
@@ -188,6 +198,7 @@
   --info-soft: #172240;
   --practice: #c4a5ff;
   --practice-soft: #2a1d45;
+  --chart-3: #10b981;
   --chart-grid: #26262b;
   --focus: #7aa7ff;
   --scrim: rgb(0 0 0 / 0.6);
@@ -206,6 +217,10 @@
 :root[data-density='compact'] {
   font-size: 13.5px;
   --k: 0.75;
+  /* compact is tighter spacing, not unreadable text: at 13.5px the small sizes would be 10 and 11px */
+  --text-xs: 12px;
+  --text-sm: 12.5px;
+  --text-base: 13px;
   --control-h: 28px;
   --row-h: 32px;
   --pad-card: 12px;
@@ -233,6 +248,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scroll-padding-bottom: var(--savebar-h, 0px);
 }
 
 body {
@@ -291,7 +307,7 @@ kbd,
 pre,
 .mono {
   font-family: var(--mono);
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
 }
 
 .num,
@@ -316,11 +332,6 @@ textarea {
   outline-offset: 2px;
 }
 
-@media (forced-colors: active) {
-  :focus-visible {
-    outline-color: Highlight;
-  }
-}
 
 ::selection {
   background: var(--accent-soft-hover);
@@ -669,4 +680,138 @@ textarea {
 :root[data-topbar='hidden'],
 :root[data-topbar='hidden'][data-density] {
   --topbar-offset: 0px;
+}
+
+/* Windows high contrast drops backgrounds and shadows, which is how most edges and all drawn data are made here: they
+   are given back with system colours. !important beats the components' own scoped selectors. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  section.card,
+  dialog,
+  .pop > .panel,
+  .toast,
+  div.sb[role='region'],
+  .tour,
+  .ct,
+  .chart .tip,
+  .skip-link {
+    border: 1px solid CanvasText !important;
+  }
+  .btn:not(.ghost):not(.danger-ghost),
+  .input,
+  .sel,
+  .ta,
+  .inp,
+  .table input.cell,
+  header .search,
+  header .pause {
+    border: 1px solid ButtonBorder !important;
+  }
+  .input[aria-invalid='true'],
+  .inp[aria-invalid='true'],
+  .ta[aria-invalid='true'] {
+    border-width: 3px !important;
+  }
+  label.sw .track {
+    border: 1px solid ButtonText !important;
+    background: Canvas !important;
+  }
+  label.sw .thumb {
+    background: ButtonText !important;
+    top: 2px !important;
+    inset-inline-start: 2px !important;
+  }
+  label.sw input:checked + .track {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    border-color: Highlight !important;
+  }
+  label.sw input:checked + .track .thumb {
+    background: HighlightText !important;
+  }
+  /* what is chosen */
+  .seg {
+    border: 1px solid ButtonBorder;
+  }
+  .seg .pill,
+  nav.sb .pill {
+    display: none;
+  }
+  .seg label.on,
+  nav.sb a.active,
+  nav.st a.on {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .seg label.on svg,
+  nav.sb a.active svg {
+    color: HighlightText !important;
+  }
+  .tabs .ind {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  /* a border, not an outline: the focus ring stays apart from the mark of what is chosen */
+  .den.on,
+  .secs button.on,
+  .room.on,
+  .st li.cur {
+    border: 3px solid Highlight !important;
+  }
+  .table tbody tr.selected td {
+    border-block: 2px solid Highlight;
+  }
+  /* boxes whose edge is a shadow */
+  .searchbar .q,
+  .composer textarea {
+    border: 1px solid ButtonBorder !important;
+  }
+  .den .sample span {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+  /* drawn data */
+  .pg {
+    border: 1px solid CanvasText;
+  }
+  .pg .fill {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+  .hm .cell {
+    forced-color-adjust: none;
+    border: 1px solid GrayText;
+    background: color-mix(in srgb, CanvasText calc(var(--a) * 100%), Canvas) !important;
+  }
+  .tl[role='img'] {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border: 1px solid CanvasText;
+  }
+  .tl .up {
+    background: CanvasText !important;
+  }
+  /* the marks keep the legend's colours; the outline sets them off from the filled stretch behind them */
+  .tl .mk {
+    outline: 1px solid Canvas;
+  }
+  .legend i,
+  .trow i {
+    forced-color-adjust: none;
+  }
+  /* the up stretches are drawn in the text colour here, so their swatch is too */
+  .legend .lg.up {
+    background: CanvasText !important;
+  }
+  .live .d,
+  nav.sb .dot,
+  .unread-dot,
+  header .badge {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
 }

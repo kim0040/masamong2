@@ -104,9 +104,9 @@
       {#if paused}<I.Play size={15} aria-hidden="true" /><span class="lbl">{t('pause.resume')}</span>{:else}<I.Pause size={15} aria-hidden="true" /><span class="lbl">{t('pause.pause_all')}</span>{/if}
     </button>
 
-    <Popover width={340}>
+    <Popover label={t('topbar.attention')} width={340}>
       {#snippet trigger({ toggle, expanded, id })}
-        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={id} aria-label={t('topbar.notifications', { n: unread.length })}>
+        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.notifications', { n: unread.length })}>
           <I.Bell size={18} strokeWidth={1.75} aria-hidden="true" />
           {#if unread.length}<span class="badge num">{unread.length > 99 ? '99+' : unread.length}</span>{/if}
         </button>
@@ -128,9 +128,9 @@
       {/snippet}
     </Popover>
 
-    <Popover width={300}>
+    <Popover label={t('topbar.display')} width={300}>
       {#snippet trigger({ toggle, expanded, id })}
-        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={id} aria-label={t('topbar.display')}>
+        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.display')}>
           {#if prefs.theme === 'dark'}<I.Moon size={18} strokeWidth={1.75} aria-hidden="true" />{:else if prefs.theme === 'light'}<I.Sun size={18} strokeWidth={1.75} aria-hidden="true" />{:else}<I.Monitor size={18} strokeWidth={1.75} aria-hidden="true" />{/if}
         </button>
       {/snippet}
@@ -149,9 +149,9 @@
       {/snippet}
     </Popover>
 
-    <Popover width={260}>
+    <Popover label={t('topbar.account')} width={260}>
       {#snippet trigger({ toggle, expanded, id })}
-        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={id} aria-label={t('topbar.account')}><I.CircleUser size={18} strokeWidth={1.75} aria-hidden="true" /></button>
+        <button type="button" class="ib" onclick={toggle} aria-expanded={expanded} aria-controls={expanded ? id : undefined} aria-haspopup="dialog" aria-label={t('topbar.account')}><I.CircleUser size={18} strokeWidth={1.75} aria-hidden="true" /></button>
       {/snippet}
       {#snippet children({ close })}
         <div class="who">
@@ -338,7 +338,7 @@
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--surface-2);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     box-shadow: inset 0 -1px 0 var(--border);
   }
@@ -426,7 +426,7 @@
     border-radius: 999px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 16px;
     animation: badge-in 400ms var(--ease) both;

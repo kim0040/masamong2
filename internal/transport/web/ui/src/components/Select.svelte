@@ -29,14 +29,14 @@
     border: 0;
     border-radius: var(--r);
     background: var(--surface);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
     color: var(--text);
     font-size: var(--text-base);
     cursor: pointer;
     text-overflow: ellipsis;
   }
   .sel:hover:not(:disabled) {
-    box-shadow: var(--shadow-border-hover);
+    box-shadow: 0 0 0 1px var(--text-muted);
   }
   .sel:focus-visible {
     outline: 2px solid var(--focus);

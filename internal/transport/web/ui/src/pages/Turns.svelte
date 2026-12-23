@@ -24,6 +24,7 @@
   import TurnDetail from '../components/TurnDetail.svelte'
   import FeedbackSummary from '../components/FeedbackSummary.svelte'
   import OperatorMarks from '../components/OperatorMarks.svelte'
+  import ResultCount from '../components/ResultCount.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -288,6 +289,7 @@
   <OperatorMarks />
 </details>
 
+<ResultCount filter={JSON.stringify(f)} count={turns.length} {loading} />
 <div class="filters">
   <Segmented label={t('turns.source')} bind:value={f.lab} options={[{ value: 'false', label: t('turns.live') }, { value: 'only', label: t('turns.lab') }]} />
   <div class="f"><Select aria-label={t('turns.view')} bind:value={f.view} options={viewOptions} /></div>

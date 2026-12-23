@@ -54,7 +54,7 @@
     height: 22px;
     border-radius: 999px;
     background: var(--surface-3);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
+    box-shadow: inset 0 0 0 1px var(--control-border);
     transition-property: background-color, box-shadow;
     transition-duration: var(--dur);
     transition-timing-function: var(--ease);
@@ -66,17 +66,18 @@
     width: 16px;
     height: 16px;
     border-radius: 999px;
-    background: #fff;
+    background: var(--control-border);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
     transition-property: translate, width;
     transition-duration: var(--dur);
     transition-timing-function: var(--ease);
   }
   input:checked + .track {
-    background: var(--accent);
+    background: var(--accent-line);
     box-shadow: none;
   }
   input:checked + .track .thumb {
+    background: var(--surface);
     translate: 16px 0;
   }
   :global([dir='rtl']) input:checked + .track .thumb {

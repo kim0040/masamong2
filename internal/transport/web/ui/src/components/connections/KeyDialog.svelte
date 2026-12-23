@@ -1,5 +1,6 @@
 <script lang="ts">
   // a key (or reference to one) for a service, or the Discord token: typed here, stored by the server
+  import { focusFirstInvalid } from '../../lib/focus'
   import { t } from '../../lib/i18n.svelte'
   import { tp, platform } from '../../lib/platform'
   import { call } from '../../lib/api.svelte'
@@ -38,10 +39,10 @@
     let r: { ok: boolean; message: string; storedIn: string }
     try {
       if (keyMode === 'value') {
-        if (!keyValue.trim()) return (keyErr = t('conn.key_required'))
+        if (!keyValue.trim()) return void ((keyErr = t('conn.key_required')), focusFirstInvalid())
         r = await saveSecret(keyFor === 'discord' ? { target: 'discord' } : { target: 'provider', id: keyFor }, keyValue)
       } else {
-        if (!validRef(keyRef, !!conn.providers.data?.keychain)) return (keyErr = t('toolnew.err.cred_ref'))
+        if (!validRef(keyRef, !!conn.providers.data?.keychain)) return void ((keyErr = t('toolnew.err.cred_ref')), focusFirstInvalid())
         const res = keyFor === 'discord' ? await patchConfig([{ path: ['discord', 'token_ref'], value: keyRef }], { quiet: true }) : await call('providers.credentials', { id: keyFor, credential_ref: keyRef })
         r = { ok: !!res?.ok, message: res?.error?.message ?? '', storedIn: res?.output?.stored_in ?? '' }
       }
@@ -49,7 +50,7 @@
       keyBusy = false
     }
     // what was typed stays in the field when saving failed, so it can be sent again
-    if (!r.ok) return (keyErr = r.message || t('common.failed'))
+    if (!r.ok) return void ((keyErr = r.message || t('common.failed')), focusFirstInvalid())
     const id = keyFor
     keyValue = ''
     keyOpen = false

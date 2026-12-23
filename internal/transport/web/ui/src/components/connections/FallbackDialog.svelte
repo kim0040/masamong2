@@ -75,7 +75,7 @@
     if (res.ok) {
       closeFallbacks()
       void conn.providers.refresh()
-    } else fbErr = res.error?.message ?? t('common.failed')
+    }
   }
 </script>
 
