@@ -4160,6 +4160,7 @@
   "maint.check.failed": "Dañada · comprobada {when}",
   "maint.check.note": "Se está comprobando una copia de seguridad. Una grande en un disco lento puede tardar varios minutos. Sigue aunque salgas de esta página, y la lista muestra el resultado.",
   "maint.restore_checking": "Primero se comprueba la copia de seguridad. Una grande en un disco lento puede tardar varios minutos.",
+  "maint.copy_folder": "Copiar la ruta de la carpeta de {name}",
   "room.update_news": "Publicar novedades de versión aquí",
   "room.update_news_hint": "Cuando el bot arranca con una versión nueva con cambios que se notan aquí, publica una tarjeta en esta sala. Desactivado por defecto.",
   "room.update_news_off_respond": "Una sala donde el bot no responde tampoco recibe novedades.",

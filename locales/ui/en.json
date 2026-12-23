@@ -1922,6 +1922,7 @@
   "maint.check.ok": "Intact · checked {when}",
   "maint.cli_only.drain": "Graceful drain runs from the CLI only: masamong runtime drain",
   "maint.cli_only.migrate": "Moving the store runs from the CLI only: masamong storage migrate",
+  "maint.copy_folder": "Copy the folder path of {name}",
   "maint.data_root": "Data folder",
   "maint.delete_body": "Deletes {name}. This cannot be undone.",
   "maint.delete_named": "Delete {name}",

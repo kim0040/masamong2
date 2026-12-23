@@ -1922,6 +1922,7 @@
   "maint.check.ok": "이상 없음 · {when} 확인",
   "maint.cli_only.drain": "점검 종료(drain)는 CLI에서만 실행합니다: masamong runtime drain",
   "maint.cli_only.migrate": "저장소 이전은 CLI에서만 실행합니다: masamong storage migrate",
+  "maint.copy_folder": "'{name}' 백업 폴더의 경로 복사",
   "maint.data_root": "데이터 폴더",
   "maint.delete_body": "'{name}' 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
   "maint.delete_named": "'{name}' 삭제",

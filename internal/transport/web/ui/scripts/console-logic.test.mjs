@@ -143,7 +143,7 @@ test('an empty search names its cause: a room without an attached block, never a
 })
 
 test('platform wording picks the system the service runs on', async () => {
-  const { tp, platform, examplePath } = await load('platform.ts', [
+  const { tp, platform, examplePath, joinPath } = await load('platform.ts', [
     ["import { session } from './api.svelte'", 'const session = globalThis.__session'],
     ["import { has, t } from './i18n.svelte'", 'const { has, t } = globalThis.__i18n'],
   ])
@@ -152,9 +152,11 @@ test('platform wording picks the system the service runs on', async () => {
   assert.equal(platform(), 'windows')
   assert.equal(word(), 'notification area icon')
   assert.equal(examplePath('chat.csv'), 'C:\\Users\\me\\chat.csv')
+  assert.equal(joinPath('D:\\bots\\one\\backups', 'b1'), 'D:\\bots\\one\\backups\\b1', 'the browser may run on another system than the service')
   globalThis.__session.value = { platform: 'darwin' }
   assert.equal(word(), 'menu bar icon')
   assert.equal(examplePath('chat.csv'), '/Users/me/chat.csv')
+  assert.equal(joinPath('/srv/a\\b/backups', 'b1'), '/srv/a\\b/backups/b1')
   globalThis.__session.value = { platform: 'linux' }
   assert.equal(word(), 'tray icon')
   globalThis.__session.value = null

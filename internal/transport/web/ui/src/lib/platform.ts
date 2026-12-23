@@ -21,3 +21,8 @@ export function examplePath(file: string): string {
   const p = platform()
   return p === 'windows' ? 'C:\\Users\\me\\' + file : p === 'darwin' ? `/Users/me/${file}` : `/home/me/${file}`
 }
+
+/** Something in a folder of the computer the service runs on, as that system writes the path. */
+export function joinPath(dir: string, name: string): string {
+  return dir + (platform() === 'windows' ? '\\' : '/') + name
+}

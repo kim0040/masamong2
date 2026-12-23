@@ -81,11 +81,22 @@ masamong backup delete --name <backup>
 
 ### Moving to a new server or computer
 
-1. On the old machine: `masamong backup create`
-2. Copy the `backups/<backup>` folder into `backups/` in the new machine's data folder.
-3. Install Masamong on the new machine, run `masamong setup`, then `masamong backup restore --name <backup> --confirm <backup>`.
-4. Run `masamong start`. The restore is only prepared until then; the start loads the backup.
-5. Enter the model API keys and the Discord token again under **Connections**.
+A backup carries memory, conversations, people, rooms and settings. Keys, logs, generated pictures and the chat export files you uploaded are not in it (the conversations imported from those files are).
+
+1. **Old computer**: run `masamong stop`, and `masamong autostart off` if it starts by itself. It must stay off from here on: two computers with the same bot token would both answer.
+2. **Old computer**: run `masamong backup create`. It works while the service is stopped, and its result names the backup's folder (`path`). For a backup you already have, the console's **Maintenance** page shows the folder in each row, with a button that copies the path.
+3. **New computer**: install Masamong and run `masamong setup`. This makes the data folder: `~/.local/share/masamong` on Linux, `~/Library/Application Support/Masamong` on macOS, `%APPDATA%\Masamong` on Windows.
+4. Copy the whole backup folder into the `backups` folder of the new data folder. Make `backups` first if it is not there. For example, to a Linux server over SSH:
+
+   ```bash
+   ssh you@new-server 'mkdir -p ~/.local/share/masamong/backups'
+   scp -r "<backup folder>" you@new-server:.local/share/masamong/backups/
+   ```
+
+5. **New computer**: check that `masamong backup list` shows the backup, then run `masamong backup restore --name <backup> --confirm <backup>`. It checks the whole copy and prepares the restore.
+6. **New computer**: run `masamong start`. The restore is only prepared until then; the start loads the backup.
+7. Open the console with `masamong open`, or from another computer with `masamong connect you@new-server`. Enter the model API keys and the Discord token again under **Connections**.
+8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot.
 
 ## Reset
 

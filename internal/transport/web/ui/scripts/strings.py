@@ -1087,6 +1087,7 @@ add("maint", {
     "last_restore_fail": ("'{name}' 복원 실패: {error}. 안전 백업 '{safety}'이(가) 유지되었습니다.", "Restoring {name} failed: {error}. Safety backup {safety} is kept."),
     "delete_title": ("백업을 삭제할까요?", "Delete this backup?"), "delete_body": ("'{name}' 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다.", "Deletes {name}. This cannot be undone."),
     "delete_named": ("'{name}' 삭제", "Delete {name}"), "deleted": ("'{name}' 백업을 삭제했습니다", "Deleted {name}"),
+    "copy_folder": ("'{name}' 백업 폴더의 경로 복사", "Copy the folder path of {name}"),
 })
 add("jobs", {
     "sched.next": ("다음 실행 예정", "Next run"), "sched.last": ("최근 실행 결과", "Last result"), "sched.run_now": ("지금 실행", "Run now"), "sched.ran": ("실행 완료", "Done"),
