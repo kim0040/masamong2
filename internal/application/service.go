@@ -25,6 +25,7 @@ import (
 	"masamong/internal/fsutil"
 	"masamong/internal/i18n"
 	"masamong/internal/lang"
+	"masamong/internal/launcher"
 	memstore "masamong/internal/memory/store"
 	"masamong/internal/observability"
 	"masamong/internal/providers"
@@ -657,6 +658,11 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 	return res
 }
 
+// notSetUp answers whatever needs the database before the first setup has made one.
+func (s *Service) notSetUp(req action.Request) action.Result {
+	return action.Fail(req, errcode.NotSetup, "setup.needed", s.msg(req, "setup.needed", "command", launcher.CommandFor(s.DataRoot, "open")), nil)
+}
+
 func (s *Service) execute(ctx context.Context, req action.Request) action.Result {
 	if req.Action == "" {
 		return action.Fail(req, errcode.ActionUnknown, "action.unknown", s.msg(req, "action.unknown"), nil)
@@ -666,7 +672,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		// Operator-defined tools (config tools.<id>.http) are Actions without a catalog entry.
 		if r, isTool := tools.Find(s.toolRegistry(), req.Action); isTool && r.Kind == "http" {
 			if s.Store == nil {
-				return action.Fail(req, errcode.NotSetup, "generic.error", "run setup first", nil)
+				return s.notSetUp(req)
 			}
 			if s.practice {
 				return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: HTTP tools call real servers", map[string]any{"action": req.Action})
@@ -700,7 +706,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		}
 	}
 	if req.Action != "setup.resume" && req.Action != "help.version" && s.Store == nil {
-		return action.Fail(req, errcode.NotSetup, "generic.error", "run setup first", nil)
+		return s.notSetUp(req)
 	}
 	if ctx == nil {
 		ctx = context.Background()

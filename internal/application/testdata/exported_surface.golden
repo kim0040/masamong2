@@ -164,6 +164,13 @@ type GuildInfo struct
   field Name string
 type GuildLeaver interface
   method LeaveGuild(ctx context.Context, guildID string) error
+type Health struct
+  field Discord HealthItem
+  field Model HealthItem
+  field Problems []Problem
+type HealthItem struct
+  field Reason string
+  field Status string
 type Held struct
   field First time.Time
   field Last time.Time
@@ -216,6 +223,13 @@ type PauseState struct
 const PracticeChannel untyped string = "lounge"
 const PracticeGuild untyped string = "practice"
 func PracticeRoot(dataRoot string) string
+type Problem struct
+  field Key string
+  field Label string
+  field Page string
+  field Route string
+  field Severity string
+  field Text string
 type ProviderHealth struct
   field KeyUpdatedAt string
   field LastError string
@@ -315,6 +329,7 @@ type Service struct
   method (*Service) FollowWindowOpen(guildID string, channelID string, authorID string) bool
   method (*Service) GuildAllowed(guildID string) bool
   method (*Service) HasMessage(key string) bool
+  method (*Service) Health(ctx context.Context, locale string) Health
   method (*Service) ImageFile(id string) (io.ReadCloser, string, error)
   method (*Service) IsOperator(userID string) bool
   method (*Service) LeaseComplete(id string, token string, result string, ttl time.Duration) (masamong/internal/jobs.Job, error)

@@ -496,7 +496,17 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 		if err != nil {
 			return s.failErr(req, errcode.IO, "autostart.failed", err, map[string]any{"autostart": st})
 		}
-		return action.OK(req, map[string]any{"autostart": st})
+		return s.autostartResult(req, st)
 	}
-	return action.OK(req, map[string]any{"autostart": launcher.AutostartStatus(s.DataRoot)})
+	return s.autostartResult(req, launcher.AutostartStatus(s.DataRoot))
+}
+
+// autostartResult says, on a server, what the registration alone does not do.
+func (s *Service) autostartResult(req action.Request, st launcher.Autostart) action.Result {
+	out := map[string]any{"autostart": st}
+	if st.Enabled && st.Linger == "off" {
+		c := uiCatalog()
+		out["notice"] = c.T(c.Resolve(orDefault(req.Locale, s.alertLocale())), "maint.autostart_linger") + " loginctl enable-linger"
+	}
+	return action.OK(req, out)
 }

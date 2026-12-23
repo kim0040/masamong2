@@ -44,6 +44,8 @@
   // making or checking a backup can take many minutes: the poll keeps "started … ago" right between events
   const backups = resource<any>('backup.list', () => ({}), { live: ['audit'], poll: 15_000 })
   const autostart = resource<any>('runtime.autostart', () => ({}))
+  // registered with systemd: a server without a desktop, so there is no tray icon either
+  const onServer = $derived(autostart.data?.autostart?.method === 'systemd')
   const updates = resource<any>('updates.status', () => ({}), { live: ['config'] })
   // what changed in the running version, for operators and for chat members (updates.notes); "earlier" steps back one version
   let newsVersion = $state('')
@@ -121,9 +123,9 @@
   async function backup() {
     backingUp = true
     const r = await call('backup.create')
-    backingUp = false
     r.ok ? toast('ok', t('maint.backup_done'), r.output.name) : toast('error', t('maint.backup_failed'), r.error?.message)
-    void backups.refresh()
+    await backups.refresh() // the button is busy until then: the old list still says a backup is being made, which disables it
+    backingUp = false
   }
   // The service checks, not this request: reading the whole copy can take many minutes, and leaving the page
   // must not end it. The list shows how it went; a toast says so to whoever asked and is still here.
@@ -364,7 +366,7 @@
     {/if}
   </Card>
 
-  <Card class="a-autostart" title={t('maint.autostart')} description={t('maint.autostart_desc', { tray: tp('platform.tray') })}>
+  <Card class="a-autostart" title={t('maint.autostart')} description={onServer ? t('maint.autostart_desc_server') : t('maint.autostart_desc', { tray: tp('platform.tray') })}>
     {#if practice.on}
       <p class="small muted">{t('maint.practice_real_only')}</p>
     {:else if autostart.data?.autostart}
@@ -372,10 +374,11 @@
       <div class="stack">
         <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set') || practice.on} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
         {#if a.note}<p class="xs warn-t break">{a.note}</p>{/if}
+        {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>{/if}
         <details><summary class="small muted">{t('maint.autostart_detail')}</summary>
           <KeyValue items={[{ k: t('maint.autostart_where'), v: a.path, mono: true }, { k: t('maint.autostart_cmd'), v: (a.command ?? []).join(' '), mono: true }]} />
         </details>
-        <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.tray_note', { tray: tp('platform.tray') })}</span></div>
+        {#if !onServer}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.tray_note', { tray: tp('platform.tray') })}</span></div>{/if}
       </div>
     {:else if autostart.error}
       <p class="small err">{autostart.error.message}</p>

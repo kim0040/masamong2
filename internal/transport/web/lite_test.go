@@ -67,4 +67,16 @@ func TestLiteSpeaksEveryConsoleLanguageAndSignsInByPost(t *testing.T) {
 	if _, page := liteGet(t, c, ts.URL+"/lite", "en"); !strings.Contains(page, `name="csrf"`) {
 		t.Fatalf("signed in: the controls show: %s", page)
 	}
+	// a bot without a model key is not merely "running"
+	for lang, want := range map[string][]string{
+		"en": {"Needs attention", "<strong>Urgent</strong> No model key: the bot cannot answer.", "Chat model"},
+		"ko": {"확인 필요한 문제", "<strong>긴급</strong> 대화 모델 API 키가 등록되지 않아", "대화 모델"},
+	} {
+		_, page := liteGet(t, c, ts.URL+"/lite", lang)
+		for _, w := range want {
+			if !strings.Contains(page, w) {
+				t.Errorf("%s: no %q in %s", lang, w, page[strings.Index(page, "<main>"):])
+			}
+		}
+	}
 }

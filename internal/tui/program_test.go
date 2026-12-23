@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -120,6 +121,26 @@ func TestDoctorViewUsesMachineStatusBeforeLocalizing(t *testing.T) {
 	}
 	if want := svc.I18n.T("ko", "features.reason.not_implemented"); want == "features.reason.not_implemented" || !strings.Contains(view, want) {
 		t.Fatalf("machine reason was not localized: %q", view)
+	}
+}
+
+// The problems stand above the checks, from a service in this program and from one that answered over the wire.
+func TestDoctorViewNamesTheProblemsFirst(t *testing.T) {
+	res := doctorResult(3)
+	res.Output["problems"] = []application.Problem{{Severity: "danger", Label: "Urgent", Key: "llm_unconfigured", Text: "No model key."}}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wired action.Result
+	if err := json.Unmarshal(raw, &wired); err != nil {
+		t.Fatal(err)
+	}
+	for from, res := range map[string]action.Result{"in this program": res, "over the wire": wired} {
+		view := doctorView(res, testService(), "en")
+		if at := strings.Index(view, "Urgent  No model key."); at < 0 || at > strings.Index(view, "feature-00") {
+			t.Errorf("%s: the problem is not above the checks:\n%s", from, view)
+		}
 	}
 }
 

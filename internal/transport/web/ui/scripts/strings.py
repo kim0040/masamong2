@@ -259,7 +259,7 @@ add("setup", {
     "discord.nav": ("Discord", "Discord"), "discord.title": ("Discord 봇을 연결합니다", "Connect the Discord bot"),
     "discord.body": ("Discord 개발자 포털에서 발급받은 봇 토큰을 입력합니다. 토큰을 저장하고 서비스를 다시 시작하면 봇이 연결됩니다.", "Paste the bot token from the Discord developer portal. The bot signs in after the service restarts."),
     "discord.token": ("봇 토큰", "Bot token"), "discord.token_hint": ("Developer Portal → Bot → Reset Token에서 확인합니다. 비워 두면 기존 토큰을 유지합니다.", "Developer Portal → Bot → Reset Token. Leave empty to keep the current token."),
-    "discord.save": ("저장하고 켜기", "Save and enable"), "discord.saved": ("Discord 설정을 저장했습니다", "Discord settings saved"),
+    "discord.save": ("저장하고 켜기", "Save and enable"),
     "discord.restart_hint": ("서비스를 다시 시작하면 봇이 접속합니다.", "The bot connects after a restart."), "discord.enabled": ("켜짐", "Enabled"), "discord.not_enabled": ("꺼짐", "Not enabled"),
     "discord.invite": ("서버에 봇 초대", "Invite the bot to a server"),
     "discord.invite_hint": ("토큰을 저장하면 봇 ID를 Discord에서 알아와 링크를 만들 수 있습니다. 봇에 꼭 필요한 권한만 요청합니다. 새로 초대한 서버는 [서버·방]에서 승인해야 봇이 동작합니다.", "Once the token is saved the bot ID comes from Discord and you can make the link. It asks only for the permissions the bot uses. A newly invited server works after you approve it under Servers & rooms."),
@@ -1196,6 +1196,8 @@ add("setup", {"practice_hint": ("설정을 진행하기 전에 샘플 데이터�
 add("maint", {
     "stop": ("서비스 종료", "Stop service"), "stop_title": ("서비스를 종료할까요?", "Stop the service?"),
     "stop_body": ("봇 프로세스와 관리 콘솔이 종료됩니다. 다시 실행하려면 {tray}을 클릭하거나 터미널에서 masamong start 를 실행하세요.", "The bot and this console stop. Start again from the {tray} or with masamong start."),
+    "autostart_desc_server": ("서버가 켜지면 Masamong 서비스가 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts the Masamong service when the server starts. Registered for this user only."),
+    "autostart_linger": ("지금은 로그아웃하면 봇이 멈추고, 서버를 다시 켜도 로그인할 때까지 시작하지 않습니다. 서버에서 한 번 실행해 주세요:", "The bot now stops when you log out and does not start with the server until you log in. Run this once on the server:"),
     "stop_confirm": ("종료", "Stop"), "stopping": ("서비스를 종료하는 중입니다", "Stopping"), "stopping_body": ("관리 콘솔 연결이 곧 종료됩니다.", "This console disconnects shortly."),
     "autostart": ("로그인 시 자동 실행", "Start at login"), "autostart_desc": ("컴퓨터에 로그인하면 Masamong 백그라운드 서비스와 {tray}이 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts Masamong and its {tray} when you log in. Registered for this user only."),
     "autostart_switch": ("로그인 시 자동 실행", "Start when I log in"), "autostart_on": ("로그인 시 자동으로 실행됩니다", "Masamong now starts at login"), "autostart_off": ("자동 실행 설정을 해제했습니다", "Start at login turned off"),
@@ -2722,6 +2724,11 @@ add("setup", {
     "welcome.bot_lang": ("봇이 답하는 언어", "Bot's language"),
     "welcome.bot_lang_hint": ("새 방은 이 언어와 이 언어의 기본 말투로 시작합니다. 방마다, 또는 설정에서 언제든 바꿀 수 있습니다.", "New rooms start in this language with its built-in persona. You can change it per room or in Settings at any time."),
 })
+    "discord.restart_needed": ("서비스를 다시 시작해야 봇이 Discord에 접속합니다.", "Restart the service to connect the bot to Discord."),
+    "discord.restarting": ("다시 시작하는 중입니다. 봇이 접속하면 방을 고르는 단계로 넘어갑니다.", "Restarting. When the bot is connected, you pick a room next."),
+    "discord.not_live": ("봇이 아직 Discord에 접속하지 못했습니다.", "The bot is not connected to Discord yet."),
+    "room.invite_first": ("봇이 들어가 있는 서버의 방이 여기에 나옵니다. 먼저 봇을 서버에 초대하세요.", "Rooms of the servers the bot is in are listed here. Invite the bot to a server first."),
+    "room.look_again": ("다시 확인", "Look again"), "room.to_discord": ("Discord 단계로", "Go to the Discord step"),
 add("signin", {
     "cmd": ("명령 프롬프트(cmd)에서는 이렇게", "In Command Prompt (cmd), use"),
     "ps": ("PowerShell에서는 이렇게", "In PowerShell, use"),

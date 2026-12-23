@@ -4,11 +4,15 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	"masamong/internal/action"
 	"masamong/internal/fsutil"
 )
 
@@ -199,5 +203,47 @@ func TestRestartReusesTheAddressAlreadyOpenInTheBrowser(t *testing.T) {
 	restarted.UseRestartBind(first)
 	if second := listenOnce(restarted); second != first {
 		t.Fatalf("restart changed browser address: %s -> %s", first, second)
+	}
+}
+
+// The console moves to a free port when another program holds the configured one, and says which port that was, also
+// after a restart that keeps the address. A port that is free again is not called taken.
+func TestAPortHeldByAnotherProgramIsNamed(t *testing.T) {
+	s, ts := testServer(t)
+	ts.Close()
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	_, port, _ := net.SplitHostPort(held.Addr().String())
+	if r := s.svc.Execute(t.Context(), action.Request{Action: "config.patch", Input: json.RawMessage(`{"ops":[{"path":["admin","web","bind"],"value":"` + held.Addr().String() + `"}]}`)}); !r.OK {
+		t.Fatalf("config: %+v", r.Error)
+	}
+	listen := func(restartOf string) (addr, taken string) {
+		t.Helper()
+		server := New(s.svc)
+		server.Force = true
+		server.UseRestartBind(restartOf)
+		ctx, cancel := context.WithCancel(t.Context())
+		server.OnListen = func(bound string) { addr, taken = bound, server.PortTaken(); cancel() }
+		if err := server.Listen(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		return addr, taken
+	}
+	first, taken := listen("")
+	if first == held.Addr().String() || taken != port {
+		t.Fatalf("listens on %s, taken %q; want port %s named", first, taken, port)
+	}
+	if again, taken := listen(first); again != first || taken != port {
+		t.Errorf("after a restart: %s, taken %q", again, taken)
+	}
+	held.Close()
+	if again, taken := listen(first); again != first || taken != "" {
+		t.Errorf("the port is free again: %s, taken %q", again, taken)
+	}
+	if own, taken := listen(""); own != held.Addr().String() || taken != "" {
+		t.Errorf("a full start takes the configured port back: %s, taken %q", own, taken)
 	}
 }

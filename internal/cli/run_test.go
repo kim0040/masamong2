@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -320,6 +321,81 @@ func TestAdminTokenIsLocalAndNotInDoctor(t *testing.T) {
 	}
 }
 
+// On a terminal the doctor first says what is wrong, in the reader's language and the worst first; the table of
+// every check comes with --all. Scripts get the same problems beside the fields they had.
+func TestDoctorSaysWhatIsWrongFirst(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
+	dir := t.TempDir()
+	doctor := func(args ...string) string {
+		t.Helper()
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), append([]string{"--data-root", dir}, args...), &out, &errb, false, true); code != 0 {
+			t.Fatalf("%v: %d %s%s", args, code, out.String(), errb.String())
+		}
+		return regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(out.String(), "")
+	}
+	doctor("setup", "--instance", "gate")
+	out := doctor("--locale", "ko", "doctor")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i, want := range []string{"✗ 확인 필요한 문제", "긴급  서비스가 실행 중이 아니어서 봇이 답하지 않습니다", "긴급  대화 모델 API 키가 등록되지 않아"} {
+		if i >= len(lines) || !strings.Contains(lines[i], want) {
+			t.Fatalf("line %d has no %q:\n%s", i+1, want, out)
+		}
+	}
+	if !strings.Contains(lines[2], "(콘솔: 연결)") || !strings.Contains(out, "doctor --all") || strings.Contains(out, "polls") {
+		t.Errorf("a problem names the page it is solved on, and the table waits for --all:\n%s", out)
+	}
+	all := doctor("--locale", "ko", "doctor", "--all")
+	if !strings.HasPrefix(all, lines[0]) || !strings.Contains(all, "polls") || strings.Contains(all, "--all") {
+		t.Errorf("--all adds the table:\n%s", all)
+	}
+	var res action.Result
+	if err := json.Unmarshal([]byte(doctor("--output", "json", "doctor")), &res); err != nil {
+		t.Fatal(err)
+	}
+	problems, _ := res.Output["problems"].([]any)
+	first, _ := problems[0].(map[string]any)
+	if len(problems) < 2 || first["key"] != "service_stopped" || first["severity"] != "danger" || res.Output["features"] == nil || res.Output["attention"] == nil {
+		t.Errorf("scripts: %v", res.Output)
+	}
+}
+
+// Before the first setup every command says how to begin, in the reader's language.
+func TestCommandsBeforeTheSetupSayHowToBegin(t *testing.T) {
+	for _, args := range [][]string{{"doctor"}, {"channels"}, {"backup", "create"}} {
+		dir := t.TempDir()
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), append([]string{"--data-root", dir, "--locale", "ko"}, args...), &out, &errb, false, false); code != 1 {
+			t.Errorf("%v: code %d", args, code)
+		}
+		if s := out.String(); !strings.Contains(s, "NOT_SETUP") || !strings.Contains(s, "아직 처음 설정을 하지 않았습니다") || !strings.Contains(s, `open`) {
+			t.Errorf("%v: %s", args, s)
+		}
+	}
+}
+
+// The setup says what it chose: without options that is English and UTC.
+func TestSetupSaysWhatItChose(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"setup"}, []string{"Setup complete", "en", "UTC", "disaster alerts off"}},
+		{[]string{"--locale", "ko", "setup", "--timezone", "Asia/Seoul"}, []string{"초기 설정을 마쳤습니다", "언어 ko", "Asia/Seoul", "재난 알림 켜짐"}},
+	} {
+		var out, errb bytes.Buffer
+		if code := Run(context.Background(), append([]string{"--data-root", t.TempDir()}, c.args...), &out, &errb, false); code != 0 {
+			t.Fatalf("%v: %d %s", c.args, code, out.String())
+		}
+		for _, want := range c.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v does not say %q: %s", c.args, want, out.String())
+			}
+		}
+	}
+}
+
 func TestRichDoctorRendersFeatureTable(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("CI", "")
@@ -330,7 +406,7 @@ func TestRichDoctorRendersFeatureTable(t *testing.T) {
 		t.Fatal(errb.String())
 	}
 	var out bytes.Buffer
-	if code := run(ctx, []string{"--data-root", dir, "doctor"}, &out, &errb, false, true); code != 0 {
+	if code := run(ctx, []string{"--data-root", dir, "doctor", "--all"}, &out, &errb, false, true); code != 0 {
 		t.Fatal(out.String())
 	}
 	s := out.String()
@@ -340,7 +416,7 @@ func TestRichDoctorRendersFeatureTable(t *testing.T) {
 		}
 	}
 	var plain bytes.Buffer
-	_ = WriteResult(&plain, Options{Output: "table"}, action.Result{OK: true, Action: "runtime.doctor", Output: map[string]any{"features": map[string]any{"polls": map[string]any{"status": "ready"}}}})
+	_ = WriteResult(&plain, Options{Output: "table", All: true}, action.Result{OK: true, Action: "runtime.doctor", Output: map[string]any{"features": map[string]any{"polls": map[string]any{"status": "ready"}}}})
 	if strings.Contains(plain.String(), "\x1b[") || !strings.Contains(plain.String(), "polls") {
 		t.Fatalf("plain table must not use ANSI: %q", plain.String())
 	}

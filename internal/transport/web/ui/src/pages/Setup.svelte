@@ -14,6 +14,7 @@
   import { prefs, setPrefs, loadPrefs, motionAllowed } from '../lib/prefs.svelte'
   import { cfg, loadConfig, patchConfig } from '../lib/config.svelte'
   import { startOverview } from '../lib/overview.svelte'
+  import { noteLifecycle, onLive } from '../lib/live.svelte'
   import { toast } from '../lib/toast.svelte'
   import Button from '../components/Button.svelte'
   import Input from '../components/Input.svelte'
@@ -78,11 +79,18 @@
   onDestroy(() => {
     keyChecks.cancel()
     keySaves.cancel()
+    restarting = false
   })
   let discordEnabled = $state(false)
   let answer = $state<{ text: string; cost: number; ms: number } | null>(null)
   let invite = $state('')
   let liveChannels = $state<{ id: string; name: string; guild_id: string }[]>([])
+  // The bot connects when the service starts, so a token saved here is used after a restart. It is asked for on the
+  // Discord step: the next one lists the rooms Discord names.
+  let gateway = $state({ started: false, live: false })
+  let newToken = $state(false) // saved here, and the running service does not use it yet
+  let restarting = $state(false)
+  const needsRestart = $derived(discordEnabled && tokenSaved && (newToken || !gateway.started))
 
   const done = $derived<Record<string, boolean>>({
     welcome: !!session.value?.ready,
@@ -109,6 +117,7 @@
     discordEnabled = !!cfg.doc?.discord?.enabled
     const ch = await call('channels.list')
     tokenSaved = !!ch.output?.discord_token
+    gateway = { started: !!ch.output?.gateway, live: !!ch.output?.live }
     if (discordEnabled && tokenSaved && !bot) void checkBot()
     liveChannels = (ch.output?.channels ?? []).filter((c: any) => c.type === 'text' || !c.type)
     if (!guildId) {
@@ -122,6 +131,8 @@
   $effect(() => {
     void refresh()
   })
+  // the bot came online, or was invited to a server: the rooms to pick from changed
+  onDestroy(onLive(['discord'], () => void refresh()))
 
   function go(to: number) {
     err = ''
@@ -253,7 +264,7 @@
         const r = await saveSecret({ target: 'discord' }, typed)
         if (!r.ok) return (err = r.message || t('common.failed'))
         discordToken = ''
-        tokenSaved = true
+        tokenSaved = newToken = true
       }
       await checkBot()
       if (botReason === 'token_rejected') return
@@ -261,10 +272,28 @@
       if (!r.ok) return (err = r.error?.message ?? '')
       await refresh()
       invite = (await fetchInvite()).url
-      toast('info', t('setup.discord.saved'), t('setup.discord.restart_hint'), { label: t('maint.restart_now'), run: () => void call('runtime.restart') })
     } finally {
       busy = false
     }
+  }
+  async function restartForDiscord() {
+    err = ''
+    const r = await call('runtime.restart')
+    if (!r.ok) return void (err = r.error?.message ?? t('common.failed'))
+    noteLifecycle('restart')
+    restarting = true
+    newToken = false
+    gateway = { started: true, live: false }
+    // the old service has closed its console by the first look
+    for (let i = 0; restarting && !gateway.live && i < 24; i++) {
+      await new Promise((done) => setTimeout(done, 2500))
+      const ch = await call('channels.list')
+      if (ch.ok) gateway = { started: !!ch.output.gateway, live: !!ch.output.live }
+    }
+    if (!restarting) return // the page is gone
+    await refresh()
+    restarting = false
+    if (cur === 'discord' && liveChannels.length) go(steps.indexOf('room'))
   }
   async function checkBot() {
     botErr = ''
@@ -394,6 +423,9 @@
               {#if bot.message_content_blocked}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.intent_blocked')} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></span></div>
               {:else if !bot.message_content_portal}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.intent_off')} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></span></div>{/if}
             {/if}
+            {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restarting')}</span></div>
+            {:else if needsRestart}<div class="callout warn" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restart_needed')}</span><Button size="sm" variant="primary" onclick={restartForDiscord}>{t('maint.restart_now')}</Button></div>
+            {:else if discordEnabled && !gateway.live}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.discord.not_live')}</span><Button size="sm" variant="ghost" href="/connections">{t('setup.model.open_connections')}</Button></div>{/if}
             <div class="invite">
               <p class="small"><strong>{t('setup.discord.invite')}</strong></p>
               <p class="xs muted">{t('setup.discord.invite_hint')}</p>
@@ -408,6 +440,13 @@
               <Field id="pick" label={t('setup.room.pick')}>
                 {#snippet children({ id })}<Select {id} value={channelId} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id } }} options={[{ value: '', label: '—' }, ...liveChannels.map((c) => ({ value: c.id, label: '#' + c.name }))]} />{/snippet}
               </Field>
+            {:else if needsRestart}
+              <div class="callout warn"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restart_needed')}</span><Button size="sm" variant="secondary" onclick={() => go(steps.indexOf('discord'))}>{t('setup.room.to_discord')}</Button></div>
+            {:else if gateway.live}
+              <div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('setup.room.invite_first')}</span>
+                {#if invite}<Button size="sm" href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button>
+                {:else}<Button size="sm" onclick={makeInvite}>{t('room.invite_make')}</Button>{/if}
+                <Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => void refresh()}>{t('setup.room.look_again')}</Button></div>
             {/if}
             <div class="form-grid">
               <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={idErr || undefined}>

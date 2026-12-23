@@ -316,6 +316,13 @@ func doctorView(res action.Result, svc Executor, locale string) string {
 		styleKey.Render(svc.Msg(locale, "overview.instance")), res.Output["instance"],
 		styleKey.Render(svc.Msg(locale, "overview.profile")), res.Output["profile"],
 		styleKey.Render(svc.Msg(locale, "overview.revision")), res.Output["revision"])
+	if problems := problemsOf(res); len(problems) > 0 {
+		b.WriteString(styleWarn.Render(svc.Msg(locale, "overview.attention")) + "\n")
+		for _, p := range problems {
+			fmt.Fprintf(&b, "  • %s  %s\n", p.Label, p.Text)
+		}
+		b.WriteString("\n")
+	}
 	feats, _ := res.Output["features"].(map[string]any)
 	names := make([]string, 0, len(feats))
 	for k := range feats {
@@ -350,15 +357,6 @@ func doctorView(res action.Result, svc Executor, locale string) string {
 			line += "  " + styleMuted.Render(row.reason)
 		}
 		b.WriteString(line + "\n")
-	}
-	if att, ok := res.Output["attention"].([]map[string]any); ok && len(att) > 0 {
-		b.WriteString("\n" + styleWarn.Render(svc.Msg(locale, "overview.attention")) + "\n")
-		for _, a := range att {
-			item := str(a["item"])
-			item = localizedCatalogValue(svc, locale, "feature.name."+item, item)
-			reason := localizedCatalogValue(svc, locale, "features.reason."+str(a["reason"]), str(a["reason"]))
-			fmt.Fprintf(&b, "  • %s — %s\n", item, reason)
-		}
 	}
 	return b.String()
 }

@@ -37,6 +37,7 @@ type Options struct {
 	WebBuild      bool
 	Usage         bool   // no command, `help` or --help: the usage text, or help.version with --output json
 	File          string // stats export --file: where the weekly statistics file is written
+	All           bool   // doctor --all: the table of every check too
 }
 
 func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
@@ -129,6 +130,10 @@ func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
 		if err := takeStatsFile(kv, &opt); err != nil {
 			return Options{}, "", nil, err
 		}
+	}
+	if act == "runtime.doctor" {
+		opt.All = kv["all"] == true
+		delete(kv, "all")
 	}
 	if inputFileUsed && act != "tools.test" {
 		return Options{}, "", nil, fmt.Errorf("--input-file is read only by `masamong tools test`")
@@ -395,6 +400,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	res := svc.Execute(ctx, req)
 	if svc.Store == nil && maintenanceState(res) != nil {
 		return writeMaintenance(stdout, opt, res, "")
+	}
+	if act == "runtime.doctor" {
+		res = doctorOffline(opt, res)
 	}
 	return WriteResult(stdout, opt, res)
 }
@@ -698,6 +706,10 @@ func WriteResult(w io.Writer, opt Options, res action.Result) int {
 		if !res.OK {
 			return 1
 		}
+		return 0
+	}
+	if res.OK && res.Action == "runtime.doctor" {
+		writeDoctor(w, opt, res)
 		return 0
 	}
 	if opt.Output == "rich" {

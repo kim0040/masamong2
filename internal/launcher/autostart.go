@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -33,6 +34,9 @@ type Autostart struct {
 	Path      string   `json:"path,omitempty"`
 	Command   []string `json:"command,omitempty"`
 	Note      string   `json:"note,omitempty"`
+	// Linger, for systemd: "on" when this user's services run without a login, "off" when they stop at the last
+	// logout and wait for the next login; empty when it could not be told.
+	Linger string `json:"linger,omitempty"`
 }
 
 func instanceID(dataRoot string) string {
@@ -115,6 +119,26 @@ func autostartPath(dataRoot string) (string, string) {
 	return filepath.Join(cfg, "systemd", "user", "masamong-"+id+".service"), "systemd"
 }
 
+// lingerDir has one file per user whose services run without a login (systemd-logind; tests point it elsewhere).
+var lingerDir = "/var/lib/systemd/linger"
+
+func lingerState() string {
+	u, err := user.Current()
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(lingerDir, u.Username)); err == nil {
+		return "on"
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	// logind makes the folder with the first such user, so without it nobody lingers
+	if _, err := os.Stat(filepath.Dir(lingerDir)); err != nil {
+		return ""
+	}
+	return "off"
+}
+
 // AutostartStatus reports whether this instance starts at login.
 func AutostartStatus(dataRoot string) Autostart {
 	path, method := autostartPath(dataRoot)
@@ -130,6 +154,9 @@ func AutostartStatus(dataRoot string) Autostart {
 	default:
 		_, err := os.Stat(path)
 		st.Enabled = err == nil
+	}
+	if method == "systemd" {
+		st.Linger = lingerState()
 	}
 	if cmd, err := autostartCommand(dataRoot, method != "systemd"); err == nil {
 		st.Command = cmd

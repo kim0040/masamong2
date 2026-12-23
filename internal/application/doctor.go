@@ -32,7 +32,10 @@ func (s *Service) doctor(ctx context.Context, req action.Request) action.Result 
 		c.run(r)
 		lap.mark(c.name)
 	}
-	return action.OK(req, r.report())
+	out := r.report()
+	out["problems"] = s.problems(ctx, req.Locale, r.attention)
+	lap.mark("problems")
+	return action.OK(req, out)
 }
 
 // doctorItems runs some of the doctor's checks and returns their items, for a page that shows only those.

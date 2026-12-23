@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -45,5 +46,51 @@ func TestAutostartWritesAndRemovesUserEntry(t *testing.T) {
 	}
 	if st, err := SetAutostart(root, false); err != nil || st.Enabled {
 		t.Fatalf("disable: %+v %v", st, err)
+	}
+}
+
+// Without linger a systemd user service stops at logout and does not start with the server. What cannot be read is
+// unknown, not off.
+func TestLingerIsReadFromSystemd(t *testing.T) {
+	u, err := user.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	old := lingerDir
+	defer func() { lingerDir = old }()
+	state := t.TempDir()
+
+	lingerDir = filepath.Join(state, "missing", "linger") // no systemd here
+	if got := lingerState(); got != "" {
+		t.Errorf("without systemd's folder: %q, want unknown", got)
+	}
+	lingerDir = filepath.Join(state, "linger") // systemd, and nobody lingers yet
+	if got := lingerState(); got != "off" {
+		t.Errorf("before the first user: %q, want off", got)
+	}
+	if err := os.Mkdir(lingerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lingerDir, "someone-else"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := lingerState(); got != "off" {
+		t.Errorf("another user lingers: %q, want off", got)
+	}
+	if err := os.WriteFile(filepath.Join(lingerDir, filepath.Base(u.Username)), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := lingerState(); runtime.GOOS != "windows" && got != "on" {
+		t.Errorf("this user lingers: %q, want on", got)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return // no such permission, or it does not hold
+	}
+	if err := os.Chmod(lingerDir, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(lingerDir, 0o755)
+	if got := lingerState(); got != "" {
+		t.Errorf("an unreadable folder: %q, want unknown", got)
 	}
 }
