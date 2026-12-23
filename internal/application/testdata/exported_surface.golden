@@ -461,6 +461,6 @@ type UserPrefs struct
 var Version string
 type Welcome struct
   field Asks []string
-  field Name string
+  field Names []string
   field Rates bool
   field Talk string

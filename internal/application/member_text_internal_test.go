@@ -282,6 +282,87 @@ func TestTextsNameCommandsByTheirToken(t *testing.T) {
 	}
 }
 
+// What a text shows to write after a command ("{/admin} pause") is understood, and is in the text's own language: a
+// reader cannot copy a word they do not have. The first word of an example of the settings is also the name of the
+// slash command's option.
+func TestExamplesAreInTheirLanguagesOwnWords(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	example := regexp.MustCompile("\\{/([a-z-]+)\\} ([^\\s`<>()]+)(?: ([^\\s`<>()]+))?")
+	second := regexp.MustCompile("`/`([^`]+)`") // "{/admin} pause`/`resume`"
+	seen := 0
+	for _, locale := range s.I18n.Locales() {
+		// the words of a command by what they stand for: verb, mode, scope ...
+		words := map[string]map[string]string{}
+		for key, text := range s.I18n.Prefixed(locale, "discord.command.") {
+			parts := strings.SplitN(key, ".", 3)
+			if len(parts) < 3 || !slices.Contains([]string{"verb", "mode"}, parts[1]) {
+				continue
+			}
+			kind := parts[0] + " " + parts[1]
+			if words[kind] == nil {
+				words[kind] = map[string]string{}
+			}
+			for _, w := range strings.Split(text, ",") {
+				words[kind][strings.TrimSpace(w)] = parts[2]
+			}
+		}
+		scopes := map[string]string{}
+		for key, text := range s.I18n.Prefixed(locale, "privacy.scope.") {
+			if scope, ok := strings.CutSuffix(key, ".aliases"); ok {
+				for _, w := range strings.Split(text, ",") {
+					scopes[strings.TrimSpace(w)] = scope
+				}
+			}
+		}
+		check := func(key, text string, known map[string]string, word string) string {
+			seen++
+			if known[word] == "" {
+				t.Errorf("%s: %s shows %q, which is no word of that language: %s", locale, key, word, text)
+			}
+			return known[word]
+		}
+		for key, text := range s.I18n.Prefixed(locale, "") {
+			if strings.HasPrefix(key, "privacy.") && strings.HasSuffix(key, ".notice") {
+				continue // agreed to as they are
+			}
+			for _, m := range example.FindAllStringSubmatch(text, -1) {
+				verbs := words[m[1]+" verb"]
+				if verbs == nil {
+					continue // it takes free text
+				}
+				verb := check(key, text, verbs, m[2])
+				switch {
+				case m[1] == "privacy":
+					check(key, text, scopes, m[3])
+				case m[1] == "admin" && m[3] != "" && !strings.HasPrefix(m[3], "@"):
+					check(key, text, words["admin mode"], m[3])
+				case m[1] == "mysettings":
+					if name := s.commandText(locale, "mysettings", "option."+verb+".name"); name != m[2] {
+						t.Errorf("%s: %s: the slash command's option is called %q, not %q", locale, key, name, m[2])
+					}
+				case m[1] == "transfer" && verb == "subscribe" && m[3] != "":
+					c, _, err := s.noticeCatalog()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, unknown := pickUniversities(c, m[3]); len(unknown) > 0 {
+						t.Errorf("%s: %s names universities nobody finds: %q", locale, key, unknown)
+					}
+				}
+			}
+			if key == "access.help" {
+				for _, m := range second.FindAllStringSubmatch(text, -1) {
+					check(key, text, words["admin verb"], m[1])
+				}
+			}
+		}
+	}
+	if seen < 150 {
+		t.Fatalf("only %d words were looked at", seen)
+	}
+}
+
 // The command a sentence names is the one the reader can use, also in a failure the card fills in again.
 func TestCommandsInTextsFollowHowTheyWereAsked(t *testing.T) {
 	t.Parallel()

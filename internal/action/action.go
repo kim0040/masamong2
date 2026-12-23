@@ -44,6 +44,9 @@ type Invoker struct {
 	Private bool
 	// Slash is set for a slash command: a command named in its answer is written the same way.
 	Slash bool
+	// DefaultLocale is the language they are answered in while they have chosen none: the one Discord reports, or
+	// the server's.
+	DefaultLocale string
 	// Name is the invoker's display name (a fortune greets them by it).
 	Name string
 }

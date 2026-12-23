@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -66,7 +67,8 @@ func (s *Service) userPrefs(userID string) UserPrefs {
 	if err != nil || userID == "" {
 		return p
 	}
-	_ = db.DB.QueryRow(`SELECT locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs WHERE user_id=?`, userID).
+	// beside the writes: a card's button has to be answered within three seconds
+	_ = db.Reader().QueryRow(`SELECT locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs WHERE user_id=?`, userID).
 		Scan(&p.Locale, &p.Timezone, &p.QuietStart, &p.QuietEnd, &p.WeatherRegion, &p.UpdateNews, &p.UpdatedAt)
 	return p
 }
@@ -164,8 +166,8 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 	}{
 		{"locale", &p.Locale, "prefs.bad_language", s.speaks},
 		{"timezone", &p.Timezone, "prefs.bad_timezone", func(v string) bool { _, err := time.LoadLocation(v); return err == nil }},
-		{"quiet_start", &p.QuietStart, "fortune.bad_time", hhmm.MatchString},
-		{"quiet_end", &p.QuietEnd, "fortune.bad_time", hhmm.MatchString},
+		{"quiet_start", &p.QuietStart, "prefs.quiet_pair", hhmm.MatchString},
+		{"quiet_end", &p.QuietEnd, "prefs.quiet_pair", hhmm.MatchString},
 		{"weather_region", &p.WeatherRegion, "prefs.region_long", func(v string) bool { return len([]rune(v)) <= 40 }},
 	} {
 		v, given := in[f.key]
@@ -205,8 +207,8 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 			return s.failErr(req, errcode.IO, "error.storage", err, nil)
 		}
 	}
-	if _, given := in["locale"]; given && fromDiscord && p.Locale != "" {
-		req.Locale = p.Locale // the answer to "speak Japanese" is in Japanese
+	if fromDiscord { // the answer to "speak Japanese" is in Japanese, and without a choice in the language they get then
+		req.Locale = cmp.Or(p.Locale, req.Invoker.DefaultLocale, req.Locale)
 	}
 	unset := s.msg(req, "prefs.unset")
 	or := func(v string) string {

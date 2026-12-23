@@ -148,6 +148,7 @@ var inputErrors = map[string]bool{
 	"notices.need_university": true, "notices.bad_university": true,
 	"prefs.bad_language": true, "prefs.bad_timezone": true, "prefs.quiet_pair": true, "prefs.region_long": true,
 	"access.bad_op": true, "access.bad_mode": true, "access.need_user": true, "access.bad_id": true,
+	"privacy.scope_unknown": true,
 }
 
 // IsInputError reports whether res tells the person how to write the command (words that are missing, a value that

@@ -18,7 +18,7 @@ Discord에 등록하는 애플리케이션 명령: 한국어 이름, 호출하�
 | `help` | 도움말 | 슬래시 | help.version | — |
 | `image` | 이미지 | 슬래시 | images.generate | prompt (장면, string, 필수) |
 | `mymemory` | 내기억 | 슬래시 | memory.mine.show | — |
-| `mysettings` | 내설정 | 슬래시 | preferences.set | region (지역, string, 선택)<br>timezone (시간대, string, 선택)<br>quiet (방해금지, string, 선택)<br>language (언어, string, 선택) |
+| `mysettings` | 내설정 | 슬래시 | preferences.set | region (지역, string, 선택)<br>timezone (시간대, string, 선택)<br>quiet (방해금지, string, 선택)<br>language (언어, string, 선택)<br>reset (초기화, string, 선택) |
 | `notices` | 공지 | 슬래시 | notices.status | what (보기, string, 선택)<br>value (값, string, 선택) |
 | `notices-register` | 공지등록 | 슬래시 | notices.subscribe | school (학교, string, 필수)<br>degree (과정, string, 선택)<br>grade (학년, integer, 선택)<br>department (학과, string, 선택)<br>campus (캠퍼스, string, 선택)<br>interests (관심주제, string, 선택)<br>time (시간, string, 선택) |
 | `places` | 장소 | 슬래시 | places.search | query (검색어, string, 필수) |

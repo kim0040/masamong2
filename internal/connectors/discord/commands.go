@@ -72,14 +72,15 @@ func localizations(cat *i18n.Catalog, key string) map[discordgo.Locale]string {
 // InvokeContext is the minimum Discord context an Action needs. IDs are opaque scope/participant keys;
 // they are never joined to a person registry here (COMMON: 채널 연결은 계정 병합이 아니다).
 type InvokeContext struct {
-	ChannelID string
-	GuildID   string
-	UserID    string
-	Locale    string
-	Manager   bool // owns or manages the server (Discord permissions)
-	Private   bool // only the invoker sees the answer (a DM, or an ephemeral slash reply)
-	UserName  string
-	Typed     bool // the options are words of a message (a prefix command), not values Discord already typed
+	ChannelID     string
+	GuildID       string
+	UserID        string
+	Locale        string
+	Manager       bool // owns or manages the server (Discord permissions)
+	Private       bool // only the invoker sees the answer (a DM, or an ephemeral slash reply)
+	UserName      string
+	Typed         bool   // the options are words of a message (a prefix command), not values Discord already typed
+	DefaultLocale string // action.Invoker.DefaultLocale
 	// Tag is the locale Discord reports (en-GB, es-419): the interaction's, or for a message the server's
 	// preferred one. It keeps the region that Locale (the language the answer is written in, possibly a saved
 	// preference) may have lost. Only the fx home currency reads it.
@@ -308,6 +309,7 @@ func (s surface) Commands() []Command {
 				option(str, "timezone", "Time zone (e.g. Asia/Seoul)", false),
 				option(str, "quiet", "Quiet hours for scheduled DMs, HH:MM-HH:MM (\"off\" clears)", false),
 				languageOption(cat, "language", "Language of my cards and DMs"),
+				choiceOption("reset", "Clear what you saved", false, "all", "region", "timezone", "quiet", "language"),
 			},
 			Build: buildMysettings,
 		},
@@ -738,5 +740,5 @@ func requestFor(cmd Command, opts map[string]string, ctx InvokeContext, requestI
 	act, input := cmd.Build(opts, ctx)
 	raw, _ := json.Marshal(input)
 	return action.Request{RequestID: requestID, Action: act, Input: raw, Locale: ctx.Locale,
-		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Slash: !ctx.Typed, Name: ctx.UserName}}
+		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Slash: !ctx.Typed, DefaultLocale: ctx.DefaultLocale, Name: ctx.UserName}}
 }

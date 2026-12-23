@@ -198,7 +198,7 @@ func TestCommandNamesAreDiscordSafe(t *testing.T) {
 			}
 		}
 	}
-	if got := CommandsHash(); got != "fbe1b991dca614f1" {
+	if got := CommandsHash(); got != "5fd3c023779308b9" {
 		t.Fatalf("command registration hash = %q", got)
 	}
 }
@@ -284,7 +284,7 @@ func TestRenderUsesLocalizedErrorKeyInsteadOfRawErrorOrCode(t *testing.T) {
 	cmd, _ := ByName(shippedCatalog(), "weather")
 	res := action.Result{OK: false, Action: cmd.Action, Error: &action.Error{
 		Code: "INVALID_INPUT", MessageKey: "privacy.scope_unknown", Message: `C:\private\data\masamong.db: invalid input`,
-		Args: map[string]any{"scope": `C:\private\data\masamong.db`},
+		Args: map[string]any{"scope": `C:\private\data\masamong.db`, "list": "운세"},
 	}}
 	r := Render(shippedCatalog(), res, cmd, "ko")
 	if r.Embed.Footer != nil || strings.Contains(r.Embed.Description, `C:\private\data\masamong.db`) || strings.Contains(r.Embed.Description, "INVALID_INPUT") {

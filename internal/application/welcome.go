@@ -12,7 +12,7 @@ import (
 // that it offers nothing that would not work there.
 type Welcome struct {
 	Talk  string   // how to talk to the bot: TalkCall, TalkFree, or "" where it does not talk
-	Name  string   // saying this name calls it as well; "" where it does not
+	Names []string // saying one of these names calls it as well; none where it does not
 	Asks  []string // what can be asked for in plain words: weather, search, remind, image
 	Rates bool     // a 👍 or 👎 on an answer counts
 }
@@ -43,8 +43,8 @@ func (s *Service) Welcome(ctx context.Context, inv action.Invoker) Welcome {
 		w.Talk = TalkFree
 	case pol.Respond == "mention":
 		w.Talk = TalkCall
-		if names := s.Doc().BotNames(); pol.NameCall != "off" && len(names) > 0 {
-			w.Name = names[0]
+		if pol.NameCall != "off" {
+			w.Names = s.Doc().BotNames()
 		}
 	}
 	if w.Talk == "" {

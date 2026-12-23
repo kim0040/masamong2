@@ -57,9 +57,7 @@ func renderPollCreate(in renderInput, e *discordgo.MessageEmbed) Rendered {
 
 // renderPollVote renders polls.vote.
 func renderPollVote(in renderInput, e *discordgo.MessageEmbed) Rendered {
-	out, t := in.out, in.t
-	e.Title = t("poll.voted")
-	e.Description = t("poll.revision", "n", out["revision"])
+	e.Title = in.t("poll.voted")
 	return Rendered{Embed: e, Ephemeral: true}
 }
 

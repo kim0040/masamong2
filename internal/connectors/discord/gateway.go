@@ -891,7 +891,7 @@ func (g *Gateway) handleCommand(s *discordgo.Session, i *discordgo.InteractionCr
 	// one language for the request, its result and its card: the saved preference (read from the database,
 	// so only after the acknowledgement below, which Discord wants within three seconds), else Discord's
 	ictx.Locale = localeOf(i.Interaction)
-	ictx.Tag = ictx.Locale
+	ictx.Tag, ictx.DefaultLocale = ictx.Locale, ictx.Locale
 	ictx.Private = cmd.Ephemeral || i.GuildID == ""
 	ictx.UserName = interactionName(i.Interaction)
 	if cmd.Name == "poll" {
@@ -1063,6 +1063,7 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 		return
 	}
 	if len(parts) >= 3 && parts[0] == "poll" {
+		ictx.Locale = g.svc.LocaleFor(ictx.UserID, ictx.Locale)
 		cmd, req, ok := buttonRequest(parts, ictx, "dc:"+i.ID)
 		if !ok {
 			return
@@ -1109,8 +1110,9 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 	g.work(func(base context.Context) {
 		ctx, cancel := context.WithTimeout(base, g.ActionTimeout)
 		defer cancel()
+		ictx.Locale = g.svc.LocaleFor(ictx.UserID, ictx.Locale)
 		res := g.svc.Execute(ctx, req)
-		r := g.renderInvoked(res, Command{Name: parts[0], Action: req.Action}, ictx)
+		r := g.renderInvoked(res, Command{Name: buttonCommand(parts), Action: req.Action}, ictx)
 		final, cancelFinal := g.finalContext(base)
 		defer cancelFinal()
 		if decides {
@@ -1371,6 +1373,19 @@ func featureButton(parts []string, ictx InvokeContext, requestID string) (action
 	}
 	return action.Request{RequestID: requestID, Action: act, Input: mustJSON(in), Locale: ictx.Locale,
 		Invoker: &action.Invoker{Via: "command", GuildID: ictx.GuildID, ChannelID: ictx.ChannelID, UserID: ictx.UserID, Private: ictx.Private || ictx.GuildID == "", Name: ictx.UserName}}, true
+}
+
+// buttonCommand is the command whose card the button is on: what went wrong is titled with its name.
+func buttonCommand(parts []string) string {
+	switch {
+	case parts[0] == "mem":
+		return "forgetme"
+	case parts[0] == "notice" && len(parts) > 2 && parts[2] == "transfer":
+		return "transfer"
+	case parts[0] == "notice":
+		return "notices"
+	}
+	return parts[0]
 }
 
 // extraButtons are the feature button families (feature -> parser); the parsers live next to their
@@ -2093,8 +2108,9 @@ func (g *Gateway) shouldAnswer(m *discordgo.MessageCreate, pol config.ChannelPol
 }
 
 func (g *Gateway) runCommand(s *discordgo.Session, m *discordgo.MessageCreate, cmd Command, opts map[string]string) {
-	ictx := InvokeContext{ChannelID: m.ChannelID, GuildID: m.GuildID, UserID: m.Author.ID, Locale: g.svc.LocaleFor(m.Author.ID, g.locale(m.GuildID)), Manager: g.messageManager(s, m),
+	ictx := InvokeContext{ChannelID: m.ChannelID, GuildID: m.GuildID, UserID: m.Author.ID, DefaultLocale: g.locale(m.GuildID), Manager: g.messageManager(s, m),
 		Private: m.GuildID == "", UserName: displayName(m), Typed: true}
+	ictx.Locale = g.svc.LocaleFor(m.Author.ID, ictx.DefaultLocale)
 	if cmd.Name == "fx" { // only the fx home currency reads the server's preferred locale
 		ictx.Tag = guildTag(s, m.GuildID)
 	}

@@ -19,21 +19,32 @@ func settingsInput(cat *i18n.Catalog, o map[string]string, typed bool) map[strin
 	in := map[string]any{}
 	// only typed words ("!내설정 초기화") carry a verb: the slash command's region option is a place, so
 	// region:"초기화" is not a reset of every setting
-	if typed && o["timezone"] == "" && o["quiet"] == "" && o["language"] == "" {
+	if typed && o["timezone"] == "" && o["quiet"] == "" && o["language"] == "" && o["reset"] == "" {
 		// prefix form: everything is in the first option
 		verb, rest := splitVerb(o["region"], "", wordsFor(cat, "mysettings", "verb", "region", "timezone", "quiet", "language", "reset"))
-		switch verb {
-		case "reset":
-			return map[string]any{"reset": true}
-		case "":
-			if rest != "" {
-				o = map[string]string{"region": rest}
-			} else {
-				return in
-			}
-		default:
+		switch {
+		case verb == "reset":
+			o = map[string]string{verb: orDefault(rest, "all")}
+		case verb != "":
 			o = map[string]string{verb: rest}
+		case rest == "":
+			return in
+		default:
+			o = map[string]string{"region": rest}
 		}
+	}
+	// what is cleared first, so that a value given beside it stays
+	switch clearedSetting(cat, o["reset"]) {
+	case "all":
+		in["reset"] = true
+	case "region":
+		in["weather_region"] = ""
+	case "timezone":
+		in["timezone"] = ""
+	case "quiet":
+		in["quiet_start"], in["quiet_end"] = "", ""
+	case "language":
+		in["locale"] = ""
 	}
 	if v := strings.TrimSpace(o["region"]); v != "" {
 		in["weather_region"] = v
@@ -44,8 +55,10 @@ func settingsInput(cat *i18n.Catalog, o map[string]string, typed bool) map[strin
 	if v := strings.TrimSpace(o["quiet"]); v != "" {
 		if a, b, ok := strings.Cut(strings.ReplaceAll(v, "~", "-"), "-"); ok {
 			in["quiet_start"], in["quiet_end"] = strings.TrimSpace(a), strings.TrimSpace(b)
-		} else {
+		} else if wordsFor(cat, "mysettings", "value", "off")[strings.ToLower(v)] != "" {
 			in["quiet_start"], in["quiet_end"] = "", ""
+		} else {
+			in["quiet_start"], in["quiet_end"] = v, "" // one time is no window: the Action says how to write it
 		}
 	}
 	if v := strings.TrimSpace(o["language"]); v != "" {
@@ -58,6 +71,15 @@ func settingsInput(cat *i18n.Catalog, o map[string]string, typed bool) map[strin
 		in["locale"] = v
 	}
 	return in
+}
+
+// clearedSetting is the setting that "초기화" is followed by, "all" for every one, or "" when the word is neither.
+func clearedSetting(cat *i18n.Catalog, word string) string {
+	word = strings.ToLower(strings.TrimSpace(word))
+	if v := wordsFor(cat, "mysettings", "verb", "region", "timezone", "quiet", "language")[word]; v != "" {
+		return v
+	}
+	return wordsFor(cat, "mysettings", "value", "all")[word]
 }
 
 // languageWords maps the words for a language after "!내설정 언어" to its tag: the tag, its own name and what each

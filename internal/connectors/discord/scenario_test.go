@@ -15,6 +15,7 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/clock"
+	"masamong/internal/features/privacy"
 )
 
 // A day of personal features the way people use them in Discord: a "!" command goes through the
@@ -239,7 +240,7 @@ func TestParticipationHasOneKoreanNameAndKeepsItsAliases(t *testing.T) {
 	if name != "먼저 말 걸기" {
 		t.Fatalf("consent scope name %q", name)
 	}
-	for _, key := range []string{"privacy.scope_unknown", "privacy.participation.notice", "privacy.card.participation_default",
+	for _, key := range []string{"privacy.participation.notice", "privacy.card.participation_default",
 		"access.chime", "access.bad_op", "access.bad_mode", "discord.command.admin.choice.mode.shadow"} {
 		got, ok := svc.I18n.Lookup("ko", key)
 		if !ok || !strings.Contains(got, name) {
@@ -247,6 +248,23 @@ func TestParticipationHasOneKoreanNameAndKeepsItsAliases(t *testing.T) {
 		}
 		if strings.Contains(got, "능동참여") || strings.Contains(got, "끼어들") {
 			t.Errorf("%s still uses an older name: %q", key, got)
+		}
+	}
+	// a word that is none of the purposes is answered with their names, and each of these is understood
+	minsu := person("300020", "민수")
+	res, r := runPrefix(t, svc, minsu, "!개인정보 철회 뭐든지")
+	if res.OK || !strings.Contains(embedText(r), name) {
+		t.Fatalf("unknown purpose: %s", embedText(r))
+	}
+	for _, loc := range svc.I18n.Locales() {
+		for _, p := range privacy.Policies() {
+			label, _ := svc.I18n.Lookup(loc, "privacy.scope."+p.Scope)
+			if text := embedText(r); loc == "ko" && !strings.Contains(text, label) {
+				t.Errorf("%q is not named: %s", label, text)
+			}
+			if res, _ := runPrefix(t, svc, minsu, "!개인정보 상태 "+label); !res.OK || label == "" {
+				t.Errorf("%s: %q is not understood: %+v", loc, label, res.Error)
+			}
 		}
 	}
 	// the privacy notice's own withdraw hint must be a command that works
@@ -262,7 +280,6 @@ func TestParticipationHasOneKoreanNameAndKeepsItsAliases(t *testing.T) {
 			t.Fatalf("withdraw with %q: %+v %s", word, res.Error, embedText(r))
 		}
 	}
-	minsu := person("300020", "민수")
 	if res, _ := runPrefix(t, svc, minsu, hint[1]); !res.OK || svc.ConsentAllows(minsu.UserID, "participation") {
 		t.Fatalf("the notice's hint %q does not withdraw: %+v", hint[1], res.Error)
 	}

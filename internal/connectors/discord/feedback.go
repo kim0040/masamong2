@@ -53,7 +53,7 @@ func (g *Gateway) isSelf(userID string) bool {
 
 // handleRate answers "Rate this reply" with good/bad buttons only the person sees.
 func (g *Gateway) handleRate(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	loc := localeOf(i.Interaction)
+	loc := g.svc.LocaleFor(actorID(i.Interaction), localeOf(i.Interaction))
 	target := i.ApplicationCommandData().TargetID
 	data := &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral, AllowedMentions: noMentions}
 	if _, ok := g.svc.ReplyTurn(target); !ok {
@@ -75,12 +75,12 @@ func (g *Gateway) handleRate(s *discordgo.Session, i *discordgo.InteractionCreat
 // handleRateComponent records a button or reason choice and updates the private message in place:
 // 👍 thanks, 👎 asks why (optional), the reason thanks.
 func (g *Gateway) handleRateComponent(s *discordgo.Session, i *discordgo.InteractionCreate, parts []string) {
-	loc := localeOf(i.Interaction)
 	if len(parts) < 3 {
 		return
 	}
 	target := parts[2]
 	user := actorID(i.Interaction)
+	loc := g.svc.LocaleFor(user, localeOf(i.Interaction))
 	upd := &discordgo.InteractionResponseData{Components: []discordgo.MessageComponent{}, AllowedMentions: noMentions}
 	switch parts[1] {
 	case "up":

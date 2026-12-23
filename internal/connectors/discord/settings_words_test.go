@@ -36,6 +36,62 @@ func TestMySettingsSlashRegionIsAPlace(t *testing.T) {
 	}
 }
 
+// What was saved can be cleared, all of it or one setting: picked in the slash command, or named after "초기화". One
+// time is not a window of quiet hours, and never clears the one that is there.
+func TestMySettingsAreCleared(t *testing.T) {
+	cat := shippedCatalog()
+	cmd, _ := ByName(cat, "mysettings")
+	all, region, zone, language := map[string]any{"reset": true}, map[string]any{"weather_region": ""}, map[string]any{"timezone": ""}, map[string]any{"locale": ""}
+	quiet := map[string]any{"quiet_start": "", "quiet_end": ""}
+	for v, want := range map[string]map[string]any{"all": all, "region": region, "timezone": zone, "quiet": quiet, "language": language} {
+		if _, in := cmd.Build(map[string]string{"reset": v}, InvokeContext{words: cat}); !reflect.DeepEqual(in, want) {
+			t.Errorf("/mysettings reset:%s -> %v, want %v", v, in, want)
+		}
+	}
+	if _, in := cmd.Build(map[string]string{"reset": "all", "region": "Seoul"}, InvokeContext{words: cat}); !reflect.DeepEqual(in, map[string]any{"reset": true, "weather_region": "Seoul"}) {
+		t.Errorf("a new value beside the reset: %v", in)
+	}
+	offered := 0
+	for _, o := range localized(cat, cmd).Options {
+		if o.Name == "reset" {
+			for _, c := range o.Choices {
+				if offered++; len(c.NameLocalizations) < 4 {
+					t.Errorf("%v is not said in every language: %v", c.Value, c.NameLocalizations)
+				}
+			}
+		}
+	}
+	if offered != 5 {
+		t.Errorf("%d choices to clear", offered)
+	}
+	for v, want := range map[string]map[string]any{
+		"초기화": all, "초기화 전부": all, "reset": all, "重置 全部": all, "초기화 지역": region, "초기화 방해금지": quiet, "reset tz": zone, "リセット 言語": language,
+		"초기화 뭐든지":          {}, // not one of them: nothing is cleared
+		"방해금지 끄기":          quiet,
+		"quiet off":        quiet,
+		"방해금지 23:00":       {"quiet_start": "23:00", "quiet_end": ""},
+		"방해금지 23:00~07:00": {"quiet_start": "23:00", "quiet_end": "07:00"},
+	} {
+		if _, in := cmd.Build(map[string]string{"region": v}, InvokeContext{Typed: true, words: cat}); !reflect.DeepEqual(in, want) {
+			t.Errorf("!내설정 %s -> %v, want %v", v, in, want)
+		}
+	}
+
+	svc, ictx := everythingOn(t), InvokeContext{GuildID: "g", ChannelID: "c", UserID: "u1", UserName: "a", Locale: "ko", DefaultLocale: "ko"}
+	if res, _ := runPrefix(t, svc, ictx, "!내설정 방해금지 23:00-07:00"); !res.OK {
+		t.Fatalf("quiet hours: %+v", res.Error)
+	}
+	for _, v := range []string{"23:00", "밤 열한 시", "23시-7시"} {
+		res, r := runPrefix(t, svc, ictx, "!내설정 방해금지 "+v)
+		if res.OK || !strings.Contains(embedText(r), "`23:00-07:00`") {
+			t.Errorf("%q: %s", v, embedText(r))
+		}
+	}
+	if _, r := runPrefix(t, svc, ictx, "!내설정"); !strings.Contains(embedText(r), "23:00–07:00") {
+		t.Errorf("the quiet hours are gone: %s", embedText(r))
+	}
+}
+
 // Everyone can pick each language the bot has texts in, under the language's own name, and the answer comes in it.
 func TestMySettingsOffersEveryLanguage(t *testing.T) {
 	cat, svc := shippedCatalog(), everythingOn(t)
@@ -60,8 +116,9 @@ func TestMySettingsOffersEveryLanguage(t *testing.T) {
 		t.Errorf("labels: %v", labels)
 	}
 
-	ictx := InvokeContext{GuildID: "g", ChannelID: "c", UserID: "u1", UserName: "a", Locale: "ko", Private: true, words: cat}
+	ictx := InvokeContext{GuildID: "g", ChannelID: "c", UserID: "u1", UserName: "a", DefaultLocale: "ko", Private: true, words: cat}
 	for _, tag := range tags {
+		ictx.Locale = svc.LocaleFor("u1", "ko")
 		res := svc.Execute(context.Background(), requestFor(cmd, map[string]string{"language": tag}, ictx, "r-"+tag))
 		if !res.OK {
 			t.Fatalf("%s: %+v", tag, res.Error)
@@ -70,6 +127,9 @@ func TestMySettingsOffersEveryLanguage(t *testing.T) {
 		if tag == "default" {
 			if got := svc.LocaleFor("u1", "fr"); got != "fr" {
 				t.Errorf("default keeps %q", got)
+			}
+			if !strings.Contains(text, cat.T("ko", "prefs.saved")) {
+				t.Errorf("without a language of their own the answer still comes in %s: %s", ictx.Locale, text)
 			}
 			continue
 		}

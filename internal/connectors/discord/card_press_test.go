@@ -122,7 +122,11 @@ func (r pressRig) press(on shownCard, guild, user, customID string) (after shown
 			var ack struct {
 				Type discordgo.InteractionResponseType
 			}
-			if json.Unmarshal([]byte(c.body), &ack); ack.Type != discordgo.InteractionResponseDeferredMessageUpdate {
+			want := discordgo.InteractionResponseDeferredChannelMessageWithSource
+			if decisionButton(strings.Split(customID, ":")) {
+				want = discordgo.InteractionResponseDeferredMessageUpdate
+			}
+			if json.Unmarshal([]byte(c.body), &ack); ack.Type != want {
 				r.t.Errorf("%s: acknowledged with %d", customID, ack.Type)
 			}
 		case c.method == http.MethodPatch && strings.HasSuffix(c.path, "/messages/@original"):
@@ -217,5 +221,31 @@ func TestTheListOfRemindersGoesOnAfterAPress(t *testing.T) {
 	last, _ := r.press(again, "", "u1", again.button(t, "remind:cancel:"))
 	if len(last.buttons()) != 0 || !strings.Contains(last.text(), "예약된 알림이 없어요") {
 		t.Fatalf("after the last one: %s %v", last.text(), last.buttons())
+	}
+}
+
+// A press that does not work is told by the name of the command the card came from, in the language the person has
+// chosen, whatever the language of their Discord is.
+func TestAFailedPressIsToldInThePersonsWords(t *testing.T) {
+	r := newPressRig(t)
+	fail := func(customID string) string {
+		t.Helper()
+		answer, _ := r.press(shownCard{}, "g", "u1", customID)
+		if len(answer.Embeds) == 0 {
+			t.Fatalf("%s: no answer", customID)
+		}
+		t.Logf("%s: %q", customID, answer.text())
+		return answer.Embeds[0].Title
+	}
+	for customID, want := range map[string]string{"notice:pause:transfer": "편입", "notice:pause:school": "공지"} {
+		if got := fail(customID); !strings.HasPrefix(got, want+" ") {
+			t.Errorf("%s: %q, want the name %q", customID, got, want)
+		}
+	}
+	if res := r.g.svc.Execute(context.Background(), action.Request{Action: "preferences.set", Input: mustJSON(map[string]any{"user_id": "u1", "locale": "ja"})}); !res.OK {
+		t.Fatal(res.Error)
+	}
+	if got := fail("notice:pause:transfer"); !strings.HasPrefix(got, "編入") {
+		t.Errorf("in Japanese: %q", got)
 	}
 }

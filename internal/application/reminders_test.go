@@ -362,6 +362,7 @@ func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
 	seoul, _ := time.LoadLocation("Asia/Seoul")
 	now := time.Date(2026, 9, 28, 10, 0, 0, 0, seoul)
 	svc, gw := remindSvc(t, now)
+	applyDoc(t, svc, func(d *config.Document) { d.Discord.MessageContent = true }) // typed commands are read
 	inv := inChannel("u1")
 	set := func(text string, at *action.Invoker) {
 		t.Helper()
@@ -392,7 +393,7 @@ func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
 	gw.failDM = application.ErrDMClosed
 	deliver(7 * time.Minute)
 	if gw.postCount() != 1 || !strings.HasPrefix(gw.posts[0], "c: 철수님, ") || !strings.Contains(gw.posts[0], "`/알림목록`") || strings.Contains(gw.posts[0], "병원") || strings.Contains(gw.posts[0], "약 ") {
-		t.Fatalf("the room is told once a day, without what it was about: %q", gw.posts)
+		t.Fatalf("the room is told once a day, without what it was about, and with the slash command: a typed one would answer by DM: %q", gw.posts)
 	}
 	fields, _ := list(inv)
 	if len(fields) != 2 || fields[0] != "1. 약 먹기\n9월 28일 (월) 10:06 · 보내지 못했어요\nDM이 닫혀 있었어요. 서버 설정에서 DM을 허용하거나, 새로 만들 때 \"현재 채널에 받기\"를 골라 주세요." || !strings.HasPrefix(fields[1], "2. 병원 예약 전화\n") {

@@ -258,3 +258,24 @@ func TestTheFullStatusHasNamesAndStates(t *testing.T) {
 		}
 	}
 }
+
+// The name to call the bot by is one the reader can type: the Korean one only where the text is Korean.
+func TestHelpNamesTheBotInLettersTheReaderHas(t *testing.T) {
+	svc := everythingOn(t)
+	pol := config.DefaultChannelPolicy()
+	pol.Respond, pol.NameCall = "mention", "addressed"
+	changeConfig(t, svc, func(d *config.Document) {
+		d.Instance.BotNames = []string{"마사몽", "まさもん", "masamong"}
+		d.Guilds = map[string]config.GuildSettings{"500000000000000009": {Channels: map[string]config.ChannelPolicy{"500000000000000008": pol}}}
+	})
+	for locale, want := range map[string]string{"ko": "‘마사몽’", "en": "“masamong”", "ja": "「まさもん」", "es": "«masamong»", "zh-Hans": "“masamong”"} {
+		if text := helpText(svc, bothSurfaces, memberIn(locale)); !strings.Contains(text, want) {
+			t.Errorf("%s: %s is not in: %s", locale, want, strings.SplitN(text, "\n", 2)[0])
+		}
+	}
+	// a name nobody else could type is still better than none
+	changeConfig(t, svc, func(d *config.Document) { d.Instance.BotNames = []string{"마사몽"} })
+	if text := helpText(svc, bothSurfaces, memberIn("en")); !strings.Contains(text, "“마사몽”") {
+		t.Errorf("the only name is missing: %s", strings.SplitN(text, "\n", 2)[0])
+	}
+}

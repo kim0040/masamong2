@@ -438,7 +438,7 @@ func (s *Service) remindersUpdate(req action.Request) action.Result {
 		if list, ok := s.myReminders(req, userID).Output["card"].(action.Card); ok {
 			line := done.Text
 			if done.Pressed == action.CardDone {
-				line = strings.TrimSuffix(done.Title, ".") + " · " + clip(done.Text, 160)
+				line = strings.TrimRight(done.Title, ".。") + " · " + clip(done.Text, 160)
 			}
 			list.Text, list.Pressed = strings.TrimSpace(line+"\n"+list.Text), action.CardDone
 			res.Output["card"] = list
@@ -1055,6 +1055,8 @@ func (s *Service) tellDMClosed(ctx context.Context, r reminder, req action.Reque
 	}
 	ctx, cancel := context.WithTimeout(ctx, reminderSendTimeout)
 	defer cancel()
+	// the list a typed command asks for comes by DM, which is what does not work: name the slash command
+	req.Invoker = &action.Invoker{GuildID: r.GuildID, ChannelID: r.ChannelID, UserID: r.OwnerID, Slash: s.Doc().Discord.RegisterCommands}
 	if _, err := poster.PostChannel(ctx, r.ChannelID, "", s.msg(req, "reminders.dm_closed_here", "name", r.OwnerName), nil); err != nil {
 		s.Log.Warn("reminders: the closed DM could not be told in the room", "reminder", r.ID, "err", err)
 	}

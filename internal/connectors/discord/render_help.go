@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"masamong/internal/action"
 	"masamong/internal/application"
@@ -76,8 +77,8 @@ func (g *Gateway) helpTalk(w application.Welcome, t func(string, ...any) string,
 	switch {
 	case w.Talk == application.TalkFree:
 		lines = append(lines, t("talk_free"))
-	case w.Talk == application.TalkCall && w.Name != "":
-		lines = append(lines, t("talk_name", "name", w.Name))
+	case w.Talk == application.TalkCall && len(w.Names) > 0:
+		lines = append(lines, t("talk_name", "name", nameToType(w.Names, t("talk_call"))))
 	case w.Talk == application.TalkCall:
 		lines = append(lines, t("talk_call"))
 	}
@@ -95,6 +96,29 @@ func (g *Gateway) helpTalk(w application.Welcome, t func(string, ...any) string,
 		lines = append(lines, t("rate", "command", h.g.catalog().T(h.locale, "discord.feedback.command")))
 	}
 	return lines
+}
+
+// nameToType is the first of the bot's names in letters that the reader's keyboard has: Latin ones, or those of text,
+// which is in their language. Without such a name it is the first.
+func nameToType(names []string, text string) string {
+	for _, name := range names {
+		if !strings.ContainsFunc(name, func(r rune) bool {
+			return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) && !sharesScript(text, r)
+		}) {
+			return name
+		}
+	}
+	return names[0]
+}
+
+// sharesScript reports whether text has a letter of the script that r is of.
+func sharesScript(text string, r rune) bool {
+	for _, script := range unicode.Scripts {
+		if unicode.Is(script, r) {
+			return strings.ContainsFunc(text, func(t rune) bool { return unicode.Is(script, t) })
+		}
+	}
+	return false
 }
 
 // helpWords writes commands the way the reader can send them.

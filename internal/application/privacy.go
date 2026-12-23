@@ -68,11 +68,10 @@ func (s *Service) scopeWords() map[string]string {
 	out := map[string]string{}
 	for _, p := range privacy.Policies() {
 		for _, loc := range s.I18n.Locales() {
-			words, ok := s.I18n.Lookup(loc, "privacy.scope."+p.Scope+".aliases")
-			if !ok {
-				continue
-			}
-			for _, w := range strings.Split(words, ",") {
+			// the name the cards show is a word for it as well
+			label, _ := s.I18n.Lookup(loc, "privacy.scope."+p.Scope)
+			words, _ := s.I18n.Lookup(loc, "privacy.scope."+p.Scope+".aliases")
+			for _, w := range append(strings.Split(words, ","), label) {
 				if w = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(w), " ", "")); w != "" {
 					out[w] = p.Scope
 				}
@@ -353,7 +352,11 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 	if raw := strVal(in, "scope", ""); raw != "" {
 		sc, ok := privacy.Normalize(raw, s.scopeWords())
 		if !ok {
-			return action.Fail(req, errcode.InvalidInput, "privacy.scope_unknown", s.msg(req, "privacy.scope_unknown"), map[string]any{"scope": raw})
+			var names []string
+			for _, p := range privacy.Policies() {
+				names = append(names, s.msg(req, "privacy.scope."+p.Scope))
+			}
+			return s.refuse(req, errcode.InvalidInput, "privacy.scope_unknown", "list", strings.Join(names, ", "))
 		}
 		scope = sc
 	}
