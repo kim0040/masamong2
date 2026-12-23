@@ -436,18 +436,22 @@ func (s *Service) turnFeedback(ids []string) (rated map[string]map[string]any, i
 	return rated, implicit
 }
 
-// feedbackAction: feedback.summary (counts for the console: last 30 days; the implicit signals apart from the ratings).
+// feedbackAction: feedback.summary (counts for the console, of the conversations of the last 30 days, as the list of
+// conversations finds them; the implicit signals apart from the ratings).
 func (s *Service) feedbackAction(req action.Request) action.Result {
 	db, err := s.adminDB()
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	since := s.Clock.Now().AddDate(0, 0, -max(intVal(inputMap(req), "days", 30), 1)).UTC().Format(time.RFC3339)
+	days := intVal(inputMap(req), "days", 30)
+	first := s.lastDays(days)
+	since := first.Format(time.DateOnly)
+	const those = ` FROM turn_feedback JOIN turn_log ON turn_log.id=turn_feedback.turn_id WHERE turn_log.lab=0 AND turn_log.day>=? AND `
 	// Only what people rated: the implicit signals (below) and the operator's marks (operator_marks.go) are counted apart and never as good or bad.
 	var good, bad int
-	_ = db.Reader().QueryRow(`SELECT COALESCE(SUM(CASE WHEN rating>0 THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN rating<0 THEN 1 ELSE 0 END),0) FROM turn_feedback WHERE at>=? AND source NOT LIKE 'implicit:%' AND source<>'operator'`, since).Scan(&good, &bad)
+	_ = db.Reader().QueryRow(`SELECT COALESCE(SUM(CASE WHEN rating>0 THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN rating<0 THEN 1 ELSE 0 END),0)`+those+`source NOT LIKE 'implicit:%' AND source<>'operator'`, since).Scan(&good, &bad)
 	reasons := map[string]int{}
-	if rows, err := db.Reader().Query(`SELECT reason, COUNT(*) FROM turn_feedback WHERE at>=? AND reason<>'' AND source NOT LIKE 'implicit:%' AND source<>'operator' GROUP BY reason`, since); err == nil {
+	if rows, err := db.Reader().Query(`SELECT reason, COUNT(*)`+those+`reason<>'' AND source NOT LIKE 'implicit:%' AND source<>'operator' GROUP BY reason`, since); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var r string
@@ -458,7 +462,7 @@ func (s *Service) feedbackAction(req action.Request) action.Result {
 		}
 	}
 	implicit := map[string]int{}
-	if rows, err := db.Reader().Query(`SELECT source, COUNT(*) FROM turn_feedback WHERE at>=? AND source LIKE 'implicit:%' GROUP BY source`, since); err == nil {
+	if rows, err := db.Reader().Query(`SELECT source, COUNT(*)`+those+`source LIKE 'implicit:%' GROUP BY source`, since); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var src string
@@ -468,5 +472,5 @@ func (s *Service) feedbackAction(req action.Request) action.Result {
 			}
 		}
 	}
-	return action.OK(req, map[string]any{"good": good, "bad": bad, "reasons": reasons, "implicit": implicit, "since": since})
+	return action.OK(req, map[string]any{"good": good, "bad": bad, "reasons": reasons, "implicit": implicit, "days": days, "since": first.UTC().Format(time.RFC3339)})
 }

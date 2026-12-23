@@ -574,6 +574,9 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 					add("feedback.implicit", map[string]string{"kind": kind}, 1, nil, nil)
 					return nil
 				}
+				if source == operatorSource {
+					reason = "" // the kinds of answer that were marked, not why
+				}
 				add("feedback.ratings", map[string]string{"source": source, "rating": strconv.FormatInt(rating, 10), "reason": reason}, 1, nil, nil)
 				return nil
 			})

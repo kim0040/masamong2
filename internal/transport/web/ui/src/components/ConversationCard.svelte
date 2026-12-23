@@ -75,6 +75,7 @@
   const outcomeLabel = (o: string) => (has(`conv.o.${o}`) ? t(`conv.o.${o}`) : o)
   const kindCounts = (kind: string) => Object.entries((log.data?.counts?.[kind] ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1])
   const kindOutcomes = (kind: string) => Object.entries((log.data?.outcomes?.[kind] ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1])
+  const nameOff = $derived(current('name_call') === 'off' ? Number(log.data?.counts?.name_call?.off ?? 0) : 0)
   const empty = $derived(log.data && KINDS.every((k) => kindCounts(k).length === 0))
 </script>
 
@@ -84,6 +85,7 @@
       <Field id="conv-{k}" label={t(`conv.${k}`)} hint={t(`conv.${k}.hint`)}>
         {#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} value={current(k as Key)} onchange={(e) => choose(k as Key, e.currentTarget.value)} options={options(k as Key)} />{/snippet}
       </Field>
+      {#if k === 'name_call' && nameOff > 0}<p class="small">{t('conv.name_off_count', { days: log.data.days, n: num(nameOff) })}</p>{/if}
     {/each}
 
     <div class="group">

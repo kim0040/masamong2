@@ -86,7 +86,9 @@ func (s *Service) admitTurn(ctx context.Context, in *ChatInput) error {
 			}
 			return err
 		}
+		judged := in.step("name_call")
 		banter, err := s.nameCallGate(ctx, *in)
+		judged()
 		if err != nil {
 			return err
 		}
@@ -132,6 +134,7 @@ func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
 // the last chat.HistoryShown, whichever rows are empty or long: every prompt built from this history keeps to them,
 // and a caller's conversation records each line it shows (conv.sources).
 func (s *Service) readTurnContext(ctx context.Context, in *ChatInput, t *turnRun) {
+	defer in.step("references")()
 	var windowShown, windowLinks []string
 	cutoff := s.callCutoff(*in)
 	turns, readErr := t.eng.Store.RecentChatTurns(t.key, 16)
@@ -293,9 +296,12 @@ func (s *Service) turnMemory(ctx context.Context, in *ChatInput, t *turnRun, cha
 		known := append(append(slices.Clone(*in.sourceRefs), t.windowAll...), t.ambient...)
 		roomIn.sourceRefs = &known
 	}
+	read := in.step("room_memory")
 	if s.awaitTurnChanges(ctx, *in, &changeWait) == nil {
 		t.roomMemory, t.people = s.turnRoomMemory(ctx, roomIn, t.pol, t.voice, t.history, t.recent, &t.personSources)
 	}
+	read()
+	defer in.step("explicit_memory")()
 	explicit, explicitCost := s.explicitMemoryTurn(ctx, *in, t.voice, t.llm, t.history)
 	t.explicitCost = explicitCost
 	if explicit != nil {

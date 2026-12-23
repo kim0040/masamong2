@@ -35,6 +35,7 @@ func init() {
 // Kinds of conversation decisions.
 const (
 	convNameCall = "name_call" // a message said the bot's name without mentioning or replying to it
+	convNameOff  = "off"       // … in a room where the name alone does not call the bot: nobody judged it
 	convFollow   = "follow"    // an untagged message from the person the bot just answered
 	convThread   = "thread"    // a thread offered, opened, declined, or closed
 	convBackoff  = "backoff"   // the bot stepped back from chiming in (a quiet cue, a 👎, a person's opt-out)

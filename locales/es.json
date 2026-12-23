@@ -36,6 +36,8 @@
   "alerts.unreachable": "No se pudo avisar a ningún operador. Los detalles están en el registro del servicio.",
   "memory.not_ready": "La memoria aún no está lista. Termina la configuración y revisa los modelos de memoria en Ajustes.",
   "memory.failed": "No se pudo completar el paso de memoria. Los detalles están en el registro del servicio.",
+  "memory.piece_gone": "Este fragmento de memoria ya no existe: se borraron sus mensajes o la memoria se volvió a crear.",
+  "lab.over_budget": "No se inició: queda muy poco del presupuesto del mes. «Léxico + vectorial» no llama al modelo de reranking y sigue funcionando.",
   "memory.provider_missing": "No hay un modelo configurado para este paso de memoria. Añade una clave en Ajustes.",
   "backup.invalid_name": "Ese no es un nombre de copia de seguridad. Elige uno de la lista.",
   "backup.verify_failed": "La copia de seguridad no pasó la comprobación y no se usó. No se cambió nada.",

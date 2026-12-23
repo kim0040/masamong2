@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -82,7 +83,32 @@ func (s *Service) spokenTimes(in ChatInput, firstSend, deliverEnd time.Time, tex
 	return request, answer, spans
 }
 
-// addTurnSpans puts the runtime's spans and the join's side into a turn record, as fields of their own
+// stepWorthShowing is how long a step takes that a time line shows; most turns ask no model in most of these steps.
+const stepWorthShowing = 20 * time.Millisecond
+
+// step times a stretch of the turn outside the runtime, from now until end is called. The names have labels in the
+// console (timing.*).
+func (in ChatInput) step(name string) (end func()) {
+	began := time.Now()
+	return func() {
+		if took := time.Since(began); in.made != nil && took >= stepWorthShowing {
+			at := int(began.Sub(in.started).Milliseconds())
+			in.made.steps = append(in.made.steps, chat.Span{Name: name, StartMS: at, EndMS: at + int(took.Milliseconds())})
+		}
+	}
+}
+
+// joinSteps puts the turn's own steps among the runtime's spans, in the order they began.
+func joinSteps(res *chat.Result, in ChatInput) {
+	if in.made == nil || len(in.made.steps) == 0 {
+		return
+	}
+	res.Spans = append(res.Spans, in.made.steps...)
+	in.made.steps = nil
+	slices.SortStableFunc(res.Spans, func(a, b chat.Span) int { return a.StartMS - b.StartMS })
+}
+
+// addTurnSpans puts the turn's spans and the join's side into a turn record, as fields of their own
 // next to timing_ms (consumers of the old keys are untouched).
 func addTurnSpans(body map[string]any, res chat.Result) {
 	if len(res.Spans) > 0 {

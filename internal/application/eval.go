@@ -112,6 +112,41 @@ func (s *Service) evalCases(limit int) []evalCase {
 	return out
 }
 
+// evalOne searches for one judged question in one way of ranking, and says how much of the judged evidence came back.
+func (s *Service) evalOne(ctx context.Context, req action.Request, eng *engine.Engine, c evalCase, ranking retrieval.RankingMode, topK int) evalMode {
+	if ranking == retrieval.Rerank && s.rerankUsable(s.Doc()) { // the month's money can run out on the way
+		if refused := s.budgetRefusal(req, 0); refused != nil {
+			return evalMode{Top: []string{}, Error: refused.Error.Message}
+		}
+	}
+	t0 := time.Now()
+	res, _, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: c.Question, Intent: search.Intent{Kind: "other", Source: "none"},
+		Rooms: c.Rooms, Ranking: ranking, TopK: topK, RemainingUSD: s.searchBudget()})
+	em := evalMode{LatencyMS: time.Since(t0).Milliseconds(), Top: []string{}}
+	if err != nil {
+		em.Error = err.Error()
+		return em
+	}
+	got := map[string]bool{}
+	for _, h := range res.Hits {
+		got[h.DocID] = true
+		for _, mid := range h.MergedLeafIDs {
+			got[mid] = true
+		}
+		em.Top = append(em.Top, h.DocID)
+	}
+	em.Hits = len(res.Hits)
+	found := 0
+	for _, d := range c.Docs {
+		if got[d] {
+			found++
+		}
+	}
+	em.Retention = float64(found) / float64(len(c.Docs))
+	em.Changed = len(em.Top) == 0 || em.Top[0] != c.Docs[0]
+	return em
+}
+
 func (s *Service) evalAction(ctx context.Context, req action.Request) action.Result {
 	db, err := s.adminDB()
 	if err != nil {
@@ -159,24 +194,30 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 	}
 	topK := min(max(intVal(in, "top_k", 5), 1), 20)
 	cases := s.evalCases(min(max(intVal(in, "limit", 100), 1), 300))
-	rerank := false
-	for _, m := range modes {
-		rerank = rerank || m == string(retrieval.Rerank) || m == string(retrieval.Auto)
+	prices, err := s.labPrices(ctx, db)
+	if err != nil {
+		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	estimate := 0.0
-	if rerank {
-		var usd float64
-		var calls int
-		_ = db.DB.QueryRow(`SELECT COALESCE(SUM(usd),0), COALESCE(SUM(calls),0) FROM memory_spend WHERE kind='rerank'`).Scan(&usd, &calls)
-		if calls > 0 {
-			estimate = usd / float64(calls) * float64(len(cases))
+	paid := 0 // searches that may call the rerank model: every question once for each way of ranking that does
+	for _, m := range modes {
+		if prices.mayRerank(retrieval.RankingMode(m)) {
+			paid += len(cases)
 		}
 	}
+	estimate := 0.0
+	if prices.SearchUSD != nil {
+		estimate = *prices.SearchUSD * float64(paid)
+	}
 	if boolVal(in, "dry_run") {
-		return action.OK(req, map[string]any{"dry_run": true, "cases": len(cases), "modes": modes, "estimate_usd": estimate, "may_cost": rerank})
+		return action.OK(req, map[string]any{"dry_run": true, "cases": len(cases), "modes": modes, "estimate_usd": estimate, "may_cost": paid > 0, "prices": prices})
 	}
 	if len(cases) == 0 {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "no judged questions with saved evidence yet: judge answers in the lab first", nil)
+	}
+	if paid > 0 {
+		if refused := s.budgetRefusal(req, estimate); refused != nil {
+			return *refused
+		}
 	}
 	eng, err := s.MemoryEngine()
 	if err != nil {
@@ -200,33 +241,7 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 			defer func() { <-sem }()
 			item := evalItem{ReviewID: c.ID, Question: clip(c.Question, 200), Verdict: c.Verdict, Modes: map[string]evalMode{}}
 			for _, m := range modes {
-				t0 := time.Now()
-				rm, _ := retrieval.Normalize(m)
-				res, _, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: c.Question, Intent: search.Intent{Kind: "other", Source: "none"},
-					Rooms: c.Rooms, Ranking: rm, TopK: topK, RemainingUSD: parseUSD(s.Doc().Memory.TurnBudgetUSD, 0.05)})
-				em := evalMode{LatencyMS: time.Since(t0).Milliseconds(), Top: []string{}}
-				if err != nil {
-					em.Error = err.Error()
-				} else {
-					got := map[string]bool{}
-					for _, h := range res.Hits {
-						got[h.DocID] = true
-						for _, mid := range h.MergedLeafIDs {
-							got[mid] = true
-						}
-						em.Top = append(em.Top, h.DocID)
-					}
-					em.Hits = len(res.Hits)
-					found := 0
-					for _, d := range c.Docs {
-						if got[d] {
-							found++
-						}
-					}
-					em.Retention = float64(found) / float64(len(c.Docs))
-					em.Changed = len(em.Top) == 0 || em.Top[0] != c.Docs[0]
-				}
-				item.Modes[m] = em
+				item.Modes[m] = s.evalOne(ctx, req, eng, c, retrieval.RankingMode(m), topK)
 			}
 			items[i] = item
 		}(i, c)

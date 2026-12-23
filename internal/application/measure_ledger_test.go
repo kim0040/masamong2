@@ -150,6 +150,9 @@ func TestTurnCostEqualsLedgerRowsPlusSearch(t *testing.T) {
 	if first := num(timing["first_send"]); first < 40 || first > num(turn["latency_ms"]) {
 		t.Errorf("first_send %v ms: the bubble went out 40 ms into delivery, and before the turn ended (%v ms)", first, turn["latency_ms"])
 	}
+	if turn["first_ms"] != timing["first_send"] {
+		t.Errorf("the record's first message: %v, its detail: %v", turn["first_ms"], timing["first_send"])
+	}
 	if num(timing["queue_wait"]) > 1000 || num(timing["post_send"]) < 0 {
 		t.Errorf("timing_ms %v", timing)
 	}
@@ -162,10 +165,13 @@ func TestTurnCostEqualsLedgerRowsPlusSearch(t *testing.T) {
 			t.Errorf("span ends before it starts: %v", m)
 		}
 	}
-	for _, n := range []string{"planner", "tool_loop", "answer"} {
+	for _, n := range []string{"planner", "tool_loop", "answer", "send"} {
 		if names[n] == nil {
 			t.Errorf("no %q span: %v", n, spans)
 		}
+	}
+	if send := names["send"]; send != nil && (num(send["end_ms"])-num(send["start_ms"]) < 70 || num(send["start_ms"]) < num(names["answer"]["end_ms"])) {
+		t.Errorf("sending took 70 ms, after the answer was there: %v", spans)
 	}
 	if w := body["waited_on"]; w != "loop" && w != "planner" {
 		t.Errorf("waited_on %v", w)

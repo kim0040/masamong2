@@ -2,24 +2,27 @@
   import { t } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
   import { num } from '../lib/format'
+  import { turnsHref } from '../lib/turnlist'
   import Segmented from './Segmented.svelte'
   import Button from './Button.svelte'
 
   // feedback.summary on the Turns page: how people rated the bot's replies over the last N days (the
   // per-turn counts sit in the list below). Counts only; the Action keeps no text and no account IDs.
   let days = $state<'7' | '30' | '90'>('30')
-  const sum = resource<{ good: number; bad: number; reasons: Record<string, number>; implicit?: Record<string, number> }>('feedback.summary', () => ({ days: Number(days) }), { live: ['turn'] })
-  const good = $derived(sum.data?.good ?? 0)
-  const bad = $derived(sum.data?.bad ?? 0)
+  const sum = resource<{ days: number; good: number; bad: number; reasons: Record<string, number>; implicit?: Record<string, number> }>('feedback.summary', () => ({ days: Number(days) }), { live: ['turn'] })
+  // the numbers of other days would lead to lists that count differently
+  const got = $derived(sum.data?.days === Number(days) ? sum.data : undefined)
+  const good = $derived(got?.good ?? 0)
+  const bad = $derived(got?.bad ?? 0)
   const total = $derived(good + bad)
-  const reasons = $derived(Object.entries(sum.data?.reasons ?? {}).sort((a, b) => b[1] - a[1]))
+  const reasons = $derived(Object.entries(got?.reasons ?? {}).sort((a, b) => b[1] - a[1]))
   // Detected from what people did after a reply (recall, thanks …): a hint for choosing turns to look at, never counted in the ratings above
-  const implicit = $derived(Object.entries(sum.data?.implicit ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]))
+  const implicit = $derived(Object.entries(got?.implicit ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]))
   const reasonLabel = (r: string) => (['wrong', 'forgot', 'tone', 'too_long', 'other'].includes(r) ? t(`turns.feedback_reason.${r}`) : r)
 </script>
 
 <!-- A failed first load stays visible with a retry: an empty gap would read as "no ratings" or "no such feature". A refresh that fails over data already shown is the page-wide stale banner's job. -->
-{#if !sum.data && sum.error}
+{#if !got && sum.error}
   <div class="fbs" role="alert">
     <strong class="small">{t('turns.fbs.title')}</strong>
     <Segmented size="sm" label={t('turns.fbs.period')} bind:value={days} options={(['7', '30', '90'] as const).map((d) => ({ value: d, label: t('turns.fbs.days', { n: d }) }))} />
@@ -30,11 +33,13 @@
   <div class="fbs" title={t('turns.fbs.hint')}>
     <strong class="small">{t('turns.fbs.title')}</strong>
     <Segmented size="sm" label={t('turns.fbs.period')} bind:value={days} options={(['7', '30', '90'] as const).map((d) => ({ value: d, label: t('turns.fbs.days', { n: d }) }))} />
-    {#if total === 0}
+    {#if !got}
+      <span class="small muted">{t('common.loading')}</span>
+    {:else if total === 0}
       <span class="small muted">{t('turns.fbs.none')}</span>
     {:else}
-      <span class="num">👍 {num(good)}</span>
-      <span class="num bad">👎 {num(bad)}</span>
+      <a class="num" href={turnsHref('good', days)} aria-label={t('turns.fbs.show_good', { n: good })}>👍 {num(good)}</a>
+      <a class="num bad" href={turnsHref('bad', days)} aria-label={t('turns.fbs.show_bad', { n: bad })}>👎 {num(bad)}</a>
       <span class="small muted num">{t('turns.fbs.share', { pct: Math.round((100 * good) / total) })}</span>
       {#if reasons.length}
         <span class="xs muted">{t('turns.fbs.reasons')}</span>
@@ -43,7 +48,7 @@
     {/if}
     {#if implicit.length}
       <span class="xs muted" title={t('turns.implicit_title')}>{t('turns.implicit_label')}</span>
-      {#each implicit as [k, n] (k)}<span class="chip auto">{t(`turns.implicit.${k}`)} <span class="num">{num(n)}</span></span>{/each}
+      {#each implicit as [k, n] (k)}<a class="chip auto" href={turnsHref(k, days)}>{t(`turns.implicit.${k}`)} <span class="num">{num(n)}</span></a>{/each}
     {/if}
   </div>
 {/if}
@@ -62,5 +67,15 @@
   }
   .bad {
     color: var(--danger);
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  a.bad {
+    color: var(--danger);
+  }
+  a:hover {
+    text-decoration: underline;
   }
 </style>

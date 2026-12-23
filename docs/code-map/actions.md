@@ -143,9 +143,11 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | serverlog.test | executable | external_write | `serverlog test` | `/rooms` | [serverlog.go · serverLogTest](../../internal/application/serverlog.go) |
 | setup.resume | executable | internal_write | `setup` | `/setup` | [setup.go · setup](../../internal/application/setup.go) |
 | stats.export | executable | read | `stats export` | `/stats` | [stats_export.go · statsExport](../../internal/application/stats_export.go) |
+| stats.quality | executable | read | `stats quality` | `/stats` | [stats_quality.go · statsQuality](../../internal/application/stats_quality.go) |
 | stats.query | executable | read | `stats query` | `/stats` | [providers_persona.go · stats](../../internal/application/providers_persona.go) |
 | stats.rollup | executable | internal_write | `stats rollup` | `/jobs` | [stats_rollup.go · statsRollupAction](../../internal/application/stats_rollup.go) |
 | stats.series | executable | read | `stats series` | `/stats` | [admin.go · statsSeries](../../internal/application/admin.go) |
+| stats.weekly | executable | read | `stats weekly` | `/stats` | [stats_weekly.go · statsWeekly](../../internal/application/stats_weekly.go) |
 | storage.migrate | deferred (disabled_by_operator) | none | `storage migrate` | `/maintenance` | [storage_admin.go · storageMigrate](../../internal/application/storage_admin.go) |
 | storage.status | executable | read | `storage status` | `/maintenance` | [storage_admin.go · storageStatus](../../internal/application/storage_admin.go) |
 | summaries.channel | executable | external_read | `summaries` | `/rooms` | [dispatch.go · summariesChannel](../../internal/application/dispatch.go) |
@@ -165,6 +167,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | updates.status | executable | read | `updates status` | `/maintenance` | [updates.go · updatesAction](../../internal/application/updates.go) |
 | updates.subscribe | executable | internal_write | `updates subscribe` | `/people` | [updatenews.go · updatesSubscribe](../../internal/application/updatenews.go) |
 | usage.budgets | executable | read | `usage` | `/usage` | [service.go · usage](../../internal/application/service.go) |
+| usage.models | executable | read | `usage models` | `/usage` | [usage_models.go · usageModels](../../internal/application/usage_models.go) |
 | usage.period | executable | read | `usage period` | `/usage` | [usage_period.go · usagePeriod](../../internal/application/usage_period.go) |
 | usage.reset | executable | internal_write | `usage reset` | `/usage` | [memory.go · usageReset](../../internal/application/memory.go) |
 | users.list | executable | read | `users` | `/people` | [users.go · usersList](../../internal/application/users.go) |

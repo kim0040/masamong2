@@ -177,9 +177,16 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			}
 		}
 		mode := s.retrieveMode()
-		if r := strVal(in, "ranking", ""); r != "" {
-			if m, ok := retrieval.Normalize(r); ok {
-				mode = m
+		asked, named := retrieval.Normalize(strVal(in, "ranking", ""))
+		if named {
+			mode = asked
+		}
+		if mode == retrieval.Rerank && s.rerankUsable(s.Doc()) {
+			if refused := s.budgetRefusal(req, 0); refused != nil {
+				if named {
+					return *refused
+				}
+				mode = retrieval.Auto // which does without the rerank model when too little is left for it
 			}
 		}
 		it := search.Intent{Kind: "other", Source: "none"}
@@ -187,14 +194,15 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			it.Targets = targets
 		}
 		res, corrected, err := s.reviewedSearch(ctx, eng, engine.SearchRequest{Query: q, Intent: it, Rooms: rooms, Ranking: mode,
-			TopK: intVal(in, "top_k", 5), RemainingUSD: parseUSD(s.Doc().Memory.TurnBudgetUSD, 0.05)})
+			TopK: intVal(in, "top_k", 5), RemainingUSD: s.searchBudget()})
 		if err != nil {
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		if corrected == nil {
 			corrected = map[string]memoryReview{}
 		}
-		return action.OK(req, map[string]any{"hits": res.Hits, "rag_state": res.State, "rooms": rooms,
+		cost, _ := res.Trace["rerank_cost_usd"].(float64) // of the rerank model, where it was called
+		return action.OK(req, map[string]any{"hits": res.Hits, "rag_state": res.State, "rooms": rooms, "cost_usd": cost,
 			"ranking": res.Trace["applied"], "auto_reason": res.Trace["ranking_auto_reason"], "corrected": corrected})
 	case "imports.start":
 		src := strVal(in, "source", "raw")
@@ -276,12 +284,15 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			}
 			ci.DraftRules = &v
 		}
+		began := time.Now()
 		out, err := s.ChatTurn(ctx, ci)
 		if err != nil {
 			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 		}
 		res := map[string]any{"answer": out.Answer, "rag_state": out.RagState, "hits": len(out.Hits),
-			"intent": out.Intent, "retrieval": out.Retrieve, "timing_ms": out.Timing, "cost_usd": out.CostUSD, "tools": out.Tools}
+			"intent": out.Intent, "retrieval": out.Retrieve, "timing_ms": out.Timing, "cost_usd": out.CostUSD, "tools": out.Tools,
+			// the steps of timing_ms overlap: total_ms is what the turn took, and the spans say when each of them ran
+			"total_ms": int(time.Since(began).Milliseconds()), "spans": out.Spans, "waited_on": out.WaitedOn}
 		if boolVal(in, "detail") {
 			res["evidence"] = hitBrief(out.Hits)
 			res["plan"] = out.Plan

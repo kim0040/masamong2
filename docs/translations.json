@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "e5fcff036d587a8b"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "8c6bfd2dcaa1160f",
-      "docs/architecture/message-flow.md": "5f4b674c04a050e4"
+      "docs/architecture/message-flow.en.md": "ac516c3f1333784b",
+      "docs/architecture/message-flow.md": "8ed8d873f3d77b61"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "5a802f71aa34dbbf",
@@ -65,8 +65,8 @@
       "docs/architecture/system.md": "0ddcc4b8b290907e"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "bc10c4bd838a69d6",
-      "docs/wiki/CLI-명령어.md": "dae9e6b35ea5f75f"
+      "docs/wiki/CLI-Commands.md": "5d8c1efdab8cd7f3",
+      "docs/wiki/CLI-명령어.md": "851e9b597b0d6e2d"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "366b93c849372443",
@@ -81,8 +81,8 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "06d1a1872a2f855a",
-      "docs/wiki/관리-콘솔.md": "4b830d605bb1fbe7"
+      "docs/wiki/Admin-Console.md": "090c2c7a92fad465",
+      "docs/wiki/관리-콘솔.md": "cdb9d7bdaed35857"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",

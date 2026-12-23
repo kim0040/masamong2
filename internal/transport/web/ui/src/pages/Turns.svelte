@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { outcomeColor, outcomeTone } from '../lib/outcomes'
   import { t, toolName } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
@@ -6,13 +7,14 @@
   import { route, setQuery } from '../lib/router.svelte'
   import { onLive } from '../lib/live.svelte'
   import { latest } from '../lib/seqload'
+  import { resource } from '../lib/resource.svelte'
+  import { mergeNewest, withFresh, turnViews, viewKey } from '../lib/turnlist'
   import { toast } from '../lib/toast.svelte'
   import { usd, ms, relative } from '../lib/format'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
   import Status from '../components/Status.svelte'
   import Select from '../components/Select.svelte'
-  import Input from '../components/Input.svelte'
   import Button from '../components/Button.svelte'
   import Segmented from '../components/Segmented.svelte'
   import EmptyState from '../components/EmptyState.svelte'
@@ -22,7 +24,6 @@
   import TurnDetail from '../components/TurnDetail.svelte'
   import FeedbackSummary from '../components/FeedbackSummary.svelte'
   import OperatorMarks from '../components/OperatorMarks.svelte'
-  import Switch from '../components/Switch.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -36,22 +37,47 @@
   // height used until a drawn row can be measured (the stylesheet fixes rows of a virtual list to this height)
   const FALLBACK_ROW_PX = 56
 
-  let outcome = $state(route.query.get('outcome') ?? '')
-  let tool = $state(route.query.get('tool') ?? '')
-  let channel = $state(route.query.get('channel') ?? '')
+  // the filters are in the address, so a number on another page can link to the conversations behind it
+  const daysOf = (v: string) => (/^[1-9]\d{0,2}$/.test(v) ? v : '')
+  const asked = () => {
+    const q = (k: string) => route.query.get(k) ?? ''
+    return {
+      outcome: q('outcome'), tool: q('tools') === '1' ? ANY_TOOL : q('tool'), channel: q('channel'), lab: (q('lab') === 'only' ? 'only' : 'false') as 'false' | 'only',
+      view: q('view') in turnViews ? q('view') : '', days: daysOf(q('days')),
+    }
+  }
+  const ANY_TOOL = '*'
+  let f = $state(asked())
   // the room filter lists rooms by name, grouped by server; a channel id from the address that is not listed stays selectable
   const channelOptions = $derived.by(() => {
     const opts = [{ value: '', label: t('turns.all_channels') }] as { value: string; label: string; group?: string }[]
     for (const r of names.items) if (r.kind === 'discord') opts.push({ value: r.key.split(':')[2], label: r.label, group: r.server })
-    if (channel && !opts.some((o) => o.value === channel)) opts.push({ value: channel, label: names.channel('', channel).label })
+    if (f.channel && !opts.some((o) => o.value === f.channel)) opts.push({ value: f.channel, label: names.channel('', f.channel).label })
     return opts
   })
+  // what people did after the answer; calling again soon is left out here, because most of that is talk that goes on
+  const signalsOf = (tr: any) => Object.keys(tr.implicit ?? {}).filter((k) => k !== 'recall' || f.view === 'recall')
   const roomOf = (tr: any) => (tr.channel_name ? names.channel(tr.channel_name, tr.channel_id).label : names.name(`discord:${tr.guild_id}:${tr.channel_id}`).label)
-  let lab = $state<'false' | 'only'>((route.query.get('lab') as any) ?? 'false')
-  let toolsOnly = $state(route.query.get('tools') === '1')
-  // a random draw of search turns to mark (turns.sample); null while the list is the plain history
+  const toolList = resource<any>('tools.list', () => ({}), { live: ['config'] })
+  const toolOptions = $derived.by(() => {
+    const opts = ((toolList.data?.tools ?? []) as { id: string }[]).map((x) => ({ value: x.id, label: toolName(x.id) })).sort((a, b) => a.label.localeCompare(b.label))
+    if (f.tool && f.tool !== ANY_TOOL && !opts.some((o) => o.value === f.tool)) opts.push({ value: f.tool, label: toolName(f.tool) })
+    return [{ value: '', label: t('turns.all_tools') }, { value: ANY_TOOL, label: t('turns.tools_only') }, ...opts]
+  })
+  const viewOptions = $derived([{ value: '', label: t('turns.view.all') }, ...Object.entries(turnViews).map(([v, x]) => ({ value: v, label: t(viewKey(v)), group: t(`turns.view.group.${x.group}`) }))])
+  const filters = () => ({
+    outcome: f.outcome, tool: f.tool === ANY_TOOL ? '' : f.tool, tools_only: f.tool === ANY_TOOL, channel_id: f.channel, lab: f.lab,
+    ...(turnViews[f.view]?.input ?? {}), ...(f.days ? { days: Number(f.days) } : {}),
+  })
+  // where a narrowed list begins: what the address asks for, or the server's own limit for a search of every row
+  let since = $state('')
+  const daysSince = (iso: string) => Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 86400e3))
+  const narrowed = $derived(!!(f.view || f.outcome || f.tool || f.channel || f.days))
+  const showAll = () => (f = { ...f, view: '', outcome: '', tool: '', channel: '', days: '' })
+  // a random draw of one kind of answers to mark (turns.sample); null while the list is the plain history
   const SAMPLE = 30
-  let sample = $state<{ pool: number } | null>(null)
+  const KINDS = ['search', 'memory', 'unchecked', 'any']
+  let sample = $state<{ pool: number; kind: string } | null>(null)
   let turns = $state<any[]>([])
   let next = $state<string | undefined>()
   // the list leaves out a room whose edited or deleted message the database still holds in its old words
@@ -72,6 +98,7 @@
   // the call ledgers of the selected turn (model calls, tool calls, delivery)
   let ledger = $state<any>(null)
   let wide = $state(true)
+  let roomy = $state(window.matchMedia('(min-width: 641px)').matches)
   let sheetOpen = $state(false)
 
   // the list and the random draw share one slot: a filter changed (or a draw made) while an older request is
@@ -81,7 +108,9 @@
     const live = lists.start()
     loading = !more
     loadError = undefined
-    const r = await call('turns.list', { outcome, tool, channel_id: channel, lab, tools_only: toolsOnly, limit: PAGE_SIZE, before: more ? next : undefined })
+    if (!more) forgetNew()
+    const asked = filters()
+    const r = await call('turns.list', { ...asked, limit: PAGE_SIZE, before: more ? next : undefined })
     if (!live()) return
     loading = false
     if (!r.ok) {
@@ -92,6 +121,51 @@
     turns = more ? [...turns, ...r.output.turns] : r.output.turns
     next = r.output.next_before
     heldBack = !!r.output.held_back || (more && heldBack)
+    if (!more) since = String(r.output.since ?? '')
+    if (behind) void newest()
+  }
+
+  // New conversations come in while the list is read. They go in at once when nobody is at the list; for a reader further
+  // down, or about to open a row, they wait behind a button, because the rows would move under the reader's hand.
+  let waiting = $state<any[]>([])
+  let waitingNext: string | undefined
+  let gap = $state(false) // the waiting rows are a new list, not an addition (mergeNewest)
+  let behind = false // something happened while a list was being fetched
+  const touched = new Set<string>() // marked by the reader in this list: they stay in it although they may match no more
+  const tops = latest()
+  function forgetNew() {
+    waiting = []
+    gap = false
+    behind = false
+    touched.clear()
+    tops.cancel()
+  }
+  async function newest() {
+    if (sample) return
+    if (loading) return void (behind = true)
+    if (loadError) return void load()
+    behind = false
+    const live = tops.start()
+    const r = await call('turns.list', { ...filters(), limit: PAGE_SIZE })
+    if (!live() || !r.ok) return // the list on the screen stays; the next conversation asks again
+    const m = mergeNewest(turns, r.output.turns as any[], !!r.output.next_before, touched)
+    turns = m.rows
+    waiting = m.fresh
+    gap = m.gap
+    waitingNext = r.output.next_before
+    heldBack = !!r.output.held_back
+    if (!scroller || (scroller.scrollTop < 4 && !scroller.matches(':hover, :focus-within'))) showNew()
+  }
+  function showNew() {
+    if (gap) next = waitingNext
+    turns = gap ? waiting : withFresh(turns, waiting)
+    waiting = []
+    gap = false
+  }
+  function goToNew() {
+    showNew()
+    scroller?.scrollTo({ top: 0 })
+    scroller?.focus({ preventScroll: true })
   }
   // the turn being fetched: the effect below calls open() again when the URL changes, and setQuery changes it
   let opening = ''
@@ -108,11 +182,12 @@
       if (!wide) sheetOpen = true
     }
   }
-  async function drawSample() {
+  async function drawSample(kind = KINDS.includes(f.view) ? f.view : (sample?.kind ?? KINDS[0])) {
     const live = lists.start()
     loading = true
     loadError = undefined
-    const r = await call('turns.sample', { n: SAMPLE, lab })
+    forgetNew()
+    const r = await call('turns.sample', { n: SAMPLE, lab: f.lab, kind })
     if (!live()) return
     loading = false
     if (!r.ok) {
@@ -122,7 +197,7 @@
     turns = r.output.turns
     next = undefined
     heldBack = false
-    sample = { pool: r.output.pool }
+    sample = { pool: r.output.pool, kind }
     selected = null
     setQuery({ id: null })
   }
@@ -132,29 +207,48 @@
   }
   // the operator's verdict was saved: show it in the list and the open turn; in a draw, go on to the next unmarked turn
   function marked(id: string, mark: string) {
+    touched.add(id)
     if (selected?.id === id) selected = { ...selected, mark }
     turns = turns.map((x) => (x.id === id ? { ...x, mark } : x))
     const following = sample && mark && selected?.id === id ? turns.find((x) => !x.mark && x.id !== id) : undefined
     if (following) void open(following.id)
   }
   const sampled = $derived(turns.filter((x) => x.mark).length)
+  // a link to this page while it is open, or the browser's back button: the address has other filters
   $effect(() => {
-    void outcome, tool, channel, lab, toolsOnly
-    setQuery({ outcome, tool, channel, lab: lab === 'false' ? null : lab, tools: toolsOnly ? '1' : null })
-    sample = null
-    void load()
+    void route.seq
+    untrack(() => {
+      if (route.path !== '/turns') return
+      const now = asked()
+      if (JSON.stringify(now) !== JSON.stringify(f)) f = now
+    })
   })
-  $effect(() => onLive(['turn'], () => { if (!sample) void load() }))
+  $effect(() => {
+    const { outcome, tool, channel, lab, view, days } = f
+    untrack(() => {
+      if (route.path !== '/turns') return
+      setQuery({ outcome, tool: tool === ANY_TOOL ? null : tool, tools: tool === ANY_TOOL ? '1' : null, channel, lab: lab === 'false' ? null : lab, view, days })
+      sample = null
+      void load()
+    })
+  })
+  $effect(() => onLive(['turn'], () => void newest()))
   $effect(() => {
     const id = route.query.get('id')
     if (id && selected?.id !== id && opening !== id) void open(id)
   })
   $effect(() => {
-    const mq = window.matchMedia('(min-width: 1280px)')
-    wide = mq.matches
-    const f = () => (wide = mq.matches)
-    mq.addEventListener('change', f)
-    return () => mq.removeEventListener('change', f)
+    const split = window.matchMedia('(min-width: 1280px)')
+    const desk = window.matchMedia('(min-width: 641px)')
+    const resized = () => {
+      wide = split.matches
+      roomy = desk.matches
+    }
+    resized()
+    for (const mq of [split, desk]) mq.addEventListener('change', resized)
+    return () => {
+      for (const mq of [split, desk]) mq.removeEventListener('change', resized)
+    }
   })
   // long lists render only the rows in view (fixed row height) and load more near the end
   let rowPx = $state(FALLBACK_ROW_PX)
@@ -187,27 +281,37 @@
 
 <PageHeader title={t('turns.title')} description={t('turns.desc')} />
 
-<FeedbackSummary />
-<OperatorMarks />
+<!-- folded away on a phone, where the list would begin a screen further down -->
+<details class="sums" open={roomy}>
+  <summary class="small">{t('turns.sums')}</summary>
+  <FeedbackSummary />
+  <OperatorMarks />
+</details>
 
 <div class="filters">
-  <Segmented label={t('turns.source')} bind:value={lab} options={[{ value: 'false', label: t('turns.live') }, { value: 'only', label: t('turns.lab') }]} />
-  <div class="f"><Select aria-label={t('turns.outcome')} bind:value={outcome} options={[{ value: '', label: t('turns.all_outcomes') }, ...['answered', 'silent', 'not_addressed', 'reacted', 'no_vision', 'limited', 'budget', 'paused', 'disabled', 'canceled', 'error'].map((v) => ({ value: v, label: t(`outcome.${v}`) }))]} /></div>
-  <div class="f"><Input aria-label={t('turns.tool')} placeholder={t('turns.tool_ph')} bind:value={tool} /></div>
-  <div class="f"><Select aria-label={t('turns.channel')} bind:value={channel} options={channelOptions} /></div>
-  <Switch bind:checked={toolsOnly} label={t('turns.tools_only')} />
-  <Button variant="secondary" icon={I.Shuffle} onclick={drawSample}>{t('turns.sample.draw', { n: SAMPLE })}</Button>
+  <Segmented label={t('turns.source')} bind:value={f.lab} options={[{ value: 'false', label: t('turns.live') }, { value: 'only', label: t('turns.lab') }]} />
+  <div class="f"><Select aria-label={t('turns.view')} bind:value={f.view} options={viewOptions} /></div>
+  <div class="f"><Select aria-label={t('turns.outcome')} bind:value={f.outcome} options={[{ value: '', label: t('turns.all_outcomes') }, ...['answered', 'silent', 'not_addressed', 'reacted', 'no_vision', 'limited', 'budget', 'paused', 'disabled', 'canceled', 'error'].map((v) => ({ value: v, label: t(`outcome.${v}`) }))]} /></div>
+  <div class="f"><Select aria-label={t('turns.tool')} bind:value={f.tool} options={toolOptions} /></div>
+  <div class="f"><Select aria-label={t('turns.channel')} bind:value={f.channel} options={channelOptions} /></div>
+  <Button variant="secondary" icon={I.Shuffle} title={t('turns.sample.hint')} onclick={() => drawSample()}>{t('turns.sample.draw', { n: SAMPLE })}</Button>
 </div>
 
 <div class="split" class:has-detail={!!selected && wide}>
   <Card padded={false}>
     {#if sample && !loading}
-      <div class="sample" role="status">
+      <div class="bar" role="status">
         <span class="small">{t('turns.sample.banner', { n: turns.length, pool: sample.pool })}</span>
         <span class="small muted num">{t('turns.sample.progress', { done: sampled, n: turns.length })}</span>
         <span class="spacer"></span>
-        <Button size="sm" variant="ghost" icon={I.Shuffle} onclick={drawSample}>{t('turns.sample.again')}</Button>
+        <div class="kind"><Select aria-label={t('turns.sample.kind')} value={sample.kind} onchange={(e) => drawSample(e.currentTarget.value)} options={KINDS.map((k) => ({ value: k, label: t(`turns.kind.${k}`) }))} /></div>
+        <Button size="sm" variant="ghost" icon={I.Shuffle} onclick={() => drawSample(sample?.kind)}>{t('turns.sample.again')}</Button>
         <Button size="sm" variant="ghost" onclick={backToList}>{t('turns.sample.back')}</Button>
+      </div>
+    {:else if narrowed}
+      <div class="bar narrowed">
+        <span class="small">{f.days || since ? t('turns.narrowed_days', { n: f.days ? Number(f.days) : daysSince(since) }) : t('turns.narrowed')}{#if turnViews[f.view]?.hint}{' '}<span class="muted">{t(`turns.view_hint.${f.view}`)}</span>{/if}</span>
+        <Button size="sm" variant="ghost" onclick={showAll}>{t('turns.show_all')}</Button>
       </div>
     {/if}
     {#if heldBack && !loading}<div class="callout warn held"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('turns.held_back')}</span></div>{/if}
@@ -216,29 +320,35 @@
     {:else if turns.length === 0}
       {#if sample}
         <EmptyState pose="think" title={t('turns.sample.empty')} />
+      {:else if narrowed}
+        <EmptyState pose="think" title={t('turns.empty')}><Button onclick={showAll}>{t('turns.show_all')}</Button></EmptyState>
       {:else}
-        <EmptyState pose="think" title={t('turns.empty')} description={t('turns.empty_body')}><Button href="/lab" icon={I.FlaskConical}>{t('home.test_chat')}</Button></EmptyState>
+        <EmptyState pose="think" title={t('turns.none_yet')} description={t('turns.empty_body')}><Button href="/lab" icon={I.FlaskConical}>{t('home.test_chat')}</Button></EmptyState>
       {/if}
     {:else}
+      <span class="sr-only" role="status">{waiting.length ? t('turns.new_waiting') : ''}</span>
+      <div class="listwrap">
+      {#if waiting.length}<div class="fresh"><Button size="sm" variant="secondary" icon={I.ArrowUp} onclick={goToNew}>{t('turns.new_count', { n: gap ? `${PAGE_SIZE}+` : waiting.length })}</Button></div>{/if}
       <div use:scrollable class="table-scroll list" bind:this={scroller} {onscroll} class:virtual>
         <table class="table" aria-rowcount={turns.length + 1}>
-          <thead><tr><th>{t('turns.col.time')}</th><th>{t('turns.col.message')}</th><th class="w">{t('turns.col.tools')}</th><th class="r w">{t('turns.col.evidence')}</th><th class="r w">{t('turns.col.latency')}</th><th class="r w">{t('turns.col.cost')}</th><th class="w">{t('turns.col.outcome')}</th></tr></thead>
+          <thead><tr><th>{t('turns.col.time')}</th><th>{t('turns.col.message')}</th><th class="w x">{t('turns.col.tools')}</th><th class="r w x">{t('turns.col.evidence')}</th><th class="r w">{t('turns.col.latency')}</th><th class="r w x">{t('turns.col.cost')}</th><th class="w">{t('turns.col.outcome')}</th></tr></thead>
           <tbody>
             {#if start > 0}<tr aria-hidden="true" style:height="{start * rowPx}px"><td colspan="7"></td></tr>{/if}
             {#each rows as tr, i (tr.id)}
               <tr class="clickable" class:selected={selected?.id === tr.id} aria-rowindex={start + i + 2}>
                 <td class="nowrap num muted">{relative(tr.at)}</td>
-                <td class="msgcell"><a class="row-link ellipsis" href="/turns?id={tr.id}" onclick={(e) => { e.preventDefault(); open(tr.id) }}>{#if tr.body?.message}{tr.body.message}{:else}<span class="no-text">{t(tr.body?.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</a><div class="xs subtle ellipsis" title={tr.channel_id}>{#if tr.mark}<span class="mk {tr.mark}" title={t('turns.mark.title')}>{t(`turns.mark.${tr.mark}`)}</span>{' · '}{/if}<span class="m-only"><span class="dot" style:background={outcomeColor(tr.outcome)}></span>{`${t(`outcome.${tr.outcome}`)} · ${ms(tr.latency_ms)} · `}</span>{roomOf(tr)}{#if tr.body?.speaker}{` · ${tr.body.speaker}`}{/if}{#if tr.body?.name_call?.decision}{` · ${t(`turns.name_call.${tr.body.name_call.decision}`)}`}{/if}</div></td>
-                <td class="w">{#each tr.tools as tl}<span class="chip">{toolName(tl)}</span> {/each}</td>
-                <td class="r num w">{tr.hits || ''}</td>
-                <td class="r num nowrap w">{ms(tr.latency_ms)}</td>
-                <td class="r num nowrap w">{usd(tr.cost_usd)}</td>
+                <td class="msgcell"><a class="row-link ellipsis" href="/turns?id={tr.id}" onclick={(e) => { e.preventDefault(); open(tr.id) }}>{#if tr.body?.message}{tr.body.message}{:else}<span class="no-text">{t(tr.body?.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</a><div class="xs subtle ellipsis" title={tr.channel_id}>{#if tr.mark}<span class="mk {tr.mark}" title={t('turns.mark.title')}>{t(`turns.mark.${tr.mark}`)}</span>{' · '}{/if}{#each signalsOf(tr) as k (k)}<span class:sig={k === 'correction' || k === 'retag'} title={t('turns.implicit_title')}>{t(`turns.implicit.${k}`)}</span>{' · '}{/each}<span class="m-only"><span class="dot" style:background={outcomeColor(tr.outcome)}></span>{`${t(`outcome.${tr.outcome}`)} · ${ms(tr.latency_ms)} · `}</span>{roomOf(tr)}{#if tr.body?.speaker}{` · ${tr.body.speaker}`}{/if}{#if tr.body?.name_call?.decision}{` · ${t(`turns.name_call.${tr.body.name_call.decision}`)}`}{/if}</div></td>
+                <td class="w x">{#each tr.tools as tl}<span class="chip">{toolName(tl)}</span> {/each}</td>
+                <td class="r num w x">{tr.hits || ''}</td>
+                <td class="r num nowrap w">{ms(tr.latency_ms)}{#if tr.first_ms && tr.latency_ms - tr.first_ms >= 1000}<div class="xs subtle">{t('turns.first_message', { time: ms(tr.first_ms) })}</div>{/if}</td>
+                <td class="r num nowrap w x">{usd(tr.cost_usd)}</td>
                 <td class="w"><Status tone={outcomeTone(tr.outcome)} label={t(`outcome.${tr.outcome}`)} size="sm" />{#if tr.feedback}<span class="fb xs num" title={t('turns.feedback_title')}>{#if tr.feedback.good}<span>👍 {tr.feedback.good}</span>{/if}{#if tr.feedback.bad}<span class="bad">👎 {tr.feedback.bad}</span>{/if}</span>{/if}</td>
               </tr>
             {/each}
             {#if end < turns.length}<tr aria-hidden="true" style:height="{(turns.length - end) * rowPx}px"><td colspan="7"></td></tr>{/if}
           </tbody>
         </table>
+      </div>
       </div>
       {#if virtual}<p class="xs muted count">{t('turns.showing', { n: turns.length })}</p>{/if}
       {#if next}<div class="more"><Button variant="ghost" onclick={() => load(true)}>{t('common.load_more')}</Button></div>{/if}
@@ -279,7 +389,30 @@
   .held {
     margin: var(--s-3);
   }
-  .sample {
+  .sig {
+    color: var(--warn);
+  }
+  .listwrap {
+    position: relative;
+  }
+  /* over the first rows: the list keeps its place when the button comes and goes */
+  .fresh {
+    position: absolute;
+    z-index: 2;
+    inset-inline: 0;
+    top: 44px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .fresh :global(.btn) {
+    pointer-events: auto;
+    box-shadow: var(--shadow-pop);
+  }
+  .kind {
+    flex: 0 1 220px;
+  }
+  .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -295,7 +428,22 @@
     margin-bottom: var(--s-4);
   }
   .f {
-    flex: 0 1 200px;
+    flex: 1 1 170px;
+    max-width: 240px;
+  }
+  .sums > summary {
+    display: none;
+  }
+  .narrowed {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .narrowed > :global(.btn) {
+    flex: none;
+  }
+  /* beside an open conversation, which shows these */
+  .has-detail .list :global(.x) {
+    display: none;
   }
   .msgcell {
     max-width: 420px;
@@ -324,6 +472,18 @@
     }
     .f {
       flex: 1 1 140px;
+      max-width: none;
+    }
+    .sums {
+      margin-bottom: var(--s-4);
+    }
+    .sums > summary {
+      display: list-item;
+      cursor: pointer;
+      padding: 6px 0;
+    }
+    .sums[open] > summary {
+      margin-bottom: var(--s-2);
     }
   }
   .msgcell .row-link {

@@ -553,6 +553,24 @@ func (s *Service) resolveReference(ctx context.Context, in ChatInput, cands []co
 	return ids, out.CostUSD, "picked"
 }
 
+// noteNameOff records that a message said the bot's name where the name alone does not call it (name_call off). It gets
+// no answer and leaves no turn, so without this nobody could see how often people try. Whether it was a call is not judged.
+func (s *Service) noteNameOff(m ObservedMessage) {
+	if m.BotCall != "name" || m.GuildID == "" || m.FromBot || m.Addressed || m.ToSomeone {
+		return
+	}
+	pol := s.channelPolicy(m.GuildID, m.ChannelID)
+	if pol.Respond != "mention" || pol.NameCall != "off" || pol.Conversation.Follow == "window" && s.FollowWindowOpen(m.GuildID, m.ChannelID, m.AuthorID) {
+		return // the follow-up window decides about the message, and records it
+	}
+	s.ownedGo("unanswered name", func(context.Context) {
+		if s.feedbackAllowed(m.GuildID, m.AuthorID) && !s.Paused(m.GuildID, m.ChannelID) {
+			s.logConversation(convDecision{Guild: m.GuildID, Channel: m.ChannelID, Message: m.MessageID, Author: m.AuthorID,
+				Kind: convNameCall, Decision: convNameOff, Mode: pol.NameCall, Features: map[string]any{"runes": len([]rune(m.Content))}})
+		}
+	})
+}
+
 // nameCallGate asks whether a message that only said the bot's name was said to the bot. Anything but a
 // clear "to the bot" — about it, unsure, a failed call — keeps the bot quiet (fail-closed): a missed call
 // costs the person a tag, a wrong answer makes the bot butt into talk about itself. Every decision is

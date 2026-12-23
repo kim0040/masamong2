@@ -2,7 +2,8 @@
 
 `en.json` is the complete fallback; `ko.json`, `ja.json`, `zh-Hans.json` and `es.json` are complete
 bundles too. `en` and `ko` are generated from `internal/transport/web/ui/scripts/strings.py`; do not
-edit those generated files directly. The other bundles are maintained as plain JSON files.
+edit those generated files directly. The other bundles are maintained as plain JSON files. A new or
+changed console text needs all five: a test fails while one of them lacks a key.
 
 To add another console language:
 

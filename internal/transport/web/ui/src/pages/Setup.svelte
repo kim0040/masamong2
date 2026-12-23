@@ -294,7 +294,7 @@
     try {
       const r = await call('chat.respond', { guild_id: guildId || '0', channel_id: channelId || 'setup', message: testMsg.trim(), speaker: t('lab.default_speaker') })
       if (!r.ok) return (err = r.error?.message ?? '')
-      answer = { text: r.output.answer, cost: r.output.cost_usd, ms: Object.values<number>(r.output.timing_ms ?? {}).reduce((a, b) => a + b, 0) }
+      answer = { text: r.output.answer, cost: r.output.cost_usd, ms: r.output.total_ms }
     } finally {
       busy = false
     }

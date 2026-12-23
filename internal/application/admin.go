@@ -206,6 +206,7 @@ func migrateAdmin(st *storage.Store) error {
 		// what made the bot speak and how long its answer is (turn_made.go)
 		{"turn_log", "trigger_kind", "TEXT NOT NULL DEFAULT ''", "VARCHAR(16) NOT NULL DEFAULT ''"},
 		{"turn_log", "answer_chars", "INTEGER NOT NULL DEFAULT 0", "INT NOT NULL DEFAULT 0"},
+		{"turn_log", "first_ms", "INTEGER NOT NULL DEFAULT 0", "INT NOT NULL DEFAULT 0"},
 		// one memory-index ledger row may summarize several provider calls for a job and role
 		{"llm_calls", "call_count", "INTEGER NOT NULL DEFAULT 1", "INT NOT NULL DEFAULT 1"},
 		// how much of the answer was thinking, and the host behind a reseller that served the call
@@ -632,10 +633,12 @@ type TurnRecord struct {
 	LatencyMS int      `json:"latency_ms"`
 	Lab       bool     `json:"lab"`
 	// Trigger is what made the bot speak (turnTrigger, and "scheduled" for a task; "" in a record of a version that did
-	// not note it) and AnswerChars the length of the answer. They outlive the body: rooms, weeks and models are compared
-	// by them.
+	// not note it), AnswerChars the length of the answer, and FirstMS when its first message could be read, on the turn's
+	// own clock like LatencyMS (0: nothing was sent, or it is not known). They outlive the body: rooms, weeks and models
+	// are compared by them.
 	Trigger     string `json:"trigger,omitempty"`
 	AnswerChars int    `json:"answer_chars,omitempty"`
+	FirstMS     int    `json:"first_ms,omitempty"`
 	// ReadAsOf is the turn's SettledMark, taken before it read anything (ChatInput.readAsOf).
 	ReadAsOf int64 `json:"-"`
 	// Fragments are the other messages whose words are in the record's message (ChatInput.Fragments).
@@ -721,9 +724,9 @@ func (s *Service) recordTurn(t TurnRecord) {
 				keys = nil
 			}
 			raw, _ = json.Marshal(body)
-			if _, err := tx.Exec(`INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body, speaker_ref, evidence_state, trigger_kind, answer_chars)
-				VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, t.ID, now.UTC().Format(time.RFC3339Nano), local.Format("2006-01-02"), local.Hour(),
-				t.GuildID, t.ChannelID, t.Outcome, strings.Join(t.Tools, ","), t.Hits, t.CostUSD, t.LatencyMS, lab, string(raw), personRef(t.SpeakerID), state, t.Trigger, t.AnswerChars); err != nil {
+			if _, err := tx.Exec(`INSERT INTO turn_log(id, at, day, hour, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body, speaker_ref, evidence_state, trigger_kind, answer_chars, first_ms)
+				VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, t.ID, now.UTC().Format(time.RFC3339Nano), local.Format("2006-01-02"), local.Hour(),
+				t.GuildID, t.ChannelID, t.Outcome, strings.Join(t.Tools, ","), t.Hits, t.CostUSD, t.LatencyMS, lab, string(raw), personRef(t.SpeakerID), state, t.Trigger, t.AnswerChars, t.FirstMS); err != nil {
 				return err
 			}
 			if db.IsSQLite() {
@@ -776,6 +779,7 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 		if t.Body["body_free"] == nil { // a channel's logging level keeps its text out of the history; do not rebuild it
 			s.resolveEvidence(t.Body)
 		}
+		s.noteReviews(t.Body)
 		return action.OK(req, map[string]any{"turn": t, "ledger": s.turnLedgers(t.ID)})
 	}
 	where := []string{"1=1"}
@@ -808,6 +812,14 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 	if v := strVal(in, "since", ""); v != "" {
 		where, args = append(where, "at>=?"), append(args, v)
 	}
+	if n := intVal(in, "days", 0); n > 0 {
+		where, args = append(where, "day>=?"), append(args, s.lastDays(n).Format(time.DateOnly))
+	}
+	more, moreArgs, since, err := turnConditions(db, in, s.Clock.Now())
+	if err != nil {
+		return action.Fail(req, errcode.InvalidInput, "generic.error", err.Error(), nil)
+	}
+	where, args = append(where, more...), append(args, moreArgs...)
 	limit := min(max(intVal(in, "limit", 50), 1), 500)
 	held := s.affectedRecords(ctx, store.AffectedNow(ctx, s.Store)) // before the rows are read (store.WaitingChanges)
 	rows, err := db.Reader().Query(`SELECT `+turnColumns+` FROM turn_log WHERE `+
@@ -825,6 +837,9 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 		list = append(list, t)
 	}
 	out := map[string]any{"turns": list}
+	if since != "" {
+		out["since"] = since // a filtered list goes back this far when no start is asked for
+	}
 	if len(list) == limit {
 		out["next_before"] = list[len(list)-1].At
 	}
@@ -880,13 +895,13 @@ func (s *Service) turnChannelNames(list []TurnRecord) map[string]string {
 }
 
 // turnColumns are the columns scanTurn reads.
-const turnColumns = `id, at, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body, trigger_kind, answer_chars`
+const turnColumns = `id, at, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body, trigger_kind, answer_chars, first_ms`
 
 func scanTurn(scan func(...any) error, withBody bool) (TurnRecord, error) {
 	var t TurnRecord
 	var tools, body string
 	var lab int64
-	if err := scan(&t.ID, &t.At, &t.GuildID, &t.ChannelID, &t.Outcome, &tools, &t.Hits, &t.CostUSD, &t.LatencyMS, &lab, &body, &t.Trigger, &t.AnswerChars); err != nil {
+	if err := scan(&t.ID, &t.At, &t.GuildID, &t.ChannelID, &t.Outcome, &tools, &t.Hits, &t.CostUSD, &t.LatencyMS, &lab, &body, &t.Trigger, &t.AnswerChars, &t.FirstMS); err != nil {
 		return t, err
 	}
 	t.Lab = lab == 1
@@ -901,7 +916,8 @@ func scanTurn(scan func(...any) error, withBody bool) (TurnRecord, error) {
 		t.Body = b
 	} else {
 		// the list shows short previews only
-		t.Body = map[string]any{"message": b["message"], "answer": b["answer_preview"], "speaker": b["speaker"], "rag_state": b["rag_state"], "error": b["error"], "name_call": b["name_call"], "body_free": b["body_free"]}
+		t.Body = map[string]any{"message": b["message"], "answer": b["answer_preview"], "speaker": b["speaker"], "rag_state": b["rag_state"], "error": b["error"], "name_call": b["name_call"], "body_free": b["body_free"],
+			"memory_state": b["memory_state"]}
 	}
 	return t, nil
 }
