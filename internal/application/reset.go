@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"masamong/internal/action"
+	"masamong/internal/config"
 	"masamong/internal/errcode"
 	"masamong/internal/fsutil"
 	"masamong/internal/launcher"
@@ -79,8 +81,8 @@ func (s *Service) instanceReset(ctx context.Context, req action.Request) action.
 		for _, p := range doc.Providers {
 			refs = append(refs, p.CredentialRef)
 		}
-		for _, ref := range refs {
-			if acct, ok := strings.CutPrefix(ref, prefix); ok && acct != "" {
+		for _, ref := range append(refs, s.savedKeyRefs()...) {
+			if acct, ok := strings.CutPrefix(ref, prefix); ok && acct != "" && !slices.Contains(j.KeyAccounts, doc.Instance.ID+"/"+acct) {
 				j.KeyAccounts = append(j.KeyAccounts, doc.Instance.ID+"/"+acct)
 			}
 		}
@@ -99,6 +101,38 @@ func (s *Service) instanceReset(ctx context.Context, req action.Request) action.
 	s.Log.Info("reset requested; restarting", "backup", backup, "delete_keys", deleteKeys)
 	s.requestLifecycle(lifecycleRestart)
 	return action.OK(req, map[string]any{"pending": true, "backup": backup, "delete_keys": deleteKeys, "restarting": true, "message": s.msg(req, "reset.pending")})
+}
+
+// savedKeyRefs are the keychain references in the settings as they were saved. s.Doc() leaves out what only a newer
+// version knows (config.ParseCommitted), and once the database is erased nothing says that such a key is in the
+// keychain. Nothing checked these when the settings were read: one that cannot name an entry is not returned, because
+// the reset would refuse its whole plan.
+func (s *Service) savedKeyRefs() []string {
+	raw, _ := s.revisionContent(s.Revision())
+	tree, err := config.Tree(raw)
+	if err != nil {
+		return nil
+	}
+	var refs []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for _, e := range v {
+				walk(e)
+			}
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case string:
+			if secrets.Scheme(v) == "keychain" && secrets.ValidRef(v) {
+				refs = append(refs, v)
+			}
+		}
+	}
+	walk(tree)
+	return refs
 }
 
 // dataRootEntries classifies every top-level entry the product creates under a data root: erased by a
@@ -204,7 +238,8 @@ func applyReset(path string, j *maintenanceJournal) error {
 			}
 		}
 		for _, acct := range j.KeyAccounts {
-			if err := secrets.KeychainDelete(acct); err != nil {
+			// settings from another computer can name entries of its keychain: a system without one has none to delete
+			if err := secrets.KeychainDelete(acct); err != nil && !errors.Is(err, secrets.ErrKeychainUnavailable) {
 				return err
 			}
 		}
