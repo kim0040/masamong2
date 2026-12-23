@@ -209,9 +209,11 @@ func OtherPersonNamed(tx *sql.Tx, labels []string, account, rooms string) (bool,
 }
 
 const aliasRangeSQL = `SELECT observation_id,source_room,actor_account,actor_label,parsed_time FROM memory_observations o NOT INDEXED WHERE rowid>? AND rowid<=? AND `
-const eligibleAliasSQL = `platform='discord' AND record_kind=? AND actor_account<>'' AND actor_label<>'' AND deleted_at='' AND edited_at=''
-				AND NOT EXISTS(SELECT 1 FROM privacy_tombstones p WHERE (p.kind='account' AND p.source_id=o.actor_account)
-					OR (p.kind='message' AND p.source_id=o.native_message_id))`
+
+var eligibleAliasSQL = `platform='discord' AND record_kind=? AND actor_account<>'' AND actor_label<>'' AND deleted_at='' AND edited_at=''
+				AND NOT EXISTS(SELECT 1 FROM privacy_tombstones p WHERE p.kind='message' AND p.source_id=o.native_message_id)
+				AND NOT ` + AccountCoversSQL("o.native_message_id", "o.actor_account")
+
 const consentingAliasSQL = ` AND NOT EXISTS(SELECT 1 FROM consent_state c WHERE c.user_id=o.actor_account AND c.scope IN ('memory','profile') AND c.status='withdrawn')`
 
 func indexAliasRows(tx *sql.Tx, query string, args ...any) error {

@@ -82,49 +82,88 @@ func (s *Service) scopeWords() map[string]string {
 	return out
 }
 
-// optOutCache caches who withdrew consent to being remembered (read on every captured message;
-// Service.optOutIDs).
+// optOutCache caches who withdrew consent to being remembered, and up to when what an account wrote stays out
+// (read on every captured message; Service.optOutIDs).
 type optOutCache struct {
 	mu     sync.RWMutex
 	loaded bool
 	ids    map[string]bool
+	until  map[string]time.Time // the times of the accounts' tombstones (store.AccountBlocked)
 }
 
 func (s *Service) optOuts() *optOutCache { return &s.optOutIDs }
 
+// reread makes the next check read the consents again: one of them has changed.
+func (c *optOutCache) reread() {
+	c.mu.Lock()
+	c.loaded = false
+	c.mu.Unlock()
+}
+
 // MemoryAllowed reports whether a Discord account's messages may be stored and searched (the account
 // has not withdrawn consent to being remembered).
 func (s *Service) MemoryAllowed(accountID string) bool {
+	withdrawn, _ := s.memoryConsent(accountID)
+	return !withdrawn
+}
+
+// remembersMessage is MemoryAllowed for one message: after a person agreed again, what they wrote before that stays out,
+// as it does in the store (store.AccountBlocked).
+func (s *Service) remembersMessage(accountID, messageID string) bool {
+	withdrawn, until := s.memoryConsent(accountID)
+	return !withdrawn && (until.IsZero() || store.WrittenAfter(messageID, until))
+}
+
+// memoryConsent is whether the account has withdrawn consent to being remembered now, and up to when what it wrote stays
+// out all the same (zero: no such time).
+func (s *Service) memoryConsent(accountID string) (withdrawn bool, until time.Time) {
 	if accountID == "" || s.Store == nil {
-		return true
+		return false, until
 	}
 	c := s.optOuts()
 	c.mu.RLock()
 	if c.loaded {
-		out := c.ids[accountID]
-		c.mu.RUnlock()
-		return !out
+		defer c.mu.RUnlock()
+		return c.ids[accountID], c.until[accountID]
 	}
 	c.mu.RUnlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.loaded {
-		c.ids = map[string]bool{}
+		c.ids, c.until = map[string]bool{}, map[string]time.Time{}
 		if db, err := s.adminDB(); err == nil {
-			rows, err := db.DB.Query(`SELECT user_id FROM consent_state WHERE scope=? AND status=?`, privacy.Memory, privacy.Withdrawn)
-			if err == nil {
-				for rows.Next() {
-					var id string
-					if rows.Scan(&id) == nil {
-						c.ids[id] = true
-					}
-				}
-				rows.Close()
-				c.loaded = true
-			}
+			c.loaded = c.read(db) == nil
 		}
 	}
-	return !c.ids[accountID]
+	return c.ids[accountID], c.until[accountID]
+}
+
+func (c *optOutCache) read(db *storage.Store) error {
+	each := func(add func(id, at string), query string, args ...any) error {
+		rows, err := db.DB.Query(query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, at string
+			if rows.Scan(&id, &at) == nil {
+				add(id, at)
+			}
+		}
+		return rows.Err()
+	}
+	err := each(func(id, _ string) { c.ids[id] = true },
+		`SELECT user_id,'' FROM consent_state WHERE scope=? AND status=?`, privacy.Memory, privacy.Withdrawn)
+	if err != nil || !db.IsSQLite() {
+		return err
+	}
+	return each(func(id, at string) {
+		until, err := time.Parse(time.RFC3339Nano, at)
+		if c.until[id] = until; err != nil {
+			c.ids[id] = true // which of their messages it refuses cannot be told: all of them
+		}
+	}, `SELECT source_id,at FROM privacy_tombstones WHERE kind='account'`)
 }
 
 // ConsentAllows reports whether a feature may use a person's data under the current policy.
@@ -156,6 +195,13 @@ func (s *Service) consentState(userID, scope string) (privacy.State, error) {
 
 // setConsent records a decision (and its audit row) and applies what it means right away.
 func (s *Service) setConsent(userID, scope, status, via string) (privacy.State, error) {
+	return s.setConsentAsked(userID, scope, status, via, s.Clock.Now())
+}
+
+// setConsentAsked is setConsent for a decision the person made at asked. A person who withdrew their consent to being
+// remembered and agrees again is remembered from that moment on: the account's tombstone moves there. Agreeing when they
+// have agreed already moves nothing.
+func (s *Service) setConsentAsked(userID, scope, status, via string, asked time.Time) (privacy.State, error) {
 	p, _ := privacy.Get(scope)
 	db, err := s.adminDB()
 	if err != nil {
@@ -182,9 +228,23 @@ func (s *Service) setConsent(userID, scope, status, via string) (privacy.State, 
 		}
 		granted, withdrawn := "", ""
 		if status == privacy.Granted {
-			granted = now
+			granted = asked.UTC().Format(time.RFC3339)
 		} else {
 			withdrawn = now
+		}
+		if scope == privacy.Memory && status == privacy.Granted {
+			var before string
+			if err := tx.QueryRow(`SELECT status FROM consent_state WHERE user_id=? AND scope=?`, userID, scope).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			switch before {
+			case privacy.Withdrawn:
+				if err := store.AgreeAgain(tx, userID, asked); err != nil {
+					return err
+				}
+			case privacy.Granted:
+				granted = "" // the time they agreed at stays
+			}
 		}
 		if _, err := tx.Exec(`INSERT INTO consent_state(user_id, scope, status, policy_version, granted_at, withdrawn_at, updated_at) VALUES(?,?,?,?,?,?,?)
 			ON CONFLICT(user_id, scope) DO UPDATE SET status=excluded.status, policy_version=excluded.policy_version,
@@ -208,10 +268,7 @@ func (s *Service) setConsent(userID, scope, status, via string) (privacy.State, 
 		return privacy.State{}, err
 	}
 	if scope == privacy.Memory {
-		c := s.optOuts()
-		c.mu.Lock()
-		c.loaded = false // reread on the next check
-		c.mu.Unlock()
+		s.optOuts().reread()
 	}
 	s.emit("privacy", scope, map[string]any{"status": status})
 	return s.consentState(userID, scope)
@@ -220,9 +277,44 @@ func (s *Service) setConsent(userID, scope, status, via string) (privacy.State, 
 // decideConsent records a decision. Consent and its tombstone commit while late turn writes are
 // serialized with the decision; existing records are cleared in resumable batches outside the lock.
 func (s *Service) decideConsent(userID, scope, status, via string) (privacy.State, error) {
+	st, _, err := s.decideConsentAsked(userID, scope, status, via, time.Time{})
+	return st, err
+}
+
+// decideConsentAsked is decideConsent for a decision Discord gave a time (zero: it did not). Requests are handled side by
+// side, so an agreement can come here after a withdrawal the person made later: it is out of date and changes nothing
+// (applied is false). An older withdrawal that comes after an agreement still counts, which keeps nothing they may not
+// want kept: they are told so, and can agree again.
+func (s *Service) decideConsentAsked(userID, scope, status, via string, asked time.Time) (st privacy.State, applied bool, err error) {
 	s.privacyMu.Lock()
 	defer s.privacyMu.Unlock()
-	return s.setConsent(userID, scope, status, via)
+	key := scope + ":" + userID
+	if asked.IsZero() {
+		st, err = s.setConsent(userID, scope, status, via)
+		return st, true, err
+	}
+	if status == privacy.Granted && asked.Before(s.withdrawnAsked[key]) {
+		st, err = s.consentState(userID, scope)
+		return st, false, err
+	}
+	st, err = s.setConsentAsked(userID, scope, status, via, asked)
+	if err == nil && status == privacy.Withdrawn && asked.After(s.withdrawnAsked[key]) {
+		if s.withdrawnAsked == nil {
+			s.withdrawnAsked = map[string]time.Time{}
+		}
+		s.withdrawnAsked[key] = asked
+	}
+	return st, true, err
+}
+
+// askedAt is when a person asked for something: Discord's time of the command, the message or the button press the
+// request came from. Zero for a request from elsewhere.
+func askedAt(req action.Request) time.Time {
+	if req.Invoker == nil {
+		return time.Time{}
+	}
+	at, _ := store.MessageTime(req.RequestID)
+	return at
 }
 
 // afterWithdraw deletes what a feature kept about a person who just withdrew its scope (memory has its
@@ -291,10 +383,13 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 	default:
 		return action.Fail(req, errcode.InvalidInput, "generic.error", s.msg(req, "generic.error"), nil)
 	}
-	st, err := s.decideConsent(userID, scope, status, via)
+	st, applied, err := s.decideConsentAsked(userID, scope, status, via, askedAt(req))
 	if err != nil {
 		s.Log.Error("privacy: consent save failed", "err", err)
 		return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
+	}
+	if !applied {
+		return s.consentNotice(req, userID, scope) // what holds now, and the button to change it
 	}
 	out := map[string]any{"user_id": userID, "scope": scope, "state": st, "changed": true}
 	name := s.msg(req, "privacy.scope."+scope)
@@ -329,6 +424,12 @@ func (s *Service) privacyConsentContext(ctx context.Context, req action.Request)
 			return nil
 		}); err != nil {
 			return s.failErr(req, errcode.IO, "error.storage", err, out)
+		}
+	}
+	if scope == privacy.Memory && status == privacy.Granted {
+		s.kickRedaction() // what is about them may be kept again once their withdrawal has erased the rest (reopenAgreed)
+		if s.practice {
+			s.drainRedactions(ctx)
 		}
 	}
 	if status == privacy.Withdrawn {
@@ -486,7 +587,7 @@ func (s *Service) forgetPerson(ctx context.Context, userID string) error {
 	if err != nil || ref == "" {
 		return err
 	}
-	if _, err := db.DB.Exec(`DELETE FROM reminder_context WHERE author_id=?`, userID); err != nil {
+	if _, err := db.DB.Exec(`DELETE FROM reminder_context WHERE author_id=? AND `+withdrawnSQL("message_id", "author_id"), userID); err != nil {
 		s.Log.Warn("privacy: reminder context lines not deleted", "err", err.Error())
 	}
 	for _, q := range []string{

@@ -304,6 +304,21 @@ func TestHistoryReadsAPageWithAnUndecodableMessage(t *testing.T) {
 	}
 }
 
+// A message edited before it is read back is stored only when it says which edit it has the words of.
+func TestHistorySaysWhenAMessageWasEdited(t *testing.T) {
+	g, _ := gatewayWithFakeDiscord(t)
+	page := &historyPage{body: "[" + rawMessage("100100000000006002", `"content":"the new words","edited_timestamp":"2026-12-02T00:01:00.123000+00:00"`) + "," +
+		rawMessage("100100000000006001", `"content":"never edited","edited_timestamp":null`) + "]"}
+	g.sess.Client = &http.Client{Transport: page}
+	got, err := g.History(context.Background(), "room", "1", 100)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%d messages, err=%v", len(got), err)
+	}
+	if want := time.Date(2026, 12, 2, 0, 1, 0, 123e6, time.UTC); !got[0].EditedAt.Equal(want) || !got[1].EditedAt.IsZero() {
+		t.Fatalf("edited at %v and %v, want %v and never", got[0].EditedAt, got[1].EditedAt, want)
+	}
+}
+
 // A sticker and a forwarded message have no text of their own: a catch-up reads them as live capture does.
 func TestHistoryReadsAMessageAsLiveCaptureDoes(t *testing.T) {
 	g, _ := gatewayWithFakeDiscord(t)

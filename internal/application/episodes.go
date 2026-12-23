@@ -1050,14 +1050,15 @@ func nonEmpty(in []string) []string {
 	return in
 }
 
-// insertItems saves items with their evidence index. An item naming a person who withdrew is skipped.
+// insertItems saves items with their evidence index. An item naming a person who withdrew is skipped, and after they
+// agreed again one that rests only on what was said before that.
 func (s *Service) insertItems(tx *sql.Tx, episodeID string, items []episodes.Item, at string) (int, error) {
 	n := 0
 	for _, it := range items {
 		refs := append(episodes.TextRefs(it.Text), it.By...)
 		blocked := false
 		for _, ref := range refs {
-			b, err := store.SourceBlocked(tx, ref)
+			b, err := store.PersonBlocked(tx, ref, it.Evidence)
 			if err != nil {
 				return n, err
 			}

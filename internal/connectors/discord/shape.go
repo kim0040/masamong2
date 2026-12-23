@@ -226,7 +226,7 @@ func (g *Gateway) sendShaped(ctx context.Context, s *discordgo.Session, r shaped
 		edit.Components = &[]discordgo.MessageComponent{discordgo.ActionsRow{Components: []discordgo.MessageComponent{
 			discordgo.Button{Label: g.svc.MoreLabel(guildID, channelID), Style: discordgo.SecondaryButton, CustomID: "more:" + last},
 		}}}
-		if _, err := s.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx)); err != nil {
+		if err := editMessage(ctx, s, edit); err != nil {
 			// the button could not be attached: send the rest as it is, so nothing is lost
 			g.more.take(last)
 			restSaid, restIDs, restReport := g.sendReply(ctx, s, guildID, channelID, nil, rest)
@@ -339,12 +339,12 @@ func (g *Gateway) handleMore(s *discordgo.Session, i *discordgo.InteractionCreat
 			// A thread offer may have changed during the wait. Remove only More.
 			ctx, cancel := g.finalContext(base)
 			defer cancel()
-			msg, err := s.ChannelMessage(e.channel, messageID, discordgo.WithContext(ctx))
+			msg, err := g.fetchMessage(ctx, s, e.channel, messageID)
 			if err == nil {
 				rows := componentsWithout(msg.Components, "more:")
 				edit := discordgo.NewMessageEdit(e.channel, messageID)
 				edit.Components = &rows
-				_, err = s.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx))
+				err = editMessage(ctx, s, edit)
 			}
 			if err != nil {
 				g.log.Debug("discord: could not remove More button", "err", err)

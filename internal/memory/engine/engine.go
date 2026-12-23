@@ -112,6 +112,7 @@ type Engine struct {
 	keptMessageDims int
 	keptMessageRead bool
 	queries         queryCache // query embeddings in memory and under way
+	storing         sync.Map   // the messages being stored right now, by their IDs (EditWaiting)
 	dirtyRoom       sync.Map
 	// OnDirty, when set, is called once when a captured message queues a room that was not waiting
 	// yet, so the queue can outlive the process (set it before the engine is shared).
@@ -1223,6 +1224,9 @@ type LiveMessage struct {
 	Content                       string
 	At                            time.Time
 	Bot                           bool
+	// EditedAt is the author's last edit this copy has the words of, by Discord's clock; zero when there is none, or when
+	// that is not known.
+	EditedAt time.Time
 }
 
 // RoomKey is the Discord room key (discord:{guild}:{channel}; DMs use guild "0").
@@ -1239,6 +1243,8 @@ func (e *Engine) Capture(m LiveMessage) (bool, error) {
 }
 
 func (e *Engine) CaptureContext(ctx context.Context, m LiveMessage) (bool, error) {
+	e.storing.Store(m.MessageID, m)
+	defer e.storing.Delete(m.MessageID) // by then it is stored, refused or in the queue
 	stored, err := e.capture(ctx, m)
 	if err != nil {
 		// The durable fallback must not depend on the failed/cancelled database transaction.
@@ -1256,6 +1262,9 @@ func (e *Engine) capture(ctx context.Context, m LiveMessage) (bool, error) {
 		SourceRoom: room, NativeMessageID: m.MessageID, ActorLabel: m.AuthorName, ActorAccount: m.AuthorID,
 		Content: m.Content, ParsedTime: isoAware(m.At),
 		RecordKind: corpus.Classify(m.Content, m.Bot, ""),
+	}
+	if !m.EditedAt.IsZero() {
+		o.EditedAt = m.EditedAt.UTC().Format(time.RFC3339Nano)
 	}
 	res, err := e.Store.InsertObservationsContext(ctx, []corpus.Observation{o}, nil)
 	if err != nil {
@@ -1287,6 +1296,37 @@ func (e *Engine) RetryCaptures(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// EditWaiting gives the words of an edit to a message that is not stored yet but on its way: it is being stored right now,
+// or waits in the queue for its next try (RetryCaptures). The edit's tombstone refuses that copy for its old words, so the
+// message is queued once more with the new ones. Call it before the tombstone is written: then none is refused without the
+// other one waiting. Whichever of the two is stored, the edit itself comes after it and is applied to it.
+func (e *Engine) EditWaiting(messageID, content string, at time.Time) error {
+	if strings.TrimSpace(content) == "" {
+		return nil // as good as deleted
+	}
+	var m LiveMessage
+	if v, ok := e.storing.Load(messageID); ok {
+		m = v.(LiveMessage)
+	} else if e.Store.DB.HasPendingEvents("capture") {
+		events, err := e.Store.DB.WaitingEvents("capture")
+		if err != nil {
+			return err
+		}
+		for _, event := range events {
+			var w LiveMessage
+			if json.Unmarshal(event.Payload, &w) == nil && w.MessageID == messageID {
+				m = w
+			}
+		}
+	}
+	if m.MessageID == "" || !m.EditedAt.Before(at) {
+		return nil
+	}
+	m.Content, m.EditedAt = content, at
+	_, err := e.Store.DB.EnqueueEvent("capture", m)
+	return err
 }
 
 // Edit applies an author's edit of a captured Discord message: the stored text and the chat turn that

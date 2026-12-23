@@ -46,7 +46,7 @@ Only the tables each area turns on are drawn; the folded sections below list the
 | `memory_rooms` | The rooms (platform, collection, label, the zone for times without one) | Imports, capture | Raw metadata |
 | `memory_observations` | Raw observations: room, original message ID, author label and account, text, time, kind | `Engine.Capture`, imports, the catch-up after downtime | **Raw** |
 | `memory_observation_aliases` | Other IDs of the same observation (a KakaoTalk file imported again, imports across formats) | Imports | Raw metadata |
-| `message_kept_revisions`, `memory_revision_sequence` | The order of edits (so a late, older edit can be refused) | `Engine.Edit` | Raw metadata |
+| `message_kept_revisions`, `memory_revision_sequence` | The order of edits (so a late, older edit can be refused) | `Engine.Edit`, `Engine.Capture` | Raw metadata |
 | `memory_leaves` | Leaves: room, recipe, the observation IDs inside, text, summary, embedding space, leaf vector, summary vector | Indexing (`Engine.IndexRooms`) | Derived |
 | `memory_leaf_sync` | The per-room checkpoint of leaf cutting | Indexing | Derived |
 | `memory_message_vectors` | Per-message vectors | Indexing | Derived |
@@ -74,7 +74,7 @@ Only the tables each area turns on are drawn; the folded sections below list the
 | Table | Contents |
 |---|---|
 | `evidence_sources`, `evidence_holders`, `evidence_links` | The evidence index: which record (holder) read which raw message (source). The view `evidence_refs` joins the three |
-| `privacy_tombstones` | Tombstones. A deleted message cannot come back through a re-import or a late write |
+| `privacy_tombstones` | Tombstones. A deleted message cannot come back through a re-import or a late write. That of an account that withdrew memory consent (`account`) refuses the messages written up to its time, which moves to the moment the person agrees again. `agreed`, on the person's reference, refuses what rests only on lines from before that |
 | `privacy_settled` | The sequence of tombstones whose derived records are already cleaned up. A turn remembers the sequence at its start and checks before it stores whether it read anything deleted since |
 | `redaction_jobs` | The durable jobs that erase derived records. Interrupted work carries on at the next start |
 | `thread_tombstones` | Deleted threads |

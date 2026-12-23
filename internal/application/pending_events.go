@@ -66,6 +66,9 @@ func (s *Service) startEventWorker() {
 				pending = true
 				s.kickRedaction()
 			case errors.Is(err, sql.ErrNoRows):
+				if closed, err := agreedButClosed(ctx, s.Store); err == nil && len(closed) > 0 && !s.upgradeCopyPending() {
+					s.kickRedaction() // a pass that failed left these people as they were (reopenAgreed)
+				}
 				if oldEditsDone || (!s.hooks.oldEditsAtOnce && time.Since(started) < oldEditsDelay) {
 					break
 				}

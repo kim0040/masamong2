@@ -701,7 +701,7 @@ func (s *Service) recordTurn(t TurnRecord) {
 			blocked, err := store.MessageBlocked(tx, messageID, t.SpeakerID)
 			for _, id := range t.Fragments {
 				if !blocked && err == nil {
-					blocked, err = store.MessageBlocked(tx, id, "")
+					blocked, err = store.MessageBlocked(tx, id, t.SpeakerID)
 				}
 			}
 			if err != nil {

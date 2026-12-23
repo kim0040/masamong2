@@ -10,6 +10,7 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/errcode"
+	"masamong/internal/features/privacy"
 	"masamong/internal/memory/store"
 	"masamong/internal/storage"
 )
@@ -173,6 +174,92 @@ func (s *Service) withdrawalIntent(tx *sql.Tx, user string) error {
 	return s.enqueueRedactionTx(tx, redactionJob{User: user, Ref: personRef(user), Operation: "withdraw"})
 }
 
+// withdrawnSQL picks what a withdrawal erases among the rows of a person's messages, native and account being their
+// columns: all of them while the person does not consent. An erasure that is still running, or runs again, after they
+// agreed again leaves what they have written since then (store.AccountBlocked has the rule).
+func withdrawnSQL(native, account string) string {
+	return `(NOT EXISTS(SELECT 1 FROM privacy_tombstones a WHERE a.kind='account' AND a.source_id=` + account + `)
+		OR EXISTS(SELECT 1 FROM consent_state c WHERE c.user_id=` + account + ` AND c.scope='memory' AND c.status='withdrawn')
+		OR ` + store.AccountCoversSQL(native, account) + `)`
+}
+
+// agreedButClosed lists the people who agreed again and about whom nothing is kept yet: the tombstones their withdrawal
+// put on their reference are still there. A withdrawal under an earlier release left them there for good.
+func agreedButClosed(ctx context.Context, db *storage.Store) ([]string, error) {
+	if !db.IsSQLite() {
+		return nil, nil
+	}
+	read := func(query string, arg any) ([]string, error) {
+		rows, err := db.Reader().QueryContext(ctx, query, arg)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var v string
+			if err := rows.Scan(&v); err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+		}
+		return out, rows.Err()
+	}
+	users, err := read(`SELECT t.source_id FROM privacy_tombstones t JOIN consent_state c ON c.user_id=t.source_id AND c.scope='memory' AND c.status=? WHERE t.kind='account'`, privacy.Granted)
+	if err != nil || len(users) == 0 {
+		return nil, err
+	}
+	userOf := make(map[string]string, len(users))
+	refs := make([]string, 0, len(users))
+	for _, user := range users {
+		userOf[personRef(user)] = user
+		refs = append(refs, personRef(user))
+	}
+	raw, _ := json.Marshal(refs)
+	closed, err := read(`SELECT DISTINCT source_id FROM privacy_tombstones WHERE kind IN ('source','erased') AND source_id IN (SELECT value FROM json_each(?))`, string(raw))
+	for i, ref := range closed {
+		closed[i] = userOf[ref]
+	}
+	return closed, err
+}
+
+// reopenAgreed lets what is about these people be kept again (store.ReopenPerson), each as soon as no job of their
+// withdrawal is left. A batch of messages in the queue, or a job that cannot be read, does not say whose it is, so it
+// holds them all back.
+func (s *Service) reopenAgreed(ctx context.Context, db *storage.Store) error {
+	closed, err := agreedButClosed(ctx, db)
+	if err != nil {
+		return err
+	}
+	for _, user := range closed {
+		if err := db.WithWriterContext(ctx, func(tx *sql.Tx) error {
+			var until, granted string
+			err := tx.QueryRow(`SELECT t.at,c.granted_at FROM privacy_tombstones t JOIN consent_state c ON c.user_id=t.source_id AND c.scope='memory' AND c.status=?
+				WHERE t.kind='account' AND t.source_id=? AND NOT EXISTS(SELECT 1 FROM redaction_jobs WHERE
+					CASE WHEN json_valid(payload) THEN json_extract(payload,'$.user')=t.source_id OR json_extract(payload,'$.operation')='withdraw_batch' ELSE 1 END)`,
+				privacy.Granted, user).Scan(&until, &granted)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil // withdrawn once more, or its erasure still waits
+			}
+			if err != nil {
+				return err
+			}
+			// an earlier release left the account's tombstone at the withdrawal, and wrote the new consent down to the second
+			before, _ := time.Parse(time.RFC3339Nano, until)
+			if again, err := time.Parse(time.RFC3339, granted); err == nil && before.Before(again) {
+				if err := store.AgreeAgain(tx, user, again.Add(time.Second-time.Millisecond)); err != nil {
+					return err
+				}
+			}
+			return store.ReopenPerson(tx, user)
+		}); err != nil {
+			return err
+		}
+		s.optOuts().reread() // the tombstone may have moved
+	}
+	return nil
+}
+
 // Source text is copied into child intents in bounded batches before erasing it. The parent intent
 // survives until every batch finishes; deleted_at is the source checkpoint, and a committed child
 // retains the legacy matching text if the process dies after erasure but before derivative cleanup.
@@ -182,7 +269,8 @@ func (s *Service) processWithdrawal(ctx context.Context, db *storage.Store, j re
 		return n, err
 	}
 	for ctx.Err() == nil {
-		rows, err := db.Reader().QueryContext(ctx, `SELECT observation_id,COALESCE(native_message_id,''),content FROM memory_observations WHERE platform='discord' AND actor_account=? AND deleted_at='' ORDER BY observation_id LIMIT 400`, j.User)
+		rows, err := db.Reader().QueryContext(ctx, `SELECT observation_id,COALESCE(native_message_id,''),content FROM memory_observations WHERE platform='discord' AND actor_account=? AND deleted_at=''
+			AND `+withdrawnSQL("native_message_id", "actor_account")+` ORDER BY observation_id LIMIT 400`, j.User)
 		if err != nil {
 			return n, err
 		}
@@ -207,7 +295,7 @@ func (s *Service) processWithdrawal(ctx context.Context, db *storage.Store, j re
 			return n, err
 		}
 		if len(child.Obs) == 0 {
-			_, err = db.DB.ExecContext(ctx, `DELETE FROM chat_turns WHERE speaker_id=?`, j.User)
+			_, err = db.DB.ExecContext(ctx, `DELETE FROM chat_turns WHERE speaker_id=? AND `+withdrawnSQL("native_id", "speaker_id"), j.User)
 			return n, err
 		}
 		child.Leaves, err = leavesHolding(db, child.Obs)

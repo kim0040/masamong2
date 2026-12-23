@@ -119,10 +119,7 @@ func (s *Service) migrateV1(old *sql.DB, apply bool) (migrationPlan, error) {
 			}
 		}
 		if apply {
-			c := s.optOuts()
-			c.mu.Lock()
-			c.loaded = false
-			c.mu.Unlock()
+			s.optOuts().reread()
 		}
 	}
 	allowed := func(scope, user string) bool { return agreed[scope][user] }

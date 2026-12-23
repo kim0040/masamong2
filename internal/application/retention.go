@@ -278,8 +278,8 @@ func (s *Service) retentionPass(ctx context.Context) (retentionResult, error) {
 			if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM message_kept_revisions WHERE at < ?`, cutoff); err != nil {
 				return res, err
 			}
-			// a settled edit means nothing once its tombstones are gone
-			if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM privacy_settled WHERE NOT EXISTS (SELECT 1 FROM privacy_tombstones t WHERE t.kind IN ('source','message','going') AND t.source_id=privacy_settled.source_id)`); err != nil {
+			// a settled edit means nothing once its tombstones are gone, nor does a person's ('agreed')
+			if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM privacy_settled WHERE NOT EXISTS (SELECT 1 FROM privacy_tombstones t WHERE t.kind IN ('source','message','going','agreed') AND t.source_id=privacy_settled.source_id)`); err != nil {
 				return res, err
 			}
 		}

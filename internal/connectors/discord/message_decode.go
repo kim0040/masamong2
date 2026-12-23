@@ -1,9 +1,11 @@
 package discord
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"sync"
@@ -16,13 +18,14 @@ import (
 // DiscordGo refuses a whole message when it carries a component of a type it does not know (Discord adds
 // types now and then), also when the component sits on the message it replies to or on one it forwards. The
 // bot does not read the components of other people's messages, so such a message is read once more without
-// them instead of being lost.
+// those it cannot decode instead of being lost. Its own messages keep theirs: the bot sends them back when it
+// changes the buttons under a reply.
 
 // quoteDepth is how far a message is followed into the messages it quotes. Discord nests one level.
 const quoteDepth = 4
 
-// readMessage reads one message as Discord sent it, without its components when DiscordGo cannot decode
-// those; nil = it cannot be read at all. The log names the component type or the kind of fault, never
+// readMessage reads one message as Discord sent it, without the components DiscordGo cannot decode;
+// nil = it cannot be read at all. The log names the component type or the kind of fault, never
 // anything of the message.
 func (g *Gateway) readMessage(raw []byte) *discordgo.Message {
 	m := &discordgo.Message{}
@@ -50,14 +53,14 @@ func (g *Gateway) readMessage(raw []byte) *discordgo.Message {
 	return nil
 }
 
-// withoutComponents drops the components of a message, of the messages it quotes and of the ones it
-// forwards, and adds what it dropped to left.
+// withoutComponents drops the lists of components DiscordGo cannot decode from a message, from the messages it
+// quotes and from the ones it forwards, and adds what it dropped to left.
 func withoutComponents(raw []byte, depth int, left *[]json.RawMessage) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return raw, err // null stays null
 	}
-	if c, ok := fields["components"]; ok {
+	if c, ok := fields["components"]; ok && !readableComponents(c) {
 		*left = append(*left, c)
 		delete(fields, "components")
 	}
@@ -93,6 +96,12 @@ func withoutComponents(raw []byte, depth int, left *[]json.RawMessage) (json.Raw
 	return json.Marshal(fields)
 }
 
+// readableComponents reports whether DiscordGo can decode a message's list of components.
+func readableComponents(list json.RawMessage) bool {
+	raw, err := json.Marshal(map[string]json.RawMessage{"components": list})
+	return err == nil && json.Unmarshal(raw, &discordgo.Message{}) == nil
+}
+
 // unknownComponentTypes lists the component types in these lists of components that DiscordGo cannot decode.
 func unknownComponentTypes(lists []json.RawMessage) []int {
 	found := map[int]bool{}
@@ -126,6 +135,31 @@ func unknownComponentTypes(lists []json.RawMessage) []int {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// fetchMessage asks Discord for one message and reads it with readMessage. It comes with the message it answers,
+// which can be anyone's.
+func (g *Gateway) fetchMessage(ctx context.Context, s *discordgo.Session, channelID, messageID string) (*discordgo.Message, error) {
+	body, err := s.RequestWithBucketID(http.MethodGet, discordgo.EndpointChannelMessage(channelID, messageID), nil,
+		discordgo.EndpointChannelMessage(channelID, ""), discordgo.WithContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+	m := g.readMessage(body)
+	if m == nil {
+		return nil, errors.New("discord: the message could not be decoded")
+	}
+	return m, nil
+}
+
+// editMessage changes one of the bot's messages. Discord answers with the message, and that DiscordGo cannot
+// decode it does not undo the edit.
+func editMessage(ctx context.Context, s *discordgo.Session, edit *discordgo.MessageEdit) error {
+	_, err := s.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx))
+	if errors.Is(err, discordgo.ErrJSONUnmarshal) {
+		return nil
+	}
+	return err
 }
 
 // decodeNotes counts the messages read without their components, or not at all, by cause.

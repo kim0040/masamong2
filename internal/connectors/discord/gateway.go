@@ -765,8 +765,12 @@ func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit 
 			out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
 			continue
 		}
-		out = append(out, application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
-			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot})
+		read := application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
+			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot}
+		if m.EditedTimestamp != nil {
+			read.EditedAt = *m.EditedTimestamp
+		}
+		out = append(out, read)
 	}
 	return out, nil
 }
@@ -2315,6 +2319,7 @@ type replyPost struct {
 	EnforceNonce bool   `json:"enforce_nonce,omitempty"`
 }
 
+// postReply posts one message; of the message it returns only the ID is filled in.
 func postReply(ctx context.Context, s *discordgo.Session, channelID string, msg *discordgo.MessageSend, nonce string) (*discordgo.Message, error) {
 	endpoint := discordgo.EndpointChannelMessages(channelID)
 	post := replyPost{MessageSend: msg, Nonce: nonce, EnforceNonce: nonce != ""}
@@ -2337,11 +2342,15 @@ func postReply(ctx context.Context, s *discordgo.Session, channelID string, msg 
 	if err != nil {
 		return nil, err
 	}
-	var m discordgo.Message
+	// The ID alone is read: the message is there, and Discord sends the one it answers along, which DiscordGo cannot
+	// always decode (readMessage).
+	var m struct {
+		ID string `json:"id"`
+	}
 	if err := json.Unmarshal(body, &m); err != nil {
 		return nil, fmt.Errorf("discord: reply response: %w", err)
 	}
-	return &m, nil
+	return &discordgo.Message{ID: m.ID}, nil
 }
 
 // replyBackoff is the wait before each retry of a part (so a part is tried up to len+1 times).

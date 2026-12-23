@@ -187,9 +187,10 @@ func (s *Service) deniedPeople(tx *sql.Tx, guild string) (map[string]bool, error
 	return refs, nil
 }
 
-const liveAliasSQL = ` JOIN memory_observations o ON o.observation_id=a.last_source
+var liveAliasSQL = ` JOIN memory_observations o ON o.observation_id=a.last_source
 		WHERE a.guild_id=? AND a.room IN (SELECT key FROM json_each(?)) AND o.deleted_at='' AND o.edited_at=''
-		AND NOT EXISTS(SELECT 1 FROM privacy_tombstones p WHERE (p.kind='message' AND p.source_id=o.native_message_id) OR (p.kind='account' AND p.source_id=o.actor_account))`
+		AND NOT EXISTS(SELECT 1 FROM privacy_tombstones p WHERE p.kind='message' AND p.source_id=o.native_message_id)
+		AND NOT ` + store.AccountCoversSQL("o.native_message_id", "o.actor_account")
 
 func (n turnNames) label(ref string) string {
 	if v, ok := n.current[ref]; ok {

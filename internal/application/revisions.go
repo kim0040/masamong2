@@ -201,6 +201,9 @@ func (s *Service) MessageEdited(guildID, channelID, messageID, content string, a
 	}
 	s.flights.edited(messageID, content, at) // before the intent: see turnFlights
 	s.liveEdit(guildID, channelID, messageID, content)
+	if err := eng.EditWaiting(messageID, content, at); err != nil {
+		s.Log.Warn("memory: an edited message that was not stored yet will be missing", "err", err)
+	}
 	// The intent is on disk, and holds back what reads this room, before anything here waits for the database's writer.
 	err = s.queueSourceChange(guildID, channelID, []string{messageID}, "edit", content, at)
 	s.dropReminderContextMessages([]string{messageID}) // a reminder's copy would keep the old words
@@ -504,8 +507,9 @@ func (s *Service) resolveEvidence(body map[string]any) {
 			}
 		}
 		for _, id := range ids {
-			var content, speaker, account string
-			if s.Store.Reader().QueryRow(`SELECT content, actor_label, actor_account FROM memory_observations WHERE observation_id=? AND deleted_at=''`, id).Scan(&content, &speaker, &account) != nil || !s.MemoryAllowed(account) {
+			var content, speaker, account, native string
+			if s.Store.Reader().QueryRow(`SELECT content, actor_label, actor_account, COALESCE(native_message_id,'') FROM memory_observations WHERE observation_id=? AND deleted_at=''`, id).
+				Scan(&content, &speaker, &account, &native) != nil || !s.remembersMessage(account, native) {
 				continue
 			}
 			lines = append(lines, speaker+": "+content)
