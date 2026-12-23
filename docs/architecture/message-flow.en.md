@@ -56,10 +56,15 @@ sequenceDiagram
   MEM-->>RT: raw evidence
   RT->>AN: persona, history, tool results, memory
   Note over RT,AN: The front of the history is the same every turn, so the prompt cache hits
+  opt a reply whose first paragraph goes ahead
+    AN-->>RT: first paragraph
+    RT->>GW: first part
+    GW->>U: first bubble
+  end
   AN-->>RT: answer
   RT-->>APP: answer and trace
   APP->>GW: deliver
-  GW->>U: send as bubbles
+  GW->>U: send as bubbles, without the part that went ahead
   APP->>DB: conversation context, turn record, call ledger
 ```
 
@@ -180,7 +185,11 @@ The room memory and person memory blocks go in only when they have content. With
 <details>
 <summary><b>7. Going out</b>: sending and recording</summary>
 
-Code: [`internal/application/chat_turn_keep.go`](../../internal/application/chat_turn_keep.go) `noteAnswer`, `deliverTurn`, `keepTurn`, `storeTurn`; [`internal/application/safe_answer.go`](../../internal/application/safe_answer.go); [`internal/connectors/discord/answer.go`](../../internal/connectors/discord/answer.go), [`shape.go`](../../internal/connectors/discord/shape.go).
+Code: [`internal/application/chat_turn_keep.go`](../../internal/application/chat_turn_keep.go) `noteAnswer`, `deliverTurn`, `keepTurn`, `storeTurn`; [`internal/application/safe_answer.go`](../../internal/application/safe_answer.go); [`internal/connectors/discord/answer.go`](../../internal/connectors/discord/answer.go), [`shape.go`](../../internal/connectors/discord/shape.go). The first part ahead: [`internal/providers/openai/stream.go`](../../internal/providers/openai/stream.go), [`internal/chat/firstpart.go`](../../internal/chat/firstpart.go), [`internal/application/early_reply.go`](../../internal/application/early_reply.go), [`internal/connectors/discord/first_part.go`](../../internal/connectors/discord/first_part.go).
+
+**The first part ahead** (rooms with `conversation.reply_start: early` and `reply_shape: bubbles`, the defaults): the bot listens while the answer model writes, posts the first paragraph as soon as it is finished, and posts the rest in the steps below when the answer is. Only a paragraph that can stand alone goes ahead. When it holds a list, a quote, a table, a heading or code, ends with a colon, is longer than 1,900 characters or fails the leak check, it is looked at once more together with the next one (up to 600 characters); if that does not do either, the whole answer goes out when it is finished. What the tools made (a poll, a picture) is posted before the first part. The first part and the rest are one reply: one entry of the conversation, one delivery row, one thread offer. No model call is added. Not used for the test chat, a command's answer, the bot's own remarks and messages with pictures.
+
+A host that cannot send the text while it is written, or that does not say at the end how many tokens it used, is asked for that model in one piece for an hour, as before (remembered in memory only, like the other learned fields). An answer that breaks off or is stopped comes without that count, so the ledger gets a cost estimated from the length of what was sent and received. A stop closes the connection at once.
 
 1. **Leak check** (`safeAnswer`): if the answer contains the bot's internal markers verbatim (delimiters, planner headings, system prompt sentences), it is replaced by a generic line.
 2. **Thread offer**: a long conversation with one person gets a button under the reply offering a thread.
@@ -201,6 +210,8 @@ Code: [`internal/application/chat_turn_keep.go`](../../internal/application/chat
 | The memory search | The bot answers without memory and does not invent what it does not remember |
 | Nothing inside the time range | One more search without the range |
 | The answer model | The role's fallback models take over ([providers-and-tools.en.md](providers-and-tools.en.md)). A prompt that is too long is cut back and asked once more |
+| The answer model breaks off after the first part went out | It is shown what has come and asked once to go on. The beginning never goes out twice. When that fails too, what has come goes out and ends with "Ask if you would like me to continue". A model that refused in the middle is not asked again |
+| The turn ends after the first part went out (a stop, a restart, its time is over) | What went out is the answer. It stays in the conversation and the turn record, and after a stop nothing more is said |
 | The whole turn, a timeout included | No silence: a short notice in the person's language |
 | Budget or limit reached | The remaining tools and the memory search are skipped. With the monthly budget spent the turn does not start and the person is told |
 | The room is backed up | A message past the waiting limit is skipped and the person is told |

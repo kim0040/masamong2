@@ -56,10 +56,15 @@ sequenceDiagram
   MEM-->>RT: 근거 원문
   RT->>AN: 페르소나, 대화 기록, 도구 결과, 기억
   Note over RT,AN: 대화 기록 앞부분은 턴마다 같아서 프롬프트 캐시가 맞는다
+  opt 첫 문단을 먼저 보내는 답
+    AN-->>RT: 첫 문단
+    RT->>GW: 첫 부분
+    GW->>U: 첫 말풍선
+  end
   AN-->>RT: 답
   RT-->>APP: 답과 추적 기록
   APP->>GW: 답 전달
-  GW->>U: 말풍선으로 보내기
+  GW->>U: 말풍선으로 보내기, 먼저 나간 부분은 빼고
   APP->>DB: 대화 문맥, 턴 기록, 호출 장부
 ```
 
@@ -180,7 +185,11 @@ DM은 `onDirectMessage`로 간다. 멘션이 필요 없고, `dm.allow`와 하루
 <details>
 <summary><b>7. 내보내기</b>: 보내고 기록하기</summary>
 
-코드: [`internal/application/chat_turn_keep.go`](../../internal/application/chat_turn_keep.go) `noteAnswer`, `deliverTurn`, `keepTurn`, `storeTurn`; [`internal/application/safe_answer.go`](../../internal/application/safe_answer.go); [`internal/connectors/discord/answer.go`](../../internal/connectors/discord/answer.go), [`shape.go`](../../internal/connectors/discord/shape.go).
+코드: [`internal/application/chat_turn_keep.go`](../../internal/application/chat_turn_keep.go) `noteAnswer`, `deliverTurn`, `keepTurn`, `storeTurn`; [`internal/application/safe_answer.go`](../../internal/application/safe_answer.go); [`internal/connectors/discord/answer.go`](../../internal/connectors/discord/answer.go), [`shape.go`](../../internal/connectors/discord/shape.go). 첫 부분 먼저 보내기: [`internal/providers/openai/stream.go`](../../internal/providers/openai/stream.go), [`internal/chat/firstpart.go`](../../internal/chat/firstpart.go), [`internal/application/early_reply.go`](../../internal/application/early_reply.go), [`internal/connectors/discord/first_part.go`](../../internal/connectors/discord/first_part.go).
+
+**첫 부분 먼저**(방 설정 `conversation.reply_start`가 `early`이고 `reply_shape`가 `bubbles`인 방, 기본): 답변 모델이 쓰는 글을 듣다가 첫 문단이 끝나면 바로 보내고, 나머지는 답이 끝난 뒤 아래 순서대로 보낸다. 혼자 설 수 있는 문단만 먼저 나간다. 목록·인용·표·제목·코드가 있거나 콜론으로 끝나거나 1,900자를 넘거나 새는 것 확인에 걸리면 다음 문단까지 합쳐(600자까지) 한 번 더 보고, 그래도 안 되면 답 전체를 끝난 뒤에 보낸다. 도구가 만든 것(투표, 그림)은 첫 부분보다 먼저 올라간다. 첫 부분과 나머지는 답 하나다. 대화 문맥에 한 항목, 전송 기록에 한 줄, 스레드 제안도 한 번이다. 모델 호출은 늘지 않는다. 테스트 대화, 명령의 답, 봇이 먼저 거는 말, 사진이 있는 말에는 쓰지 않는다.
+
+글을 쓰는 대로 보내 주지 못하는 호스트나 다 보낸 뒤 쓴 토큰 수를 알려 주지 않는 호스트에는 그 모델만 한 시간 동안 예전처럼 한 번에 묻는다(기억은 메모리에만, 다른 배운 필드와 같다). 도중에 끊기거나 멈춘 답은 호스트가 쓴 양을 알려 주지 않으므로, 보낸 글과 받은 글의 길이로 값을 어림해 장부에 적는다. 멈추면 연결도 바로 끊는다.
 
 1. **새는 것 확인**(`safeAnswer`): 답에 봇 내부 표식(구분자, 플래너 머리글, 시스템 프롬프트 문장)이 글자 그대로 들어 있으면 일반 안내 문구로 바꾼다.
 2. **스레드 제안 판단**: 한 사람과 길게 이어지는 대화면 답 아래에 스레드 제안 버튼을 단다.
@@ -201,6 +210,8 @@ DM은 `onDirectMessage`로 간다. 멘션이 필요 없고, `dm.allow`와 하루
 | 기억 검색 | 기억 없이 답하고, 기억에 없는 일을 지어내지 않는다 |
 | 시간 범위 안에 결과 없음 | 범위 없이 한 번 더 찾는다 |
 | 답변 모델 | 역할의 대체 모델로 넘어간다([providers-and-tools.md](providers-and-tools.md)). 프롬프트가 너무 길면 줄여서 한 번 다시 묻는다 |
+| 답변 모델이 첫 부분이 나간 뒤에 끊김 | 받은 데까지를 보여 주고 이어서 써 달라고 한 번 묻는다. 앞부분이 두 번 가지는 않는다. 그것도 안 되면 받은 데까지 보내고 끝에 "원하시면 계속 이어서 답할게요"를 붙인다. 모델이 도중에 거절했으면 더 묻지 않는다 |
+| 첫 부분이 나간 뒤 멈춤(그만, 재시작, 시간 초과) | 나간 데까지가 답이다. 대화 문맥과 턴 기록에 그대로 남고, 그만이라고 한 뒤에는 아무 말도 덧붙이지 않는다 |
 | 턴 전체(시간 초과 포함) | 침묵하지 않고 그 사람의 언어로 짧은 안내를 보낸다 |
 | 예산·한도 초과 | 남은 도구와 기억 검색을 건너뛴다. 월 예산을 다 썼으면 턴을 시작하지 않고 안내한다 |
 | 방이 밀림 | 대기 한도를 넘은 메시지는 건너뛰고 "대화가 밀리고 있다"고 알린다 |
