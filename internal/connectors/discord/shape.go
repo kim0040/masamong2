@@ -50,7 +50,7 @@ func bubbles(text string) ([]string, bool) {
 		if line == "" {
 			continue
 		}
-		if listy(line) {
+		if chat.Listy(line) {
 			return nil, false
 		}
 		parts = append(parts, line)
@@ -62,20 +62,6 @@ func bubbles(text string) ([]string, bool) {
 		parts = append(parts[:bubbleMax-1], strings.Join(parts[bubbleMax-1:], "\n"))
 	}
 	return parts, true
-}
-
-// listy: a line that is part of a list, quote or table (its neighbours read as one block).
-func listy(line string) bool {
-	for _, p := range []string{"- ", "* ", "• ", "> ", "|", "#"} {
-		if strings.HasPrefix(line, p) {
-			return true
-		}
-	}
-	i := 0
-	for i < len(line) && line[i] >= '0' && line[i] <= '9' {
-		i++
-	}
-	return i > 0 && i < len(line) && (line[i] == '.' || line[i] == ')')
 }
 
 // trimReply cuts a long reply after its first paragraphs; rest is "" when it is short enough or has no

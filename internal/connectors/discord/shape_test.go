@@ -99,14 +99,6 @@ func TestTrimReply(t *testing.T) {
 	}
 }
 
-func TestListy(t *testing.T) {
-	for s, want := range map[string]bool{"- a": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
-		if listy(s) != want {
-			t.Errorf("%q", s)
-		}
-	}
-}
-
 // A search answer starts with its conclusion: whichever shape it goes out in, that first line or
 // paragraph is the first bubble / the head, never moved behind the details (nothing is reordered or cut).
 func TestConclusionStaysFirst(t *testing.T) {
