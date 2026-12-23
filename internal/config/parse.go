@@ -270,7 +270,10 @@ func (p *parser) leaveOutUnknownNames() {
 func (p *parser) leaveOutServices(gone map[string]bool) {
 	d := p.d
 	if order := slices.DeleteFunc(slices.Clone(d.WebSearch.Order), func(id string) bool { return gone[id] }); len(order) < len(d.WebSearch.Order) {
-		d.WebSearch.Order, d.WebSearch.none = order, len(order) == 0
+		if len(order) == 0 {
+			order = []string{NoSearch}
+		}
+		d.WebSearch.Order = order
 	}
 	for role, m := range d.Models {
 		m.Fallbacks = slices.DeleteFunc(m.Fallbacks, func(f ModelFallback) bool { return gone[f.Provider] })
@@ -400,6 +403,9 @@ func (p *parser) provider(name string, pr *Provider) error {
 
 func (p *parser) webSearchOrder() error {
 	d := p.d
+	if slices.Equal(d.WebSearch.Order, []string{NoSearch}) {
+		return nil
+	}
 	for i, id := range d.WebSearch.Order {
 		if pr, ok := d.Providers[id]; !ok || !SearchKind(pr.Kind) {
 			return fmt.Errorf("web_search.order[%d] %q is not a search provider (kinds %v)", i, id, websearch.Kinds)

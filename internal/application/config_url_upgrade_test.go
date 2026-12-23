@@ -240,6 +240,9 @@ func TestAnOlderVersionWorksWithoutTheServicesOfANewerOne(t *testing.T) {
 	if !r.OK || s.Doc().I18n.Timezone != "Asia/Tokyo" || s.Doc().Models["response"].Model != "the/fallback" {
 		t.Errorf("the next change: %+v", r.Error)
 	}
+	if order := s.searchOrder(); len(order) > 0 {
+		t.Errorf("after the next change a search asks %v, which nobody named", order)
+	}
 }
 
 // New changes are validated strictly, and the message names the rule that failed.

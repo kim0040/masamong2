@@ -298,17 +298,32 @@ func TestParseCommittedLeavesOutTheServicesOfANewerVersion(t *testing.T) {
 		t.Errorf("read and saved again: %v\n %+v\nwant\n %+v", err, saved, want)
 	}
 
-	// an order of nothing but such services is no search, as when they are switched off, and not every other service
-	for name, tc := range map[string]struct {
-		order []any
-		every bool
-	}{"only new ones": {[]any{"ours"}, false}, "a known one is left": {[]any{"ours", "tavily"}, false}, "none was named": {[]any{}, true}} {
+	// an order of nothing but such services is no search, as when they are switched off, and not every other service: also
+	// after the next change, which saves what was read here
+	for name, tc := range map[string]struct{ order, want []string }{
+		"only new ones":       {[]string{"ours"}, []string{NoSearch}},
+		"a known one is left": {[]string{"ours", "tavily"}, []string{"tavily"}},
+		"none was named":      {nil, nil},
+	} {
 		got, _, err := ParseCommitted(settings(func(t tree) {
 			set(t, service, "providers", "ours")
 			set(t, tc.order, "web_search", "order")
 		}))
-		if err != nil || got.WebSearch.AnyService() != tc.every {
-			t.Errorf("%s: any service %v, want %v (%v)", name, got.WebSearch.AnyService(), tc.every, err)
+		if err != nil || !slices.Equal(got.WebSearch.Order, tc.want) {
+			t.Errorf("%s: %v, want %v (%v)", name, got.WebSearch.Order, tc.want, err)
+		}
+		raw, err := Marshal(got.Clone())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved, err := Parse(raw); err != nil || !slices.Equal(saved.WebSearch.Order, tc.want) {
+			t.Errorf("%s: saved as %v, want %v (%v)", name, saved.WebSearch.Order, tc.want, err)
+		}
+	}
+	// the word stands alone: beside a service it is one that nobody configured
+	for _, order := range [][]string{{NoSearch, "tavily"}, {"tavily", NoSearch}, {NoSearch, NoSearch}} {
+		if _, err := Parse(settings(func(t tree) { set(t, order, "web_search", "order") })); err == nil || !strings.Contains(err.Error(), "is not a search provider") {
+			t.Errorf("order %v: %v", order, err)
 		}
 	}
 

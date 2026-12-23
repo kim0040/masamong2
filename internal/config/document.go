@@ -133,7 +133,7 @@ func (d DisasterAlerts) MinMagnitude(domestic bool) float64 {
 // WebSearch orders the search services. A search that fails or finds nothing moves to the next one.
 type WebSearch struct {
 	// Order names search providers (config providers of a search kind) first to last; empty means
-	// every one with a key, in the built-in order: Tavily, Linkup, Exa, Serper, Kakao.
+	// every one with a key, in the built-in order: Tavily, Linkup, Exa, Serper, Kakao. NoSearch alone means none.
 	Order []string `yaml:"order,omitempty" json:"order,omitempty"`
 	// ReadPages is how many result pages a chat search reads for passages (standard depth; unset = 3,
 	// 0 = snippets only). DeepPages is the same for a deep search (unset = 6). Quick reads none.
@@ -144,14 +144,12 @@ type WebSearch struct {
 	Fetch string `yaml:"fetch,omitempty" json:"fetch,omitempty"`
 	// FetchDailyLimit caps the pages read a day (unset or 0 = 800; TinyFish Fetch is free to 1,000 a day).
 	FetchDailyLimit int `yaml:"fetch_daily_limit,omitempty" json:"fetch_daily_limit,omitempty"`
-
-	// none says that the order named only services this version does not know (ParseCommitted): an empty Order is then
-	// no search, as when they are switched off, and not every other service. It is never written.
-	none bool
 }
 
-// AnyService reports whether a search may ask every service with a key, because the operator named none.
-func (w WebSearch) AnyService() bool { return len(w.Order) == 0 && !w.none }
+// NoSearch alone in web_search.order is a search that asks no service. ParseCommitted leaves it where the order named
+// only services this version does not know, because an empty order would be every other service with a key. It is a
+// word in the order itself, so it stays when the settings are saved, until somebody sets or clears the order.
+const NoSearch = "off"
 
 // FetchKinds are the values web_search.fetch accepts besides empty (auto).
 var FetchKinds = []string{"tinyfish", "jina", "off"}
