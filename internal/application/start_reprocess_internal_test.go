@@ -11,6 +11,7 @@ import (
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/leaves"
 	"masamong/internal/storage"
+	"masamong/internal/testutil"
 )
 
 // memoryRows reads what cost money or holds the words, every column of every row.
@@ -90,11 +91,7 @@ func TestAStartOnAnOlderReleasesStoreLeavesItsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err = Open(dir, nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
+	s = openVersion(t, dir, nil, "9.9.9") // the daemon of a release that owes a backup of this store
 	check := func(step string) {
 		t.Helper()
 		if after := memoryRows(t, s.Store); after != before {
@@ -102,7 +99,8 @@ func TestAStartOnAnOlderReleasesStoreLeavesItsRows(t *testing.T) {
 		}
 	}
 	check("opening the service")
-	s.BackupOnUpgrade()
+	s.schedulerTickContext(context.Background())
+	testutil.WaitFor(t, 30*time.Second, "the backup of an upgrade", func() bool { return ranVersion(t, s) == "9.9.9" })
 	check("the backup of an upgrade")
 	if _, err := s.runRetention(context.Background()); err != nil {
 		t.Fatal(err)

@@ -120,7 +120,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).alertsAction, "alerts.status", "alerts.test")
 	register((*Service).serverLogTest, "serverlog.test")
 	register(plainHandler((*Service).feedbackAction), "feedback.summary")
-	register(plainHandler((*Service).instanceReset), "instance.reset")
+	register((*Service).instanceReset, "instance.reset")
 	register((*Service).updatesAction, "updates.status", "updates.check", "updates.apply")
 	register(plainHandler((*Service).updatesNotes), "updates.notes")
 	register(plainHandler((*Service).updatesSubscribe), "updates.subscribe")

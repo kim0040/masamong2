@@ -51,7 +51,7 @@ MASAMONG_DATA_ROOT=/tmp/masamong-test masamong status --output json
 카탈로그의 CLI 문자열은 Action ID와 연결됩니다.
 
 ```bash
-masamong help version
+masamong version
 masamong config show
 masamong backup list
 masamong memory search --rooms kakao:friends --query 텐트

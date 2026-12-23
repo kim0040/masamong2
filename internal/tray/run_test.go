@@ -5,6 +5,8 @@ package tray
 import (
 	"context"
 	"testing"
+
+	"masamong/internal/launcher"
 )
 
 // The icon's "Open console" builds a sign-in link only through launcher.Open, which proves the recorded
@@ -21,5 +23,27 @@ func TestOpenOptionsCarryTheTokenThatProvesTheConsole(t *testing.T) {
 		if tok, err := o.Token(); err != nil || tok != "synthetic-token" {
 			t.Fatalf("token %q %v", tok, err)
 		}
+	}
+}
+
+// A service that holds its data folder without answering is starting or ending, not stopped.
+func TestASilentServiceThatHoldsItsFolderIsNotStopped(t *testing.T) {
+	app := &trayApp{ctx: context.Background(), o: Options{DataRoot: t.TempDir()}}
+	if got := app.silent(); got != stateDown {
+		t.Fatalf("no service: state %d, want down", got)
+	}
+	lock, err := launcher.AcquireLock(app.o.DataRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !launcher.Running(app.o.DataRoot, "daemon.lock") {
+		t.Skip("this system cannot see its own process's lock as held")
+	}
+	if got := app.silent(); got != stateBusy {
+		t.Fatalf("a held folder: state %d, want busy", got)
+	}
+	lock.Release()
+	if got := app.silent(); got != stateDown {
+		t.Fatalf("after it ended: state %d, want down", got)
 	}
 }

@@ -20,8 +20,8 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | backup.delete | executable | internal_write | `backup delete` | `/maintenance` | [backup.go · backup](../../internal/application/backup.go) |
 | backup.list | executable | read | `backup list` | `/maintenance` | [backup.go · backup](../../internal/application/backup.go) |
 | backup.restore | executable | internal_write | `backup restore` | `/maintenance` | [backup.go · backup](../../internal/application/backup.go) |
-| backup.restoreDryRun | executable | read | `backup restore-preview` | `/maintenance` | [backup.go · backup](../../internal/application/backup.go) |
-| backup.verify | executable | read | `backup verify` | `/maintenance` | [backup.go · backup](../../internal/application/backup.go) |
+| backup.restoreDryRun | executable | read | `backup restore-preview` | `/maintenance` | [backup_checks.go · checkedBackup](../../internal/application/backup_checks.go) |
+| backup.verify | executable | read | `backup verify` | `/maintenance` | [backup_checks.go · checkedBackup](../../internal/application/backup_checks.go) |
 | channels.attachments.add | executable | internal_write | `channels attachments add` | `/rooms` | [channels.go · channelsAttachmentAdd](../../internal/application/channels.go) |
 | channels.attachments.remove | executable | internal_write | `channels attachments remove` | `/rooms` | [channels.go · channelsAttachmentRemove](../../internal/application/channels.go) |
 | channels.configure | executable | internal_write | `channels configure` | `/rooms` | [channels.go · channelsConfigure](../../internal/application/channels.go) |

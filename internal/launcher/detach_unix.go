@@ -3,7 +3,9 @@
 package launcher
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,14 +28,16 @@ func AcquireNamedLock(dataRoot, name string) (*Lock, error) {
 }
 
 // lockHeld reports whether another process owns the lock; flock has no test-only call, so the
-// probe takes and drops it at once (owners retry over that instant).
+// probe takes and drops it at once (owners retry over that instant). It creates neither the lock file nor
+// the folder: without them nobody holds the lock.
 func lockHeld(dataRoot, name string) bool {
-	l, err := tryNamedLock(dataRoot, name)
+	f, err := os.OpenFile(filepath.Join(dataRoot, name), os.O_RDWR, 0)
 	if err != nil {
-		return true
+		return !errors.Is(err, fs.ErrNotExist)
 	}
-	l.Release()
-	return false
+	l := &Lock{f: f}
+	defer l.Release()
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
 }
 
 func tryNamedLock(dataRoot, name string) (*Lock, error) {

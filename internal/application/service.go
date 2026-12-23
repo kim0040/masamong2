@@ -119,7 +119,8 @@ type Service struct {
 	WebBuild bool // false when compiled with noweb
 	Log      *slog.Logger
 	discord  atomic.Pointer[DiscordInfo] // nil until the daemon attaches a gateway (SetDiscord)
-	// Daemon is set by masamongd: restart/stop requests have a reader only in the daemon process.
+	// Daemon is set in the daemon's service (OpenLogged): restart/stop requests have a reader only in the
+	// daemon process, and only its scheduler makes the backup a new version owes (upgrade_backup.go).
 	Daemon bool
 
 	// cfg is the live configuration. Discord handlers, console requests and background workers read
@@ -206,7 +207,10 @@ type Service struct {
 	closeErr       error
 	eventWorker    atomic.Bool
 	eventRetries   eventRetries
-	backupRunning  atomic.Bool
+	backupRunning  atomic.Bool               // a backup the scheduler started runs (or waits for the maintenance lock)
+	backupNow      atomic.Pointer[backupRun] // the backup being made now, whoever asked (backup_checks.go)
+	checks         backupChecks              // checks of finished backups (backup_checks.go)
+	upgrade        upgradeBackup             // the backup of a new version's first start (upgrade_backup.go)
 	uptimeMu       sync.Mutex
 	disaster       disasterMem
 	kma            kmaMem    // how KMA answered lately (kma_requests.go)
@@ -280,22 +284,23 @@ type Event struct {
 }
 
 func Open(dataRoot string, clk clock.Clock, webBuild bool) (*Service, error) {
-	return OpenLogged(dataRoot, clk, webBuild, nil)
+	return openService(dataRoot, clk, webBuild, false, nil, nil)
 }
 
 // openHooked is Open with a test's hooks (set by hook) in place before any worker starts.
 func openHooked(dataRoot string, hook func(*serviceHooks)) (*Service, error) {
-	return openService(dataRoot, nil, false, nil, hook)
+	return openService(dataRoot, nil, false, false, nil, hook)
 }
 
-// OpenLogged is Open with the daemon's logger, wrapped so the console's live log sees its records
-// (CaptureLogs). It is installed before any worker starts: workers read s.Log, so it is never swapped
-// afterwards. A nil log keeps Open's slog.Default() without the live log.
+// OpenLogged is Open for the daemon (Daemon is set) and with its logger, wrapped so the console's live log
+// sees its records (CaptureLogs). Both are in place before any worker starts: workers read s.Log, so it is
+// never swapped afterwards, and on the first start of a new version some of them wait for the backup that
+// only the daemon's scheduler makes. A nil log keeps Open's slog.Default() without the live log.
 func OpenLogged(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logger) (*Service, error) {
-	return openService(dataRoot, clk, webBuild, log, nil)
+	return openService(dataRoot, clk, webBuild, true, log, nil)
 }
 
-func openService(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
+func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
 	if clk == nil {
 		clk = clock.Real{}
 	}
@@ -308,6 +313,7 @@ func openService(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logg
 		I18n:     i18n.New(),
 		CfgPath:  filepath.Join(dataRoot, "config.yaml"),
 		WebBuild: webBuild,
+		Daemon:   daemon,
 		Log:      slog.Default(),
 		watchers: map[chan Event]struct{}{},
 	}
@@ -364,12 +370,16 @@ func openService(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logg
 		}
 	}
 	if s.Store != nil {
+		s.holdForUpgradeBackup()
 		if err := s.Store.ResumeEvents(); err != nil {
 			return nil, err
 		}
 		s.startEventWorker()
 		db := s.Store
 		s.ownedGo("person alias fill", func(ctx context.Context) {
+			if !s.afterUpgradeCopy(ctx) {
+				return
+			}
 			if err := memstore.FillPersonAliases(ctx, db); err != nil && ctx.Err() == nil {
 				s.Log.Warn("display-name fill paused; will resume on restart")
 			}
@@ -621,10 +631,7 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 	}
 	defer done()
 	if s.Store == nil && maintenanceNeeded(s.DataRoot) {
-		if req.Action == "runtime.doctor" || req.Action == "runtime.status" {
-			return action.OK(req, MaintenanceStatus(s.DataRoot))
-		}
-		return action.Fail(req, errcode.IO, "generic.error", "maintenance recovery required; run masamongd --maintenance doctor", MaintenanceStatus(s.DataRoot))
+		return MaintenanceAnswer(s.DataRoot, req, false)
 	}
 	if refused := s.changeBarrier(ctx, req); refused != nil {
 		return *refused

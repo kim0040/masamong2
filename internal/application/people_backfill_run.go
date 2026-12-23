@@ -200,7 +200,9 @@ func (s *Service) pbStartLocked(runID, name string, submit bool, fn func(context
 	pbLoops.m[s][runID] = l
 	ok := s.ownedGoContext(name, context.Background(), func(ctx context.Context) {
 		defer s.pbRelease(runID, l)
-		fn(ctx, l)
+		if s.afterUpgradeCopy(ctx) {
+			fn(ctx, l)
+		}
 	})
 	if !ok {
 		delete(pbLoops.m[s], runID)

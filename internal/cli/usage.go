@@ -9,9 +9,9 @@ import (
 	"masamong/internal/catalog"
 )
 
-// usageText is what `masamong`, `masamong help` and `--help` print on a terminal: the few commands a
-// person needs first, then how every console Action is reached. Scripts (JSON output) still get the
-// help.version result.
+// usageText is what `masamong`, `masamong help` and `--help` print, on a terminal and through a pipe: the
+// few commands a person needs first, then how every console Action is reached. Only an explicit
+// `--output json` gets the help.version result instead.
 func usageText() string {
 	var groups []string
 	seen := map[string]bool{}

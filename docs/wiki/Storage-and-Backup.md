@@ -60,7 +60,8 @@ masamong backup list
 # 3. Verify a backup
 masamong backup verify --name <backup>
 
-# 4. Restore (the name is repeated to confirm)
+# 4. Restore (the name is repeated to confirm). A running service restarts by itself and loads the backup;
+#    if it is stopped, the backup is loaded when you run `masamong start`
 masamong backup restore --name <backup> --confirm <backup>
 
 # 5. Delete a backup
@@ -69,12 +70,13 @@ masamong backup delete --name <backup>
 
 - Backups are stored under `backups/` in the data folder and contain the SQLite database and `config.yaml` (owner-only: `0600` on macOS and Linux, an owner-only ACL on Windows).
 - **A backup is one consistent moment.** The database snapshot is taken first, and the settings file and its revision number come from the latest committed settings *inside that snapshot*, so a settings change made while the backup runs cannot leave a database and a `config.yaml` from different moments. Several backups started in the same second each get their own folder; a failed backup removes only its own half-written folder and never touches one that succeeded. Until a backup is complete and verified it sits in a hidden `.backup-staging-*` folder and is not listed. Abandoned staging folders and restore `.old-*`/`.new-*` files are cleaned at startup and hourly when no operation owns them; `doctor` lists anything still left.
-- **Verifying** (`backup verify`, and automatically before a restore) checks the file checksums, runs SQLite's integrity check, checks the database against the product's schema, and checks that the settings parse and match the revision in the manifest. A backup that merely has matching checksums but is not a valid database is refused. Old backups made by the TiDB-era version (logical dumps) are checked in an isolated temporary database first.
+- **Verifying** (`backup verify`, and automatically before a restore) checks the file checksums, runs SQLite's integrity check, checks the database against the product's schema, and checks that the settings parse and match the revision in the manifest. A backup that merely has matching checksums but is not a valid database is refused. Old backups made by the TiDB-era version (logical dumps) are checked in an isolated temporary database first. On a large database and a slow disk the check takes far longer than the copy; both times are in the log and in the result of `backup create` (`copy_ms`, `check_ms`). A check started in the console goes on when you leave the page, and the backup list shows how it went.
 - **Keys**: raw API keys and the bot token are never in a backup, only their references. After restoring on another computer, enter the keys again in the console.
 - **Safety backup**: right before a restore, a snapshot of the current state is made automatically; the restored data is applied when the daemon restarts. If something is wrong, roll back to the safety backup at once.
 - **A restore does not lose what was in flight.** The restore is checked completely (checksums, integrity, schema, settings) *before* anything live is touched. Then the current database, its write-ahead log (`-wal`, with commits that were not yet folded into the main file) and its settings are moved aside under names for this operation, the new ones are installed and checked, and only then are the old ones deleted. Each step is written to a journal, so a crash, a power cut or a file Windows will not release at the wrong moment is picked up from where it stopped on the next start, or rolled back to the old files. If the old state cannot be restored either, the service does not open the database and serves a localized recovery page ([Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting#the-console-shows-recovery-required-maintenance-mode)).
 - **Restore failures and cleanup:** if preparation fails before any live file is moved, Masamong removes staged copies, records the failure and keeps running on the current data. A restore that has committed is still successful if another program holds an old file open; cleanup is retried at startup and hourly, and `doctor` lists any leftovers. `restore-result.json` records a warning for this case.
-- **Automatic backups around updates**: right before the console installs a new version (kind *Before update*) and on the first start of a new version however it was installed (kind *New version*). The newest three of each kind are kept. The database only moves forward, so these are what you restore after going back to an older version.
+- **Automatic backups around updates**: right before the console installs a new version (kind *Before update*), and at the first start of a version that was installed another way, such as with the install script (kind *New version*). The newest three of each kind are kept. The database only moves forward, so these are what you restore after going back to an older version.
+- **The *New version* backup is made while the new version already runs.** The bot answers in the meantime; memory search, clean-ups and memory preparation start once the data is copied. Home and the Maintenance page show that it is being made. If it fails, Home shows a notice, and it is tried again every hour and at the next start.
 - Backups contain conversation text. Do not share them or upload them to public storage.
 
 ### Moving to a new server or computer
@@ -82,7 +84,8 @@ masamong backup delete --name <backup>
 1. On the old machine: `masamong backup create`
 2. Copy the `backups/<backup>` folder into `backups/` in the new machine's data folder.
 3. Install Masamong on the new machine, run `masamong setup`, then `masamong backup restore --name <backup> --confirm <backup>`.
-4. Enter the model API keys and the Discord token again under **Connections**.
+4. Run `masamong start`. The restore is only prepared until then; the start loads the backup.
+5. Enter the model API keys and the Discord token again under **Connections**.
 
 ## Reset
 

@@ -129,7 +129,7 @@ func TestJournalRootIsComparedByIdentityNotByBytes(t *testing.T) {
 	}
 	for name, root := range spellings {
 		t.Run(name, func(t *testing.T) {
-			status := MaintenanceStatus(root)
+			status := MaintenanceStatus(root, "en")
 			if status["case"] != caseRestoreStarted {
 				t.Fatalf("a valid, started journal looks invalid: %v", status)
 			}
@@ -229,7 +229,7 @@ func TestRecoveryCommandsFitTheState(t *testing.T) {
 		if kind, cmds := MaintenanceCase(root); kind != caseLegacyMarker || strings.Join(cmds, ",") != "cancel" {
 			t.Fatalf("a marker without a version can never be retried: %s %v", kind, cmds)
 		}
-		status := MaintenanceStatus(root)
+		status := MaintenanceStatus(root, "en")
 		if strings.Contains(strings.Join(status["recovery_commands"].([]string), "\n"), "retry") {
 			t.Fatalf("%v", status["recovery_commands"])
 		}

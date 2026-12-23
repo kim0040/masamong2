@@ -1028,6 +1028,13 @@ add("attention.fix", {
     "discord_perms_missing": ("권한 확인", "Check permissions"), "discord_perms_lost": ("권한 확인", "Check permissions"),
     "servers_pending": ("서버 승인", "Review servers"),
 })
+add("attention", {
+    "upgrade_backup_running": ("{version} 업데이트 뒤 첫 백업을 만들고 있습니다({min}분째). 그동안에도 봇은 답하며, 기억 검색은 데이터 복사가 끝나면 시작됩니다.", "Making the first backup after the update to {version} ({min} min so far). The bot keeps answering; memory search starts once the data is copied."),
+    "upgrade_backup_failed": ("{version} 업데이트 뒤 백업에 실패했습니다: {error}. 한 시간마다 다시 시도합니다.", "The backup after the update to {version} failed: {error}. It is tried again every hour."),
+})
+add("attention.fix", {
+    "upgrade_backup_running": ("백업 보기", "View backup"), "upgrade_backup_failed": ("백업 확인", "Check backups"),
+})
 add("error", {
     "PERMISSION_DENIED": ("현재 권한으로는 수행할 수 없는 작업입니다. 소유자에게 문의해 주세요.", "Your role cannot do this. Ask an owner."),
 })
@@ -1546,7 +1553,7 @@ add("tour", {
     "maint.2.title": ("백업 및 데이터 복원", "Backups and restore"), "maint.2.body": ("무결성 검증을 거친 뒤 안전하게 데이터를 복원합니다. 복원 직전의 현재 상태는 안전 복사본으로 자동 보존됩니다.", "Verified before restoring; the state before is kept as a safety backup."),
 })
 add("tray", {
-    "tooltip": ("Masamong", "Masamong"), "starting": ("Masamong · 시작하는 중…", "Masamong · starting…"), "running": ("Masamong · 정상 실행 중", "Masamong · running"),
+    "tooltip": ("Masamong", "Masamong"), "starting": ("Masamong · 시작하는 중…", "Masamong · starting…"), "busy": ("Masamong · 시작하거나 종료하는 중…", "Masamong · starting or stopping…"), "running": ("Masamong · 정상 실행 중", "Masamong · running"),
     "paused": ("Masamong · 응답 일시 중지됨", "Masamong · replies paused"), "down": ("Masamong · 중지됨", "Masamong · stopped"),
     
     "setup": ("Masamong · 초기 설정이 필요합니다", "Masamong · setup needed"),
@@ -2352,6 +2359,15 @@ add("maint", {
     "reset.restarting": ("초기화하는 중입니다. 끝나면 처음 설정 화면이 열립니다.", "Resetting. The first-run setup opens when it is done."),
 })
 add("maint", {"practice_real_only": ("연습 모드에서는 쓸 수 없습니다. 연습을 끝내면 실제 설치의 설정이 보입니다.", "Not available in practice mode. Leave practice to see the real installation's setting.")})
+add("maint", {
+    "run.copying": ("복사 중", "Copying"), "run.checking": ("복사본 확인 중", "Checking the copy"),
+    "run.line": ("백업을 만들고 있습니다({kind}) · {when} 시작. 확인까지 끝나면 목록에 나타납니다.", "A backup is being made ({kind}) · started {when}. It joins the list once its check has passed."),
+    "check.checking": ("확인 중 · {when} 시작", "Checking · started {when}"),
+    "check.ok": ("이상 없음 · {when} 확인", "Intact · checked {when}"),
+    "check.failed": ("손상됨 · {when} 확인", "Damaged · checked {when}"),
+    "check.note": ("백업을 확인하고 있습니다. 백업이 크고 디스크가 느리면 몇 분 넘게 걸립니다. 이 화면을 떠나도 계속되며, 결과는 목록에 나타납니다.", "A backup is being checked. A large one on a slow disk can take many minutes. It goes on when you leave this page, and the list shows the result."),
+    "restore_checking": ("먼저 백업을 확인하고 있습니다. 백업이 크고 디스크가 느리면 몇 분 넘게 걸립니다.", "Checking the backup first. A large one on a slow disk can take many minutes."),
+})
 add("maint.update", {
     "label": ("최신 버전", "Latest release"), "current": ("최신 버전을 쓰고 있습니다", "Up to date"), "newer": ("새 버전 {v}이(가) 있습니다", "Version {v} is available"),
     "never": ("아직 확인하지 않았습니다", "Not checked yet"), "off": ("확인 꺼짐 (설정 → 업데이트)", "Check off (Settings → Updates)"),

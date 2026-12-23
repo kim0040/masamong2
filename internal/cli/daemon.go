@@ -26,8 +26,14 @@ func daemonCommand(ctx context.Context, act string, input []byte, opt Options, s
 	}
 	info, ok := launcher.ReadInfo(opt.DataRoot)
 	if !ok {
-		fmt.Fprintln(stderr, i18n.New().T(opt.Locale, "features.reason.unavailable"))
-		return 1
+		return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
+	}
+	if h, err := launcher.Health(ctx, info.Bind); err == nil && launcher.InMaintenance(h) {
+		// a service that is stopped for maintenance takes no commands; what it waits for is in the data folder
+		res := application.MaintenanceAnswer(opt.DataRoot, action.Request{Action: act, Locale: opt.Locale, RequestID: "cli"}, true)
+		if state := maintenanceState(res); state["maintenance"] == true {
+			return writeMaintenance(stdout, opt, res, launcher.CommandFor(opt.DataRoot, "stop"))
+		}
 	}
 	token, err := web.ReadToken(opt.DataRoot)
 	if err != nil {

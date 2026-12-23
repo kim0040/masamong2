@@ -13,12 +13,12 @@
       "docs/architecture/README.md": "751bc9aecdee03ea"
     },
     "docs/architecture/console-and-ops": {
-      "docs/architecture/console-and-ops.en.md": "80c10f454bc212c3",
-      "docs/architecture/console-and-ops.md": "443cc3d31de67b6d"
+      "docs/architecture/console-and-ops.en.md": "87d51c41d7398099",
+      "docs/architecture/console-and-ops.md": "9cf8184b353d82f4"
     },
     "docs/architecture/data-model": {
-      "docs/architecture/data-model.en.md": "8a30ecf880b89094",
-      "docs/architecture/data-model.md": "6fa5beafbc307956"
+      "docs/architecture/data-model.en.md": "05a3ecaf2681151d",
+      "docs/architecture/data-model.md": "0e165bf7b182d9fe"
     },
     "docs/architecture/decisions": {
       "docs/architecture/decisions.en.md": "d646a85b30abc968",
@@ -61,12 +61,12 @@
       "docs/architecture/providers-and-tools.md": "28aa2ee2027d7eae"
     },
     "docs/architecture/system": {
-      "docs/architecture/system.en.md": "b321d0c99adcbe21",
-      "docs/architecture/system.md": "566f3b480b5b36ff"
+      "docs/architecture/system.en.md": "bb8adf1b5a827030",
+      "docs/architecture/system.md": "0ddcc4b8b290907e"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "a6860444aae9d031",
-      "docs/wiki/CLI-명령어.md": "2e6a6ac2bbf82afc"
+      "docs/wiki/CLI-Commands.md": "d2f91b76fca68ba6",
+      "docs/wiki/CLI-명령어.md": "5a4fd159ebd4bab7"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "a068fb0d6a8b5d18",
@@ -97,12 +97,12 @@
       "docs/wiki/동시-처리와-성능.md": "61dc17d46e892feb"
     },
     "wiki/릴리스-체크리스트": {
-      "docs/wiki/Release-Checklist.md": "c3fd8ee3d4aa0b3e",
-      "docs/wiki/릴리스-체크리스트.md": "ebf03f1f34a11c4c"
+      "docs/wiki/Release-Checklist.md": "241734ed0f4f3034",
+      "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "eee58f3e22ff2ad8",
-      "docs/wiki/문제-해결.md": "e8aaa7d29c39eb0e"
+      "docs/wiki/Troubleshooting.md": "a456540e19dca80b",
+      "docs/wiki/문제-해결.md": "1d4172f2449a0151"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
@@ -125,16 +125,16 @@
       "docs/wiki/설정-레퍼런스.md": "1e02554acaee04d5"
     },
     "wiki/설치": {
-      "docs/wiki/Installation.md": "0fadd96bae14101a",
-      "docs/wiki/설치.md": "02512048d21a14f6"
+      "docs/wiki/Installation.md": "987bbe45dee60331",
+      "docs/wiki/설치.md": "289e50d0174353e0"
     },
     "wiki/언어-설정": {
       "docs/wiki/Languages.md": "05ffe57f5f9c7602",
       "docs/wiki/언어-설정.md": "a3c9ff0790320b61"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "b7f1a01b16cab443",
-      "docs/wiki/저장소와-백업.md": "f4dc498198cd4261"
+      "docs/wiki/Storage-and-Backup.md": "f3d865bba222fee1",
+      "docs/wiki/저장소와-백업.md": "964a021873b7e4a7"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

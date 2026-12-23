@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/errcode"
 	"masamong/internal/fsutil"
+	"masamong/internal/launcher"
 	"masamong/internal/secrets"
 	"masamong/internal/storage"
 )
@@ -30,11 +32,13 @@ const (
 	resetConfirm   = "reset" // the word the request must carry, whatever the console's language
 )
 
-func (s *Service) instanceReset(req action.Request) action.Result {
+func (s *Service) instanceReset(ctx context.Context, req action.Request) action.Result {
 	if !s.Daemon {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "the service does not run in this process: reset from the console", nil)
 	}
-	unlock, err := lockMaintenance(s.DataRoot, false)
+	// a running backup can hold the lock for many minutes: whoever gives up waiting must not find the instance
+	// erased later
+	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "reset.failed", err, nil)
 	}
@@ -297,8 +301,9 @@ func MaintenanceCase(dataRoot string) (string, []string) {
 	return caseOther, []string{"retry"}
 }
 
-// MaintenanceStatus is readable without opening or migrating the live database.
-func MaintenanceStatus(dataRoot string) map[string]any {
+// MaintenanceStatus is readable without opening or migrating the live database. What each command does is
+// said in locale.
+func MaintenanceStatus(dataRoot, locale string) map[string]any {
 	out := map[string]any{"maintenance": maintenanceNeeded(dataRoot), "bot_running": false, "schedulers_running": false}
 	kind, commands := MaintenanceCase(dataRoot)
 	out["case"] = kind
@@ -317,11 +322,31 @@ func MaintenanceStatus(dataRoot string) map[string]any {
 	for _, command := range commands {
 		line := fmt.Sprintf("masamongd --data-root \"%s\" --maintenance %s", dataRoot, command)
 		recovery = append(recovery, line)
-		steps = append(steps, map[string]string{"name": command, "command": line, "effect": "maintenance.effect." + command + "." + effectVariant(kind, command)})
+		steps = append(steps, map[string]string{"name": command, "command": line,
+			"effect": maintenanceCatalog.T(locale, "maintenance.effect."+command+"."+effectVariant(kind, command))})
 	}
 	out["recovery_commands"], out["recovery"] = recovery, steps
 	out["recovery_requires_stopped_daemon"] = true
 	return out
+}
+
+// MaintenanceAnswer is the reply to req while a staged or unfinished operation keeps the database closed:
+// doctor and status describe the operation, everything else is refused. stopped says that a service has
+// already stopped over it. Without one, a restore that was only staged is no failure to recover from: nothing
+// was moved, and the next start loads the backup.
+func MaintenanceAnswer(dataRoot string, req action.Request, stopped bool) action.Result {
+	st := MaintenanceStatus(dataRoot, req.Locale)
+	key := "maintenance.page.title"
+	msg := maintenanceCatalog.T(req.Locale, key)
+	if st["case"] == caseRestoreRequested && !stopped {
+		key = "backup.restore.waiting"
+		msg = maintenanceCatalog.T(req.Locale, key, "command", launcher.CommandFor(dataRoot, "start"))
+		st["waiting_for_start"], st["message"] = true, msg
+	}
+	if req.Action == "runtime.doctor" || req.Action == "runtime.status" {
+		return action.OK(req, st)
+	}
+	return action.Fail(req, errcode.IO, key, msg, st)
 }
 
 // effectVariant picks the sentence that says what a command does in this situation: cancelling an
@@ -397,35 +422,4 @@ func RollbackMaintenance(dataRoot string) error {
 		return fmt.Errorf("this operation cannot roll back; retry or cancel")
 	}
 	return rollbackPair(path, j)
-}
-
-// BackupOnUpgrade takes a backup on the first start of a new version, however it was installed (the
-// console, install.sh, a package), so going back to the previous version always has a copy to restore:
-// the database only ever moves forward. Schema changes add tables and columns only, so a copy taken
-// right after opening still holds everything the previous version wrote.
-func (s *Service) BackupOnUpgrade() {
-	if s.Store == nil || s.practice || !s.Ready() || devBuild(s.version()) {
-		return
-	}
-	var last string
-	_, _ = s.kvGet("runtime:version", &last)
-	if last == s.version() {
-		return
-	}
-	var applied struct {
-		To string `json:"to"`
-	}
-	_, _ = s.kvGet("updates:applied", &applied)
-	// an instance older than this record counts as an upgrade too; a version the console installed was
-	// backed up right before, so it needs no second copy
-	if applied.To != s.version() && (last != "" || s.Revision() > 1) {
-		name, _, err := s.createBackup(backupUpgrade)
-		if err != nil {
-			s.Log.Warn("backup on upgrade failed", "from", last, "to", s.version(), "err", err)
-			return // tried again on the next start
-		}
-		s.pruneKind(backupUpgrade, updateBackupsKept)
-		s.Log.Info("backup on upgrade", "from", last, "to", s.version(), "backup", name)
-	}
-	_ = s.kvSet("runtime:version", s.version())
 }

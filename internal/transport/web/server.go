@@ -53,7 +53,8 @@ type Server struct {
 	keepSessions atomic.Bool
 	// Force serves the console even when admin.web.enabled is false (the launcher passes --web).
 	Force bool
-	// OnListen reports the address actually bound (it differs from Bind when the port was taken).
+	// OnListen reports the address actually bound (it differs from Bind when the port was taken), or "" when the
+	// console is turned off.
 	OnListen   func(addr string)
 	addr       string // the address actually bound
 	signin     map[string]string
@@ -181,6 +182,9 @@ func (s *Server) UseRestartBind(bind string) {
 
 func (s *Server) Listen(ctx context.Context) error {
 	if !s.enabled() {
+		if s.OnListen != nil {
+			s.OnListen("")
+		}
 		<-ctx.Done()
 		return ctx.Err()
 	}
@@ -666,9 +670,9 @@ func (s *Server) csrfOK(sess session, got string) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(sess.CSRF)) == 1
 }
 
-// loginLink consumes a one-shot link (?once= from the launcher, or ?token= printed by `admin open`)
-// and redirects so the secret does not stay in the address bar or history. Without one it serves the
-// app, which shows the sign-in screen.
+// loginLink consumes a one-shot link (?once= from the launcher and `admin open`; ?token= in links that
+// carry the token itself) and redirects so the secret does not stay in the address bar or history. Without
+// one it serves the app, which shows the sign-in screen.
 func (s *Server) loginLink(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	once, tok := q.Get("once"), q.Get("token")

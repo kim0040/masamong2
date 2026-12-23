@@ -635,7 +635,7 @@ func (s *Service) staleStyles(ctx context.Context, db *storage.Store, q string, 
 func (s *Service) refreshRoomStyles(ctx context.Context) {
 	doc := s.Doc()
 	db, err := s.adminDB()
-	if err != nil || !db.IsSQLite() || s.practice {
+	if err != nil || !db.IsSQLite() || s.practice || s.upgradeCopyPending() {
 		return
 	}
 	now := s.Clock.Now()

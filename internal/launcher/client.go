@@ -219,17 +219,21 @@ func (c *Client) execute(ctx context.Context, request action.Request, poll bool)
 	return action.Result{}, errors.New("sign-in expired")
 }
 
-// Stop asks the daemon for dataRoot to shut down and waits until it is gone.
+// Stop asks the daemon for dataRoot to shut down and waits until it is gone. false without an error means that
+// none was running; one whose console does not answer cannot be asked (NoAnswer).
 func Stop(ctx context.Context, dataRoot, token, via string) (bool, error) {
 	info, ok := ReadInfo(dataRoot)
 	if !ok {
+		if Running(dataRoot, "daemon.lock") {
+			return false, NoAnswer(dataRoot)
+		}
 		return false, nil
 	}
 	health, err := Health(ctx, info.Bind)
 	if err != nil {
 		if Running(dataRoot, "daemon.lock") {
 			// busy or starting up, not gone: its record is not stale, and it must not be deleted
-			return false, errors.New("the service is running but did not answer; wait a moment and try again")
+			return false, ErrStarting
 		}
 		RemoveInfo(dataRoot) // stale record
 		return false, nil

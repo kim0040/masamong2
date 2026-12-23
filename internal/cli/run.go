@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -16,6 +18,8 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/catalog"
+	"masamong/internal/config"
+	"masamong/internal/errcode"
 	"masamong/internal/hostprofile"
 	"masamong/internal/i18n"
 	"masamong/internal/launcher"
@@ -31,7 +35,7 @@ type Options struct {
 	Interactive   bool // -i: live TUI for doctor / jobs watch when stdout is a TTY
 	Locale        string
 	WebBuild      bool
-	Usage         bool   // no command, `help` or --help: a terminal gets the usage text
+	Usage         bool   // no command, `help` or --help: the usage text, or help.version with --output json
 	File          string // stats export --file: where the weekly statistics file is written
 }
 
@@ -103,6 +107,12 @@ func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
 	}
 	if len(positional) > 1 && positional[0] == "connect" {
 		kv["host"] = positional[1]
+	}
+	// on its own `--version` asks for this program's version; after a command it is that command's input
+	// (updates notes --version 1.2.3)
+	if len(positional) == 0 && kv["version"] == true {
+		delete(kv, "version")
+		positional = []string{"version"}
 	}
 	// `masamong autostart on|off` is the short form of `autostart set --enabled true|false`
 	if len(positional) == 2 && positional[0] == "autostart" && (positional[1] == "on" || positional[1] == "off") {
@@ -332,23 +342,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	if strings.HasPrefix(act, "launcher.") {
 		return launchCommand(ctx, act, opt, input, stdout, stderr, stdoutTTY)
 	}
+	askedJSON := opt.Output == "json"
 	opt.Output = DecideOutput(opt, stdoutTTY)
-	if opt.Output != "json" {
-		if opt.Usage {
-			fmt.Fprint(stdout, usageText())
-			return 0
-		}
-		if !strings.HasPrefix(act, "admin.") && !knownAction(act) {
-			unknownCommand(stderr, act)
-			return 2
-		}
-	}
 	if opt.DataRoot == "" {
 		// the same folder `masamong open` uses, so every command reaches the instance the console shows
 		opt.DataRoot = launcher.DefaultDataRoot()
-		if _, err := os.Stat(opt.DataRoot); err != nil && act == "help.version" {
-			return WriteResult(stdout, opt, action.Result{OK: true, Action: act, Output: map[string]any{"name": "masamong", "version": application.Version, "web_build": webBuild}})
-		}
+	}
+	if code, answered := selfAnswer(act, opt, askedJSON, webBuild, stdout, stderr); answered {
+		return code
 	}
 	if strings.HasPrefix(act, "admin.") {
 		return adminCommand(ctx, act, opt, stdout, stderr, webBuild)
@@ -392,14 +393,111 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	}
 	req := action.Request{Action: act, Input: input, Locale: opt.Locale, RequestID: "cli"}
 	res := svc.Execute(ctx, req)
-	if act == "runtime.status" && res.OK && res.Output["maintenance"] == true {
-		res.Output["message"] = "masamong is stopped for maintenance"
+	if svc.Store == nil && maintenanceState(res) != nil {
+		return writeMaintenance(stdout, opt, res, "")
+	}
+	return WriteResult(stdout, opt, res)
+}
+
+// maintenanceState is the part of an answer that describes a staged or unfinished operation which keeps the
+// database closed; nil for every other answer.
+func maintenanceState(res action.Result) map[string]any {
+	state := res.Output
+	if res.Error != nil {
+		state = res.Error.Args
+	}
+	if state["recovery_requires_stopped_daemon"] == nil {
+		return nil
+	}
+	return state
+}
+
+// writeMaintenance prints such an answer. Scripts get its fields; a person reads what happened and then, one
+// per line, the commands that can work and what each does. stop is the command that ends a service which is
+// stopped for maintenance (the others need the folder to themselves); empty when none runs.
+func writeMaintenance(stdout io.Writer, opt Options, res action.Result, stop string) int {
+	state, text := maintenanceState(res), i18n.New()
+	waiting := state["waiting_for_start"] == true
+	if res.OK && res.Action == "runtime.status" {
+		if !waiting {
+			state["message"] = "masamong is stopped for maintenance"
+		}
 		if opt.Output != "json" {
-			fmt.Fprintln(stdout, res.Output["message"])
+			fmt.Fprintln(stdout, state["message"])
 			return 0
 		}
 	}
-	return WriteResult(stdout, opt, res)
+	if opt.Output == "json" {
+		return WriteResult(stdout, opt, res)
+	}
+	steps, _ := state["recovery"].([]map[string]string)
+	if waiting {
+		fmt.Fprintln(stdout, state["message"])
+		steps = slices.DeleteFunc(steps, func(s map[string]string) bool { return s["name"] == "retry" }) // the start does that
+	} else {
+		fmt.Fprintf(stdout, "%s\n%s\n", text.T(opt.Locale, "maintenance.page.title"), text.T(opt.Locale, fmt.Sprintf("maintenance.case.%v", state["case"])))
+	}
+	if len(steps) == 0 {
+		fmt.Fprintln(stdout, text.T(opt.Locale, "maintenance.page.none"))
+		stop = ""
+	}
+	if stop != "" {
+		fmt.Fprintf(stdout, "%s\n  %s\n", text.T(opt.Locale, "maintenance.page.step_stop"), stop)
+		run := "maintenance.page.step_run_one"
+		if len(steps) > 1 {
+			run = "maintenance.page.step_run_many"
+		}
+		fmt.Fprintln(stdout, text.T(opt.Locale, run))
+	}
+	for _, s := range steps {
+		fmt.Fprintf(stdout, "  %s - %s\n", s["command"], s["effect"])
+	}
+	if stop != "" {
+		fmt.Fprintln(stdout, text.T(opt.Locale, "maintenance.page.step_start"))
+	}
+	if !res.OK {
+		return 1
+	}
+	return 0
+}
+
+// selfAnswer handles what this program knows without an instance: its usage text, its own version, and
+// that it has no such command. It runs before anything opens or creates a data folder. An update asks the
+// new program for its version while the old service runs on the default folder, and the installers ask
+// before they install: routed to that folder, the old service would answer with its version, or a program
+// that is not installed yet would migrate the live database.
+func selfAnswer(act string, opt Options, askedJSON, webBuild bool, stdout, stderr io.Writer) (code int, answered bool) {
+	req := action.Request{Action: act, RequestID: "cli"}
+	if opt.Usage && !askedJSON {
+		fmt.Fprint(stdout, usageText())
+		return 0, true
+	}
+	if act == "help.version" {
+		return WriteResult(stdout, opt, action.OK(req, map[string]any{"name": "masamong", "version": application.Version, "web_build": webBuild})), true
+	}
+	if strings.HasPrefix(act, "admin.") || knownAction(act) {
+		return 0, false
+	}
+	if opt.Output != "json" {
+		unknownCommand(stderr, act)
+		return 2, true
+	}
+	if operatorTool(opt.DataRoot, act) {
+		return 0, false
+	}
+	return WriteResult(stdout, opt, action.Fail(req, errcode.ActionUnknown, "action.unknown",
+		i18n.New().T(opt.Locale, "action.unknown"), map[string]any{"action": act})), true
+}
+
+// operatorTool reports whether act is a tool the operator defined (tools.<id>.http): an Action without a
+// catalog entry, which scripts call by its name. Only the configuration file is read.
+func operatorTool(dataRoot, act string) bool {
+	raw, err := os.ReadFile(filepath.Join(dataRoot, "config.yaml"))
+	if err != nil {
+		return false
+	}
+	doc, _, err := config.ParseCommitted(raw)
+	return err == nil && doc.Tools[act].HTTP != nil
 }
 
 // configFileInput reads `config diff|validate|apply --file` here, in the invoking shell, and sends the
@@ -440,11 +538,20 @@ func interactiveMode(act string) (tui.Mode, bool) {
 	return "", false
 }
 
-// adminCommand prints the console bootstrap token or login link, or re-issues the token. The token is a
+// adminCommand prints a sign-in link or the console bootstrap token, or re-issues the token. The token is a
 // local secret: it is only ever written to the operator's stdout, never to logs.
 func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr io.Writer, webBuild bool) int {
+	switch act {
+	case "admin.token", "admin.token.rotate", "admin.open", "admin.url":
+	default: // before anything is opened
+		fmt.Fprintln(stderr, "masamong admin: use `admin token`, `admin token rotate` or `admin open`")
+		return 2
+	}
 	if act == "admin.token.rotate" {
 		tok, err := rotateAdminToken(ctx, opt.DataRoot)
+		if errors.Is(err, launcher.ErrStarting) {
+			return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
+		}
 		if tok == "" {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -455,13 +562,15 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 		}
 		return writeAdminResult(act, map[string]any{"rotated": true, "token": tok}, opt, stdout, stderr)
 	}
+	if act != "admin.token" {
+		return adminLink(ctx, act, opt, stdout, stderr, webBuild)
+	}
 	var bind string
 	enabled := true
 	if launcher.Running(opt.DataRoot, "daemon.lock") {
 		info, ok := launcher.ReadInfo(opt.DataRoot)
 		if !ok {
-			fmt.Fprintln(stderr, i18n.New().T(opt.Locale, "features.reason.unavailable"))
-			return 1
+			return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
 		}
 		bind = info.Bind
 	} else {
@@ -485,20 +594,50 @@ func adminCommand(ctx context.Context, act string, opt Options, stdout, stderr i
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	out := map[string]any{"bind": bind, "web_enabled": enabled, "web_build": webBuild}
-	switch act {
-	case "admin.token":
-		out["token"] = tok
-	case "admin.open", "admin.url":
-		out["url"] = web.LoginURL(bind, tok)
-		if !enabled {
-			out["note"] = "admin.web.enabled is false; set it to true in config and restart masamongd"
-		}
-	default:
-		fmt.Fprintln(stderr, "masamong admin: use `admin token`, `admin token rotate` or `admin open`")
-		return 2
+	return writeAdminResult(act, map[string]any{"bind": bind, "web_enabled": enabled, "web_build": webBuild, "token": tok}, opt, stdout, stderr)
+}
+
+// adminLink prints a link that signs in to the running service's console once and expires after two
+// minutes, like the one `masamong open` uses: unlike the token it is worthless in a terminal's scrollback, a
+// screenshot or a pasted log. With no service there is nobody to take the link, so nothing is opened.
+func adminLink(ctx context.Context, act string, opt Options, stdout, stderr io.Writer, webBuild bool) int {
+	req, text := action.Request{Action: act, RequestID: "cli"}, i18n.New()
+	var linkErr error
+	res, err := launcher.Open(ctx, launcher.Options{DataRoot: opt.DataRoot, NoStart: true, NoBrowser: true,
+		OnceURL: func(bind string) (string, error) {
+			link, err := onceLink(opt.DataRoot, bind)
+			linkErr = err
+			return link, err
+		},
+		Token: func() (string, error) { return web.EnsureToken(opt.DataRoot) }})
+	if err == nil {
+		err = linkErr
+	}
+	if errors.Is(err, launcher.ErrNotRunning) {
+		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "daemon.open_first",
+			text.T(opt.Locale, "daemon.open_first", "command", launcher.CommandFor(opt.DataRoot, "open")), nil))
+	}
+	if errors.Is(err, launcher.ErrStarting) || errors.Is(err, launcher.ErrNoConsole) {
+		return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
+	}
+	if err != nil {
+		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "", err.Error(), nil))
+	}
+	out := map[string]any{"bind": res.Bind, "web_enabled": true, "web_build": webBuild, "url": res.URL,
+		"note": text.T(opt.Locale, "daemon.link_once")}
+	if res.Maintenance { // the page that says what to do; it has no sign-in
+		out["maintenance"], out["note"] = true, text.T(opt.Locale, "maintenance.page.title")
 	}
 	return writeAdminResult(act, out, opt, stdout, stderr)
+}
+
+// refuse ends a command that could not run: the reason alone on a terminal, the whole result for a script.
+func refuse(opt Options, stdout, stderr io.Writer, res action.Result) int {
+	if opt.Output != "json" {
+		fmt.Fprintln(stderr, res.Error.Message)
+		return 1
+	}
+	return WriteResult(stdout, opt, res)
 }
 
 // rotateAdminToken re-issues the console sign-in token and returns the new one. A running service
@@ -508,7 +647,7 @@ func rotateAdminToken(ctx context.Context, dataRoot string) (string, error) {
 	if launcher.Running(dataRoot, "daemon.lock") {
 		info, ok := launcher.ReadInfo(dataRoot)
 		if !ok {
-			return "", errors.New("masamong is running but its console address is not recorded yet; try again in a moment")
+			return "", launcher.ErrStarting
 		}
 		old, err := web.ReadToken(dataRoot)
 		if err != nil {

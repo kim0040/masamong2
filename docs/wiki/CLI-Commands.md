@@ -4,7 +4,7 @@
 
 One program, `masamong`, manages the service and every feature. Everything the console does can be done from the command line.
 
-`masamong` alone, or `masamong help` (`--help`), lists the common commands and command groups. A mistyped command gets the closest match (`masamong staus` → `masamong status`). With `--output json` or in a pipe it returns the JSON result as before (`help.version`, `ACTION_UNKNOWN`).
+`masamong` alone, or `masamong help` (`--help`), lists the common commands and command groups, through a pipe too. With `--output json` it returns the JSON result instead (`help.version`). A mistyped command gets the closest match (`masamong staus` → `masamong status`); in a pipe or with `--output json` it returns the JSON error `ACTION_UNKNOWN`. None of these opens or creates a data folder, and neither does `masamong version`.
 
 ## Common options
 
@@ -43,18 +43,19 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 
 | Command | What it does |
 |---|---|
-| `masamong open` | Start (or reuse) the daemon and open the console in a browser |
-| `masamong start` | Start the daemon only (for servers) |
-| `masamong status` | Running state (service PID and supervisor PID `supervisor_pid`). In maintenance mode JSON includes `maintenance:true` and a one-line `message`; human output shows that same message |
+| `masamong open` | Start (or reuse) the daemon and open the console in a browser. If the service is already starting, it waits until the console answers (up to 10 minutes) |
+| `masamong start` | Start the daemon only (for servers). It waits for the console like `open` |
+| `masamong status` | Running state (service PID and supervisor PID `supervisor_pid`). In maintenance mode JSON includes `maintenance:true` and a one-line `message`; human output shows that same message. While the service is starting or ending and its console does not answer, it says so (in JSON `running:false` with `starting:true` and a one-line `message`) |
 | `masamong restart` | Restart |
-| `masamong stop` | Stop (finishes replies and jobs in progress and waits for the process to end, up to 40 seconds). On Windows it also closes this data folder's tray icon; if the tray cannot close, it warns and still stops the service |
+| `masamong stop` | Stop (finishes replies and jobs in progress and waits for the process to end, up to 40 seconds). On Windows it also closes this data folder's tray icon; if the tray cannot close, it warns and still stops the service. While the service is still starting, it says that it cannot be stopped yet and exits with code 1. A service that runs with its console turned off takes no commands: `stop` says so, also with code 1, and you end it where it was started (its service manager, or `Ctrl+C` in its terminal) |
 | `masamong connect user@host` | Open a remote server's console through an SSH tunnel |
 | `masamong tray` | Menu bar / notification area icon |
 | `masamong autostart on` / `off` | Start at login and boot |
-| `masamong doctor` | Diagnostics (keys, providers, Discord, permissions, storage, time zones). During Discord startup it reports `pending / gateway_connecting` until READY/RESUMED; while the first connection is being retried it includes the attempt count, last error and next try, and permanent failures such as a rejected token stop retrying. Data-folder warnings appear as `data_folder_warnings` and a `data_folder` attention item. Offline, with a restore, reset or update waiting to finish, it shows the maintenance fields below |
+| `masamong doctor` | Diagnostics (keys, providers, Discord, permissions, storage, time zones). During Discord startup it reports `pending / gateway_connecting` until READY/RESUMED; while the first connection is being retried it includes the attempt count, last error and next try, and permanent failures such as a rejected token stop retrying. Data-folder warnings appear as `data_folder_warnings` and a `data_folder` attention item. With a restore, reset or update waiting to finish, it says what happened and lists the commands that can work, each with what it does (in JSON, the maintenance fields below). A restore made while the service was stopped has `waiting_for_start:true` until `masamong start` loads it |
+| `masamong admin open` | Print a link that signs in to the running console once, within 2 minutes. It opens no browser and starts nothing; `masamong open` does both |
 | `masamong admin token` | Print the console sign-in token (the file `admin/web-token` in the data folder) |
 | `masamong admin token rotate` | Issue a new sign-in token and print it. The old token, links that carry it, unused one-time links and every console sign-in stop working at once; the tray icon and other `masamong` commands read the new token by themselves |
-| `masamong version` | Version |
+| `masamong version` | The version of this program (`--version` too). `masamong status` shows the version of the running service |
 | `masamong runtime pause` | Pause replies everywhere (`--paused false` resumes; `--scope guild/channel` for part) |
 | `masamong runtime status` | Runtime state; in maintenance mode it includes `maintenance:true` and a one-line `message` in JSON, or shows that message in human output |
 | `masamong runtime logs` | Recent log lines |

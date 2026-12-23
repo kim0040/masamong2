@@ -178,9 +178,10 @@ var ImplicitKinds []string
 func InstallDir() (string, error)
 func IsFXInputError(res masamong/internal/action.Result) bool
 type Lifecycle string
+func MaintenanceAnswer(dataRoot string, req masamong/internal/action.Request, stopped bool) masamong/internal/action.Result
 func MaintenanceCase(dataRoot string) (string, []string)
 func MaintenancePage(dataRoot string, locale string) string
-func MaintenanceStatus(dataRoot string) map[string]any
+func MaintenanceStatus(dataRoot string, locale string) map[string]any
 func NoteFirstSend(ctx context.Context)
 type ObservedMessage struct
   field Addressed bool
@@ -281,7 +282,6 @@ type Service struct
   field WebBuild bool
   method (*Service) Backfill(ctx context.Context, trigger string, guildID string, channelID string) (BackfillReport, error)
   method (*Service) BackfillAfterConnect(ctx context.Context)
-  method (*Service) BackupOnUpgrade()
   method (*Service) Blocked(userID string) bool
   method (*Service) BlockedIn(guildID string, userID string) bool
   method (*Service) CallsSomeoneElse(guildID string, channelID string, authorID string, text string) bool

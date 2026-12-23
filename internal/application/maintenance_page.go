@@ -43,11 +43,7 @@ func MaintenancePage(dataRoot, locale string) string {
 	if len(commands) == 0 {
 		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(t("maintenance.page.none")))
 	} else {
-		stop := "masamong stop"
-		if filepath.Clean(dataRoot) != filepath.Clean(launcher.DefaultDataRoot()) {
-			stop = fmt.Sprintf("masamong --data-root \"%s\" stop", dataRoot)
-		}
-		fmt.Fprintf(&b, "<p>%s</p>\n<pre>%s</pre>\n", html.EscapeString(t("maintenance.page.step_stop")), html.EscapeString(stop))
+		fmt.Fprintf(&b, "<p>%s</p>\n<pre>%s</pre>\n", html.EscapeString(t("maintenance.page.step_stop")), html.EscapeString(launcher.CommandFor(dataRoot, "stop")))
 		step := "maintenance.page.step_run_one"
 		if len(commands) > 1 {
 			step = "maintenance.page.step_run_many"

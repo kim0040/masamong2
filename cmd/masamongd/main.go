@@ -218,19 +218,20 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 		restart, bind = runMaintenance(dataRoot, restartBind, err, log)
 		return restart, bind, nil
 	}
-	// the logger goes in with Open: the workers Open starts read svc.Log, so it is not swapped afterwards
+	// the logger goes in with Open: the workers Open starts read svc.Log, so it is not swapped afterwards.
+	// The backup of a new version's first start is not made here: on a large database it would keep everything
+	// below waiting for minutes, and a stop request in that time would kill the process halfway. The scheduler
+	// makes it beside the running service.
 	svc, err := application.OpenLogged(dataRoot, nil, web.Embedded(), log)
 	if err != nil {
 		log.Error("open", "err", err)
 		return false, "", err
 	}
 	defer svc.Close()
-	svc.Daemon = true
 	log = svc.Log
 	if !svc.Ready() {
 		log.Warn("instance not initialised; finish setup in the console")
 	}
-	svc.BackupOnUpgrade()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithCancel(ctx)
@@ -268,7 +269,8 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 		}
 	}
 	if web.Embedded() {
-		// written once the console listens, with the address it really got
+		// written once the console listens, with the address it really got; without one when it is turned off, so
+		// that nobody takes this service for one that is still starting
 		srv.OnListen = func(addr string) {
 			_ = launcher.WriteInfo(dataRoot, launcher.DaemonInfo{PID: os.Getpid(), Supervisor: supervisor, Bind: addr,
 				Started: time.Now().UTC().Format(time.RFC3339), Version: application.Version})
@@ -352,7 +354,7 @@ func runMaintenance(root, bind string, problem error, log *slog.Logger) (bool, s
 
 func maintenanceCLI(root, command string, yes bool) {
 	if command == "status" || command == "doctor" {
-		_ = json.NewEncoder(os.Stdout).Encode(application.MaintenanceStatus(root))
+		_ = json.NewEncoder(os.Stdout).Encode(application.MaintenanceStatus(root, "en"))
 		return
 	}
 	lock, err := launcher.AcquireLock(root)

@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -195,5 +196,35 @@ func TestOpenMaintenancePageNeedsNoLink(t *testing.T) {
 	res, err := Open(context.Background(), Options{DataRoot: dir, NoBrowser: true, OnceURL: links.once, Token: openToken})
 	if err != nil || !res.Maintenance || len(links.binds) != 0 || strings.Contains(res.URL, "once=") {
 		t.Fatalf("%+v %v, links %v", res, err, links.binds)
+	}
+}
+
+// A caller that only wants the running service never starts one, and leaves no data folder behind.
+func TestOpenWithNoStartOnlyLooks(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "never-made")
+	var links linkRecorder
+	open := func(dir string) error {
+		_, err := Open(context.Background(), Options{DataRoot: dir, NoStart: true, NoBrowser: true, Daemon: "/nonexistent/masamongd",
+			OnceURL: links.once, Token: openToken})
+		return err
+	}
+	if err := open(missing); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("no data folder: %v", err)
+	}
+	if _, err := os.Lstat(missing); !os.IsNotExist(err) {
+		t.Fatalf("looking for a service created its folder: %v", err)
+	}
+	// a service that holds its folder but has no console yet is running, only not reachable
+	dir := t.TempDir()
+	lock, err := AcquireLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	if err := open(dir); err == nil || errors.Is(err, ErrNotRunning) || strings.Contains(err.Error(), "masamongd") {
+		t.Fatalf("a held folder: %v", err)
+	}
+	if len(links.binds) != 0 {
+		t.Fatalf("a link was built for %v", links.binds)
 	}
 }

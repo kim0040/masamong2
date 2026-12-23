@@ -154,7 +154,7 @@ flowchart TB
   DL --> BK["Backup before the update"]
   BK --> SW["Replace the programs, write the journal"]
   SW --> RS["Restart"]
-  RS --> OK["First start of the new version: settle the journal, upgrade backup"]
+  RS --> OK["First start of the new version: settle the journal"]
   SW -. "died midway" .-> RC["The next start carries on or rolls back"]
 
   classDef entry fill:#dbe7ff,stroke:#2563eb,color:#1c1917
@@ -172,6 +172,7 @@ flowchart TB
 - **Replacement** happens in release builds only. A build installed from source is only told about a newer Release and pointed to the install script.
 - **Archive names and `SHA256SUMS`** are a contract with the in-app update. They are never renamed by hand.
 - **Restore, reset and replacement** share one journal format (`maintenance-operation.json`, and `.masamong-update.json` in the install folder) and one recovery engine. They finish before the database opens; if they cannot, the bot stays down and the recovery guide is shown.
+- **A new version installed another way** (the install script, a package) makes its own backup at its first start, while the service runs. If that fails, Home shows a notice and it is tried again every hour.
 - **An update does not reprocess memory.** A test pins zero summary and embedding calls after a restart.
 - **Update news**: the notes of the running version are shown by `/updates`. Rooms and people can opt in to a news card; it is off by default.
 
@@ -226,7 +227,7 @@ flowchart TB
 - **CI**: quick checks on every push (Linux, macOS, Windows); the full checks weekly and on a release tag (race detector, load, cross-compiling every target, licences). A push that changes only documentation runs no CI. The long load test (`soak`) runs monthly.
 - **The wiki**: its source is `docs/wiki/`, synced to the GitHub wiki when `main` is updated (the `wiki` workflow), after the same check as `make docs`.
 - **Before tagging**: the release checks run race-detector shards that development CI skips, so run `go test -race` on the changed packages first.
-- **A production instance takes only release tags of `main`.** Back up before, and afterwards confirm that the index counts, the recipe and the embedding space are unchanged.
+- **A production instance takes only release tags of `main`.** Back up before, and afterwards confirm that the new version's first-start backup is listed and that the index counts, the recipe and the embedding space are unchanged.
 - Release files are not signed yet. The wiki's [installation](../wiki/Installation.md) page explains the first-launch warning.
 
 The whole procedure is under "Releases" in the wiki's [development guide](../wiki/Development-Guide.md) and in the [release checklist](../wiki/Release-Checklist.md); what to check when shipping a patch is in the [maintainer guide §4](../MAINTAINING.md) (Korean).

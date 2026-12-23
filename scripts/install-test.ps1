@@ -203,6 +203,31 @@ try {
     Check (-not (Test-Path (Join-Path $successDir 'masamong.exe.old'))) 'successful health checks allow old executable backups to be removed'
     Restore-UserPath $beforePath $beforeProcessPath
 
+    # --- the check of the new program stays away from the data folder that is in use ---
+    $seenRoots = New-Object 'System.Collections.Generic.List[string]'
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestSeenRoots.Add([string]$env:MASAMONG_DATA_ROOT)
+      if ($script:installTestCheckFails) { throw 'the program does not start' }
+      return '{"ok":true}'
+    }
+    $script:installTestSeenRoots = $seenRoots
+    $liveRoot = Join-Path $tmp 'live-root'
+    New-Item -ItemType Directory -Path $liveRoot | Out-Null
+    $env:MASAMONG_DATA_ROOT = $liveRoot
+    $script:installTestCheckFails = $false
+    Assert-ProgramRuns 'masamong.exe' $tmp
+    Check ($seenRoots.Count -eq 1 -and $seenRoots[0] -ne $liveRoot -and -not (Test-Path -LiteralPath $seenRoots[0])) 'the new program is checked with a data folder that does not exist'
+    Check ($env:MASAMONG_DATA_ROOT -eq $liveRoot) 'the data folder variable is restored after the check'
+    $script:installTestCheckFails = $true
+    $checkFailed = $false
+    try { Assert-ProgramRuns 'masamong.exe' $tmp } catch { $checkFailed = $true }
+    Check ($checkFailed -and $env:MASAMONG_DATA_ROOT -eq $liveRoot) 'a program that does not start fails the check and the variable is restored'
+    Remove-Item Env:MASAMONG_DATA_ROOT
+    $script:installTestCheckFails = $false
+    Assert-ProgramRuns 'masamong.exe' $tmp
+    Check (-not (Test-Path Env:MASAMONG_DATA_ROOT)) 'a variable that was not set is not left behind'
+
     # --- FA-04: two custom roots are both stopped and restarted with --data-root ---
     $multiDir = Join-Path $tmp 'transaction-two-roots'
     New-Item -ItemType Directory -Path $multiDir | Out-Null
@@ -240,6 +265,37 @@ try {
     Start-HealthyInstances (Join-Path $multiDir 'masamong.exe') @($multiRoots)
     $starts = @($script:installTestCalls | Where-Object { $_ -match '--data-root .* start$' })
     Check ($starts.Count -eq 2 -and ($starts -join ' ') -match [regex]::Escape($rootOne) -and ($starts -join ' ') -match [regex]::Escape($rootTwo)) "each custom root is started and health-checked with --data-root (calls: $($starts -join ' | '))"
+
+    # --- a service that is still starting is waited for, not ended in the middle of its work ---
+    $slowDir = Join-Path $tmp 'transaction-slow-start'
+    New-Item -ItemType Directory -Path $slowDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $slowDir 'masamong.exe') -Value 'cli'
+    $script:installTestProcesses = @(
+      [pscustomobject]@{ ExecutablePath = Join-Path $slowDir 'masamongd.exe'; CommandLine = "masamongd.exe --data-root `"$rootOne`"" })
+    $script:installTestStartingAnswers = 2
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestCalls.Add(($Arguments -join ' '))
+      if ($Arguments -contains 'status') {
+        if ($script:installTestStartingAnswers -gt 0) {
+          $script:installTestStartingAnswers--
+          return '{"output":{"running":false,"starting":true}}'
+        }
+        return '{"output":{"running":true,"starting":false}}'
+      }
+      if ($Arguments -contains 'stop') { $script:installTestProcesses = @() }
+      return '{"ok":true}'
+    }
+    $slowRoots = New-Object 'System.Collections.Generic.List[string]'
+    $script:installTestCalls = New-Object 'System.Collections.Generic.List[string]'
+    Stop-InstalledPrograms $slowDir $slowRoots
+    $slowStops = @($script:installTestCalls | Where-Object { $_ -match '--data-root .* stop$' })
+    Check ($slowRoots.Count -eq 1 -and $slowRoots.Contains($rootOne) -and $slowStops.Count -eq 1) "a service that is starting is stopped once it is up (calls: $($script:installTestCalls -join ' | '))"
+    $script:installTestStartingAnswers = 1000
+    $slowMessage = ''
+    try { $null = Get-SettledStatus (Join-Path $slowDir 'masamong.exe') $rootOne 1 } catch { $slowMessage = $_.Exception.Message }
+    Check ($slowMessage -match 'still starting') 'a service that never comes up ends the wait with a reason'
+    Remove-Variable installTestStartingAnswers -Scope Script -ErrorAction SilentlyContinue
 
     $partialDir = Join-Path $tmp 'transaction-partial-stop'
     New-Item -ItemType Directory -Path $partialDir | Out-Null

@@ -13,6 +13,8 @@ The console's **Home** notifications and **Conversations (`/turns`)** page show 
 
 If the daemon is in maintenance recovery, `masamong status` still reports the process as running (`ready:false` in JSON) and now also includes `maintenance:true` plus a one-line `message`. `masamong runtime status` returns the same maintenance field and message. `masamong doctor` reports maintenance explicitly. `masamong open` opens the recovery page.
 
+After an update or a restore the service can take several minutes to start. If `masamong status` says that it is starting (`starting:true` in JSON), wait: do not end the process by force or start another one. `masamong start` and `masamong open` wait until the console answers. If the start fails, `logs/daemon.log` holds the reason.
+
 ## The bot does not answer
 
 Go through this list in order:

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -27,6 +28,14 @@ func DefaultDataRoot() string {
 		return v
 	}
 	return OSDataRoot()
+}
+
+// CommandFor spells a masamong command that reaches the same data folder when it is typed in this shell.
+func CommandFor(dataRoot, command string) string {
+	if filepath.Clean(dataRoot) == filepath.Clean(DefaultDataRoot()) {
+		return "masamong " + command
+	}
+	return fmt.Sprintf(`masamong --data-root "%s" %s`, dataRoot, command)
 }
 
 // OSDataRoot is the platform's default data folder, ignoring MASAMONG_DATA_ROOT.
@@ -51,7 +60,7 @@ type DaemonInfo struct {
 	PID int `json:"pid"`
 	// Supervisor is the masamongd --supervise process that restarts this one after a crash (0 = none).
 	Supervisor int    `json:"supervisor,omitempty"`
-	Bind       string `json:"bind"`
+	Bind       string `json:"bind"` // empty for a daemon that runs with its console turned off
 	Started    string `json:"started"`
 	Version    string `json:"version"`
 }
@@ -70,7 +79,7 @@ func WriteInfo(dataRoot string, info DaemonInfo) error {
 // RemoveInfo is called on clean shutdown.
 func RemoveInfo(dataRoot string) { _ = os.Remove(infoPath(dataRoot)) }
 
-// ReadInfo returns the recorded daemon, if any.
+// ReadInfo returns the recorded daemon, if any has a console.
 func ReadInfo(dataRoot string) (DaemonInfo, bool) {
 	raw, err := os.ReadFile(infoPath(dataRoot))
 	if err != nil {
@@ -121,9 +130,14 @@ type Options struct {
 	DataRoot  string
 	Daemon    string // masamongd path; empty = next to this executable, then $PATH
 	NoBrowser bool
-	Wait      time.Duration
-	Log       io.Writer                         // progress lines for a terminal; nil = silent
-	OnceURL   func(bind string) (string, error) // builds the one-time sign-in link
+	// NoStart only looks for a running service: without one, Open returns ErrNotRunning and touches nothing.
+	NoStart bool
+	Wait    time.Duration // for the service Open starts, until it holds the data folder and answers; 0 = 25 s
+	// MaxWait is for a service that holds the data folder and is still starting (0 = startPatience).
+	MaxWait time.Duration
+	Waiting func()                            // called once when Open waits for such a service; nil = silent
+	Log     io.Writer                         // progress lines for a terminal; nil = silent
+	OnceURL func(bind string) (string, error) // builds the one-time sign-in link
 	// Token reads the console token. It is how Open proves that the recorded address is this data folder's
 	// console before OnceURL builds a link for it; required whenever OnceURL is set.
 	Token func() (string, error)
@@ -148,14 +162,67 @@ func (o Options) say(format string, args ...any) {
 	}
 }
 
+// ErrNotRunning is Open's answer with NoStart when no service holds the data folder.
+var ErrNotRunning = errors.New("masamong is not running")
+
+// ErrStarting is a data folder in use whose console does not answer. A daemon removes the address record of the
+// one before it when it takes the folder and writes its own once its console listens, so this is a service that
+// is still starting (an unfinished restore, a migration or a slow disk can take minutes), or one that is ending:
+// its record goes first. A masamong command that runs without a service holds the folder for a moment too.
+var ErrStarting = errors.New("the service holds its data folder, but its console does not answer; it may still be starting or ending, so wait a moment and try again")
+
+// ErrNoConsole is a service that runs with its console turned off. Commands reach a service only through its console,
+// so nobody can ask this one anything, now or later: it is ended the way it was started.
+var ErrNoConsole = errors.New("the service runs with its console turned off, so commands cannot reach it; stop or restart it where it was started: with its service manager, or with Ctrl+C in its terminal")
+
+// NoAnswer is why no console answers for the service that holds dataRoot: ErrNoConsole when its record has no address,
+// otherwise ErrStarting.
+func NoAnswer(dataRoot string) error {
+	var info DaemonInfo
+	raw, err := os.ReadFile(infoPath(dataRoot))
+	if err == nil && json.Unmarshal(raw, &info) == nil && info.Bind == "" {
+		return ErrNoConsole
+	}
+	return ErrStarting
+}
+
+// startPatience is how long Open waits for a service that is still starting. It only ends the wait for one that
+// never gets a console.
+const startPatience = 10 * time.Minute
+
+// handover is how long a folder that was in use must stay free before Open starts a service in it. A restart
+// leaves it free for an instant: a second daemon started then would push the restarted one aside, and with it
+// what runs it (systemd, a container).
+const handover = 2 * time.Second
+
+// MayBeStarting reports whether waiting can help when the console of dataRoot's service does not answer or is not on
+// record (see ErrStarting). It cannot when nobody holds the folder, when the service runs without a console, and in
+// a folder this account cannot look into, which says nothing about its service.
+func MayBeStarting(dataRoot string) bool {
+	_, recorded := ReadInfo(dataRoot)
+	return (recorded || unrecorded(dataRoot)) && lockHeld(dataRoot, "daemon.lock")
+}
+
+// unrecorded reports that no daemon has left a record, not even one without an address.
+func unrecorded(dataRoot string) bool {
+	_, err := os.Stat(infoPath(dataRoot))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // Open implements the icon click.
 func Open(ctx context.Context, o Options) (Result, error) {
 	res := Result{DataRoot: o.DataRoot}
+	if o.NoStart && !lockHeld(o.DataRoot, "daemon.lock") {
+		return res, ErrNotRunning
+	}
 	if err := fsutil.PrivateDir(o.DataRoot); err != nil {
 		return res, fmt.Errorf("data folder %s: %w", o.DataRoot, err)
 	}
 	if o.Wait == 0 {
 		o.Wait = 25 * time.Second
+	}
+	if o.MaxWait == 0 {
+		o.MaxWait = startPatience
 	}
 	// A sign-in link is built only for a console that proved it belongs to this installation (see
 	// verifyEndpoint); the maintenance page has no link, so it needs no proof and no token.
@@ -202,76 +269,13 @@ func Open(ctx context.Context, o Options) (Result, error) {
 			}
 		}
 	}
+	if bind == "" && o.NoStart {
+		return res, NoAnswer(o.DataRoot)
+	}
 	if bind == "" {
-		daemon, err := findDaemon(o.Daemon)
-		if err != nil {
+		var err error
+		if bind, err = o.await(ctx, &res, proofToken); err != nil {
 			return res, err
-		}
-		logDir := filepath.Join(o.DataRoot, "logs")
-		if err := fsutil.PrivateDir(logDir); err != nil {
-			return res, fmt.Errorf("log folder %s: %w", logDir, err)
-		}
-		// masamongd writes its own rotating logs/daemon.log; its stdout/stderr (a crash trace, if any)
-		// go to daemon.out, started afresh once it passes 5 MiB so it stays bounded too
-		res.LogFile = filepath.Join(logDir, "daemon.log")
-		outPath := filepath.Join(logDir, "daemon.out")
-		flags := os.O_CREATE | os.O_APPEND | os.O_WRONLY
-		if st, err := os.Stat(outPath); err == nil && st.Size() > 5<<20 {
-			flags = os.O_CREATE | os.O_TRUNC | os.O_WRONLY
-		}
-		lf, err := os.OpenFile(outPath, flags, 0o600)
-		if err != nil {
-			return res, err
-		}
-		if err := fsutil.PrivateFile(outPath); err != nil {
-			_ = lf.Close()
-			return res, fmt.Errorf("protect daemon output log %s: %w", outPath, err)
-		}
-		// --supervise: a crash is answered by starting the daemon again (see cmd/masamongd/supervise.go)
-		cmd := exec.Command(daemon, "--supervise", "--data-root", o.DataRoot, "--web")
-		cmd.Stdout, cmd.Stderr = lf, lf
-		detach(cmd)
-		o.say("starting masamong in the background…")
-		if err := cmd.Start(); err != nil {
-			_ = lf.Close()
-			return res, fmt.Errorf("start %s: %w", daemon, err)
-		}
-		_ = lf.Close()
-		_ = cmd.Process.Release()
-		res.Started = true
-		// The record may still be the stale one until the daemon replaces it: a console that answers but
-		// does not prove itself is not used, and the record is read again until Wait passes.
-		var unproven error
-		deadline := time.Now().Add(o.Wait)
-		for time.Now().Before(deadline) {
-			if info, ok := ReadInfo(o.DataRoot); ok {
-				if h, err := Health(ctx, info.Bind); err == nil {
-					maintenance := InMaintenance(h)
-					if o.OnceURL == nil || maintenance {
-						bind, res.Maintenance = info.Bind, maintenance
-						break
-					}
-					tok, err := proofToken()
-					if err != nil {
-						return res, err
-					}
-					if unproven = verifyEndpoint(ctx, info.Bind, tok); unproven == nil {
-						bind = info.Bind
-						break
-					}
-				}
-			}
-			select {
-			case <-ctx.Done():
-				return res, ctx.Err()
-			case <-time.After(250 * time.Millisecond):
-			}
-		}
-		if bind == "" {
-			if unproven != nil {
-				return res, fmt.Errorf("masamong did not become ready in %s; see %s: %w", o.Wait, res.LogFile, unproven)
-			}
-			return res, fmt.Errorf("masamong did not become ready in %s; see %s", o.Wait, res.LogFile)
 		}
 	}
 	res.Bind = hostPort(bind)
@@ -292,6 +296,112 @@ func Open(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// await returns the console's address once it answers. It starts the service if nobody holds the data folder.
+// While somebody does, a second daemon could only fail, so none is started before the folder is free.
+func (o Options) await(ctx context.Context, res *Result, proofToken func() (string, error)) (string, error) {
+	began := time.Now()
+	deadline := began.Add(o.Wait)    // for a console that is on record, and for the service started here
+	tell := began                    // from when on it is worth a word that this takes long
+	lastHeld := began.Add(-handover) // nobody had the folder: a service is started at once
+	for {
+		held := lockHeld(o.DataRoot, "daemon.lock")
+		if held {
+			lastHeld = time.Now()
+		} else if !res.Started && time.Since(lastHeld) >= handover {
+			if err := o.start(res); err != nil {
+				return "", err
+			}
+			deadline = time.Now().Add(o.Wait)
+			tell = deadline
+		}
+		// The record may still be the stale one until the daemon replaces it: a console that answers but
+		// does not prove itself is not used, and the record is read again.
+		var unproven error
+		if info, ok := ReadInfo(o.DataRoot); ok {
+			if h, err := Health(ctx, info.Bind); err == nil {
+				if res.Maintenance = InMaintenance(h); o.OnceURL == nil || res.Maintenance {
+					return info.Bind, nil
+				}
+				tok, err := proofToken()
+				if err != nil {
+					return "", err
+				}
+				if unproven = verifyEndpoint(ctx, info.Bind, tok); unproven == nil {
+					return info.Bind, nil
+				}
+			}
+		}
+		now := time.Now()
+		switch {
+		case held && unrecorded(o.DataRoot) && now.Sub(began) < o.MaxWait: // still starting: it takes the time it takes
+			if o.Waiting != nil && !now.Before(tell) {
+				o.Waiting()
+				o.Waiting = nil
+			}
+			deadline = now.Add(o.Wait) // the console gets this long to answer once it is on record
+		case !held && !res.Started: // it just got free: a service is started in a moment
+		case !now.Before(deadline):
+			why := unproven
+			if why == nil && held {
+				why = NoAnswer(o.DataRoot)
+			}
+			if !res.Started { // the one that holds the folder was started by somebody else
+				return "", why
+			}
+			if why != nil {
+				return "", fmt.Errorf("masamong did not become ready in %s; see %s: %w", o.Wait, res.LogFile, why)
+			}
+			return "", fmt.Errorf("masamong did not become ready in %s; see %s", o.Wait, res.LogFile)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// start runs the daemon in the background, under its supervisor.
+func (o Options) start(res *Result) error {
+	daemon, err := findDaemon(o.Daemon)
+	if err != nil {
+		return err
+	}
+	logDir := filepath.Join(o.DataRoot, "logs")
+	if err := fsutil.PrivateDir(logDir); err != nil {
+		return fmt.Errorf("log folder %s: %w", logDir, err)
+	}
+	// masamongd writes its own rotating logs/daemon.log; its stdout/stderr (a crash trace, if any)
+	// go to daemon.out, started afresh once it passes 5 MiB so it stays bounded too
+	res.LogFile = filepath.Join(logDir, "daemon.log")
+	outPath := filepath.Join(logDir, "daemon.out")
+	flags := os.O_CREATE | os.O_APPEND | os.O_WRONLY
+	if st, err := os.Stat(outPath); err == nil && st.Size() > 5<<20 {
+		flags = os.O_CREATE | os.O_TRUNC | os.O_WRONLY
+	}
+	lf, err := os.OpenFile(outPath, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := fsutil.PrivateFile(outPath); err != nil {
+		_ = lf.Close()
+		return fmt.Errorf("protect daemon output log %s: %w", outPath, err)
+	}
+	// --supervise: a crash is answered by starting the daemon again (see cmd/masamongd/supervise.go)
+	cmd := exec.Command(daemon, "--supervise", "--data-root", o.DataRoot, "--web")
+	cmd.Stdout, cmd.Stderr = lf, lf
+	detach(cmd)
+	o.say("starting masamong in the background…")
+	if err := cmd.Start(); err != nil {
+		_ = lf.Close()
+		return fmt.Errorf("start %s: %w", daemon, err)
+	}
+	_ = lf.Close()
+	_ = cmd.Process.Release()
+	res.Started = true
+	return nil
 }
 
 func findDaemon(explicit string) (string, error) {
@@ -369,6 +479,9 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 	var errOut strings.Builder
 	cmd := exec.CommandContext(ctx, "ssh", o.Host, strings.Join(remote, " "))
 	cmd.Stderr = &errOut
+	if o.Log != nil {
+		cmd.Stderr = o.Log // at once: the remote command says there why it waits, and that can take minutes
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		if msg := strings.TrimSpace(errOut.String()); msg != "" {

@@ -49,10 +49,10 @@ Start ([`cmd/masamongd/main.go`](../../cmd/masamongd/main.go) `main`, `run`):
 1. Pick the host performance tier and the automatic memory limit (`internal/hostprofile`, `internal/memlimit`). This comes before the database opens, because the read pool and the page cache are sized from it.
 2. Take the data folder lock.
 3. Finish what a program update left behind and any interrupted restore or reset (`application.CleanUpdateLeftovers`, `application.RecoverMaintenance`). If that fails, enter maintenance mode.
-4. Open the service with `application.OpenLogged`. On the first start of a new version, make a backup (`BackupOnUpgrade`).
-5. Resume stopped jobs (`ResumeJobs`) and start the memory worker and the scheduler (`RunMemoryWorker`, `RunScheduler`).
+4. Open the service with `application.OpenLogged`. On the first start of a new version, whatever removes or rewrites the previous version's rows, and memory preparation, are set to wait until the backup has copied the database.
+5. Resume stopped jobs (`ResumeJobs`) and start the memory worker and the scheduler (`RunMemoryWorker`, `RunScheduler`). The scheduler makes the new version's backup beside the running service ([`upgrade_backup.go`](../../internal/application/upgrade_backup.go)).
 6. If Discord is enabled, start the Gateway. Without a token the console and the CLI still work.
-7. Once the console server listens, write `daemon.json`.
+7. Once the console server listens, write `daemon.json` (without an address when the console is turned off). Until then the folder is locked but has no record: that is how `masamong status`, `stop`, `start` and `open` know a service that is still starting.
 
 Stop: no new requests are taken, and replies in progress get 12 more seconds to finish. Then jobs and indexing stop and the database closes. Tests pin the closing order (`TestCloseOrder…`). A restart the operator asked for is brought back on the same address by the supervisor.
 

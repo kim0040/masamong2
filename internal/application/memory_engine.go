@@ -472,6 +472,9 @@ func (s *Service) RunMemoryWorker(ctx context.Context) {
 	if s.Store == nil {
 		return
 	}
+	if !s.afterUpgradeCopy(ctx) { // the load reads the whole database, as the copy does; the passes write to it
+		return
+	}
 	eng, err := s.MemoryEngine()
 	if err != nil {
 		s.Log.Warn("memory: engine unavailable", "err", err)

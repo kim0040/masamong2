@@ -571,7 +571,7 @@ func (classedError) ErrClass() errclass.Class { return errclass.Permission }
 func TestAFailedCatchUpIsTriedAgainAndLoggedOnce(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	s, err := openService(t.TempDir(), nil, false, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	s, err := openService(t.TempDir(), nil, false, false, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		func(h *serviceHooks) {
 			h.catchUpRetries = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
 		})

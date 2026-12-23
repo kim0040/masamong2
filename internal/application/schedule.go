@@ -13,9 +13,9 @@ import (
 )
 
 // The scheduler runs time-based work inside the daemon: the automatic backup with its retention, the
-// daily pruning of old operational records (usage_gc, retention.go) and a heartbeat for the uptime
-// history. Every run leaves its state in admin_state so the console shows the next run, the last
-// result and its error, and can run a task now.
+// backup a new version owes (upgrade_backup.go), the daily pruning of old operational records (usage_gc,
+// retention.go) and a heartbeat for the uptime history. Every run leaves its state in admin_state so the
+// console shows the next run, the last result and its error, and can run a task now.
 
 type scheduleState struct {
 	LastRun    string         `json:"last_run,omitempty"`
@@ -52,7 +52,11 @@ func (s *Service) RunScheduler(ctx context.Context) {
 	}
 	s.noteRestoreResult()
 	s.ownedGo("maintenance leftovers", func(context.Context) { s.cleanDataLeftovers() })
-	s.kickRedaction() // jobs a crash left, and turns written before the evidence index
+	s.ownedGo("evidence redaction", func(ctx context.Context) {
+		if s.afterUpgradeCopy(ctx) {
+			s.kickRedaction() // jobs a crash left, and turns written before the evidence index
+		}
+	})
 	s.noteUptime("start", "")
 	s.recoverReminders()
 	m := &minuteState{started: s.Clock.Now()}
@@ -152,6 +156,7 @@ func (s *Service) startDisasterTick(parent context.Context) bool {
 func (s *Service) schedulerTickContext(ctx context.Context) {
 	now := s.Clock.Now()
 	_ = s.recordUptimeHeartbeat(now)
+	s.startUpgradeBackup(ctx, now)
 	pol := s.Doc().Backup
 	if pol.Schedule == "off" || pol.Schedule == "" {
 		return
@@ -180,10 +185,10 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 	started := s.Clock.Now()
 	st := scheduleState{LastRun: started.UTC().Format(time.RFC3339)}
 	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
-	name := ""
+	name, manifest := "", map[string]any(nil)
 	if err == nil {
 		defer unlock()
-		name, _, err = s.createBackupLockedContext(ctx, backupAuto)
+		name, manifest, err = s.createBackupLockedContext(ctx, backupAuto)
 	}
 	st.DurationMS = s.Clock.Now().Sub(started).Milliseconds()
 	if err != nil {
@@ -194,7 +199,7 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 		s.Log.Warn("scheduled backup failed", "err", err)
 	} else {
 		st.OK = true
-		st.Detail = map[string]any{"name": name}
+		st.Detail = map[string]any{"name": name, "copy_ms": manifest["copy_ms"], "check_ms": manifest["check_ms"]}
 		if ctx.Err() == nil {
 			if removed := s.pruneKindLocked(backupAuto, s.Doc().Backup.Keep); len(removed) > 0 {
 				st.Detail["pruned"] = removed

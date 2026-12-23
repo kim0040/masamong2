@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { tp } from '../lib/platform'
@@ -24,12 +25,15 @@
   import Confirm from '../components/Confirm.svelte'
   import Dialog from '../components/Dialog.svelte'
   import EmptyState from '../components/EmptyState.svelte'
+  import LoadState from '../components/LoadState.svelte'
+  import Skeleton from '../components/Skeleton.svelte'
   import * as I from '../lib/icons'
 
   startOverview()
   const cfg = useConfig()
   const storage = resource<any>('storage.status', () => ({}), { live: ['config'] })
-  const backups = resource<any>('backup.list', () => ({}), { live: ['audit'] })
+  // making or checking a backup can take many minutes: the poll keeps "started … ago" right between events
+  const backups = resource<any>('backup.list', () => ({}), { live: ['audit'], poll: 15_000 })
   const autostart = resource<any>('runtime.autostart', () => ({}))
   const updates = resource<any>('updates.status', () => ({}), { live: ['config'] })
   // what changed in the running version, for operators and for chat members (updates.notes); "earlier" steps back one version
@@ -112,10 +116,30 @@
     r.ok ? toast('ok', t('maint.backup_done'), r.output.name) : toast('error', t('maint.backup_failed'), r.error?.message)
     void backups.refresh()
   }
+  // The service checks, not this request: reading the whole copy can take many minutes, and leaving the page
+  // must not end it. The list shows how it went; a toast says so to whoever asked and is still here.
+  const asked = new Map<string, string>() // backup name → when the check asked for here started
   async function verify(name: string) {
-    const r = await call('backup.verify', { name })
-    r.ok ? toast('ok', t('maint.verify_ok', { name })) : toast('error', t('maint.verify_fail', { name }), r.error?.message)
+    const r = await call('backup.verify', { name, wait: false })
+    if (r.ok) asked.set(name, r.output.started_at)
+    else toast('error', r.error?.code === 'BACKUP_VERIFY_FAILED' ? t('maint.verify_fail', { name }) : t('common.failed'), r.error?.message)
+    void backups.refresh()
   }
+  $effect(() => {
+    const list = backups.data?.backups ?? []
+    untrack(() => {
+      for (const { name, check } of list) {
+        const from = asked.get(name)
+        if (!from || !check || check.state === 'checking' || check.at < from) continue
+        asked.delete(name)
+        check.state === 'ok' ? toast('ok', t('maint.verify_ok', { name })) : toast('error', t('maint.verify_fail', { name }))
+      }
+    })
+  })
+  const checkTone = { checking: 'busy', ok: 'ok', failed: 'danger' } as const
+  const making = $derived(backups.data?.running)
+  const checking = $derived((backups.data?.backups ?? []).some((b: any) => b.check?.state === 'checking'))
+  const upgradeFailed = $derived(backups.data?.upgrade_state && !backups.data.upgrade_state.ok ? backups.data.upgrade_state : null)
 
   // schedule (config backup.*)
   const pol = $derived(cfg.doc?.backup ?? { schedule: 'weekly', hour: 4, weekday: 0, keep: 4 })
@@ -176,6 +200,7 @@
     restoreTyped = ''
     restoreOpen = true
     const r = await call('backup.restoreDryRun', { name: b.name })
+    if (restoreFor?.name !== b.name) return // another backup was opened while this one was checked
     if (r.ok) preview = r.output
     else previewErr = r.error?.message ?? ''
   }
@@ -432,17 +457,25 @@
 
 <Card padded={false} title={t('maint.backups')} description={t('maint.backups_desc')} class="bk" data-tour="maint-backups">
   {#snippet actions()}<Button variant="primary" icon={I.Save} loading={backingUp} disabled={!can('backup.create')} onclick={backup}>{t('maint.backup_now')}</Button>{/snippet}
-  {#if (backups.data?.backups ?? []).length === 0}
-    <EmptyState compact pose="box" title={t('maint.no_backups')} description={t('maint.no_backups_body')} />
+  {#if upgradeFailed}
+    <div class="in"><div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="break">{t('attention.upgrade_backup_failed', { version: upgradeFailed.detail?.version, error: upgradeFailed.error })}</span></div></div>
+  {/if}
+  {#if making}
+    <div class="in row"><span role="status"><Status tone="busy" label={t(`maint.run.${making.phase}`)} /></span><span class="small">{t('maint.run.line', { kind: t(`maint.kind.${making.kind}`), when: relative(making.started_at) })}</span></div>
+  {/if}
+  {#if !backups.data}
+    <div class="in"><LoadState res={backups}><Skeleton lines={3} /></LoadState></div>
+  {:else if backups.data.backups.length === 0}
+    {#if !making}<EmptyState compact pose="box" title={t('maint.no_backups')} description={t('maint.no_backups_body')} />{/if}
   {:else}
     <div use:scrollable class="table-scroll"><table class="table">
       <thead><tr><th>{t('maint.b.name')}</th><th>{t('maint.b.kind')}</th><th>{t('maint.b.created')}</th><th>{t('maint.b.backend')}</th><th class="r">{t('maint.size')}</th><th><span class="sr-only">{t('common.actions')}</span></th></tr></thead>
       <tbody>
         {#each backups.data.backups as b (b.name)}
-          <tr><td class="mono small">{b.name}</td><td><Status tone={kindTone(b.kind)} label={t(`maint.kind.${b.kind}`)} size="sm" /></td>
+          <tr><td><span class="mono small">{b.name}</span>{#if b.check}<div class="check"><Status tone={checkTone[b.check.state as keyof typeof checkTone]} label={t(`maint.check.${b.check.state}`, { when: relative(b.check.at) })} size="sm" /></div>{/if}</td><td><Status tone={kindTone(b.kind)} label={t(`maint.kind.${b.kind}`)} size="sm" /></td>
             <td class="muted" title={datetime(b.created_at, true)}>{relative(b.created_at)}</td><td>{b.backend}</td><td class="r num">{bytes(b.size_bytes)}</td>
             <td class="r nowrap">
-              <Button size="sm" variant="ghost" icon={I.ShieldCheck} onclick={() => verify(b.name)}>{t('maint.verify')}</Button>
+              <Button size="sm" variant="ghost" icon={I.ShieldCheck} loading={b.check?.state === 'checking'} onclick={() => verify(b.name)}>{t('maint.verify')}</Button>
               <Button size="sm" variant="ghost" icon={I.History} disabled={!can('backup.restore') || practice.on} onclick={() => openRestore(b)}>{t('maint.restore')}</Button>
               <Button size="sm" variant="danger-ghost" icon={I.Trash2} aria-label={t('maint.delete_named', { name: b.name })} disabled={!can('backup.delete')} onclick={() => { delFor = b.name; delOpen = true }}></Button>
             </td></tr>
@@ -450,6 +483,7 @@
       </tbody>
     </table></div>
   {/if}
+  {#if checking}<p class="small muted in">{t('maint.check.note')}</p>{/if}
   <p class="xs muted foot">{t('maint.backup_note2')}</p>
 </Card>
 
@@ -484,7 +518,7 @@
     {#if previewErr}
       <div class="callout danger"><span class="ic"><I.CircleAlert size={16} /></span><span class="break">{previewErr}</span></div>
     {:else if !preview}
-      <p class="small muted">{t('common.loading')}</p>
+      <p class="small muted" role="status">{t('maint.restore_checking')}</p>
     {:else}
       <div class="callout ok"><span class="ic"><I.ShieldCheck size={16} /></span><span>{t('maint.restore_verified')}</span></div>
       <KeyValue items={[
@@ -561,8 +595,12 @@
     gap: 4px;
     color: var(--text-muted);
   }
-  .foot {
+  .foot,
+  .in {
     padding: var(--s-3) var(--pad-card);
+  }
+  .check {
+    margin-top: 4px;
   }
   .err {
     color: var(--danger);
