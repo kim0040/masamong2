@@ -2929,6 +2929,8 @@
   "setup.room.invite_first": "Aquí aparecen las salas de los servidores en los que está el bot. Primero invítalo a un servidor.",
   "setup.room.look_again": "Volver a mirar",
   "setup.room.to_discord": "Ir al paso de Discord",
+  "setup.room.pick_first": "Elige una sala",
+  "setup.room.by_id": "Escribir los ID a mano",
   "setup.skip_all": "Hacer el resto más tarde",
   "setup.step_of": "Paso {n} de {total}",
   "setup.test.body": "La respuesta se queda en esta consola; nada se envía a Discord.",

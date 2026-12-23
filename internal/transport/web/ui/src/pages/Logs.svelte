@@ -215,7 +215,7 @@
           <tbody>
             {#each Object.entries(doctor.data.features ?? {}).filter(([k]) => k !== 'waiting_changes') as [k, v]}
               {@const f = v as any}
-              <tr><td><strong>{t(`feature.${k}`)}</strong> <span class="xs subtle mono">{k}</span></td><td><Status tone={f.status === 'ready' ? 'ok' : f.status === 'disabled' || f.status === 'off' ? 'neutral' : f.status === 'error' ? 'danger' : 'warn'} label={t(`state.${f.status}`)} size="sm" /></td><td class="small muted break">{f.reason_text ?? f.reason ?? ''}</td></tr>
+              <tr><td><strong>{t(`feature.${k}`)}</strong> <span class="xs subtle mono">{k}</span></td><td class="state"><Status tone={f.status === 'ready' ? 'ok' : f.status === 'disabled' || f.status === 'off' ? 'neutral' : f.status === 'error' ? 'danger' : 'warn'} label={t(`state.${f.status}`)} size="sm" /></td><td class="small muted break">{f.reason_text ?? f.reason ?? ''}</td></tr>
             {/each}
           </tbody>
         </table></div>
@@ -257,6 +257,9 @@
 <style>
   .panel {
     margin-top: var(--s-4);
+  }
+  .state {
+    white-space: nowrap;
   }
   .problems {
     display: flex;

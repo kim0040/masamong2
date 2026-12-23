@@ -52,6 +52,7 @@
   let guildId = $state('')
   let channelId = $state('')
   let idErr = $state('')
+  let pickErr = $state('')
   let respond = $state('mention')
   let testMsg = $state('')
   let busy = $state(false)
@@ -85,6 +86,12 @@
   let answer = $state<{ text: string; cost: number; ms: number } | null>(null)
   let invite = $state('')
   let liveChannels = $state<{ id: string; name: string; guild_id: string }[]>([])
+  let serverNames = $state<Record<string, string>>({})
+  // under their server when there are several: "#general" alone could be any of them
+  const roomChoices = $derived.by(() => {
+    const several = new Set(liveChannels.map((c) => c.guild_id)).size > 1
+    return liveChannels.map((c) => ({ value: c.id, label: `#${c.name}`, group: several ? serverNames[c.guild_id] || c.guild_id : undefined }))
+  })
   // The bot connects when the service starts, so a token saved here is used after a restart. It is asked for on the
   // Discord step: the next one lists the rooms Discord names.
   let gateway = $state({ started: false, live: false })
@@ -120,6 +127,7 @@
     gateway = { started: !!ch.output?.gateway, live: !!ch.output?.live }
     if (discordEnabled && tokenSaved && !bot) void checkBot()
     liveChannels = (ch.output?.channels ?? []).filter((c: any) => c.type === 'text' || !c.type)
+    serverNames = Object.fromEntries((ch.output?.guilds ?? []).map((g: any) => [g.id, g.name]))
     if (!guildId) {
       const g = Object.keys(cfg.doc?.guilds ?? {})[0]
       if (g) {
@@ -305,6 +313,7 @@
     if (checked.message !== undefined) botErr = checked.message
   }
   async function saveRoom() {
+    if (liveChannels.length && !channelId.trim()) return (pickErr = t('setup.room.pick_first'))
     if (!/^\d{5,25}$/.test(guildId.trim()) || !/^\d{5,25}$/.test(channelId.trim())) return (idErr = t('setup.room.ids_invalid'))
     busy = true
     try {
@@ -341,6 +350,17 @@
   }
   useTitle(() => t(`setup.${cur}.title`))
 </script>
+
+{#snippet roomIds()}
+  <div class="form-grid">
+    <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={idErr || undefined}>
+      {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={() => (idErr = '')} aria-describedby={describedby} />{/snippet}
+    </Field>
+    <Field id="cid" label={t('setup.room.channel')}>
+      {#snippet children({ id })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={!!idErr} oninput={() => (idErr = pickErr = '')} />{/snippet}
+    </Field>
+  </div>
+{/snippet}
 
 <div class="setup">
   <aside class="rail">
@@ -438,9 +458,13 @@
             </div>
           {:else if cur === 'room'}
             {#if liveChannels.length}
-              <Field id="pick" label={t('setup.room.pick')}>
-                {#snippet children({ id })}<Select {id} value={channelId} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id } }} options={[{ value: '', label: '—' }, ...liveChannels.map((c) => ({ value: c.id, label: '#' + c.name }))]} />{/snippet}
+              <Field id="pick" label={t('setup.room.pick')} error={pickErr || undefined}>
+                {#snippet children({ id, describedby, invalid })}<Select {id} value={channelId} {invalid} aria-describedby={describedby} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; pickErr = idErr = '' } }} options={[{ value: '', label: t('setup.room.pick_first') }, ...roomChoices]} />{/snippet}
               </Field>
+              <details class="by-id" open={!!idErr || (!!channelId && !liveChannels.some((c) => c.id === channelId))}>
+                <summary class="small">{t('setup.room.by_id')}</summary>
+                {@render roomIds()}
+              </details>
             {:else if needsRestart}
               <div class="callout warn"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restart_needed')}</span><Button size="sm" variant="secondary" onclick={() => go(steps.indexOf('discord'))}>{t('setup.room.to_discord')}</Button></div>
             {:else if gateway.live}
@@ -449,14 +473,7 @@
                 {:else}<Button size="sm" onclick={makeInvite}>{t('room.invite_make')}</Button>{/if}
                 <Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => void refresh()}>{t('setup.room.look_again')}</Button></div>
             {/if}
-            <div class="form-grid">
-              <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={idErr || undefined}>
-                {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={() => (idErr = '')} aria-describedby={describedby} />{/snippet}
-              </Field>
-              <Field id="cid" label={t('setup.room.channel')}>
-                {#snippet children({ id })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={!!idErr} oninput={() => (idErr = '')} />{/snippet}
-              </Field>
-            </div>
+            {#if !liveChannels.length}{@render roomIds()}{/if}
             <Field id="resp" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${respond}`)}>
               {#snippet children({ id })}<Select {id} bind:value={respond} options={['always', 'mention', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
             </Field>
@@ -683,6 +700,14 @@
   .bubble img {
     border-radius: 999px;
     flex: none;
+  }
+  .by-id summary {
+    width: fit-content;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .by-id[open] summary {
+    margin-bottom: var(--s-3);
   }
   .err {
     color: var(--danger);

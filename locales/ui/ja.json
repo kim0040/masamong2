@@ -2929,6 +2929,8 @@
   "setup.room.invite_first": "ボットが参加しているサーバーのルームがここに表示されます。先にボットをサーバーに招待してください。",
   "setup.room.look_again": "もう一度確認",
   "setup.room.to_discord": "Discord の手順へ",
+  "setup.room.pick_first": "ルームを選んでください",
+  "setup.room.by_id": "IDを直接入力",
   "setup.skip_all": "残りは後で行う",
   "setup.step_of": "ステップ {n}/{total}",
   "setup.test.body": "応答はこの管理コンソール内に留まり、Discord には何も送信されません。",

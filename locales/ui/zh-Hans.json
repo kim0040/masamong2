@@ -2929,6 +2929,8 @@
   "setup.room.invite_first": "这里会列出机器人所在服务器的房间。请先将机器人邀请到服务器。",
   "setup.room.look_again": "重新检查",
   "setup.room.to_discord": "前往 Discord 步骤",
+  "setup.room.pick_first": "请选择房间",
+  "setup.room.by_id": "手动输入 ID",
   "setup.skip_all": "其余稍后再做",
   "setup.step_of": "第 {n} 步，共 {total} 步",
   "setup.test.body": "回答只保留在此控制台中；不会发送到 Discord。",

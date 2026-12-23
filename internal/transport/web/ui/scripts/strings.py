@@ -2728,7 +2728,7 @@ add("setup", {
     "discord.restarting": ("다시 시작하는 중입니다. 봇이 접속하면 방을 고르는 단계로 넘어갑니다.", "Restarting. When the bot is connected, you pick a room next."),
     "discord.not_live": ("봇이 아직 Discord에 접속하지 못했습니다.", "The bot is not connected to Discord yet."),
     "room.invite_first": ("봇이 들어가 있는 서버의 방이 여기에 나옵니다. 먼저 봇을 서버에 초대하세요.", "Rooms of the servers the bot is in are listed here. Invite the bot to a server first."),
-    "room.look_again": ("다시 확인", "Look again"), "room.to_discord": ("Discord 단계로", "Go to the Discord step"),
+    "room.look_again": ("다시 확인", "Look again"), "room.pick_first": ("방을 고르세요", "Pick a room"), "room.by_id": ("ID로 직접 입력", "Enter the IDs yourself"), "room.to_discord": ("Discord 단계로", "Go to the Discord step"),
     "discord.unverified": ("켜짐 · 토큰을 확인하지 못했습니다", "Enabled · token not verified"),
     "welcome.bot_lang": ("봇이 답하는 언어", "Bot's language"),
     "welcome.bot_lang_hint": ("새 방은 이 언어와 이 언어의 기본 말투로 시작합니다. 방마다, 또는 설정에서 언제든 바꿀 수 있습니다.", "New rooms start in this language with its built-in persona. You can change it per room or in Settings at any time."),
