@@ -2266,7 +2266,7 @@ func (g *Gateway) sendReply(ctx context.Context, s *discordgo.Session, guildID, 
 }
 
 // picture is a picture's bytes with the words a screen reader says for it: discordgo's File, MessageSend and
-// WebhookEdit have no field for them, so postReply and editResponse build the body that carries them.
+// WebhookEdit have no field for them, so postReply and editResponse build the body that carries them (upload).
 type picture struct {
 	*bytes.Reader
 	alt string
@@ -2291,22 +2291,41 @@ func fileNotes(files []*discordgo.File) (notes []fileNote) {
 	return notes
 }
 
+// upload sends a message with files and the words for them. The picture matters more than its words: if Discord refuses
+// those, it goes out without them.
+func upload(ctx context.Context, s *discordgo.Session, method, endpoint string, files []*discordgo.File, message func([]fileNote) any) ([]byte, error) {
+	notes := fileNotes(files)
+	for {
+		for _, f := range files { // a second try reads the file again from its start
+			if sk, ok := f.Reader.(io.Seeker); ok {
+				_, _ = sk.Seek(0, io.SeekStart)
+			}
+		}
+		contentType, raw, err := discordgo.MultipartBodyWithJSON(message(notes), files)
+		if err != nil {
+			return nil, err
+		}
+		body, err := s.RequestRaw(method, endpoint, contentType, raw, endpoint, 0, discordgo.WithContext(ctx))
+		var rest *discordgo.RESTError
+		if notes == nil || !errors.As(err, &rest) || !bytes.Contains(rest.ResponseBody, []byte(`"attachments"`)) {
+			return body, err
+		}
+		notes = nil
+	}
+}
+
 // editResponse edits the first response to an interaction.
 func editResponse(ctx context.Context, s *discordgo.Session, i *discordgo.Interaction, edit *discordgo.WebhookEdit) error {
-	notes := fileNotes(edit.Files)
-	if notes == nil {
+	if len(edit.Files) == 0 {
 		_, err := s.InteractionResponseEdit(i, edit, discordgo.WithContext(ctx))
 		return err
 	}
-	contentType, body, err := discordgo.MultipartBodyWithJSON(struct {
-		*discordgo.WebhookEdit
-		Attachments []fileNote `json:"attachments"`
-	}{edit, notes}, edit.Files)
-	if err != nil {
-		return err
-	}
-	endpoint := discordgo.EndpointWebhookMessage(i.AppID, i.Token, "@original")
-	_, err = s.RequestRaw("PATCH", endpoint, contentType, body, endpoint, 0, discordgo.WithContext(ctx))
+	_, err := upload(ctx, s, "PATCH", discordgo.EndpointWebhookMessage(i.AppID, i.Token, "@original"), edit.Files, func(notes []fileNote) any {
+		return struct {
+			*discordgo.WebhookEdit
+			Attachments []fileNote `json:"attachments,omitempty"`
+		}{edit, notes}
+	})
 	return err
 }
 
@@ -2322,20 +2341,14 @@ type replyPost struct {
 
 func postReply(ctx context.Context, s *discordgo.Session, channelID string, msg *discordgo.MessageSend, nonce string) (*discordgo.Message, error) {
 	endpoint := discordgo.EndpointChannelMessages(channelID)
-	post := replyPost{MessageSend: msg, Nonce: nonce, EnforceNonce: nonce != "", Attachments: fileNotes(msg.Files)}
+	post := replyPost{MessageSend: msg, Nonce: nonce, EnforceNonce: nonce != ""}
 	var body []byte
 	var err error
 	if len(msg.Files) > 0 { // a picture: multipart, with the same nonce on every retry
-		for _, f := range msg.Files { // a retry reads the file again from its start
-			if sk, ok := f.Reader.(io.Seeker); ok {
-				_, _ = sk.Seek(0, io.SeekStart)
-			}
-		}
-		contentType, raw, encErr := discordgo.MultipartBodyWithJSON(post, msg.Files)
-		if encErr != nil {
-			return nil, encErr
-		}
-		body, err = s.RequestRaw("POST", endpoint, contentType, raw, endpoint, 0, discordgo.WithContext(ctx))
+		body, err = upload(ctx, s, "POST", endpoint, msg.Files, func(notes []fileNote) any {
+			post.Attachments = notes
+			return post
+		})
 	} else {
 		body, err = s.RequestWithBucketID("POST", endpoint, post, endpoint, discordgo.WithContext(ctx))
 	}
