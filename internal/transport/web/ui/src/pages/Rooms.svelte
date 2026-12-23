@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusFirstInvalid } from '../lib/focus'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { call, session } from '../lib/api.svelte'
@@ -36,6 +37,8 @@
   let addOpen = $state(false)
   let add = $state({ guild: '', channel: '', respond: 'mention' })
   let addErr = $state('')
+  // which of the two ID boxes is wrong; neither for an answer from the server
+  let badID = $state({ guild: false, channel: false })
   let busy = $state(false)
   let progress = $state<{ done: number; total: number } | null>(null)
   let barH = $state(0) // the bottom bar's height, kept free under the last table row
@@ -228,7 +231,12 @@
   }
   const personaOptions = $derived(personaOptionsFor((personas.data?.personas ?? []) as any[], i18n.lang))
   async function addRoom() {
-    if (!/^\d{5,25}$/.test(add.guild.trim()) || !/^\d{5,25}$/.test(add.channel.trim())) return (addErr = t('setup.room.ids_invalid'))
+    badID = { guild: !/^\d{5,25}$/.test(add.guild.trim()), channel: !/^\d{5,25}$/.test(add.channel.trim()) }
+    if (badID.guild || badID.channel) {
+      addErr = t('setup.room.ids_invalid')
+      return void focusFirstInvalid()
+    }
+    addErr = ''
     busy = true
     const r = await call('channels.configure', { guild_id: add.guild.trim(), channel_id: add.channel.trim(), respond: add.respond })
     busy = false
@@ -268,7 +276,7 @@
 
 <PageHeader title={t('rooms.title')} description={t('rooms.desc')}>
   {#snippet actions()}
-    <Button data-tour="rooms-add" icon={I.Plus} onclick={() => { addErr = ''; addOpen = true }}>{t('rooms.add')}</Button>
+    <Button data-tour="rooms-add" icon={I.Plus} onclick={() => { addErr = ''; badID = { guild: false, channel: false }; addOpen = true }}>{t('rooms.add')}</Button>
     <Button href="/connections" variant="ghost" icon={I.Bot}>{t('rooms.invite')}</Button>
   {/snippet}
 </PageHeader>
@@ -427,11 +435,11 @@
 
 <Dialog bind:open={addOpen} title={t('rooms.add')} description={t('rooms.add_desc')} size="sm">
   <div class="stack">
-    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={addErr || undefined}>
-      {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={add.guild} inputmode="numeric" mono aria-describedby={describedby} {invalid} />{/snippet}
+    <Field id="ag" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild || !badID.channel ? addErr || undefined : undefined} required>
+      {#snippet children({ id, describedby, required })}<Input {id} bind:value={add.guild} inputmode="numeric" mono aria-describedby={describedby} aria-required={required} invalid={badID.guild} />{/snippet}
     </Field>
-    <Field id="ac" label={t('setup.room.channel')}>
-      {#snippet children({ id })}<Input {id} bind:value={add.channel} inputmode="numeric" mono />{/snippet}
+    <Field id="ac" label={t('setup.room.channel')} error={badID.channel && !badID.guild ? addErr : undefined} required>
+      {#snippet children({ id, describedby, required })}<Input {id} bind:value={add.channel} inputmode="numeric" mono aria-describedby={describedby ?? (badID.channel ? 'ag-err' : undefined)} aria-required={required} invalid={badID.channel} />{/snippet}
     </Field>
     <Field id="ar" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${add.respond}`)}>
       {#snippet children({ id })}<Select {id} bind:value={add.respond} options={['always', 'mention', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}

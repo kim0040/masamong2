@@ -1,6 +1,7 @@
 <script lang="ts">
   import { brand } from 'virtual:brand'
   import { fly } from 'svelte/transition'
+  import { focusFirstInvalid } from '../lib/focus'
   import { t } from '../lib/i18n.svelte'
   import { examplePath } from '../lib/platform'
   import { call, upload } from '../lib/api.svelte'
@@ -148,8 +149,8 @@
   }
   async function doImport() {
     err = ''
-    if (!/^kakao:[^\s]+$/.test(room)) return void (err = t('wizard.err.room'))
-    if (!label.trim()) return void (err = t('wizard.err.label'))
+    if (!/^kakao:[^\s]+$/.test(room)) return void ((err = t('wizard.err.room')), focusFirstInvalid())
+    if (!label.trim()) return void ((err = t('wizard.err.label')), focusFirstInvalid())
     importing = true
     let path = ''
     try {
@@ -176,7 +177,7 @@
   async function startPrepare() {
     err = ''
     const b = parseBudget(budget)
-    if (b === null) return void (err = t('wizard.err.budget'))
+    if (b === null) return void ((err = t('wizard.err.budget')), focusFirstInvalid())
     starting = true
     const r = await startJob(room, { budget: b, mode: chosen })
     starting = false
@@ -257,13 +258,13 @@
           {#if preview.rows > preview.eligible}<p class="xs muted">{t('wizard.skipped_rows', { n: num(preview.rows - preview.eligible) })}</p>{/if}
           {#if preview.top_speakers?.length}<div class="chips">{#each preview.top_speakers as sp}<span class="chip">{sp.name} <span class="num subtle">{num(sp.n)}</span></span>{/each}</div>{/if}
         {/if}
-        <Field id="wz-label" label={t('wizard.label')} hint={t('wizard.label_hint')} error={err === t('wizard.err.label') ? err : undefined}>{#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={label} maxlength={80} />{/snippet}</Field>
+        <Field id="wz-label" label={t('wizard.label')} hint={t('wizard.label_hint')} error={err === t('wizard.err.label') ? err : undefined} required>{#snippet children({ id, describedby, invalid, required })}<Input {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={label} maxlength={80} />{/snippet}</Field>
         <button type="button" class="linkish small" onclick={() => (showAdvanced = !showAdvanced)} aria-expanded={showAdvanced}>{t('wizard.advanced')}</button>
         {#if showAdvanced}
           <div class="form-grid">
             <Field id="wz-tz" label={t('sources.timezone')} hint={t('sources.timezone_hint')}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={tz} mono />{/snippet}</Field>
             <Field id="wz-el" label={t('sources.export_locale')} hint={t('sources.export_locale_hint')}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={exportLocale} onchange={() => void runPreview()} options={[{ value: 'ko', label: '한국어' }, { value: 'en', label: 'English' }]} />{/snippet}</Field>
-            <Field id="wz-room" label={t('wizard.room')} hint={t('wizard.room_hint')} error={err === t('wizard.err.room') ? err : undefined}>{#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={room} mono onchange={() => void runPreview()} />{/snippet}</Field>
+            <Field id="wz-room" label={t('wizard.room')} hint={t('wizard.room_hint')} error={err === t('wizard.err.room') ? err : undefined} required>{#snippet children({ id, describedby, invalid, required })}<Input {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={room} mono onchange={() => void runPreview()} />{/snippet}</Field>
           </div>
         {/if}
       {:else if step === 2}

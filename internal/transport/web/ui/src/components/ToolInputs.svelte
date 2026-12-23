@@ -24,14 +24,14 @@
   {#each inputs.filter((i) => defaults || !i.operator) as s (s.name)}
     {@const fid = `${idPrefix}-${s.name}`}
     <Field id={fid} label={inputLabel(tool, s.name)} required={!defaults && s.required} hint={has(`toolp.hint.${tool}.${s.name}`) ? t(`toolp.hint.${tool}.${s.name}`) : undefined}>
-      {#snippet children({ id })}
+      {#snippet children({ id, required })}
         {#if s.type === 'bool'}
           <Segmented size="sm" label={inputLabel(tool, s.name)} value={tri(values[s.name])} onchange={(v) => setTri(s.name, v)} options={[{ value: 'default', label: t('common.default') }, { value: 'on', label: t('common.on') }, { value: 'off', label: t('common.off') }]} />
         {:else if s.type === 'select' || s.type === 'provider'}
-          <Select {id} value={(values[s.name] as string) ?? ''} onchange={(e) => set(s.name, (e.currentTarget as HTMLSelectElement).value)}
+          <Select {id} aria-required={required} value={(values[s.name] as string) ?? ''} onchange={(e) => set(s.name, (e.currentTarget as HTMLSelectElement).value)}
             options={[{ value: '', label: s.type === 'provider' ? t('toolp.provider_auto') : t('common.default') }, ...(s.type === 'provider' ? providers : (s.options ?? []).map((o) => ({ value: o, label: optionLabel(tool, s.name, o) })))]} />
         {:else}
-          <Input {id} value={(values[s.name] as string) ?? ''} oninput={(e) => set(s.name, e.currentTarget.value)} type={s.type === 'number' ? 'number' : s.type === 'url' ? 'url' : 'text'} min={s.min || undefined} max={s.max || undefined} placeholder={inputExample(tool, s)} />
+          <Input {id} aria-required={required} value={(values[s.name] as string) ?? ''} oninput={(e) => set(s.name, e.currentTarget.value)} type={s.type === 'number' ? 'number' : s.type === 'url' ? 'url' : 'text'} min={s.min || undefined} max={s.max || undefined} placeholder={inputExample(tool, s)} />
         {/if}
       {/snippet}
     </Field>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusFirstInvalid } from '../lib/focus'
   import { t, has, toolName } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { call, can } from '../lib/api.svelte'
@@ -120,11 +121,11 @@
   const badPct = $derived(!(Math.round(Number(b.alert)) >= 1 && Math.round(Number(b.alert)) <= 100))
   async function save() {
     err = ''
-    for (const k of budgetDirty) if (k !== 'alert' && (b as any)[k] !== '' && !money.test((b as any)[k])) return (err = t('usage.err.money'))
+    for (const k of budgetDirty) if (k !== 'alert' && (b as any)[k] !== '' && !money.test((b as any)[k])) return void ((err = t('usage.err.money')), focusFirstInvalid())
     const ops: Op[] = []
     if (budgetDirty.includes('alert')) {
       const pct = Math.round(Number(b.alert))
-      if (!(pct >= 1 && pct <= 100)) return (err = t('usage.err.percent'))
+      if (!(pct >= 1 && pct <= 100)) return void ((err = t('usage.err.percent')), focusFirstInvalid())
       ops.push({ path: ['limits', 'budget_alert_percent'], value: pct })
     }
     const map: Record<string, string[]> = { monthly: ['limits', 'monthly_budget_usd'], request: ['limits', 'per_request_budget_usd'], turn: ['memory', 'turn_budget_usd'], index: ['memory', 'index_budget_usd'] }

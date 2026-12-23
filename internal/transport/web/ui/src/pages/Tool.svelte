@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { scrollable } from '../lib/scrollable'
+  import { focusFirstInvalid } from '../lib/focus'
   import { t, has, toolName, toolDesc } from '../lib/i18n.svelte'
   import { call, can } from '../lib/api.svelte'
   import { adopt, dirtyKeys } from '../lib/draft'
@@ -96,7 +97,7 @@
     } catch {
       defaultsErr = t('tool.defaults_invalid')
       tab = 'settings'
-      return
+      return void focusFirstInvalid()
     }
     const p = (k: string) => ['tools', id, k]
     const ops: Op[] = []
@@ -188,7 +189,7 @@
         JSON.parse(testInput || '{}')
       } catch {
         testErr = t('tool.test_input_invalid')
-        return
+        return void focusFirstInvalid()
       }
       input = testInput || '{}'
     }
@@ -451,7 +452,7 @@
                   {#snippet children({ id: fid, describedby, invalid })}<TextArea id={fid} aria-describedby={describedby} {invalid} bind:value={form.defaults} rows={5} mono spellcheck={false} placeholder={JSON.stringify(exampleInput(id, inputs, tl?.sample))} />{/snippet}
                 </Field>
               {/if}
-              {#if defaultsErr && defMode === 'form'}<p class="small err">{defaultsErr}</p>{/if}
+              {#if defaultsErr && defMode === 'form'}<p class="small err" role="alert">{defaultsErr}</p>{/if}
               {#if inputs.length}<button type="button" class="linkish xs" onclick={() => setDefMode(defMode === 'form' ? 'json' : 'form')}>{defMode === 'form' ? t('toolp.json') : t('toolp.form')}</button>{/if}
             </div>
           </div>
@@ -522,7 +523,7 @@
             {#if testMode === 'form' && inputs.length}
               <ToolInputs tool={id} {inputs} bind:values={testVals} providers={providerOptions} idPrefix="tp" />
               {#if Object.keys(settings.defaults ?? {}).length}<p class="xs muted">{t('tool.test_defaults_note')}</p>{/if}
-              {#if testErr}<p class="small err">{testErr}</p>{/if}
+              {#if testErr}<p class="small err" role="alert">{testErr}</p>{/if}
             {:else}
               <Field id="ti" label={t('tool.test_input')} hint={t('tool.test_input_hint')} error={testErr || undefined}>
                 {#snippet children({ id: fid, describedby, invalid })}<TextArea id={fid} aria-describedby={describedby} {invalid} bind:value={testInput} rows={6} mono spellcheck={false} />{/snippet}

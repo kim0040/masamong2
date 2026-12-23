@@ -55,3 +55,10 @@ test('the main area carries the page name, and banners are not inside it', () =>
 test('a filtered list says how many results are left', () => {
   for (const page of ['Turns', 'Tools', 'Rooms']) assert.match(file(`pages/${page}.svelte`), /<ResultCount /, page)
 })
+
+test('a refused submit moves to the wrong box, and required boxes say so', () => {
+  for (const f of ['pages/ToolNew', 'pages/Rooms', 'pages/Persona', 'pages/Block', 'pages/Tool', 'pages/Usage', 'pages/Setup', 'components/ImportWizard', 'components/LimitDialog', 'components/connections/KeyDialog', 'components/connections/PriceDialog'])
+    assert.match(file(`${f}.svelte`), /focusFirstInvalid\(\)/, f)
+  for (const f of ['pages/ToolNew', 'pages/Rooms', 'pages/Persona', 'components/ImportWizard', 'components/ToolInputs']) assert.match(file(`${f}.svelte`), /aria-required=\{required\}/, f)
+  assert.match(file('components/SchemaField.svelte'), /\.inp\[aria-invalid='true'\]/)
+})

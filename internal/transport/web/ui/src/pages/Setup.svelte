@@ -3,6 +3,7 @@
   import { brand } from 'virtual:brand'
   import { useTitle } from '../lib/title.svelte'
   import { fly } from 'svelte/transition'
+  import { focusFirstInvalid } from '../lib/focus'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
   import { call, session, loadSession, setPractice, canLoadProtectedActions } from '../lib/api.svelte'
   import { saveSecret } from '../lib/secret'
@@ -275,7 +276,10 @@
     if (checked.message !== undefined) botErr = checked.message
   }
   async function saveRoom() {
-    if (!/^\d{5,25}$/.test(guildId.trim()) || !/^\d{5,25}$/.test(channelId.trim())) return (idErr = t('setup.room.ids_invalid'))
+    if (!/^\d{5,25}$/.test(guildId.trim()) || !/^\d{5,25}$/.test(channelId.trim())) {
+      idErr = t('setup.room.ids_invalid')
+      return void focusFirstInvalid()
+    }
     busy = true
     try {
       const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond, memory_use: 'on' })
@@ -414,7 +418,7 @@
                 {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={() => (idErr = '')} aria-describedby={describedby} />{/snippet}
               </Field>
               <Field id="cid" label={t('setup.room.channel')}>
-                {#snippet children({ id })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={!!idErr} oninput={() => (idErr = '')} />{/snippet}
+                {#snippet children({ id })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={!!idErr} aria-describedby={idErr ? 'gid-err' : undefined} oninput={() => (idErr = '')} />{/snippet}
               </Field>
             </div>
             <Field id="resp" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${respond}`)}>

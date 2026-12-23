@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition'
   import { scrollable } from '../lib/scrollable'
+  import { focusFirstInvalid } from '../lib/focus'
   import { t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { saveSecret } from '../lib/secret'
@@ -59,14 +60,20 @@
       } catch {
         e.url = t('toolnew.err.url')
       }
-      for (const p of params) if (!paramRE.test(p.name) || p.name === 'credential') e['p_' + p.name] = t('toolnew.err.param')
+      for (const p of params)
+        if (!paramRE.test(p.name) || p.name === 'credential') {
+          e['p_' + p.name] = t('toolnew.err.param')
+          e.url ??= t('toolnew.err.param') // the name comes from the address, so that is the box to correct
+        }
       const usesCred = f.url.includes('{credential}') || f.headerValue.includes('{credential}')
       if (usesCred && f.credMode === 'none') e.cred = t('toolnew.err.cred_needed')
       if (f.credMode === 'env' && !/^(env|file):.+/.test(f.credRef)) e.cred = t('toolnew.err.cred_ref')
       if (f.credMode === 'value' && !f.credValue.trim()) e.cred = t('toolnew.err.cred_value')
     }
     errs = e
-    return Object.keys(e).length === 0
+    if (Object.keys(e).length === 0) return true
+    void focusFirstInvalid()
+    return false
   }
   function go(to: number) {
     if (to > step && !validate(step)) return
@@ -74,7 +81,9 @@
     step = to
   }
   async function saveAndTest() {
-    if (!validate(0) || !validate(1)) return
+    // the step with the mistake is shown, or the focus would have nowhere to go
+    if (!validate(0)) return void (step = 0)
+    if (!validate(1)) return void (step = 1)
     saving = true
     try {
       await save()
@@ -91,6 +100,7 @@
       if (!r.ok) {
         errs = { cred: r.message || t('common.failed') }
         step = 1
+        void focusFirstInvalid()
         return
       }
       credential_ref = r.credentialRef
@@ -134,10 +144,10 @@
         {#if step === 0}
           <div class="stack">
             <Field id="tid" label={t('toolnew.id')} hint={t('toolnew.id_hint')} error={errs.id} required>
-              {#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={f.id} mono placeholder="weather.airkorea" autocomplete="off" spellcheck={false} />{/snippet}
+              {#snippet children({ id, describedby, invalid, required })}<Input {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={f.id} mono placeholder="weather.airkorea" autocomplete="off" spellcheck={false} />{/snippet}
             </Field>
             <Field id="tds" label={t('tool.description')} hint={t('toolnew.description_hint')} error={errs.description} required>
-              {#snippet children({ id, describedby, invalid })}<TextArea {id} aria-describedby={describedby} {invalid} bind:value={f.description} rows={3} maxlength={600} placeholder={t('toolnew.description_ph')} />{/snippet}
+              {#snippet children({ id, describedby, invalid, required })}<TextArea {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={f.description} rows={3} maxlength={600} placeholder={t('toolnew.description_ph')} />{/snippet}
             </Field>
             <Field id="trt" label={t('tool.route')} hint={t('tool.route_hint')}>
               {#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={f.route} maxlength={200} placeholder={t('toolnew.route_ph')} />{/snippet}
@@ -153,7 +163,7 @@
         {:else if step === 1}
           <div class="stack">
             <Field id="url" label="URL" hint={t('toolnew.url_hint', { name: '{name}', credential: '{credential}' })} error={errs.url} required>
-              {#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={f.url} mono type="url" spellcheck={false} placeholder="https://api.example.com/v1/items?q={'{query}'}&key={'{credential}'}" />{/snippet}
+              {#snippet children({ id, describedby, invalid, required })}<Input {id} aria-required={required} aria-describedby={describedby} {invalid} bind:value={f.url} mono type="url" spellcheck={false} placeholder="https://api.example.com/v1/items?q={'{query}'}&key={'{credential}'}" />{/snippet}
             </Field>
             {#if params.length}
               <div>
@@ -179,7 +189,7 @@
                 <Field id="cv" label={t('toolnew.cred_value')} hint={t('toolnew.cred_value_hint')} error={errs.cred}>{#snippet children({ id, describedby, invalid })}<Input {id} type="password" aria-describedby={describedby} {invalid} bind:value={f.credValue} autocomplete="off" />{/snippet}</Field>
               {:else if f.credMode === 'env'}
                 <Field id="ce" label={t('tool.credential_ref')} hint={t('toolnew.cred_hint')} error={errs.cred}>{#snippet children({ id, describedby, invalid })}<Input {id} aria-describedby={describedby} {invalid} bind:value={f.credRef} mono />{/snippet}</Field>
-              {:else if errs.cred}<p class="small err">{errs.cred}</p>{/if}
+              {:else if errs.cred}<p class="small err" role="alert">{errs.cred}</p>{/if}
             </div>
             <div class="form-grid">
               <Field id="hn" label={t('toolnew.header')} hint={t('toolnew.header_hint')}>{#snippet children({ id, describedby })}<Input {id} aria-describedby={describedby} bind:value={f.header} mono placeholder="Authorization" />{/snippet}</Field>
