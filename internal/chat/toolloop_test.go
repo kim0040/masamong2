@@ -464,6 +464,34 @@ func TestAnswerSaysAQueuedPictureIsOnItsWay(t *testing.T) {
 	}
 }
 
+// Somebody says the last answer was wrong and nothing kept matches: the answer model is told what that means, in
+// every language, and only then. A memory that was found and hidden, or another memory request, needs no such note.
+func TestAnswerIsToldThatTheLastOneIsDisputed(t *testing.T) {
+	for _, tag := range lang.Available() {
+		p := lang.For(tag)
+		build := func(r ToolResult) string {
+			msgs := BuildAnswerMessages(Voice{BotName: "마사몽", Pack: p}, AnswerInput{System: "s", Message: "틀렸어", Tools: []ToolResult{r}})
+			return msgs[len(msgs)-1].Content
+		}
+		note := p.Chat.ToolDisputed
+		if strings.TrimSpace(note) == "" {
+			t.Fatalf("%s has no text for it", tag)
+		}
+		if !strings.Contains(build(ToolResult{Tool: "memory.explicit", OK: true, Status: "no_match", Data: map[string]any{"request": "wrong", "hidden": 0}}), note) {
+			t.Errorf("%s: the answer is not told", tag)
+		}
+		for _, r := range []ToolResult{
+			{Tool: "memory.explicit", OK: true, Data: map[string]any{"request": "wrong", "hidden": 1}},
+			{Tool: "memory.explicit", OK: true, Status: "no_match", Data: map[string]any{"request": "forget"}},
+			{Tool: "search.web", OK: true, Status: "no_match", Data: map[string]any{"request": "wrong"}},
+		} {
+			if strings.Contains(build(r), note) {
+				t.Errorf("%s: told for %+v", tag, r)
+			}
+		}
+	}
+}
+
 func TestAnswerSaysWhatAToolAssumed(t *testing.T) {
 	p, _ := lang.Get("ko")
 	v := Voice{Pack: p}

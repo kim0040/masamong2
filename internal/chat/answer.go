@@ -429,6 +429,10 @@ func BuildAnswerMessages(v Voice, in AnswerInput) []Msg {
 			// a reminder or task: ask what is still missing, confirm only what the result says was set
 			toolBlock += "\n" + c.ToolSchedule
 		}
+		if disputedAnswer(in.Tools) && strings.TrimSpace(c.ToolDisputed) != "" {
+			// "that's wrong" about the last answer: neither simply agree nor insist
+			toolBlock += "\n" + c.ToolDisputed
+		}
 		if conclusion := c.ToolConclusion; searchResults(in.Tools) {
 			// a web search answered: the conclusion comes first, sources are not listed one by one. After a
 			// deep search the conclusion leads a synthesis of what was asked, sources named in passing.
@@ -554,7 +558,18 @@ func lineTime(v Voice, now, at time.Time, show bool) string {
 	return "(" + lang.Fill(tpl, "date", lt.Format("01-02"), "time", lt.Format("15:04")) + ")"
 }
 
-// assumedValues reports whether a tool result carries a value the tool assumed (an assumed_* key).
+// disputedAnswer reports whether the person said the last answer was wrong and none of what the bot keeps
+// is what they meant: the memory request's result (application/explicit.go) alone would not tell the model.
+func disputedAnswer(results []ToolResult) bool {
+	for _, r := range results {
+		if r.Tool == "memory.explicit" && r.Status == "no_match" && r.Data["request"] == "wrong" {
+			return true
+		}
+	}
+	return false
+}
+
+// scheduleResults reports whether a reminder or task tool answered.
 func scheduleResults(results []ToolResult) bool {
 	for _, r := range results {
 		if strings.HasPrefix(r.Tool, "reminders.") {
@@ -583,6 +598,7 @@ func searchResults(results []ToolResult) bool {
 	return false
 }
 
+// queuedResults reports whether a picture is being drawn in the background.
 func queuedResults(results []ToolResult) bool {
 	for _, r := range results {
 		if r.OK && (r.Status == "queued" || r.Status == "already_queued") {
@@ -592,6 +608,7 @@ func queuedResults(results []ToolResult) bool {
 	return false
 }
 
+// assumedValues reports whether a tool result carries a value the tool assumed (an assumed_* key).
 func assumedValues(results []ToolResult) bool {
 	for _, r := range results {
 		for k := range r.Data {
