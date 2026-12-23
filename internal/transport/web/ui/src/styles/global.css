@@ -332,11 +332,6 @@ textarea {
   outline-offset: 2px;
 }
 
-@media (forced-colors: active) {
-  :focus-visible {
-    outline-color: Highlight;
-  }
-}
 
 ::selection {
   background: var(--accent-soft-hover);
@@ -655,4 +650,115 @@ textarea {
 :root[data-topbar='hidden'],
 :root[data-topbar='hidden'][data-density] {
   --topbar-offset: 0px;
+}
+
+/* Windows high contrast drops backgrounds and shadows, which is how most edges and all drawn data are made here: they
+   are given back with system colours. !important beats the components' own scoped selectors. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  section.card,
+  dialog,
+  .pop > .panel,
+  .toast,
+  div.sb[role='region'],
+  .tour,
+  .ct,
+  .chart .tip,
+  .skip-link {
+    border: 1px solid CanvasText !important;
+  }
+  .btn:not(.ghost):not(.danger-ghost),
+  .input,
+  .sel,
+  .ta,
+  .inp,
+  .table input.cell,
+  header .search,
+  header .pause {
+    border: 1px solid ButtonBorder !important;
+  }
+  .input[aria-invalid='true'],
+  .inp[aria-invalid='true'],
+  .ta[aria-invalid='true'] {
+    border-width: 3px !important;
+  }
+  label.sw .track {
+    border: 1px solid ButtonText !important;
+    background: Canvas !important;
+  }
+  label.sw .thumb {
+    background: ButtonText !important;
+    top: 2px !important;
+    inset-inline-start: 2px !important;
+  }
+  label.sw input:checked + .track {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    border-color: Highlight !important;
+  }
+  label.sw input:checked + .track .thumb {
+    background: HighlightText !important;
+  }
+  /* what is chosen */
+  .seg {
+    border: 1px solid ButtonBorder;
+  }
+  .seg .pill,
+  nav.sb .pill {
+    display: none;
+  }
+  .seg label.on,
+  nav.sb a.active,
+  nav.st a.on {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .seg label.on svg,
+  nav.sb a.active svg {
+    color: HighlightText !important;
+  }
+  .tabs .ind {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  /* drawn data */
+  .pg {
+    border: 1px solid CanvasText;
+  }
+  .pg .fill {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+  .hm .cell {
+    forced-color-adjust: none;
+    border: 1px solid GrayText;
+    background: color-mix(in srgb, CanvasText calc(var(--a) * 100%), Canvas) !important;
+  }
+  .tl[role='img'] {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border: 1px solid CanvasText;
+  }
+  .tl .up {
+    background: CanvasText !important;
+  }
+  /* the marks keep the legend's colours; the outline sets them off from the filled stretch behind them */
+  .tl .mk {
+    outline: 1px solid Canvas;
+  }
+  .legend i,
+  .trow i {
+    forced-color-adjust: none;
+  }
+  .live .d,
+  nav.sb .dot,
+  .unread-dot,
+  header .badge {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
 }
