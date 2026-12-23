@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+
+	"masamong/internal/application"
 )
 
 func msg(author, content string) *discordgo.MessageCreate {
@@ -23,13 +25,15 @@ type turns struct {
 	mu    sync.Mutex
 	got   []string
 	at    []time.Time
+	held  []application.Held
 	fired chan struct{} // when set, receives one send per fired turn: the test's end-of-work signal
 }
 
-func (tr *turns) fire(msgs []*discordgo.MessageCreate) {
+func (tr *turns) fire(msgs []*discordgo.MessageCreate, held application.Held) {
 	tr.mu.Lock()
 	tr.got = append(tr.got, mergedText(msgs))
 	tr.at = append(tr.at, time.Now())
+	tr.held = append(tr.held, held)
 	tr.mu.Unlock()
 	if tr.fired != nil {
 		tr.fired <- struct{}{}
@@ -62,6 +66,10 @@ func TestMergerJoinsACallWithItsQuestion(t *testing.T) {
 		}
 		if d := tr.at[0].Sub(start); d < 100*time.Millisecond {
 			t.Fatalf("answered too early: %v", d)
+		}
+		// the turn hears how long the person has waited: since the question, and since the call
+		if want := (application.Held{First: start, Last: start.Add(100 * time.Millisecond), Messages: 2}); tr.held[0] != want {
+			t.Fatalf("held %+v, want %+v", tr.held[0], want)
 		}
 	})
 }

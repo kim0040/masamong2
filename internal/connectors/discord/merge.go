@@ -1,7 +1,9 @@
 package discord
 
 import (
+	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"masamong/internal/application"
 	"masamong/internal/crash"
 )
 
@@ -32,11 +35,12 @@ var (
 )
 
 type pendingTurn struct {
-	msgs       []*discordgo.MessageCreate
-	bare       bool // every message so far is a bare call
-	first      time.Time
-	timer      *time.Timer
-	generation uint64
+	msgs        []*discordgo.MessageCreate
+	bare        bool      // every message so far is a bare call
+	first, last time.Time // when the first and the newest message came in
+	timer       *time.Timer
+	generation  uint64
+	typing      *typingKeepalive // shown until the wait is over (typeFor); nil: not
 }
 
 type pendingMessage struct {
@@ -49,9 +53,9 @@ type merger struct {
 	mu      sync.Mutex
 	pending map[string]*pendingTurn
 	byID    map[string]pendingMessage
-	fire    func(msgs []*discordgo.MessageCreate) // runs once per turn, off the lock
-	forget  func(messageID string)                // a held message left without firing (deleted, or its turn stopped); off the lock
-	log     *slog.Logger                          // a panic in a timer's flush is reported here (nil: the default logger)
+	fire    func(msgs []*discordgo.MessageCreate, held application.Held) // runs once per turn, off the lock
+	forget  func(messageID string)                                       // a held message left without firing (deleted, or its turn stopped); off the lock
+	log     *slog.Logger                                                 // a panic in a timer's flush is reported here (nil: the default logger)
 }
 
 func mergeKey(m *discordgo.MessageCreate) string {
@@ -81,13 +85,14 @@ func (mg *merger) add(m *discordgo.MessageCreate, bare bool) {
 	if mg.pending == nil {
 		mg.pending = map[string]*pendingTurn{}
 	}
-	p := mg.pending[key]
+	p, now := mg.pending[key], time.Now()
 	if p == nil {
-		p = &pendingTurn{bare: true, first: time.Now()}
+		p = &pendingTurn{bare: true, first: now}
 		mg.pending[key] = p
 	} else if p.timer != nil {
 		p.timer.Stop()
 	}
+	p.last = now
 	p.msgs = append(p.msgs, m)
 	if m.ID != "" {
 		if mg.byID == nil {
@@ -97,6 +102,34 @@ func (mg *merger) add(m *discordgo.MessageCreate, bare bool) {
 	}
 	p.bare = p.bare && bare
 	mg.scheduleLocked(key, p)
+}
+
+// untyped returns the messages held together with this one while no typing indicator is shown for them, else nil.
+func (mg *merger) untyped(messageID string) []*discordgo.MessageCreate {
+	mg.mu.Lock()
+	defer mg.mu.Unlock()
+	if p := mg.holderLocked(messageID); p != nil && p.typing == nil {
+		return slices.Clone(p.msgs)
+	}
+	return nil
+}
+
+// typeFor shows the indicator until the wait of the turn that holds this message is over, once per turn. The turn
+// then starts one of its own (answer); what is shown lasts longer than the change takes.
+func (mg *merger) typeFor(ctx context.Context, messageID string, typing *typingKeepalive) {
+	mg.mu.Lock()
+	defer mg.mu.Unlock()
+	if p := mg.holderLocked(messageID); p != nil && p.typing == nil {
+		p.typing = typing
+		typing.start(ctx)
+	}
+}
+
+func (mg *merger) holderLocked(messageID string) *pendingTurn {
+	if ref, ok := mg.byID[messageID]; ok && mg.pending[ref.key] == ref.turn {
+		return ref.turn
+	}
+	return nil
 }
 
 // edit replaces only the content field Discord reports for a pending message. A new message value keeps
@@ -214,6 +247,9 @@ func (mg *merger) discardLocked(key string, p *pendingTurn) {
 		p.timer.Stop()
 		p.timer = nil
 	}
+	if p.typing != nil {
+		p.typing.stop()
+	}
 	p.generation++
 	for _, m := range p.msgs {
 		if m != nil && m.ID != "" {
@@ -234,10 +270,11 @@ func (mg *merger) flush(key string, p *pendingTurn, generation uint64) {
 		return // a newer fragment restarted the wait
 	}
 	msgs := append([]*discordgo.MessageCreate(nil), p.msgs...)
+	held := application.Held{First: p.first, Last: p.last, Messages: len(msgs)}
 	mg.discardLocked(key, p)
 	mg.mu.Unlock()
 	if mg.fire != nil && len(msgs) > 0 {
-		mg.fire(msgs)
+		mg.fire(msgs, held)
 	}
 }
 

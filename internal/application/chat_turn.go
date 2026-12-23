@@ -136,6 +136,9 @@ func chatTurnBody(in ChatInput, res chat.Result, err error, outcome string) map[
 	if err != nil && outcome != "reacted" && outcome != "not_addressed" && outcome != "canceled" && outcome != "no_vision" { // decisions, not failures
 		body["error"] = err.Error()
 	}
+	if in.Held.Messages > 1 {
+		body["held_messages"] = in.Held.Messages // answered as one
+	}
 	if len(res.Skipped) > 0 {
 		body["skipped"] = res.Skipped // steps the per-turn limits held back (chat.Guard)
 	}

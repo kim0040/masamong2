@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,6 +58,43 @@ func measureSvc(t *testing.T, f *loopServer, searchURL string, mutate func(d *co
 }
 
 func num(v any) float64 { f, _ := v.(float64); return f }
+
+// The record says how long the connector held a message before the turn, also in a room whose words are not kept: the
+// turn's own times begin after that.
+func TestTheTurnRecordHasTheHold(t *testing.T) {
+	t.Parallel()
+	var n atomic.Int32
+	svc := routedSvc(t, chatServer(t, `{"memory_requirement":"none","tool_plan":[]}`, "stop", &n), usageServer(t, "대답이에요"))
+	if r := exec(svc, "channels.configure", map[string]any{"guild_id": "g", "id": "off-room", "logging_level": "off"}); !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	for _, c := range []struct {
+		channel  string
+		messages int
+	}{{"c", 1}, {"c", 3}, {"off-room", 3}} {
+		now := time.Now()
+		res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: c.channel, Message: "안녕", Speaker: "철수", SpeakerID: "u1",
+			Held: application.Held{First: now.Add(-4 * time.Second), Last: now.Add(-1500 * time.Millisecond), Messages: c.messages}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := exec(svc, "turns.get", map[string]any{"id": res.TurnID})
+		if !r.OK {
+			t.Fatalf("%+v", r.Error)
+		}
+		body := wire(t, r.Output)["turn"].(map[string]any)["body"].(map[string]any)
+		timing, _ := body["timing_ms"].(map[string]any)
+		if hold := num(timing["hold"]); hold < 1500 || hold > 4000 {
+			t.Errorf("%+v: hold %v ms, the last message came 1500 ms before the turn", c, timing["hold"])
+		}
+		switch _, first := timing["hold_first"]; {
+		case c.messages == 1 && (first || body["held_messages"] != nil):
+			t.Errorf("%+v: a single message was not collected with others: %v, %v", c, timing, body["held_messages"])
+		case c.messages > 1 && (num(timing["hold_first"]) < 4000 || num(body["held_messages"]) != float64(c.messages)):
+			t.Errorf("%+v: %v, %v messages", c, timing, body["held_messages"])
+		}
+	}
+}
 
 // The turn's cost is the sum of its ledger rows plus what the search service charged; the tool loop's
 // rounds are rows of their own, the search row names the service that answered, and the turn record

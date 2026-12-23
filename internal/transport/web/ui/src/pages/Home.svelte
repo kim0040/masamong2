@@ -191,7 +191,7 @@
         </Stat>
         <Stat label={t('home.kpi.refused')} value={refused} format={(n) => num(n)} tone={refused > 0 ? 'warn' : undefined} hint={t('home.kpi.refused_hint')} />
         <Stat label={t('home.kpi.failed')} value={failed} format={(n) => num(n)} tone={failed > 0 ? 'danger' : undefined} />
-        <Stat label={t('home.kpi.latency')} value={latency.at(-1) || undefined} format={(n) => ms(n)}>
+        <Stat label={t('home.kpi.latency')} value={latency.at(-1) || undefined} format={(n) => ms(n)} hint={t('home.kpi.latency_hint')}>
           {#if latency.some((v) => v > 0)}<Sparkline data={latency} label={t('home.kpi.latency_trend')} color="var(--chart-2)" />{/if}
         </Stat>
       </div>

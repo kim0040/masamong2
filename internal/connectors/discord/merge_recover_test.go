@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
+
+	"masamong/internal/application"
 )
 
 // A held turn fires on a timer's own goroutine: a panic while it starts is recovered and reported there,
@@ -15,7 +17,7 @@ func TestMergedTurnPanicIsRecoveredInFlush(t *testing.T) {
 	var logs bytes.Buffer
 	mg := &merger{log: slog.New(slog.NewTextHandler(&logs, nil))}
 	fired := 0
-	mg.fire = func([]*discordgo.MessageCreate) { fired++; panic("synthetic failure") }
+	mg.fire = func([]*discordgo.MessageCreate, application.Held) { fired++; panic("synthetic failure") }
 	m := &discordgo.MessageCreate{Message: &discordgo.Message{ID: "m1", ChannelID: "c", Author: &discordgo.User{ID: "u"}, Content: "hello"}}
 	mg.add(m, false)
 	mg.mu.Lock()

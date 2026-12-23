@@ -156,7 +156,8 @@ Polls made with `/poll` or in conversation ("make a poll for lunch") use Discord
 
 ## 7. How replies behave
 
-- While a reply is being written, Discord shows "typing…"; replies longer than Discord's 2,000-character limit are split at paragraph boundaries.
+- From the moment the bot takes up a message, Discord shows "typing…". It waits 1.5 seconds first, in case the person sends more, and answers those messages together. When only the bot's name was said, it types once it knows that the message was meant for it.
+- Replies longer than Discord's 2,000-character limit are split at paragraph boundaries.
 - The bot never pings people, `@everyone` or `@here`.
 - When a turn is refused for a limit, budget, pause or busy room, the bot sends a **neutral, localized notice** only if the person addressed it; the notice does not disclose a budget or limit. Notices are capped at one per channel per minute and one per person in that channel every five minutes. A room with replies turned off, and a blocked person, get nothing. The reason is in the console's **Conversations** page either way.
 - When a command fails validation (a bad date, a missing field), the card says so in a plain sentence in their language. A command that times out still gets a localized error card when Discord is reachable; permitted operators and server managers also see its error code. Raw technical errors and paths stay in the log.

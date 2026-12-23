@@ -42,6 +42,7 @@ type ChatInput struct
   field FollowUp bool
   field Fragments []string
   field GuildID string
+  field Held Held
   field ImageEarlier bool
   field ImageOnly bool
   field ImageSkipped map[string]int
@@ -163,6 +164,10 @@ type GuildInfo struct
   field Name string
 type GuildLeaver interface
   method LeaveGuild(ctx context.Context, guildID string) error
+type Held struct
+  field First time.Time
+  field Last time.Time
+  field Messages int
 type HistoryMessage struct
   field At time.Time
   field AuthorID string

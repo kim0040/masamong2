@@ -33,6 +33,9 @@
     const head = v.mode === 'native' ? t('turns.vision.native', { n: v.images ?? 0 }) : v.mode === 'described' ? t('turns.vision.described', { n: v.images ?? 0, model: v.model ?? '' }) : t('turns.vision.skipped')
     return why ? `${head} · ${why}` : head
   }
+  // from the person's last message to the first words: the turn's own clock starts after the wait for more messages
+  const hold = $derived(Number(b.timing_ms?.hold ?? 0))
+  const firstWords = $derived(Number(b.timing_ms?.first_send ?? 0))
   const tokens = (c: any) => `${num(c.prompt_tokens)} / ${num(c.completion_tokens)} / ${num(c.cached_tokens)}`
   const tone = $derived(outcomeTone(turn.outcome))
   const labHref = $derived(`/lab?guild=${encodeURIComponent(turn.guild_id)}&channel=${encodeURIComponent(turn.channel_id)}&q=${encodeURIComponent(b.message ?? '')}`)
@@ -50,12 +53,13 @@
   </header>
 
   {#if b.body_free}<p class="small muted">{t(`turns.body_free.${b.body_free}`)}</p>{/if}
+  {#if b.held_back}<p class="small">{t('turns.change_pending')}</p>{/if}
   {#if b.name_call?.decision}<p class="small">{t('turns.name_call_line', { decision: t(`turns.name_call.${b.name_call.decision}`) })}{#if b.name_call.tone} · {t(`turns.tone.${b.name_call.tone}`)}{/if}</p>{/if}
 
   <ol class="tl">
     <li>
       <span class="dot"><I.MessageSquareText size={14} aria-hidden="true" /></span>
-      <div><h3>{t('turns.step.message')}</h3><p class="speaker small muted">{b.speaker} · <a href="/rooms/{turn.guild_id}/{turn.channel_id}">{names.name(`discord:${turn.guild_id}:${turn.channel_id}`).label}</a></p><p class="msg">{#if b.message}{b.message}{:else}<span class="muted">{t(b.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</p>{#if b.vision}<p class="xs muted">{visionLine(b.vision)}</p>{/if}</div>
+      <div><h3>{t('turns.step.message')}</h3><p class="speaker small muted">{b.speaker} · <a href="/rooms/{turn.guild_id}/{turn.channel_id}">{names.name(`discord:${turn.guild_id}:${turn.channel_id}`).label}</a></p><p class="msg">{#if b.message}{b.message}{:else}<span class="muted">{t(b.body_free ? 'turns.no_text' : 'turns.no_message')}</span>{/if}</p>{#if b.held_messages > 1}<p class="xs muted">{t('turns.held_messages', { n: b.held_messages })}</p>{/if}{#if b.vision}<p class="xs muted">{visionLine(b.vision)}</p>{/if}</div>
     </li>
     <li>
       <span class="dot"><I.Sparkles size={14} aria-hidden="true" /></span>
@@ -103,7 +107,7 @@
     {/if}
     <li>
       <span class="dot accent"><I.Bot size={14} aria-hidden="true" /></span>
-      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}<TurnMark {turn} {onmark} /></div>
+      <div><h3>{t('turns.step.answer')}</h3>{#if b.error}<p class="err break">{b.error}</p>{:else}<p class="msg">{b.answer || t('lab.silent')}</p>{/if}{#if hold > 0 && firstWords > 0}<p class="xs muted">{t('turns.waited', { total: ms(hold + firstWords), hold: ms(hold) })}</p>{/if}<TurnMark {turn} {onmark} /></div>
     </li>
     {#if llm.length}
       <li>

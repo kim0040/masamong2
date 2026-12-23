@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -75,40 +76,53 @@ func TestTypingKeepaliveStopsAfterThreeTransientFailures(t *testing.T) {
 }
 
 func TestTypingKeepaliveEndsOnContextCancelAndCannotRestart(t *testing.T) {
-	session := &fakeTypingSession{}
-	ctx, cancel := context.WithCancel(context.Background())
-	k := newTypingKeepaliveInterval(session, "channel", slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), time.Hour)
-	k.start(ctx)
-	if got := session.count(); got != 1 {
-		t.Fatalf("initial typing calls = %d", got)
-	}
-	cancel()
-	select {
-	case <-k.doneCh:
-	case <-time.After(time.Second):
-		t.Fatal("context cancellation did not stop typing")
-	}
-	k.start(context.Background())
-	if got := session.count(); got != 1 {
-		t.Fatalf("typing restarted after cancellation: %d calls", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		session := &fakeTypingSession{}
+		ctx, cancel := context.WithCancel(context.Background())
+		k := newTypingKeepaliveInterval(session, "channel", slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), time.Hour)
+		k.start(ctx)
+		synctest.Wait()
+		if got := session.count(); got != 1 {
+			t.Fatalf("initial typing calls = %d", got)
+		}
+		cancel()
+		<-k.doneCh
+		k.start(context.Background())
+		synctest.Wait()
+		if got := session.count(); got != 1 {
+			t.Fatalf("typing restarted after cancellation: %d calls", got)
+		}
+	})
 }
 
 func TestTypingStopSealsRacingLateStarts(t *testing.T) {
-	for i := 0; i < 20; i++ {
-		session := &fakeTypingSession{}
-		k := newTypingKeepaliveInterval(session, "channel", slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), time.Hour)
-		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() { defer wg.Done(); k.start(context.Background()) }()
-		go func() { defer wg.Done(); k.stop() }()
-		wg.Wait()
-		calls := session.count()
-		k.start(context.Background())
-		if got := session.count(); got != calls {
-			t.Fatalf("late start added a typing call: %d → %d", calls, got)
-		}
+	for range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			session := &fakeTypingSession{}
+			k := newTypingKeepaliveInterval(session, "channel", slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), time.Hour)
+			go k.start(context.Background())
+			go k.stop()
+			synctest.Wait()
+			calls := session.count()
+			k.start(context.Background())
+			synctest.Wait()
+			if got := session.count(); got != calls {
+				t.Fatalf("late start added a typing call: %d → %d", calls, got)
+			}
+		})
 	}
+}
+
+// A turn, and the event loop, go on while Discord takes its time with the first call.
+func TestTypingStartDoesNotWaitForDiscord(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		session := &blockingTypingSession{holdFrom: 1, entered: make(chan struct{}, 1), release: make(chan struct{})}
+		k := newTypingKeepaliveInterval(session, "channel", slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), time.Hour)
+		k.start(context.Background()) // the test would hang here
+		<-session.entered
+		k.stop()
+		close(session.release)
+	})
 }
 
 // blockingTypingSession lets the first holdFrom-1 calls through and holds every later one until release

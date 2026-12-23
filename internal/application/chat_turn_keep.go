@@ -28,6 +28,7 @@ func (s *Service) noteAnswer(ctx context.Context, in *ChatInput, t *turnRun, res
 		*in.sourceRefs = append(*in.sourceRefs, t.personSources...)
 	}
 	noteTurnTiming(res, "queue_wait", queueWait)
+	noteHold(res, *in)
 	res.CostUSD += t.conv.costUSD + t.explicitCost + t.visionCost
 	if in.vision != nil && in.vision.Message != "" {
 		in.Message = in.vision.Message // a description made while answering joins the kept message

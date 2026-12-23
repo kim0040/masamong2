@@ -1520,6 +1520,11 @@ func (g *Gateway) onDirectMessage(s *discordgo.Session, m *discordgo.MessageCrea
 		g.notePictureFollow(m)
 		g.pictures.used(m.ChannelID, []string{m.ID})
 		g.merge.add(m, false)
+		g.work(func(ctx context.Context) { // not to someone the bot does not talk with; the held turn asks again, without Discord
+			if g.svc.DMChatAllowed(ctx, m.Author.ID) {
+				g.typeWhileHeld(m)
+			}
+		})
 	}
 }
 
@@ -1557,6 +1562,7 @@ func (g *Gateway) onServerMessage(s *discordgo.Session, m *discordgo.MessageCrea
 			g.pictures.used(m.ChannelID, []string{m.ID}) // a picture a call holds is not another call's
 		}
 		g.merge.add(m, answer && g.isBareCall(m))
+		g.typeWhileHeld(m)
 		return
 	}
 	g.offerFollowUp(m, pol)
@@ -1588,8 +1594,28 @@ func (g *Gateway) offerFollowUp(m *discordgo.MessageCreate, pol config.ChannelPo
 			g.followIDs.Store(m.ID, true)
 			g.pictures.used(m.ChannelID, []string{m.ID})
 			g.merge.add(m, false)
+			g.typeWhileHeld(m)
 		}
 	})
+}
+
+// typeWhileHeld shows the typing indicator while a message is held, when its turn will type from the start: without it
+// nothing in the channel says for a second and a half, or longer, that the bot has seen the message.
+func (g *Gateway) typeWhileHeld(m *discordgo.MessageCreate) {
+	msgs := g.merge.untyped(m.ID)
+	if len(msgs) == 0 || g.sess == nil {
+		return
+	}
+	followUp := true
+	for _, m := range msgs {
+		if _, ok := g.followIDs.Load(m.ID); !ok {
+			followUp = false
+		}
+	}
+	if !followUp && g.nameOnly(msgs) {
+		return // it may turn out to be about the bot, and get no answer (answer)
+	}
+	g.merge.typeFor(g.runCtx(), m.ID, newTypingKeepalive(g.sess, m.ChannelID, g.log))
 }
 
 // linksOf copies what a message points at — the message it replies to and the accounts, roles or
@@ -1633,11 +1659,11 @@ func (g *Gateway) forgetFollow(id string) {
 }
 
 // answerHeld answers the messages the merger held as one turn, replying to the last of them.
-func (g *Gateway) answerHeld(msgs []*discordgo.MessageCreate) {
+func (g *Gateway) answerHeld(msgs []*discordgo.MessageCreate, held application.Held) {
 	last := msgs[len(msgs)-1]
 	mark := g.svc.SettledMark() // before the pictures are chosen: an edit settled by now has reached them
 	call := g.heldCall(msgs)
-	call.readFrom = mark
+	call.readFrom, call.held = mark, held
 	text := mergedText(msgs)
 	if call.continues != "" {
 		// a picture sent right after a call without one: the call's words come again with it
@@ -1683,34 +1709,46 @@ func (g *Gateway) heldCall(msgs []*discordgo.MessageCreate) turnCall {
 		return call
 	}
 	addressed := g.addressesBot(msgs) || owed // owed: the picture the person owed their call a moment ago
-	// only the bot's name, no mention and no reply to it: the turn first asks whether it was said to the
-	// bot or about it (name_call: addressed)
 	followUp := true
 	for _, m := range msgs {
 		if _, ok := g.followIDs.LoadAndDelete(m.ID); !ok {
 			followUp = false
 		}
 	}
-	inThread := false // a participant's line in the bot's own open thread
-	if v, ok := g.svc.ThreadFor(last.ChannelID, last.Author.ID); ok && v.BotOwned && v.Open {
-		inThread = true
-	}
-	// only when the bot's name is what made this a call: not a mention or reply, not a follow-up the
-	// window chose, not a line in the bot's own thread (those answer without any name)
-	nameOnly := false
-	if pol := g.svc.ChannelPolicyFor(last.GuildID, last.ChannelID); pol.Respond == "mention" && pol.NameCall == "addressed" && !followUp {
-		anySure, anyName := false, false
-		for _, m := range msgs {
-			sure, byName := g.botCall(m)
-			anySure, anyName = anySure || sure, anyName || byName
-		}
-		nameOnly = anyName && !anySure && !inThread
-	}
-	call := turnCall{addressed: addressed, nameOnly: nameOnly, followUp: followUp, continues: continues, continuedFrom: continuedFrom}
-	if addressed || followUp || inThread {
+	call := turnCall{addressed: addressed, nameOnly: !followUp && g.nameOnly(msgs), followUp: followUp, continues: continues, continuedFrom: continuedFrom}
+	if addressed || followUp || g.inOwnThread(last) {
 		g.callPictures(msgs, &call)
 	}
 	return call
+}
+
+// nameOnly reports whether the bot's name is all that made these messages of a server a call: not a mention of it, not
+// a reply to it, not a line in its own thread (those answer without any name). The turn then first asks whether it
+// was said to the bot or about it (name_call: addressed). A follow-up the window chose needs no name either; the
+// caller knows those.
+func (g *Gateway) nameOnly(msgs []*discordgo.MessageCreate) bool {
+	last := msgs[len(msgs)-1]
+	if last.GuildID == "" {
+		return false
+	}
+	if pol := g.svc.ChannelPolicyFor(last.GuildID, last.ChannelID); pol.Respond != "mention" || pol.NameCall != "addressed" {
+		return false
+	}
+	named := false
+	for _, m := range msgs {
+		sure, byName := g.botCall(m)
+		if sure {
+			return false
+		}
+		named = named || byName
+	}
+	return named && !g.inOwnThread(last)
+}
+
+// inOwnThread reports a participant's line in the bot's own open thread.
+func (g *Gateway) inOwnThread(m *discordgo.MessageCreate) bool {
+	v, ok := g.svc.ThreadFor(m.ChannelID, m.Author.ID)
+	return ok && v.BotOwned && v.Open
 }
 
 // callPictures fills the call's pictures: the ones it came with, else the one posted just before it
@@ -1815,6 +1853,7 @@ type turnCall struct {
 	imageSkipped                  map[string]int
 	fragments                     []string // the other messages whose words the turn holds (ChatInput.Fragments)
 	readFrom                      int64    // the mark taken before the pictures were chosen (ChatInput.ReadFrom)
+	held                          application.Held
 }
 
 // callImages lists the pictures the bot was called with (inbound.go imageRefs) and whether they are the
