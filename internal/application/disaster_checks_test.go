@@ -167,6 +167,21 @@ func (w *watching) lines(parts ...string) (found []string) {
 	return found
 }
 
+// restart ends the service and starts it again on the same data.
+func (w *watching) restart(t *testing.T) {
+	t.Helper()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := application.ReopenForTest(w.Service, clock.Fixed{T: w.now}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	again.SetDiscord(&areaGateway{w.gw})
+	w.Service = again
+}
+
 func rfc(at time.Time) string { return at.UTC().Format(time.RFC3339) }
 
 // A warning check that failed comes again the next minute, not five minutes later; after five failures in
@@ -261,13 +276,7 @@ func TestTheConsoleSeesTheLastSuccessfulCheck(t *testing.T) {
 		}
 	}
 	// a restart in the middle of an outage does not make it look new
-	again, err := application.ReopenForTest(w.Service, clock.Fixed{T: w.now}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = again.Close() })
-	again.SetDiscord(&areaGateway{w.gw})
-	w.Service = again
+	w.restart(t)
 	w.minutes(1)
 	if c := w.state(t, "earthquake"); c["status"] != "failing" || c["failing_since"] != began || c["last_ok_at"] != answered {
 		t.Fatalf("after a restart: %v", c)
@@ -407,13 +416,7 @@ func TestAnOutageFromBeforeALongPauseIsNotReported(t *testing.T) {
 		t.Fatalf("the outage was not told: %q", m)
 	}
 	w.now = w.now.Add(10 * time.Hour)
-	again, err := application.ReopenForTest(w.Service, clock.Fixed{T: w.now}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = again.Close() })
-	again.SetDiscord(&areaGateway{w.gw})
-	w.Service = again
+	w.restart(t)
 	if c := w.state(t, "earthquake"); c["status"] != "never" {
 		t.Fatalf("before the first check: %v", c)
 	}
