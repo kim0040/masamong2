@@ -1921,6 +1921,7 @@
   "maint.autostart_desc_server": "서버가 켜지면 Masamong 서비스가 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.",
   "maint.autostart_detail": "등록 정보 및 실행 명령",
   "maint.autostart_linger": "지금은 로그아웃하면 봇이 멈추고, 서버를 다시 켜도 로그인할 때까지 시작하지 않습니다. 서버에서 한 번 실행해 주세요:",
+  "maint.autostart_linger_unknown": "로그아웃한 뒤에도 봇이 계속 켜져 있는지 확인하지 못했습니다. 서버에서 확인해 보세요. Linger=no로 나오면 loginctl enable-linger를 한 번 실행해 주세요:",
   "maint.autostart_method.launchd": "macOS 로그인 항목(LaunchAgent)으로 등록합니다.",
   "maint.autostart_method.registry": "Windows 시작 프로그램 레지스트리로 등록합니다.",
   "maint.autostart_method.systemd": "systemd 사용자 서비스(User Service)로 등록합니다.",

@@ -1921,6 +1921,7 @@
   "maint.autostart_desc_server": "Starts the Masamong service when the server starts. Registered for this user only.",
   "maint.autostart_detail": "Where and what",
   "maint.autostart_linger": "The bot now stops when you log out and does not start with the server until you log in. Run this once on the server:",
+  "maint.autostart_linger_unknown": "Whether the bot keeps running after you log out could not be read. Check it on the server; if it says Linger=no, run loginctl enable-linger once:",
   "maint.autostart_method.launchd": "Registered as a macOS LaunchAgent.",
   "maint.autostart_method.registry": "Registered as a Windows startup program (registry).",
   "maint.autostart_method.systemd": "Registered as a systemd user service (headless server).",

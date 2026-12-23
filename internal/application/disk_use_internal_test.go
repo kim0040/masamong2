@@ -78,12 +78,48 @@ func TestStorageStatusSaysWhatTakesTheDisk(t *testing.T) {
 	if disk["free_bytes"] != uint64(40<<30) || disk["backup_free_bytes"] != nil {
 		t.Fatalf("one disk: %v and %v", disk["free_bytes"], disk["backup_free_bytes"])
 	}
-	free[s.backupDir()] = 900 << 30
-	if disk = status(`{}`)["disk"].(map[string]any); disk["backup_free_bytes"] != uint64(900<<30) {
+	s.twoDisks = true // two disks that happen to have nearly the same room are still two
+	if disk = status(`{}`)["disk"].(map[string]any); disk["backup_free_bytes"] != uint64(40<<30-4096) {
 		t.Fatalf("the backups' own disk: %v", disk["backup_free_bytes"])
 	}
 	if status(`{}`)["tables"].(map[string]int64)["config_revisions"] == 0 {
 		t.Fatal("the counts are part of the answer unless counts=false")
+	}
+}
+
+// Only what lies in the data folder is counted, once: a link leads somewhere else (perhaps to a whole disk), and a
+// database in a folder of its own has its own line.
+func TestTheDiskFiguresStayInTheDataFolder(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	elsewhere := t.TempDir()
+	if err := os.WriteFile(filepath.Join(elsewhere, "big"), make([]byte, 500_000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(s.backupDir(), "backup-20261001T000000Z-1-a-auto"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"images", "more", "backups/backup-20261001T000000Z-1-a-auto/link"} {
+		if err := os.Symlink(elsewhere, filepath.Join(s.DataRoot, link)); err != nil {
+			t.Skip("no links on this system: ", err)
+		}
+	}
+	use := s.diskUse()
+	if use.files["images"]+use.files["other"] >= 500_000 || use.backups["auto"].Bytes >= 500_000 {
+		t.Errorf("a link out of the data folder was followed: %+v", use)
+	}
+
+	folder := filepath.Join(s.DataRoot, "db")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, size := range map[string]int{"own.db": 9000, "own.db-wal": 800, "notes.txt": 70} {
+		if err := os.WriteFile(filepath.Join(folder, name), make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := treeBytes(folder, filepath.Join(folder, "own.db")); n != 70 {
+		t.Errorf("a folder with the database in it holds %d bytes besides it, want 70", n)
 	}
 }
 
@@ -97,15 +133,16 @@ func TestADiskThatFillsUpIsAnAttentionItem(t *testing.T) {
 	for _, c := range []struct {
 		name            string
 		data, backup    uint64
-		making          bool
+		apart, making   bool
 		low, noRoomLeft bool
 	}{
 		{name: "room for both", data: 2 << 30, backup: need},
-		{name: "a separate backup disk is full", data: 2 << 30, backup: need - 1, noRoomLeft: true},
+		{name: "a separate backup disk is full", data: 2 << 30, backup: need - 1, apart: true, noRoomLeft: true},
 		{name: "a backup is taking the room now", data: 2 << 30, backup: need - 1, making: true},
-		{name: "the database's disk is full", data: dataDiskLow - 1, backup: dataDiskLow - 1, low: true},
+		{name: "the one disk is full", data: 1000, backup: 1000, low: true},
+		{name: "both disks are full", data: 1000, backup: 1000, apart: true, low: true, noRoomLeft: true},
 	} {
-		free[s.DataRoot], free[s.backupDir()] = c.data, c.backup
+		free[s.DataRoot], free[s.backupDir()], s.twoDisks = c.data, c.backup, c.apart
 		if err := os.MkdirAll(s.backupDir(), 0o700); err != nil {
 			t.Fatal(err)
 		}

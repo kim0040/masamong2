@@ -504,9 +504,14 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 // autostartResult says, on a server, what the registration alone does not do.
 func (s *Service) autostartResult(req action.Request, st launcher.Autostart) action.Result {
 	out := map[string]any{"autostart": st}
-	if st.Enabled && st.Linger == "off" {
-		c := uiCatalog()
-		out["notice"] = c.T(c.Resolve(orDefault(req.Locale, s.alertLocale())), "maint.autostart_linger") + " loginctl enable-linger"
+	c := uiCatalog()
+	locale := c.Resolve(orDefault(req.Locale, s.alertLocale()))
+	switch {
+	case !st.Enabled:
+	case st.Linger == "off":
+		out["notice"] = c.T(locale, "maint.autostart_linger") + " loginctl enable-linger"
+	case st.Linger == "unknown":
+		out["notice"] = c.T(locale, "maint.autostart_linger_unknown") + " loginctl show-user --property=Linger $USER"
 	}
 	return action.OK(req, out)
 }

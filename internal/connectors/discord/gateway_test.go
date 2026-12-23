@@ -296,7 +296,7 @@ func TestInitialGatewayOpenRetriesWithBoundedBackoff(t *testing.T) {
 	calls := 0
 	var waits []time.Duration
 	g := &Gateway{
-		ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "secret-token",
+		svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "secret-token",
 		open: func() error {
 			calls++
 			if calls <= 8 {
@@ -331,7 +331,7 @@ func TestInitialGatewayOpenRetriesWithBoundedBackoff(t *testing.T) {
 func TestInvalidDiscordTokenStopsStartupRetries(t *testing.T) {
 	calls := 0
 	g := &Gateway{
-		ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "private-token",
+		svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "private-token",
 		open:      func() error { calls++; return errors.New("authentication failed: invalid token") },
 		retryWait: func(context.Context, time.Duration) bool { t.Fatal("invalid token was retried"); return false },
 	}
@@ -353,7 +353,7 @@ func TestCancelledDiscordStartupRetryClearsNextAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	g := &Gateway{
-		ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		svc: svcForTest(t), ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		open:        func() error { return errors.New("temporary gateway outage") },
 		retryJitter: func(delay time.Duration) time.Duration { return delay },
 		retryWait:   func(ctx context.Context, _ time.Duration) bool { cancel(); <-ctx.Done(); return false },

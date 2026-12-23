@@ -239,6 +239,7 @@ func (g *Gateway) connect() {
 			g.startupMu.Lock()
 			g.startup = application.DiscordStartupStatus{Attempts: attempt, Connecting: !g.connected.Load()}
 			g.startupMu.Unlock()
+			g.svc.DiscordChanged()
 			return
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
@@ -284,6 +285,7 @@ func (g *Gateway) setStartupStatus(status application.DiscordStartupStatus) {
 	g.startupMu.Lock()
 	g.startup = status
 	g.startupMu.Unlock()
+	g.svc.DiscordChanged()
 }
 
 // StartupStatus is consumed by application doctor without depending on the Discord package.

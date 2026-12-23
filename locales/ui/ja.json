@@ -4496,6 +4496,7 @@
   "maint.holds.calls": "モデル呼び出しの記録",
   "maint.autostart_desc_server": "サーバーが起動すると Masamong サービスが自動で始まります。現在のユーザーにのみ登録されます。",
   "maint.autostart_linger": "現在はログアウトするとボットが停止し、サーバーを再起動してもログインするまで始まりません。サーバーで一度だけ実行してください：",
+  "maint.autostart_linger_unknown": "ログアウト後もボットが動き続けるかどうかを確認できませんでした。サーバーで確認し、Linger=no と表示されたら loginctl enable-linger を一度実行してください：",
   "room.update_news": "新バージョンのお知らせをここに投稿",
   "room.update_news_hint": "ボットが新しいバージョンで起動し、ここの人が気づく変更があるとき、このルームにカードを1枚投稿します。初期設定はオフです。",
   "room.update_news_off_respond": "ボットが返信しないルームにはお知らせも投稿しません。",

@@ -66,38 +66,39 @@ type doctorRun struct {
 
 // doctorCheck is one named step of the doctor. The name labels the step in the slow-request log.
 type doctorCheck struct {
-	name string
-	run  func(r *doctorRun)
+	name   string
+	run    func(r *doctorRun)
+	counts bool // reads the memory's sizes, which can take seconds: Health leaves it out
 }
 
 // doctorChecks is the doctor's list, in the order its items and attention lines are produced.
 var doctorChecks = []doctorCheck{
-	{"core", checkCore},
-	{"memory_limit", checkMemoryLimit},
-	{"host_profile", checkHostProfile},
-	{"timezones", checkTimezones},
-	{"web", checkWeb},
-	{"discord", checkDiscord},
-	{"delivery_permission", checkDeliveryPermission},
-	{"reconciliation", checkReconciliation},
-	{"waiting_changes", checkWaitingChanges},
-	{"leftovers", checkLeftovers},
-	{"restore", checkLastRestore},
-	{"config_problems", checkConfigProblems},
-	{"providers", checkProviders},
-	{"tool_keys", checkToolKeys},
-	{"live_features", checkLiveFeatures},
-	{"llm", checkLLM},
-	{"fortune", checkFortune},
-	{"notices", checkNotices},
-	{"images", checkImages},
-	{"vision", checkVision},
-	{"memory", checkMemory},
-	{"message_vectors", checkMessageVectors},
-	{"residency", checkResidency},
-	{"participation", checkParticipation},
-	{"eval", checkEval},
-	{"data_folder", checkDataFolder},
+	{name: "core", run: checkCore},
+	{name: "memory_limit", run: checkMemoryLimit},
+	{name: "host_profile", run: checkHostProfile},
+	{name: "timezones", run: checkTimezones},
+	{name: "web", run: checkWeb},
+	{name: "discord", run: checkDiscord},
+	{name: "delivery_permission", run: checkDeliveryPermission},
+	{name: "reconciliation", run: checkReconciliation},
+	{name: "waiting_changes", run: checkWaitingChanges},
+	{name: "leftovers", run: checkLeftovers},
+	{name: "restore", run: checkLastRestore},
+	{name: "config_problems", run: checkConfigProblems},
+	{name: "providers", run: checkProviders},
+	{name: "tool_keys", run: checkToolKeys},
+	{name: "live_features", run: checkLiveFeatures},
+	{name: "llm", run: checkLLM},
+	{name: "fortune", run: checkFortune},
+	{name: "notices", run: checkNotices},
+	{name: "images", run: checkImages},
+	{name: "vision", run: checkVision},
+	{name: "memory", run: checkMemory, counts: true},
+	{name: "message_vectors", run: checkMessageVectors, counts: true},
+	{name: "residency", run: checkResidency, counts: true},
+	{name: "participation", run: checkParticipation},
+	{name: "eval", run: checkEval},
+	{name: "data_folder", run: checkDataFolder},
 }
 
 // put records one feature item. reason is a code (features.reason.<code>, "code:arg" for one
@@ -525,7 +526,8 @@ func checkEval(r *doctorRun) { r.put("eval", "ready", "") }
 func checkDataFolder(r *doctorRun) {
 	r.dataWarnings = fsutil.Warnings()
 	for _, w := range r.dataWarnings {
-		r.attention = append(r.attention, map[string]any{"item": "data_folder", "reason": "data_folder_permissions", "detail": w})
+		r.flagText("data_folder", "data_folder_permissions", "data_folder_permissions", w)
+		r.attention[len(r.attention)-1]["detail"] = w
 	}
 }
 

@@ -61,7 +61,9 @@ func (s *Service) problems(ctx context.Context, locale string, found []map[strin
 				text = id + ": " + text
 			}
 		}
-		by["warn"] = add(by["warn"], "warn", "doctor."+item, text, "/logs?tab=doctor")
+		if !slices.ContainsFunc(by["warn"], func(p Problem) bool { return p.Text == text }) { // several folders, one sentence
+			by["warn"] = add(by["warn"], "warn", "doctor."+item, text, "/logs?tab=doctor")
+		}
 	}
 	return slices.Concat([]Problem{}, by["danger"], by["warn"], by["info"])
 }
@@ -76,12 +78,18 @@ type Health struct {
 // HealthItem is one item of the doctor. Reason says, in the reader's language, why it is not ready.
 type HealthItem struct{ Status, Reason string }
 
-// Health is for the emergency page: only the checks that cost nothing, never the whole doctor.
+// Health is for the emergency page: the same problems as the doctor's, without the checks that count the memory
+// (what they find has a rule of its own, see ruledFindings).
 func (s *Service) Health(ctx context.Context, locale string) Health {
-	items := s.doctorItems(ctx, action.Request{Locale: locale}, checkDiscord, checkLLM)
+	r := &doctorRun{s: s, ctx: ctx, req: action.Request{Locale: locale}, features: map[string]any{}}
+	for _, c := range doctorChecks {
+		if !c.counts {
+			c.run(r)
+		}
+	}
 	item := func(name string) HealthItem {
-		m, _ := items[name].(map[string]any)
+		m, _ := r.features[name].(map[string]any)
 		return HealthItem{strVal(m, "status", ""), strVal(m, "reason_text", strVal(m, "reason", ""))}
 	}
-	return Health{Problems: s.problems(ctx, locale, nil), Discord: item("discord"), Model: item("llm")}
+	return Health{Problems: s.problems(ctx, locale, r.attention), Discord: item("discord"), Model: item("llm")}
 }

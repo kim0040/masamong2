@@ -1219,6 +1219,7 @@
   "features.reason.config_setting_rejected": "このバージョンでは受け付けない設定のためオフにしています — {arg}。設定でアドレスを直してから、もう一度オンにしてください。",
   "features.reason.tool_direct_key": "{arg} のヘッダーまたはアドレスに鍵がそのまま書かれているため、設定とバックアップに平文で残ります（config.show では伏せて表示します）。鍵を credential_ref に移し、その場所には credential のプレースホルダーを使ってください。",
   "features.reason.maintenance_leftovers": "復元またはバックアップで残った古いファイル {arg} 件をまだ削除できていません(別のプログラムが使用中の可能性があります)。1 時間ごとに再試行するので、操作は不要です。",
+  "features.reason.data_folder_permissions": "データフォルダーの一部を、このアカウントだけが読める状態にできませんでした。このコンピューターの他のアカウントが読める可能性があるので、フォルダーの権限を確認してください。詳細: {arg}",
   "features.reason.restore_failed": "前回の復元({arg})を開始できませんでした。何も変更されておらず、ボットは現在のデータのまま動作しています。理由はメンテナンス画面で確認できます。",
   "features.reason.gateway_retrying": "Discordへの接続を再試行しています。",
   "features.reason.gateway_connecting": "Discordに接続しています。",

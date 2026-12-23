@@ -1198,6 +1198,7 @@ add("maint", {
     "stop_confirm": ("종료", "Stop"), "stopping": ("서비스를 종료하는 중입니다", "Stopping"), "stopping_body": ("관리 콘솔 연결이 곧 종료됩니다.", "This console disconnects shortly."),
     "autostart": ("로그인 시 자동 실행", "Start at login"), "autostart_desc": ("컴퓨터에 로그인하면 Masamong 백그라운드 서비스와 {tray}이 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts Masamong and its {tray} when you log in. Registered for this user only."),
     "autostart_desc_server": ("서버가 켜지면 Masamong 서비스가 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts the Masamong service when the server starts. Registered for this user only."),
+    "autostart_linger_unknown": ("로그아웃한 뒤에도 봇이 계속 켜져 있는지 확인하지 못했습니다. 서버에서 확인해 보세요. Linger=no로 나오면 loginctl enable-linger를 한 번 실행해 주세요:", "Whether the bot keeps running after you log out could not be read. Check it on the server; if it says Linger=no, run loginctl enable-linger once:"),
     "autostart_linger": ("지금은 로그아웃하면 봇이 멈추고, 서버를 다시 켜도 로그인할 때까지 시작하지 않습니다. 서버에서 한 번 실행해 주세요:", "The bot now stops when you log out and does not start with the server until you log in. Run this once on the server:"),
     "autostart_switch": ("로그인 시 자동 실행", "Start when I log in"), "autostart_on": ("로그인 시 자동으로 실행됩니다", "Masamong now starts at login"), "autostart_off": ("자동 실행 설정을 해제했습니다", "Start at login turned off"),
     "autostart_detail": ("등록 정보 및 실행 명령", "Where and what"), "autostart_where": ("등록 경로", "Registered at"), "autostart_cmd": ("실행 명령", "Command"),

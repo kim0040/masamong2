@@ -218,7 +218,8 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 			res.Output["value_echoed"] = false
 			res.Output["credential_ref"] = ref
 			s.credentialsChanged() // the same reference may now hold another key
-			s.resetShapes(id)      // and another account's route
+			s.keyReplaced(id)
+			s.resetShapes(id) // and another account's route
 		}
 		return res
 	case "models.list":

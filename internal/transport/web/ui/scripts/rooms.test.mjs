@@ -109,6 +109,16 @@ test('a channel known by its ID only takes its name from the channel list', () =
   assert.deepEqual(r.channelByID('___hidden___', '300', w, undefined), { label: 'hidden …300', hidden: true })
 })
 
+test('while the bot is offline no room is one it "cannot see": its list has only the rooms with settings', () => {
+  const offline = { ...channels, live: false }
+  assert.deepEqual(r.channelByID('', '999', w, offline), { label: 'room …999', hidden: false })
+  assert.deepEqual(r.channelByID('', '999', w, { ...channels, live: true }), { label: 'hidden …999', hidden: true })
+  assert.equal(r.roomName('discord:2:999', [], w, offline, true).label, 'room …999')
+  const items = r.roomItems([{ source_room: 'discord:2:999', platform: 'discord', message_count: 4 }], offline, w)
+  assert.deepEqual(items.map((i) => [i.label, i.hidden]), [['room …999', false]])
+  assert.deepEqual(r.channelByID('___hidden___', '300', w, offline), { label: 'hidden …300', hidden: true }, 'Discord itself said so')
+})
+
 test('rooms of a server whose name fell back to IDs stay readable in the picker', () => {
   const offline = [{ source_room: 'discord:7:1100000000000000001', platform: 'discord', message_count: 2 }]
   const items = r.roomItems(offline, { guilds: [{ id: '7', name: '7' }], channels: [{ guild_id: '7', id: '1100000000000000001', name: '1100000000000000001' }] }, w)

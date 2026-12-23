@@ -35,7 +35,7 @@ type Autostart struct {
 	Command   []string `json:"command,omitempty"`
 	Note      string   `json:"note,omitempty"`
 	// Linger, for systemd: "on" when this user's services run without a login, "off" when they stop at the last
-	// logout and wait for the next login; empty when it could not be told.
+	// logout and wait for the next login, "unknown" when it could not be read; empty where there is no such thing.
 	Linger string `json:"linger,omitempty"`
 }
 
@@ -123,18 +123,19 @@ func autostartPath(dataRoot string) (string, string) {
 var lingerDir = "/var/lib/systemd/linger"
 
 func lingerState() string {
+	const unknown = "unknown"
 	u, err := user.Current()
 	if err != nil {
-		return ""
+		return unknown
 	}
 	if _, err := os.Stat(filepath.Join(lingerDir, u.Username)); err == nil {
 		return "on"
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return ""
+		return unknown
 	}
 	// logind makes the folder with the first such user, so without it nobody lingers
 	if _, err := os.Stat(filepath.Dir(lingerDir)); err != nil {
-		return ""
+		return unknown
 	}
 	return "off"
 }

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"masamong/internal/fsutil"
@@ -37,7 +38,7 @@ func (s *Service) diskUse() diskUse {
 	}
 	use, _ := s.disk.get(key, func() (diskUse, bool, error) {
 		use := diskUse{backups: map[string]kindUse{}, files: map[string]int64{}}
-		db := filepath.Base(s.Store.Path())
+		db := s.Store.Path()
 		entries, _ := os.ReadDir(s.DataRoot)
 		for _, e := range entries {
 			path := filepath.Join(s.DataRoot, e.Name())
@@ -51,16 +52,15 @@ func (s *Service) diskUse() diskUse {
 					}
 					k := use.backups[kind]
 					k.Count++
-					k.Bytes += treeBytes(filepath.Join(path, c.Name()))
+					k.Bytes += treeBytes(filepath.Join(path, c.Name()), "")
 					use.backups[kind] = k
 				}
 			case "logs", "images", "practice":
-				use.files[name] += treeBytes(path)
+				use.files[name] += treeBytes(path, db)
 			case "imports", "rag_staging":
-				use.files["imports"] += treeBytes(path)
-			case db, db + "-wal", db + "-shm", db + "-journal":
+				use.files["imports"] += treeBytes(path, db)
 			default:
-				use.files["other"] += treeBytes(path)
+				use.files["other"] += treeBytes(path, db)
 			}
 		}
 		return use, true, nil
@@ -68,12 +68,14 @@ func (s *Service) diskUse() diskUse {
 	return use
 }
 
-// treeBytes is the size of a file or of every file in a folder, which may be a link to another disk.
-func treeBytes(path string) (n int64) {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
-	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+// treeBytes is the size of a file or of every file in a folder, without the database db and the files beside it
+// (they have a line of their own, wherever in the data folder they are). A link is not followed: what it points to
+// lies somewhere else, and could be a whole disk.
+func treeBytes(path, db string) (n int64) {
+	_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if suffix, ok := strings.CutPrefix(p, db); ok && db != "" && slices.Contains([]string{"", "-wal", "-shm", "-journal"}, suffix) {
+			return nil
+		}
 		if err == nil && !d.IsDir() {
 			if fi, err := d.Info(); err == nil {
 				n += fi.Size()
@@ -106,18 +108,21 @@ func (s *Service) diskStatus(ctx context.Context) map[string]any {
 			out["reusable_bytes"] = pages * size
 		}
 	}
-	here, err := s.free(s.DataRoot)
-	if err == nil {
+	if here, err := s.free(s.DataRoot); err == nil {
 		out["free_bytes"] = here
 	}
 	if free, need, ok := s.backupRoom(ctx); ok {
 		out["next_backup_bytes"] = need
-		// two readings of one disk can differ by what was written between them
-		if err != nil || max(free, here)-min(free, here) > 64<<20 {
+		if s.backupsApart() {
 			out["backup_free_bytes"] = free
 		}
 	}
 	return out
+}
+
+// backupsApart reports whether the backups have a disk of their own.
+func (s *Service) backupsApart() bool {
+	return s.twoDisks || s.freeBytes == nil && !fsutil.SameDisk(s.DataRoot, s.backupDir())
 }
 
 // free is the space left on the disk that holds path.
@@ -146,13 +151,17 @@ func (s *Service) diskAttention() []attention {
 	if s.practice || !s.Store.IsSQLite() {
 		return nil
 	}
+	var out []attention
 	if free, err := s.free(s.DataRoot); err == nil && free < dataDiskLow {
-		return []attention{{"danger", "disk_low", map[string]any{"free": sizeText(free)}, "/maintenance"}}
+		out = append(out, attention{"danger", "disk_low", map[string]any{"free": sizeText(free)}, "/maintenance"})
+		if !s.backupsApart() {
+			return out // one full disk is one problem
+		}
 	}
 	if free, need, ok := s.backupRoom(context.Background()); ok && free < need && s.backupNow.Load() == nil {
-		return []attention{{"warn", "backup_no_room", map[string]any{"free": sizeText(free), "need": sizeText(need)}, "/maintenance"}}
+		out = append(out, attention{"warn", "backup_no_room", map[string]any{"free": sizeText(free), "need": sizeText(need)}, "/maintenance"})
 	}
-	return nil
+	return out
 }
 
 // sizeText is a size as the console writes it ("2.3 GB").
