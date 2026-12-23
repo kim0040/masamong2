@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -523,6 +524,80 @@ func TestNothingIsReadBackFromATimeWithCaptureOff(t *testing.T) {
 			newSession(g)
 			connectRun(t, s)
 			holds(t, s, append(old, missed))
+		})
+	}
+}
+
+// A channel whose capture is switched on while the bot is away misses what is posted from then on until the bot is back.
+// What comes in live first does not hide that, and what was posted before the switch-on stays unread.
+func TestAChannelSwitchedOnWhileAwayIsReadFromThatMoment(t *testing.T) {
+	t.Parallel()
+	setCapture := func(t *testing.T, s *Service, on bool) {
+		t.Helper()
+		awayConfig(t, s, func(d *config.Document) {
+			d.Guilds[awayGuild].Channels[awayChannel] = config.ChannelPolicy{Respond: "mention", Capture: on}
+		})
+	}
+	post := func(g *awayGateway, content string) HistoryMessage {
+		time.Sleep(2 * time.Millisecond) // an ID counts milliseconds
+		at := time.Now()
+		m := HistoryMessage{ID: snowflakeAt(at), AuthorID: "100100000000000101", AuthorName: "member", Content: content, At: at}
+		g.post(m)
+		time.Sleep(2 * time.Millisecond)
+		return m
+	}
+	for _, tc := range []struct {
+		name   string
+		stored int // what the channel holds from before it was switched off
+		leave  func(*Service, *awayGateway) (lost time.Time)
+	}{
+		{"nothing stored yet", 0, loseConnection},
+		{"with older messages", 2, loseConnection},
+		{"before the first session", 2, func(s *Service, g *awayGateway) time.Time {
+			start := time.Now()
+			g.session(time.Time{}, start)
+			s.MarkDiscordGap(context.Background(), start)
+			return start
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, g := awayService(t)
+			want := said(tc.stored)
+			g.post(want...)
+			live(t, s, want...)
+			setCapture(t, s, false)
+			lost := tc.leave(s, g)
+			post(g, "said while capture was off")
+			setCapture(t, s, true)
+			from := marked(t, s)
+			want = append(want, post(g, "missed 1"), post(g, "missed 2"))
+			if since, _ := g.Session(); !since.IsZero() { // a session that goes on sends all of it, so nothing is missing
+				back, _ := s.catchUpRooms()
+				s.DiscordResumed(context.Background(), lost)
+				if m := marked(t, s); m != "" {
+					t.Errorf("the resumed session leaves the mark %s", m)
+				}
+				if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) { maps.Copy(rooms, back) }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			newSession(g)
+			first := post(g, "the first live one")
+			live(t, s, first)
+			connectRun(t, s)
+			holds(t, s, append(want, first))
+			if from == "" || !idLess(from, want[len(want)-2].ID) {
+				t.Errorf("the mark was %q, want the moment capture was switched on", from)
+			}
+			if m := marked(t, s); m != "" {
+				t.Errorf("the channel was read to its end and keeps the mark %s", m)
+			}
+			setCapture(t, s, false)
+			setCapture(t, s, true)
+			if m := marked(t, s); m != "" {
+				t.Errorf("a channel that is switched on while the bot is there has the mark %s", m)
+			}
 		})
 	}
 }

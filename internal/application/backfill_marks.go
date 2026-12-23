@@ -152,10 +152,19 @@ func (s *Service) newestStored(ctx context.Context, room, before string) (string
 	return store.LatestNativeIDBefore(ctx, s.Store.Reader(), room, before)
 }
 
-// startsNow is the entry of a channel whose missed messages count from now on only.
-func (s *Service) startsNow(ctx context.Context, room string) (catchUpRoom, error) {
-	newest, err := s.newestStored(ctx, room, "")
-	return catchUpRoom{On: snowflakeAt(s.Clock.Now()), OnLast: newest}, err
+// startsNow is the entry of a channel whose missed messages count from now on only. While the bot is away, one that is
+// caught up on gets its mark as well: what is posted from now on until the bot is back is missing.
+func (s *Service) startsNow(ctx context.Context, room string, caughtUp bool) (is catchUpRoom, err error) {
+	live, lost := s.liveSince(time.Now()) // before the time that counts: a session that begins in between misses nothing
+	is.OnLast, err = s.newestStored(ctx, room, "")
+	is.On = snowflakeAt(s.Clock.Now())
+	if caughtUp && !live {
+		is.From = is.On
+		if !lost.IsZero() {
+			is.Lost = lost.UnixNano()
+		}
+	}
+	return is, err
 }
 
 // noteCapture brings the record in line with the settings. It runs around every settings change, so that it knows
@@ -193,7 +202,7 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 			}
 		case was.Off:
 			var err error
-			if is, err = s.startsNow(ctx, room); err != nil {
+			if is, err = s.startsNow(ctx, room, caughtUp); err != nil {
 				return err
 			}
 		case !caughtUp:
@@ -372,19 +381,15 @@ func (s *Service) restartCatchUpLocked(room string) {
 	if !strings.HasPrefix(room, "discord:") {
 		return
 	}
-	live, lost := s.liveSince(time.Now())
-	is, err := s.startsNow(context.Background(), room)
+	now, err := s.startsNow(context.Background(), room, true)
 	if err == nil {
 		err = s.changeCatchUp(func(rooms map[string]catchUpRoom) {
-			was := rooms[room]
+			was, is := rooms[room], now
 			if was.Off {
 				return
 			}
-			if was.From != "" && !live { // the bot is away: what is posted from now on until it is back is still missing
-				is.From = is.On
-				if !lost.IsZero() {
-					is.Lost = lost.UnixNano()
-				}
+			if was.From == "" { // it misses nothing, or is not caught up on
+				is.From, is.Lost = "", 0
 			}
 			rooms[room] = is
 		})
