@@ -436,12 +436,19 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 		st.eng.SetRates(old.Rates())
 	}
 	st.rev, st.key = live.rev, key
-	// Most changes (another answer model, a new key) keep the loaded index. The others build it again in the background.
+	// Most changes (another answer model, a new key) keep the loaded index. The others build it again in the background;
+	// when that fails, the next index pass does.
 	if st.eng.Replace(old) {
 		e := st.eng
 		// registered under lifeMu, after the closing check: Close cannot wait before this reload counts
 		s.workWG.Add(1)
-		go func() { defer s.workWG.Done(); defer crash.Recover(s.Log, "memory reload"); _, _ = e.Reload() }()
+		go func() {
+			defer s.workWG.Done()
+			defer crash.Recover(s.Log, "memory reload")
+			if _, err := e.Refresh(); err != nil && s.lifeErr() == nil {
+				s.Log.Warn("memory: index not built after a settings change", "err", err)
+			}
+		}()
 	}
 	return st.eng, nil
 }
@@ -499,17 +506,22 @@ func (s *Service) memoryPass(ctx context.Context) {
 	defer s.flushMemoryLLMCalls(ctx)
 	defer s.keepAutoSpent()
 	defer s.roomMemoryPass(roomMemoryCtx) // room memory (episodes.go) runs after indexing, with or without embeddings
+	started := s.Clock.Now()
+	eng, err := s.MemoryEngine()
 	if !s.Doc().Memory.Embed {
+		if err == nil {
+			_, _ = eng.Refresh() // what is indexed already is still searched
+		}
 		return
 	}
-	eng, err := s.MemoryEngine()
 	if err != nil {
+		s.keepEmptyPass(started, err)
 		return
 	}
 	// A provider-width change also leaves quiet rooms pending, without a captured-message event.
 	repairRooms, err := eng.LeafWidthRepairRooms()
 	if err != nil {
-		s.Log.Warn("memory: leaf width check failed", "err", err)
+		s.keepEmptyPass(started, err)
 		return
 	}
 	held := s.heldWork() // a room whose repair waits for a person is looked at again when somebody speaks there
@@ -519,7 +531,9 @@ func (s *Service) memoryPass(ctx context.Context) {
 	if err != nil {
 		s.Log.Warn("memory: could not look for ended conversations", "err", err)
 	}
-	eng.MarkDirty(slices.DeleteFunc(ended, func(room string) bool { return !s.capturesRoom(room) })...)
+	eng.MarkDirty(slices.DeleteFunc(ended, func(room string) bool { return !s.capturesRoom(room) || !s.blockMeta(room).autoUpdate() })...)
+	// recorded before the pass closes their last leaf: a process that dies before it is embedded finds the room again
+	s.saveIndexQueue(eng)
 	rooms := []string{}
 	for _, room := range eng.DirtyRooms() {
 		if s.blockMeta(room).autoUpdate() {
@@ -528,9 +542,10 @@ func (s *Service) memoryPass(ctx context.Context) {
 	}
 	if len(rooms) == 0 {
 		s.saveIndexQueue(eng)
+		_, err := eng.Refresh() // nothing new, but a build after an earlier pass or a settings change may have failed
+		s.keepEmptyPass(started, err)
 		return
 	}
-	started := s.Clock.Now()
 	opts, err := s.autoIndexOptions(rooms)
 	var rep engine.IndexReport
 	if err == nil {

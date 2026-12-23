@@ -271,7 +271,14 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 	if progress == nil {
 		progress = func(string, int, int) {}
 	}
-	rep := IndexReport{}
+	rep, built := IndexReport{}, false
+	defer func() {
+		// what a pass stored and did not build an index from, because it only counted or ended early, is found by a later
+		// pass with nothing to do as well
+		if !built && indexChanged(rep) {
+			e.noteStored()
+		}
+	}()
 	rooms, err := e.rooms(opts)
 	if err != nil {
 		return rep, err
@@ -421,10 +428,10 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 	}
 	if stale {
 		reload, err := e.Reload()
-		if err != nil && !errors.Is(err, errRetired) { // retired: the successor engine rebuilds
+		if err != nil && !errors.Is(err, errRetired) { // the owner is closing
 			return rep, err
 		}
-		rep.Reload = reload
+		rep.Reload, built = reload, true
 	}
 	rep.Elapsed = time.Since(start).Round(time.Millisecond).String()
 	return rep, nil
@@ -589,7 +596,7 @@ func (e *Engine) EndedTails() ([]string, error) {
 // indexStale reports whether the index has to be built again after a pass over the rooms.
 func (e *Engine) indexStale(rooms []string, rep IndexReport) (bool, error) {
 	ix := e.Index()
-	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() || !e.indexFits() {
+	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() || !e.current() {
 		return true, nil
 	}
 	// Search leaves out a room where something was edited or deleted after the index was built. The resync after the
@@ -724,7 +731,7 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 		batches = append(batches, items[i:min(len(items), i+batch)])
 	}
 	var mu sync.Mutex
-	var failed, storeFailed atomic.Bool
+	var failed, storeFailed, late atomic.Bool
 	done, stop := 0, ""
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
@@ -737,7 +744,7 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 			stop = "budget"
 			break
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || e.superseded(space) {
 			stop = "cancelled"
 			break
 		}
@@ -763,6 +770,10 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 			}
 			b.add(res.CostUSD, 0.00002*float64(len(texts)))
 			e.spend("embed", res.CostUSD, 0.00002*float64(len(texts)))
+			if e.superseded(space) {
+				late.Store(true)
+				return
+			}
 			// stored on the leaf only: the cache keeps a vector once its leaf moves to another space
 			saved := 0
 			for i, p := range bt {
@@ -787,6 +798,9 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 	}
 	if storeFailed.Load() && stop == "" {
 		stop = "store_error"
+	}
+	if late.Load() && stop == "" {
+		stop = "cancelled"
 	}
 	return done, stop
 }
@@ -862,6 +876,7 @@ func (e *Engine) cachedSummaryText(body string) (string, bool) {
 }
 
 func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *budget, progress Progress) (int, int, string) {
+	space := e.EmbedSpace()
 	var todo []store.PendingLeaf
 	for _, p := range items {
 		if p.NeedSumm || p.NeedSumVec {
@@ -872,7 +887,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 	sums, vecs, stop := 0, 0, ""
 	// short chit-chat often gets the same summary: embed each distinct text once per pass
 	var vecMu sync.Mutex
-	var failed, storeFailed atomic.Bool
+	var failed, storeFailed, late atomic.Bool
 	// a reply without text leaves its leaf unsummarized for the next pass (nothing stands in for it)
 	var empties, written atomic.Int64
 	summaryVecs := map[string][]byte{}
@@ -884,7 +899,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 			stop = "budget"
 			break
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || e.superseded(space) {
 			stop = "cancelled"
 			break
 		}
@@ -952,6 +967,9 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 					res, err := e.embedDocs(ctx, []string{summary}, 0.000003)
 					if err != nil {
 						failed.Store(true)
+						if e.superseded(space) {
+							return // the leaf may have a summary with a vector by now
+						}
 						if err := e.Store.SaveSummary(p.LeafID, summary, nil, p.Body); err != nil {
 							storeFailed.Store(true)
 						}
@@ -966,6 +984,10 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 				vecMu.Lock()
 				summaryVecs[summary] = vec
 				vecMu.Unlock()
+			}
+			if e.superseded(space) {
+				late.Store(true) // the sentence itself is in the cache for the engine in use
+				return
 			}
 			if err := e.Store.SaveSummary(p.LeafID, summary, vec, p.Body); err != nil {
 				storeFailed.Store(true)
@@ -983,6 +1005,9 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 	}
 	if storeFailed.Load() && stop == "" {
 		stop = "store_error"
+	}
+	if late.Load() && stop == "" {
+		stop = "cancelled"
 	}
 	return sums, vecs, stop
 }

@@ -33,10 +33,11 @@ import (
 // fakeProvider serves /embeddings (deterministic bag-of-bigram vectors), /rerank and /chat/completions.
 type fakeProvider struct {
 	embedCalls, rerankCalls, chatCalls atomic.Int32
-	embedDelay                         atomic.Int64 // nanoseconds every /embeddings call takes (0 = none)
-	rerankDelay                        atomic.Int64 // the same for /rerank
-	embedStatus                        atomic.Int32 // 0 = success; otherwise return this HTTP status
-	chatStatus                         atomic.Int32 // 0 = success; otherwise /chat/completions returns this HTTP status
+	embedDelay                         atomic.Int64                                       // nanoseconds every /embeddings call takes (0 = none)
+	rerankDelay                        atomic.Int64                                       // the same for /rerank
+	embedStatus                        atomic.Int32                                       // 0 = success; otherwise return this HTTP status
+	embedHook                          atomic.Pointer[func(model string, texts []string)] // runs before an answer
+	chatStatus                         atomic.Int32                                       // 0 = success; otherwise /chat/completions returns this HTTP status
 }
 
 func vecFor(text string) []float32 {
@@ -69,9 +70,13 @@ func (f *fakeProvider) handler() http.Handler {
 			time.Sleep(time.Duration(d))
 		}
 		var req struct {
+			Model string   `json:"model"`
 			Input []string `json:"input"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		if hook := f.embedHook.Load(); hook != nil {
+			(*hook)(req.Model, req.Input)
+		}
 		var data []map[string]any
 		for i, t := range req.Input {
 			data = append(data, map[string]any{"index": i, "embedding": vecFor(t)})

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -406,8 +407,8 @@ func searchEval(root, goldPath, outPath string, modes []string, workers int) {
 	leafObs := map[string][]string{}
 	obsLeaf := map[string]string{}
 	for _, l := range ix.Leaves {
-		leafObs[l.DocID] = l.ObservationIDs
-		for _, o := range l.ObservationIDs {
+		leafObs[l.DocID] = slices.Collect(ix.LeafObservations(l))
+		for _, o := range leafObs[l.DocID] {
 			if _, ok := obsLeaf[o]; !ok {
 				obsLeaf[o] = l.DocID
 			}

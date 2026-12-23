@@ -4,11 +4,14 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/retrieval"
 	"masamong/internal/memory/search"
+	"masamong/internal/providers/openai"
 )
 
 // anotherValue changes a field to any other value of its kind.
@@ -93,7 +96,7 @@ func TestOnlyWhatAnIndexIsBuiltFromBuildsItAgain(t *testing.T) {
 }
 
 // A pass still runs on the engine that a config change replaces. What it stored is found with the new engine, wherever
-// its rebuild was, and the index in use stays open.
+// its rebuild was, after one more build and not two, and the index in use stays open.
 func TestAPassOfAReplacedEngineIsFound(t *testing.T) {
 	defer func(d time.Duration) { closeDelay = d }(closeDelay)
 	closeDelay = 10 * time.Millisecond
@@ -108,24 +111,32 @@ func TestAPassOfAReplacedEngineIsFound(t *testing.T) {
 			seedLeaves(t, e, room, 100, 2, 24*time.Hour)
 			next := New(e.Store, e.LLM, e.Models, e.Settings)
 			replaced := false
+			var builds atomic.Int32
+			owner := make(chan error, 1) // the build that the owner starts when it is told to
 			hook := func(h *Engine, at string) {
+				if h == next && at == "start" {
+					builds.Add(1)
+				}
 				if h == e && at == stage && !replaced {
 					replaced = true
-					if next.Replace(e) {
-						t.Error("nothing changed, and the index is built again")
+					if !next.Replace(e) {
+						t.Error("the index that goes along does not hold what the pass stored, and nobody is told")
 					}
+					go func() { _, err := next.Refresh(); owner <- err }()
 				}
 			}
 			reloadStageHook.Store(&hook)
 			defer reloadStageHook.Store(nil)
 			rep, err := e.IndexRooms(context.Background(), IndexOptions{BudgetUSD: 1}, nil)
-			if err != nil || rep.LeafVectors == 0 || rep.Reload == nil {
+			if err != nil || rep.LeafVectors == 0 {
 				t.Fatalf("%+v %v", rep, err)
 			}
 			if stage == "after" {
-				next.Replace(e)
-			} else if !replaced {
-				t.Fatalf("no stage %s", stage)
+				if next.Replace(e) {
+					t.Fatal("the pass built its index, and the next engine has to build it again")
+				}
+			} else if err := <-owner; !replaced || err != nil || builds.Load() != 1 {
+				t.Fatalf("replaced at %s: %v, then %d builds, %v", stage, replaced, builds.Load(), err)
 			}
 			time.Sleep(5 * closeDelay)
 			res, err := next.Search(context.Background(), SearchRequest{Query: "807번째 캠핑 이야기", Rooms: []string{room}, Ranking: retrieval.Hybrid, Intent: search.Intent{Kind: "other", Source: "none"}})
@@ -250,5 +261,266 @@ func TestAnIndexWithOldSettingsIsBuiltByTheNextPass(t *testing.T) {
 	}
 	if third.Index().Cfg.TopK != s.Search.TopK {
 		t.Fatal("the index still has the old settings")
+	}
+}
+
+// The owner of the engines records a queued room under a lock of its own, and holds that lock while it asks the engine
+// for its queue. So an engine that is being replaced must not keep its queue closed while it calls the owner.
+func TestAReplacementDoesNotHoldTheQueueWhileItCallsTheOwner(t *testing.T) {
+	old, _ := newEngine(t, false)
+	seed(t, old)
+	if _, err := old.IndexRooms(context.Background(), IndexOptions{BudgetUSD: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := old.Settings
+	s.Recipe.GapMinutes++
+	next := New(old.Store, old.LLM, old.Models, s)
+	var recorded []string
+	next.OnDirty = func(room string) {
+		if !slices.Contains(old.QueuedRooms(), room) {
+			t.Errorf("%s is recorded and not queued", room)
+		}
+		recorded = append(recorded, room)
+	}
+	done := make(chan bool, 1)
+	go func() { done <- next.Replace(old) }()
+	select {
+	case rebuild := <-done:
+		if want := []string{"discord:1:10", "discord:1:99"}; !rebuild || !slices.Equal(recorded, want) {
+			t.Fatalf("rebuild %v, recorded %v, want %v", rebuild, recorded, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the replacement waits for the owner, who waits for the replacement")
+	}
+}
+
+// An answer of the old embedding model that arrives after the change is thrown away: the leaf has the vector of the new
+// model by then, and a leaf holds one.
+func TestALateAnswerDoesNotReplaceTheNewModelsVectors(t *testing.T) {
+	const room = "discord:1:10"
+	for _, late := range []string{"leaf", "summary", "message"} {
+		t.Run(late, func(t *testing.T) {
+			old, fp := newEngine(t, late == "summary")
+			old.Settings.MessageVectors = late == "message"
+			seedLeaves(t, old, room, 0, 1, 24*time.Hour)
+			asked, answer := make(chan struct{}), make(chan struct{})
+			var once atomic.Bool
+			hook := func(model string, texts []string) {
+				is := map[string]bool{"leaf": len(texts) == 1 && len([]rune(texts[0])) > 60, "summary": texts[0] == "요약: 약속 잡은 대화", "message": len(texts) > 1}
+				if model == "fake-embed" && is[late] && once.CompareAndSwap(false, true) {
+					close(asked)
+					<-answer
+				}
+			}
+			fp.embedHook.Store(&hook)
+			ended := make(chan IndexReport, 1)
+			go func() {
+				rep, err := old.IndexRooms(context.Background(), IndexOptions{Rooms: []string{room}}, nil)
+				if err != nil {
+					t.Error(err)
+				}
+				ended <- rep
+			}()
+			<-asked
+			m := old.Models
+			m.Embed = "new-embed"
+			next := New(old.Store, old.LLM, m, old.Settings)
+			next.Replace(old)
+			if rep, err := next.IndexRooms(context.Background(), IndexOptions{Rooms: []string{room}}, nil); err != nil || rep.LeafVectors != 1 || rep.StoppedBy != "" {
+				t.Fatalf("%+v %v", rep, err)
+			}
+			want := next.Index()
+			if len(want.Leaves) != 1 || late == "summary" && want.SummaryVecs.Rows() != 1 || late == "message" && want.MsgVecs.Rows() == 0 {
+				t.Fatal("the new model's index is not whole to begin with")
+			}
+			close(answer)
+			if rep := <-ended; rep.StoppedBy != "cancelled" {
+				t.Fatalf("the old pass goes on paying: %+v", rep)
+			}
+			if _, err := next.Reload(); err != nil {
+				t.Fatal(err)
+			}
+			got := next.Index()
+			if len(got.Leaves) != 1 || got.SummaryVecs.Rows() != want.SummaryVecs.Rows() || got.MsgVecs.Rows() != want.MsgVecs.Rows() {
+				t.Fatalf("%d pieces, %d summaries and %d messages are left of %d, %d and %d", len(got.Leaves), got.SummaryVecs.Rows(), got.MsgVecs.Rows(),
+					len(want.Leaves), want.SummaryVecs.Rows(), want.MsgVecs.Rows())
+			}
+		})
+	}
+}
+
+// A run that goes on after the embedding model was changed, or message vectors were switched off, sends no more requests
+// for vectors that nobody will use.
+func TestVectorsOfNoUseAreNotPaidFor(t *testing.T) {
+	const summary = "요약: 약속 잡은 대화"
+	for _, kind := range []string{"leaf", "summary", "message"} {
+		t.Run(kind, func(t *testing.T) {
+			old, fp := newEngine(t, kind == "summary")
+			old.Settings.MessageVectors, old.Settings.Workers = kind == "message", 1
+			if kind == "leaf" {
+				old.Settings.EmbedBatch = 1
+			}
+			seedLeaves(t, old, "discord:1:10", 0, 12, 24*time.Hour) // 96 messages, three requests
+			m, s := old.Models, old.Settings
+			if kind == "message" {
+				s.MessageVectors = false
+			} else {
+				m.Embed = "new-embed"
+			}
+			next := New(old.Store, old.LLM, m, s)
+			of := func(texts []string) string {
+				switch {
+				case texts[0] == summary:
+					return "summary"
+				case len([]rune(texts[0])) > 60:
+					return "leaf"
+				}
+				return "message"
+			}
+			requests := 0
+			hook := func(_ string, texts []string) {
+				if of(texts) != kind {
+					return
+				}
+				if requests++; requests == 1 {
+					next.Replace(old)
+				}
+			}
+			fp.embedHook.Store(&hook)
+			rep, err := old.IndexRooms(context.Background(), IndexOptions{}, nil)
+			if err != nil || rep.StoppedBy != "cancelled" || requests != 1 || fp.chatCalls.Load() > 1 {
+				t.Fatalf("%d requests and %d summaries, %+v %v", requests, fp.chatCalls.Load(), rep, err)
+			}
+			if kind == "message" && (rep.LeafVectors != 12 || len(next.Index().Leaves) != 12) {
+				t.Fatalf("the pieces of the same run are not found: %+v", rep)
+			}
+		})
+	}
+}
+
+// A count (a dry run) gives a leaf the vector that another leaf of the same text has, and builds no index.
+func TestWhatACountStoredIsFoundWithTheNextBuild(t *testing.T) {
+	const room = "discord:1:10"
+	e, _ := newEngine(t, false)
+	start := time.Now().Add(-48 * time.Hour)
+	var twice []corpus.Observation
+	for i := range 16 {
+		twice = append(twice, obs(room, i, []string{"철수", "영희"}[i%2], []string{"가평 캠핑", "고기는 내가", "텐트 챙겨", "비 오면 취소"}[i%4], start.Add(time.Duration(i)*time.Minute)))
+	}
+	if _, err := e.Store.InsertObservations(twice, nil); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := e.IndexRooms(context.Background(), IndexOptions{Limit: 1}, nil); err != nil || rep.LeafVectors != 1 || len(e.Index().Leaves) != 1 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	if rep, err := e.IndexRooms(context.Background(), IndexOptions{DryRun: true}, nil); err != nil || rep.FromCache != 1 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	for _, builds := range []bool{true, false} {
+		info, err := e.Refresh()
+		if err != nil || (info != nil) != builds || len(e.Index().Leaves) != 2 {
+			t.Fatalf("built: %v, want %v; %d pieces, %v", info != nil, builds, len(e.Index().Leaves), err)
+		}
+	}
+}
+
+// The results of a batch are applied group by group, and the plan ends with a build. One that does not get there (the
+// live rest failed) is made up for by the next build as well.
+func TestAppliedBatchResultsAreFoundWithTheNextBuild(t *testing.T) {
+	fastBatch(t)
+	e, _ := newEngine(t, false)
+	seed(t, e)
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := len(e.Index().Leaves)
+	seedBatchRoom(t, e, batchRoom, 16, 0) // two pieces
+	fb := newFakeBatch(openai.BatchEmbed)
+	e.EmbedBatcher = fb
+	plan, _, err := e.PrepareBatch(context.Background(), batchRoom, BatchOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb.set(openai.BatchDone)
+	if err := e.WaitBatch(context.Background(), &plan, nil); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.Refresh(); info != nil || err != nil {
+		t.Fatalf("built with nothing applied: %v %v", info, err)
+	}
+	if a, err := e.ApplyBatch(context.Background(), &plan); err != nil || a.Saved != 2 {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if info, err := e.Refresh(); info == nil || err != nil || len(e.Index().Leaves) != before+2 {
+		t.Fatalf("%d pieces, want %d (%v)", len(e.Index().Leaves), before+2, err)
+	}
+}
+
+// A build that failed is made up for although nothing new is stored after it.
+func TestAFailedBuildIsMadeUpFor(t *testing.T) {
+	e, _ := newEngine(t, false)
+	seedLeaves(t, e, "discord:1:10", 0, 1, 48*time.Hour)
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	seedLeaves(t, e, "discord:1:10", 1, 1, 24*time.Hour)
+	broken := true
+	hook := func(_ *Engine, at string) {
+		if at == "messages" && broken {
+			broken = false
+			breakLeaves(t, e, true)
+		}
+	}
+	reloadStageHook.Store(&hook)
+	defer reloadStageHook.Store(nil)
+	rep, err := e.IndexRooms(context.Background(), IndexOptions{}, nil)
+	breakLeaves(t, e, false)
+	if err == nil || rep.LeafVectors != 1 || len(e.Index().Leaves) != 1 {
+		t.Fatalf("the build did not fail: %+v %v", rep, err)
+	}
+	if rep, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil || rep.LeafVectors != 0 || rep.Reload["leaves"] != 2 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+}
+
+// What is stored while a build is under way may have come too late for it, so another one follows.
+func TestWhatIsStoredDuringABuildIsLookedForAgain(t *testing.T) {
+	e, _ := newEngine(t, false)
+	seed(t, e)
+	if _, err := e.IndexRooms(context.Background(), IndexOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	builds := 0
+	hook := func(e *Engine, at string) {
+		switch at {
+		case "start":
+			builds++
+		case "read":
+			if builds == 1 {
+				e.noteStored()
+			}
+		}
+	}
+	reloadStageHook.Store(&hook)
+	defer reloadStageHook.Store(nil)
+	if _, err := e.Reload(); err != nil || builds != 1 {
+		t.Fatal(builds, err)
+	}
+	for range 2 {
+		if _, err := e.Refresh(); err != nil || builds != 2 {
+			t.Fatalf("%d builds, want 2 (%v)", builds, err)
+		}
+	}
+}
+
+// breakLeaves takes the table of the leaves away, and gives it back.
+func breakLeaves(t *testing.T, e *Engine, away bool) {
+	t.Helper()
+	from, to := "memory_leaves", "memory_leaves_away"
+	if !away {
+		from, to = to, from
+	}
+	if _, err := e.Store.DB.DB.Exec(`ALTER TABLE ` + from + ` RENAME TO ` + to); err != nil {
+		t.Error(err)
 	}
 }

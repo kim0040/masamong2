@@ -2,10 +2,12 @@ package application_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"masamong/internal/application"
+	"masamong/internal/clock"
 	"masamong/internal/config"
 	"masamong/internal/memory/engine"
 	"masamong/internal/testutil"
@@ -55,4 +57,94 @@ func engineOf(t *testing.T, svc *application.Service) *engine.Engine {
 		t.Fatal(err)
 	}
 	return eng
+}
+
+// takeLeaves takes the table of the leaves away, so that every read of it fails, and gives it back.
+func takeLeaves(t *testing.T, svc *application.Service, away bool) {
+	t.Helper()
+	from, to := "memory_leaves", "memory_leaves_away"
+	if !away {
+		from, to = to, from
+	}
+	if _, err := svc.Store.DB.Exec(`ALTER TABLE ` + from + ` RENAME TO ` + to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The build after a settings change failed, and nobody speaks. The next pass builds the index anyway, once, and also when
+// nothing is embedded any more: what is there is still searched.
+func TestAPassWithNothingNewMakesUpForAFailedBuild(t *testing.T) {
+	t.Parallel()
+	for _, embed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("embed %v", embed), func(t *testing.T) {
+			t.Parallel()
+			f := &flakyEmbedder{}
+			svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+			capture(t, svc, "kept", 8)
+			svc.MemoryPassForTest(context.Background())
+			loaded := engineOf(t, svc).Index()
+
+			size := func(n any) { // a piece whose size is no number cannot be read into an index
+				t.Helper()
+				if _, err := svc.Store.DB.Exec(`UPDATE memory_leaves SET n=?`, n); err != nil {
+					t.Fatal(err)
+				}
+			}
+			size("x")
+			applyDoc(t, svc, func(d *config.Document) {
+				d.Memory.PersonAliases, d.Memory.Embed = map[string][]string{"철수": {"철이"}}, embed
+			})
+			eng := engineOf(t, svc)
+			testutil.WaitFor(t, 5*time.Second, "the failed build", func() bool {
+				m, ok := eng.ResidencyMeasurement()
+				return ok && m.Outcome == engine.ReloadFailed
+			})
+			size(8)
+			if eng.Index() != loaded {
+				t.Fatal("the old index does not serve meanwhile")
+			}
+			calls := f.calls.Load()
+			svc.MemoryPassForTest(context.Background())
+			built := eng.Index()
+			if built == loaded || len(built.Cfg.PersonAliases) != 1 || f.calls.Load() != calls {
+				t.Fatalf("built again: %v, with %d calls", built != loaded, f.calls.Load()-calls)
+			}
+			if svc.MemoryPassForTest(context.Background()); eng.Index() != built {
+				t.Fatal("every pass builds the index")
+			}
+		})
+	}
+}
+
+// A pass can fail before it looks at the first room. That counts like any other failure, and a pass that finds nothing
+// left to do ends it.
+func TestAPassThatFailsBeforeTheFirstRoomIsNoticed(t *testing.T) {
+	t.Parallel()
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	capture(t, svc, "kept", 8)
+	svc.MemoryPassForTest(context.Background())
+	told := func() bool {
+		t.Helper()
+		for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+			if a.(map[string]any)["key"] == "memory_index_failing" {
+				return true
+			}
+		}
+		return false
+	}
+	now := time.Now()
+	takeLeaves(t, svc, true)
+	for _, after := range []time.Duration{0, 2 * time.Hour} {
+		svc.Clock = clock.Fixed{T: now.Add(after)}
+		svc.MemoryPassForTest(context.Background())
+	}
+	takeLeaves(t, svc, false)
+	if !told() {
+		t.Fatal("nobody hears that memory is not indexed for two hours")
+	}
+	svc.MemoryPassForTest(context.Background())
+	if told() {
+		t.Fatal("the failure is still shown after a pass that worked")
+	}
 }

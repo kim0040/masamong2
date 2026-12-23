@@ -264,6 +264,9 @@ func (e *Engine) apply(ctx context.Context, plan *BatchPlan, group int, outcomes
 	}
 	saved := stored.LeafVectors - before.LeafVectors + stored.Summaries - before.Summaries + stored.MessageVectors - before.MessageVectors
 	out.Saved, out.Stale = saved, out.Stale+planned-saved
+	if saved > 0 {
+		e.noteStored() // a plan that does not get to its end builds no index
+	}
 	for _, l := range w.Leaves {
 		delete(cache.leaves, l.ID)
 	}

@@ -196,7 +196,7 @@ func (e *Engine) embedMessages(ctx context.Context, items []store.PendingMessage
 		batches = append(batches, items[i:min(len(items), i+batch)])
 	}
 	var mu sync.Mutex
-	var failed, storeFailed, shortWidth atomic.Bool
+	var failed, storeFailed, shortWidth, late atomic.Bool
 	done, stop := 0, ""
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
@@ -211,7 +211,7 @@ func (e *Engine) embedMessages(ctx context.Context, items []store.PendingMessage
 			return true, ""
 		case !b.ok():
 			return true, "budget"
-		case ctx.Err() != nil:
+		case ctx.Err() != nil || e.messagesSuperseded(space):
 			return true, "cancelled"
 		}
 		return false, ""
@@ -269,6 +269,10 @@ queue:
 				vecs[i] = store.MessageVector{ObservationID: p.ObservationID, Space: space, TextHash: p.TextHash,
 					Vec: search.EncodeQuantizedRow(fitMessageVec(res.Vectors[i], dims))}
 			}
+			if e.messagesSuperseded(space) {
+				late.Store(true)
+				return
+			}
 			saved, err := e.Store.SaveMessageVectors(vecs)
 			if err != nil {
 				storeFailed.Store(true) // the messages stay pending and are embedded again on a later pass
@@ -288,6 +292,9 @@ queue:
 	}
 	if storeFailed.Load() && stop == "" {
 		stop = "store_error"
+	}
+	if late.Load() && stop == "" {
+		stop = "cancelled"
 	}
 	return done, stop
 }
