@@ -55,6 +55,7 @@ func TestLateMRLModelKeepsStoredMessageWidth(t *testing.T) {
 // H: a rerank in parts (NanoGPT takes 1024 documents a call) whose second part fails: the first part
 // was billed, and the engine charges it on its error path, in the call log and the spend ledger.
 func TestRerankPartFailureIsCharged(t *testing.T) {
+	t.Setenv("MASAMONG_OFFLINE", "") // every request goes to the fake host below, under the real host's name
 	e, _ := newEngine(t, false)
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
