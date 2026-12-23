@@ -1419,7 +1419,7 @@
   "discord.chat.interim_more_casual.29": "Zooming in closer because the first look was blurry 🔭",
   "discord.chat.interim_more_casual.30": "One more lap around the web to lock this down",
   "discord.render.help.slash": "Slash commands",
-  "discord.chat.budget": "I can’t reply right now. Please call me again in a little while.",
+  "discord.chat.budget": "I can’t reply right now. Please call me again later.",
   "features.reason.gateway_start_failed": "The Discord connection could not start. Check the token and network.",
   "discord.render.help.prefixes": "Prefix commands",
   "feature.name.timezone": "Time zone",

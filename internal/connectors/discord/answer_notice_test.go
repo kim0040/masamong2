@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"masamong/internal/action"
+	"masamong/internal/chat"
 	"masamong/internal/config"
 )
 
@@ -171,6 +173,46 @@ func TestAnswerThatReachedNoChannelGetsTheFailureLine(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A model that writes nothing leaves the person who called without an answer: they get the failure line, not
+// silence, and only once while it goes on.
+func TestAnEmptyAnswerGetsTheFailureLine(t *testing.T) {
+	fastReplyBackoff(t)
+	discord := &posting{}
+	g := answerGateway(t, &answerModels{reply: "  \n"}, discord)
+	var log bytes.Buffer
+	g.log = slog.New(slog.NewTextHandler(&log, nil))
+	m := answerMessage("@bot 안녕")
+	g.answer(context.Background(), g.sess, m, "안녕", turnCall{addressed: true})
+	if posts := discord.bodies(); len(posts) != 1 || posts[0] != g.noticeText(m) {
+		t.Fatalf("posts %q: want the failure line alone", posts)
+	}
+	again := answerMessage("@bot 안녕?")
+	again.ID = "m2"
+	g.answer(context.Background(), g.sess, again, "안녕?", turnCall{addressed: true})
+	if posts := discord.bodies(); len(posts) != 1 || strings.Count(log.String(), "notice held back") != 1 {
+		t.Fatalf("a second empty answer right after it: posts %q, log:\n%s", posts, log.String())
+	}
+}
+
+// A picture that is still being drawn, or one that was posted, is the answer: no failure line stands beside it.
+func TestAnEmptyAnswerWithAPictureIsAnAnswer(t *testing.T) {
+	g := answerGateway(t, &answerModels{}, &posting{})
+	for name, tc := range map[string]struct {
+		tools []chat.ToolResult
+		want  bool // the failure line follows
+	}{
+		"picture being drawn":  {[]chat.ToolResult{{Tool: "images.generate", OK: true, Status: "queued"}}, false},
+		"picture not possible": {[]chat.ToolResult{{Tool: "images.generate", Status: "queued"}}, true},
+		"only a search":        {[]chat.ToolResult{{Tool: "web.search", OK: true}}, true},
+	} {
+		turn := &answerTurn{g: g, s: g.sess, m: answerMessage("@bot 그려 줘"), still: &interim{}, typing: newTypingKeepalive(g.sess, "c", g.log)}
+		turn.deliver(context.Background(), chat.Result{Tools: tc.tools})
+		if turn.unsent != tc.want || turn.replied == tc.want {
+			t.Errorf("%s: unsent %v, replied %v", name, turn.unsent, turn.replied)
+		}
+	}
 }
 
 // failSecond refuses the second message post and takes every other.

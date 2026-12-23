@@ -1421,7 +1421,7 @@
   "discord.chat.interim_more_casual.29": "여기선 답이 흐릿하네, 다른 도서관 문 두드려 볼게 📚",
   "discord.chat.interim_more_casual.30": "빈틈없이 챙기려고 백업 출처 하나 더 찾고 있어",
   "discord.render.help.slash": "슬래시 명령",
-  "discord.chat.budget": "지금은 답하기 어려워요. 조금 뒤에 다시 불러 주세요.",
+  "discord.chat.budget": "지금은 답하기 어려워요. 나중에 다시 불러 주세요.",
   "features.reason.gateway_start_failed": "Discord 연결을 시작하지 못했습니다. 토큰과 네트워크를 확인해 주세요.",
   "discord.render.help.prefixes": "접두 명령",
   "feature.name.timezone": "시간대",

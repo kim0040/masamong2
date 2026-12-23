@@ -421,7 +421,7 @@ func BuildAnswerMessages(v Voice, in AnswerInput) []Msg {
 			// a tool filled a value nobody said (the weather's area): the reply says so (principle 7)
 			toolBlock += "\n" + c.ToolAssumed
 		}
-		if queuedResults(in.Tools) && strings.TrimSpace(c.ToolQueued) != "" {
+		if PictureComing(in.Tools) && strings.TrimSpace(c.ToolQueued) != "" {
 			// a picture is being drawn in the background: one short line, nothing described as done
 			toolBlock += "\n" + c.ToolQueued
 		}
@@ -598,8 +598,8 @@ func searchResults(results []ToolResult) bool {
 	return false
 }
 
-// queuedResults reports whether a picture is being drawn in the background.
-func queuedResults(results []ToolResult) bool {
+// PictureComing reports whether a picture is being drawn in the background: it is posted after the reply.
+func PictureComing(results []ToolResult) bool {
 	for _, r := range results {
 		if r.OK && (r.Status == "queued" || r.Status == "already_queued") {
 			return true

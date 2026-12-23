@@ -1420,7 +1420,7 @@
   "discord.chat.interim_more_casual.29": "あとひと押しでスッキリしそう、もうちょい待って",
   "discord.chat.interim_more_casual.30": "別の角度から実験するみたいに確かめ直してる 🧪",
   "discord.render.help.slash": "スラッシュコマンド",
-  "discord.chat.budget": "今は返信が難しい状況です。しばらくしてからもう一度呼びかけてください。",
+  "discord.chat.budget": "今は返信が難しい状況です。また後で呼びかけてください。",
   "features.reason.gateway_start_failed": "Discordに接続できませんでした。トークンとネットワークを確認してください。",
   "discord.render.help.prefixes": "プレフィックスコマンド",
   "feature.name.timezone": "タイムゾーン",

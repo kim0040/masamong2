@@ -1419,7 +1419,7 @@
   "discord.chat.interim_more_casual.29": "差临门一脚就水落石出了，再等我一小下",
   "discord.chat.interim_more_casual.30": "拿别家资料做个交叉实验，验证下靠谱不 🧪",
   "discord.render.help.slash": "斜杠命令",
-  "discord.chat.budget": "我现在暂时无法回复，请稍后再叫我。",
+  "discord.chat.budget": "我现在无法回复，请以后再叫我。",
   "features.reason.gateway_start_failed": "无法连接 Discord，请检查令牌和网络。",
   "discord.render.help.prefixes": "前缀命令",
   "feature.name.timezone": "时区",
