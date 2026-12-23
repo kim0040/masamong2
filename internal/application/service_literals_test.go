@@ -162,10 +162,10 @@ func TestServiceLiteralListHasReasons(t *testing.T) {
 		}
 		total += s.n
 	}
-	// 3 production sites, 1 in the tray tests, 36 in this package's tests (E7 review F4: 30 at the
+	// 3 production sites, 1 in the tray tests, 38 in this package's tests (E7 review F4: 30 at the
 	// start of E7, then 5 in the log-ring and practice registry tests of the final review round, then
-	// 1 for the kept promotional price end in v1.11.1)
-	if total != 40 {
-		t.Errorf("the list holds %d sites; the pinned count is 40: change it here with the reason", total)
+	// 1 for the kept promotional price end in v1.11.1, then 2 for KMA's answer times)
+	if total != 42 {
+		t.Errorf("the list holds %d sites; the pinned count is 42: change it here with the reason", total)
 	}
 }
