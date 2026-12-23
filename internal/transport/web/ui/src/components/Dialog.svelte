@@ -3,7 +3,7 @@
   import { X } from '../lib/icons'
   import { t } from '../lib/i18n.svelte'
   import { untrack } from 'svelte'
-  import { toasts, openDialogs, inDialog, dialogOpened } from '../lib/toast.svelte'
+  import { toasts, inDialog, dialogOpened } from '../lib/toast.svelte'
   import ToastItem from './ToastItem.svelte'
   // Native <dialog>: showModal() gives focus trapping, inert background and Escape for free.
   let { open = $bindable(false), title, description, children, footer, size = 'md', onclose }: { open?: boolean; title: string; description?: string; children?: Snippet; footer?: Snippet; size?: 'sm' | 'md' | 'lg' | 'xl'; onclose?: () => void } = $props()
@@ -12,7 +12,7 @@
   $effect(() => {
     if (open) return untrack(() => dialogOpened(uid))
   })
-  const messages = $derived(openDialogs.at(-1) === uid ? toasts.filter(inDialog) : [])
+  const messages = $derived(toasts.filter((x) => x.dialog === uid && inDialog(x)))
   // typing in the dialog makes a stray click on the backdrop harmless: it would discard what was typed
   let touched = false
   $effect(() => {

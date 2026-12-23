@@ -19,6 +19,27 @@ test('failures and warnings raised while a dialog is open belong to it, and only
   assert.deepEqual(m.toasts.filter(m.inDialog), [], 'after closing, every message is back in the page stack')
 })
 
+test('a failure stays with the dialog that raised it, and never shows up in one opened later', async () => {
+  const m = await loadLib('toast.svelte.ts', [['export const toasts = $state<Toast[]>([])', 'export const toasts: Toast[] = []'], ['export const openDialogs = $state<string[]>([])', 'export const openDialogs: string[] = []']])
+  const shownIn = (id) => m.toasts.filter((t) => m.inDialog(t) && t.dialog === id).map((t) => t.title)
+  const first = m.dialogOpened('first')
+  m.toast('error', 'failed in the first')
+  first()
+  const other = m.dialogOpened('other')
+  assert.deepEqual(shownIn('other'), [], 'an unrelated dialog')
+  assert.deepEqual(m.toasts.filter(m.inDialog), [], 'it is in the page stack')
+  other()
+  m.dialogOpened('first')
+  assert.deepEqual(shownIn('first'), [], 'the same dialog opened again')
+  // one raised in a dialog on top of another moves down when the top one closes: the page behind is still inert
+  const top = m.dialogOpened('confirm')
+  m.toast('error', 'failed on top')
+  assert.deepEqual(shownIn('confirm'), ['failed on top'])
+  top()
+  assert.deepEqual(shownIn('first'), ['failed on top'])
+  assert.match(src('components/Dialog.svelte'), /x\.dialog === uid && inDialog\(x\)/)
+})
+
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 
 test('messages are announced, and stay clear of the save bar', () => {
