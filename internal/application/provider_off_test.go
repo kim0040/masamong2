@@ -8,10 +8,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/config"
+	"masamong/internal/testutil"
 )
 
 // silentHost is a model service that nobody may ask.
@@ -57,7 +59,7 @@ func TestAServiceThatIsTurnedOffIsAskedByNoRole(t *testing.T) {
 				d.Providers[id] = p
 			}
 		})
-		asked.Store(0) // what the start asked for (a price list) came before
+		asked.Store(0)
 	}
 	chat := func() (string, error) {
 		r, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", Message: "안녕", Speaker: "철수", SpeakerID: "u1"})
@@ -72,6 +74,8 @@ func TestAServiceThatIsTurnedOffIsAskedByNoRole(t *testing.T) {
 		return fmt.Sprint(item["status"])
 	}
 
+	// the start asks each service for its price list, before it is turned off
+	testutil.WaitFor(t, 30*time.Second, "the price lists", func() bool { return asked.Load() == 2 })
 	turnOff("resp-host", "plan-host")
 	if text, err := chat(); err != nil || !strings.Contains(text, "다른 서비스가 답함") {
 		t.Fatalf("the fallback did not answer: %q, %v", text, err)

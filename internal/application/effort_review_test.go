@@ -18,6 +18,7 @@ import (
 	"masamong/internal/memory/engine"
 	"masamong/internal/providers"
 	"masamong/internal/providers/openai"
+	"masamong/internal/testutil"
 	"masamong/internal/tools"
 )
 
@@ -182,6 +183,11 @@ func TestMRLCatalogUpgradeKeepsStoredMessageWidth(t *testing.T) {
 	}
 	if eng == old || !eng.Models.EmbedTruncatable {
 		t.Fatalf("a new engine with the new catalog: %+v", eng.Models)
+	}
+	// its index is loaded in the background: only when that is over may a test set its fields
+	testutil.WaitFor(t, 30*time.Second, "the new engine's index", func() bool { return eng.LastReload() > 0 })
+	if _, err := eng.Refresh(); err != nil {
+		t.Fatal(err)
 	}
 	eng.LLM = openai.New(providers.NewClient(5*time.Second, nil), srv.URL, cred)
 	eng.Settings.Summaries = false

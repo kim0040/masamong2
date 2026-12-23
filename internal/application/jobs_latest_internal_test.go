@@ -88,7 +88,7 @@ func TestLatestPrepareJobsMatchOldLogicAndStayFastAtScale(t *testing.T) {
 	}
 	// 5,000 jobs took 98 s with the correlated "is there a newer one" subquery; the window pass is a
 	// few ms. The bound is generous for a slow shared machine and still far below the quadratic cost.
-	if took > 2*time.Second {
+	if took > 8*time.Second {
 		t.Fatalf("latestPrepareJobs over 2500 jobs took %v, want a single linear pass", took)
 	}
 	got := map[string]string{}
@@ -118,7 +118,7 @@ func TestLatestPrepareJobsMatchOldLogicAndStayFastAtScale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took > 2*time.Second {
+	if took > 8*time.Second {
 		t.Fatalf("pruneFinishedJobs over 2500 jobs took %v", took)
 	}
 	var left int

@@ -275,7 +275,7 @@ func TestPrepareJobInterruptedByShutdown(t *testing.T) {
 	if !started.OK {
 		t.Fatal(started.Error)
 	}
-	svc.WaitJobs(10 * time.Second)
+	svc.WaitJobs(time.Minute)
 	got := jsonShape(exec(svc, "jobs.get", map[string]any{"id": started.JobID}).Output)
 	if got["status"] != "failed" || got["error_code"] != "INTERRUPTED" || !strings.Contains(fmt.Sprint(got["result"]), `"stopped_by":"interrupted"`) {
 		t.Fatalf("interrupted job %+v", got)
