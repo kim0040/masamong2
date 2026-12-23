@@ -38,6 +38,7 @@
   "attention.discord_perms_lost": "{room} 채널에서 봇 권한이 회수되었습니다.",
   "attention.discord_perms_missing": "{room} 채널에서 봇 권한이 부족합니다.",
   "attention.discord_reconciliation": "복구를 기다리는 Discord 편집·삭제 파일이 {n}개 있어요. 처리하기 전까지 Discord 편집 반영이 멈춰 있어요. 방법은 docs/memory-operations.md §17에 있어요.",
+  "attention.discord_stuck": "Discord 연결이 10분 넘게 멈춰 있어서 {at}에 서비스가 스스로 다시 시작했어요. 멈춘 동안에는 봇이 답하지 못했어요.",
   "attention.disk_low": "데이터베이스가 있는 디스크에 {free}만 남았습니다. 가득 차면 봇이 아무것도 저장하지 못합니다.",
   "attention.embed_model_changed": "임베딩 모델이 바뀌어 기억 검색이 비어 있습니다. 기억 블록을 다시 준비하세요.",
   "attention.fix.backup_failed": "백업 확인",

@@ -119,6 +119,7 @@
   "attention.disk_low": "データベースのあるディスクの空きは残り{free}です。満杯になるとボットは何も保存できません。",
   "attention.backup_no_room": "次のバックアップを作る空きがありません：残り{free}、必要な容量は約{need}です。",
   "attention.discord_outage": "ボットは {from} から {to} まで Discord に接続できていませんでした。現在は再び接続しています。",
+  "attention.discord_stuck": "Discord への接続が10分以上止まっていたため、{at} にサービスを自動で再起動しました。止まっている間、ボットは返信できませんでした。",
   "audit.a.access.policy": "アクセス設定を変更",
   "audit.a.admin.prefs.set": "表示設定",
   "audit.a.alerts.test": "運用者通知をテスト",

@@ -376,6 +376,7 @@ type Service struct
   method (*Service) Ready() bool
   method (*Service) Registry() *Registry
   method (*Service) ReplyTurn(messageID string) (string, bool)
+  method (*Service) RestartStuckDiscord()
   method (*Service) ResumeJobs(ctx context.Context)
   method (*Service) Revision() int
   method (*Service) RoomMsg(guildID string, channelID string, locale string, key string) string

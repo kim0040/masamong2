@@ -35,6 +35,8 @@ type connection struct {
 	cancel  context.CancelFunc // ends the goroutine
 	back    time.Time          // when the newest session began or went on
 	holdFor time.Duration      // tests; zero = connectionHolds
+	// lookEvery is how often watchSession looks. Tests; zero = stuckLook.
+	lookEvery time.Duration
 }
 
 // tries are the attempts to connect since the connection was lost.
@@ -88,8 +90,12 @@ func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context
 	ctx, cancel := context.WithCancel(g.runCtx())
 	lost := make(chan struct{}, 1)
 	c.lost, c.cancel = lost, cancel
+	leave := sync.OnceFunc(g.inflight.Done)
+	if g.sess != nil {
+		go g.watchSession(ctx, leave)
+	}
 	go func() {
-		defer g.inflight.Done()
+		defer leave()
 		defer cancel()
 		defer c.done(lost)
 		defer crash.Recover(g.log, "discord connection")

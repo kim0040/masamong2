@@ -2,6 +2,7 @@ package discord
 
 import (
 	"sync"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -77,7 +78,11 @@ type changeHandlers struct {
 	n       int
 	idle    chan struct{} // closed when n falls back to zero
 	stopped sync.Once     // stopDelivery
+	closing time.Duration // tests; zero = sessionCloses
 }
+
+// sessionCloses is how long the session may take to close: DiscordGo sends its goodbye and gives Discord a second.
+const sessionCloses = 5 * time.Second
 
 // enter counts a handler in; the returned func counts it out.
 func (c *changeHandlers) enter() func() {
@@ -110,13 +115,22 @@ func (c *changeHandlers) done() <-chan struct{} {
 
 // stopDelivery closes the session once (Wait and shutdown both call it), so DiscordGo hands out no event
 // after it. An event it was still handing out has been counted when stopDelivery returns: DiscordGo holds
-// its handler lock while it calls the handlers, and adding a handler waits for that lock.
+// its handler lock while it calls the handlers, and adding a handler waits for that lock. A session that is stuck
+// (watchSession) can never be closed: it delivers nothing either, and stopping does not wait for it.
 func (c *changeHandlers) stopDelivery(sess *discordgo.Session) {
 	c.stopped.Do(func() {
 		if sess == nil {
 			return
 		}
-		_ = sess.Close()
-		sess.AddHandler(func(*discordgo.Session, *discordgo.Connect) {})() // added and removed: only the wait matters
+		closed := make(chan struct{})
+		go func() {
+			defer close(closed)
+			_ = sess.Close()
+			sess.AddHandler(func(*discordgo.Session, *discordgo.Connect) {})() // added and removed: only the wait matters
+		}()
+		select {
+		case <-closed:
+		case <-time.After(durationOr(c.closing, sessionCloses)):
+		}
 	})
 }

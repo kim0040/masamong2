@@ -119,6 +119,7 @@
   "attention.disk_low": "数据库所在磁盘仅剩 {free}。磁盘写满后，机器人将无法保存任何内容。",
   "attention.backup_no_room": "下一次备份的空间不足：剩余 {free}，约需 {need}。",
   "attention.discord_outage": "机器人从 {from} 到 {to} 未连接到 Discord，现在已重新连接。",
+  "attention.discord_stuck": "与 Discord 的连接卡住超过十分钟，服务已在 {at} 自动重启。卡住期间机器人无法回复。",
   "audit.a.access.policy": "更改了访问权限",
   "audit.a.admin.prefs.set": "显示设置",
   "audit.a.alerts.test": "测试了运维提醒",

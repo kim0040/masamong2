@@ -119,6 +119,7 @@
   "attention.disk_low": "Solo quedan {free} en el disco de la base de datos. Cuando se llene, el bot no podrá guardar nada.",
   "attention.backup_no_room": "No hay espacio para la próxima copia de seguridad: quedan {free} y hacen falta unos {need}.",
   "attention.discord_outage": "El bot no estuvo conectado a Discord desde {from} hasta {to}. Ya está conectado de nuevo.",
+  "attention.discord_stuck": "La conexión con Discord estuvo bloqueada más de diez minutos, así que el servicio se reinició solo a las {at}. Mientras tanto el bot no pudo responder.",
   "audit.a.access.policy": "Cambió el acceso",
   "audit.a.admin.prefs.set": "Ajustes de visualización",
   "audit.a.alerts.test": "Probó las alertas de operador",

@@ -2443,6 +2443,8 @@ add("attention", {
 add("attention", {
     "discord_outage": ("봇이 {from}부터 {to}까지 Discord에 연결되어 있지 않았어요. 지금은 다시 연결됐어요.",
                        "The bot was not connected to Discord from {from} to {to}. It is connected again now."),
+    "discord_stuck": ("Discord 연결이 10분 넘게 멈춰 있어서 {at}에 서비스가 스스로 다시 시작했어요. 멈춘 동안에는 봇이 답하지 못했어요.",
+                      "The connection to Discord hung for more than ten minutes, so the service restarted itself at {at}. The bot could not answer while it hung."),
 })
 add("attention.fix", {"disaster_checks_failing": ("확인 상태 보기", "See the checks")})
 add("attention.check", {

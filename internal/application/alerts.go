@@ -49,6 +49,7 @@ const (
 	alertMemoryScope  = "memory_scope"
 	alertDeliveryPerm = "delivery_permission" // a reply could not be posted: the bot lacks a right in a channel
 	alertOutage       = "discord_outage"      // Discord could not be reached for a while; sent when it is over
+	alertStuck        = "discord_stuck"       // the service restarted because its connection to Discord hung
 )
 
 // Attention items not worth a message: the operator did them on purpose, Discord itself is the
