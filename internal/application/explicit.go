@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -125,6 +126,9 @@ func (s *Service) explicitMemoryTurn(ctx context.Context, in ChatInput, voice ch
 		}
 		return labels(r)
 	}
+	// an item from a room with a changed message the database does not hold yet may still say the old words: looked at
+	// before the items are read (store.WaitingChanges), left out after
+	changed := store.AffectedNow(ctx, s.Store)
 	// what the member may be pointing at: what the bot keeps about them, then what bears on this talk
 	candidates := s.myItems(db, in.GuildID, ref, nil, explicitItemsMax/2)
 	last := "" // from the rows a reply is recorded as having read (chat.HistoryShown), as every prompt of the turn
@@ -146,6 +150,7 @@ func (s *Service) explicitMemoryTurn(ctx context.Context, in ChatInput, voice ch
 			candidates = append(candidates, it)
 		}
 	}
+	candidates = slices.DeleteFunc(candidates, func(it myItem) bool { return changed.Rooms(it.Room) })
 	var lines []string
 	for i, it := range candidates {
 		lines = append(lines, fmt.Sprintf("[i%d] %s", i+1, clip(episodes.StoredText(it.Text, labelOf, "?"), 160)))

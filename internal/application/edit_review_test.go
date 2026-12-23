@@ -514,17 +514,31 @@ func TestAnEditKeepingTheWordsChangesNothing(t *testing.T) {
 	}
 }
 
-// A change that came in and is not in the queue yet has only its event file: these words may be what it replaces.
+// A change that came in and is not in the queue yet has only its event file: these words may be what it replaces. One of
+// another message is no reason to take this one's replies away.
 func TestAnEditKeepingTheWordsWaitsForAChangeNotYetInTheQueue(t *testing.T) {
 	t.Parallel()
-	svc, _ := editSvc(t)
-	chainTurn(t, svc, "c", "secret", "alice")
-	if _, err := svc.Store.EnqueueEvent("source-change", map[string]any{}); err != nil {
-		t.Fatal(err)
-	}
-	kept, err := svc.MessageKeptItsWords("g", "c", "secret", "message secret from alice", time.Now().Add(time.Minute))
-	if err != nil || kept {
-		t.Fatalf("taken as keeping the words with a change not yet queued: %v, %v", kept, err)
+	for _, c := range []struct {
+		name  string
+		event map[string]any
+		kept  bool
+	}{
+		{"a change of it", map[string]any{"guild": "g", "channel": "c", "messages": []string{"other", "secret"}, "operation": "delete"}, false},
+		{"a change that does not say of what", map[string]any{}, false},
+		{"a change of another message", map[string]any{"guild": "g", "channel": "c", "messages": []string{"other"}, "operation": "delete"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			svc, _ := editSvc(t)
+			chainTurn(t, svc, "c", "secret", "alice")
+			if _, err := svc.Store.EnqueueEvent("source-change", c.event); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := svc.MessageKeptItsWords("g", "c", "secret", "message secret from alice", time.Now().Add(time.Minute))
+			if err != nil || kept != c.kept {
+				t.Fatalf("taken as keeping the words: %v, %v", kept, err)
+			}
+		})
 	}
 }
 

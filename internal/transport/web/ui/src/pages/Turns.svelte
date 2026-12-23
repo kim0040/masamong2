@@ -54,6 +54,8 @@
   let sample = $state<{ pool: number } | null>(null)
   let turns = $state<any[]>([])
   let next = $state<string | undefined>()
+  // the list leaves out a room whose edited or deleted message the database still holds in its old words
+  let heldBack = $state(false)
   let loading = $state(true)
   let loadError = $state<{ message: string } | undefined>()
   // the first page failing is a load error (not an empty list); LoadState shows it with a retry button
@@ -89,6 +91,7 @@
     }
     turns = more ? [...turns, ...r.output.turns] : r.output.turns
     next = r.output.next_before
+    heldBack = !!r.output.held_back || (more && heldBack)
   }
   // the turn being fetched: the effect below calls open() again when the URL changes, and setQuery changes it
   let opening = ''
@@ -118,6 +121,7 @@
     }
     turns = r.output.turns
     next = undefined
+    heldBack = false
     sample = { pool: r.output.pool }
     selected = null
     setQuery({ id: null })
@@ -206,6 +210,7 @@
         <Button size="sm" variant="ghost" onclick={backToList}>{t('turns.sample.back')}</Button>
       </div>
     {/if}
+    {#if heldBack && !loading}<div class="callout warn held"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('turns.held_back')}</span></div>{/if}
     {#if loading || loadError}
       <div style:padding="20px"><LoadState res={firstPage}><Skeleton lines={8} height={18} /></LoadState></div>
     {:else if turns.length === 0}
@@ -270,6 +275,9 @@
   }
   .mk.stale {
     color: var(--warn);
+  }
+  .held {
+    margin: var(--s-3);
   }
   .sample {
     display: flex;

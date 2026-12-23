@@ -144,6 +144,9 @@ func TestImageSceneRecheckedAfterTheBrief(t *testing.T) {
 				t.Error(err)
 			}
 		}, true, false},
+		// a change the database does not hold yet: nothing of its room goes into the picture, whoever said it
+		"deletion refused here":      {func(t *testing.T, f reviewPerson, _ string) { failDeletion(t, f.Service, "c", "lh") }, false, false},
+		"deletion refused elsewhere": {func(t *testing.T, f reviewPerson, _ string) { failDeletion(t, f.Service, "b", "elsewhere") }, true, true},
 		"leaf excluded": {func(t *testing.T, f reviewPerson, leaf string) {
 			if r := exec(f.Service, "memory.review", map[string]any{"leaf_id": leaf, "kind": "exclude"}); !r.OK {
 				t.Error(r.Error)

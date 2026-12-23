@@ -1058,7 +1058,12 @@ func (s *Service) CloseThread(ctx context.Context, threadID, reason string) erro
 		recap = config.ThreadRecapModes[0]
 	}
 	decision := "closed_" + reason
-	if recap != "off" && poster != nil {
+	// The recap repeats what the thread's turns say, and tells the parent's apart by their IDs: neither is read while
+	// a message of theirs is changed and the database does not hold that yet.
+	readable := func() bool {
+		return s.Store != nil && store.AwaitChanges(ctx, s.Store, store.ChangeWait, func(a store.Affected) bool { return a.Turns(threadID) || a.Turns(c.Parent) })
+	}
+	if recap != "off" && poster != nil && readable() {
 		if eng, err := s.MemoryEngine(); err == nil {
 			turns, _ := eng.Store.RecentChatTurns(blocks.ChannelKey(c.Guild, threadID), 40)
 			fromParent := map[string]bool{}

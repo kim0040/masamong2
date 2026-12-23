@@ -4182,6 +4182,7 @@
   "turns.feedback_reason.too_long": "too long",
   "turns.feedback_reason.wrong": "wrong or made up",
   "turns.feedback_title": "Reactions and ratings people gave this reply in Discord",
+  "turns.held_back": "Some conversations are left out. They are from a room with an edit or a deletion that is not in the database yet.",
   "turns.implicit.correction": "corrected",
   "turns.implicit.laugh": "laughed",
   "turns.implicit.recall": "called again within 2 min",

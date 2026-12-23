@@ -139,9 +139,7 @@ func (s *Service) summariesChannel(ctx context.Context, req action.Request) acti
 		s.DrainRedactions(wait)
 		cancel()
 		if pending, err := s.redactionPending(); err != nil || pending {
-			res := action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
-			res.Error.Retryable = true
-			return res
+			return s.changeWaits(req)
 		}
 	}
 	return s.channelSummary(ctx, req)

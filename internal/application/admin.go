@@ -350,7 +350,7 @@ func (s *Service) adminActions(ctx context.Context, req action.Request) action.R
 	case "dashboard.overview":
 		return s.dashboardOverview(ctx, req)
 	case "turns.list", "turns.get":
-		return s.turnsAction(req)
+		return s.turnsAction(ctx, req)
 	case "turns.mark":
 		return s.turnMarkAction(req)
 	case "turns.sample":
@@ -744,7 +744,7 @@ func clip(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-func (s *Service) turnsAction(req action.Request) action.Result {
+func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Result {
 	db, err := s.adminDB()
 	if err != nil {
 		return s.adminDBFail(req, err)
@@ -795,6 +795,7 @@ func (s *Service) turnsAction(req action.Request) action.Result {
 		where, args = append(where, "at>=?"), append(args, v)
 	}
 	limit := min(max(intVal(in, "limit", 50), 1), 500)
+	held := s.affectedRecords(ctx, store.AffectedNow(ctx, s.Store)) // before the rows are read (store.WaitingChanges)
 	rows, err := db.Reader().Query(`SELECT id, at, guild_id, channel_id, outcome, tools, hits, cost_usd, latency_ms, lab, body FROM turn_log WHERE `+
 		strings.Join(where, " AND ")+` ORDER BY at DESC LIMIT `+fmt.Sprint(limit), args...)
 	if err != nil {
@@ -809,11 +810,15 @@ func (s *Service) turnsAction(req action.Request) action.Result {
 		}
 		list = append(list, t)
 	}
-	s.decorateTurns(list)
 	out := map[string]any{"turns": list}
 	if len(list) == limit {
 		out["next_before"] = list[len(list)-1].At
 	}
+	if shown := slices.DeleteFunc(list, func(t TurnRecord) bool { return held.channel(t.ChannelID) }); len(shown) < len(list) {
+		list = shown
+		out["turns"], out["held_back"] = list, true // some may still say the words of a message that was edited or deleted
+	}
+	s.decorateTurns(list)
 	return action.OK(req, out)
 }
 
@@ -1411,7 +1416,7 @@ func (s *Service) dashboardOverview(ctx context.Context, req action.Request) act
 		}
 	}
 	lap.mark("jobs_tools")
-	recent := s.turnsAction(action.Request{Action: "turns.list", Input: json.RawMessage(`{"limit":6}`)}).Output["turns"]
+	recent := s.turnsAction(ctx, action.Request{Action: "turns.list", Input: json.RawMessage(`{"limit":6}`)}).Output["turns"]
 	lap.mark("recent_turns")
 
 	pause := s.pauseState()

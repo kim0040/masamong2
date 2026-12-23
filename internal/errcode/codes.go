@@ -26,6 +26,7 @@ const (
 // Provider outcome codes (05장 부분 실패 계약). Retryable is carried on the Error, not encoded in the code.
 const (
 	IO                   = "IO"
+	ChangePending        = "CHANGE_PENDING" // an edit or a deletion is not in the database yet, and this would show the old words
 	ProviderUnconfigured = "PROVIDER_UNCONFIGURED"
 	ProviderUnavailable  = "PROVIDER_UNAVAILABLE" // transport: timeout, connection, 5xx
 	ProviderRateLimited  = "PROVIDER_RATE_LIMITED"

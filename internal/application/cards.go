@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
 	"time"
 
@@ -220,8 +221,17 @@ var mentionPattern = regexp.MustCompile(`<@!?(\d+)>`)
 // can supply statements outside the current group. A private thread deliberately
 // has no parent record, so an unknown room is never assumed to be public.
 // It must be the first read on tx: the thread deletion boundary below relies on it.
+// A room with a changed message the database does not hold yet stays out: what is remembered from it may
+// still say the old words.
 func (s *Service) personRooms(tx *sql.Tx, guild, channel string, localOnly bool) map[string]bool {
 	rooms := map[string]bool{} // value = local to this channel group
+	// looked at before the snapshot starts, like the deleted threads below
+	if waiting := store.WaitingChanges(s.Store); len(waiting) > 0 {
+		defer func() {
+			a := store.AffectedBy(tx, waiting)
+			maps.DeleteFunc(rooms, func(room string, _ bool) bool { return a.Rooms(room) })
+		}()
+	}
 	gw, ok := s.Discord().(interface{ PersonMemoryChannels(string) map[string]bool })
 	if !ok || channel == "" {
 		return rooms

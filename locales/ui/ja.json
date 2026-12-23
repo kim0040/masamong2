@@ -4050,6 +4050,7 @@
   "turns.implicit.correction": "訂正した",
   "turns.implicit.retag": "見送られた発言のあと再度メンション",
   "turns.implicit.thread_declined": "スレッドの提案を断った",
+  "turns.held_back": "一部の会話は一覧に表示していません。編集または削除がまだデータベースに反映されていないルームの会話です。",
   "conv.d.thread.skip_backoff": "休止中：最近の提案が無視された",
   "stats.export.title": "統計のエクスポート",
   "stats.export.desc": "このインストールの週ごとの合計をファイルにします。メッセージ本文、名前、ID、アドレス、キーは含まれず、プログラムがこのファイルをどこかへ送ることもありません。",

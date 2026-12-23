@@ -4050,6 +4050,7 @@
   "turns.implicit.correction": "纠正了",
   "turns.implicit.retag": "被忽略的消息后再次@",
   "turns.implicit.thread_declined": "拒绝了帖子提议",
+  "turns.held_back": "部分对话未列出：所在房间有消息的编辑或删除尚未写入数据库。",
   "conv.d.thread.skip_backoff": "暂停中：最近的提议被忽略",
   "stats.export.title": "导出统计",
   "stats.export.desc": "生成这个安装的每周合计文件。文件不含消息内容、名字、ID、地址和密钥,程序也不会把它发送到任何地方。",

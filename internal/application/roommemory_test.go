@@ -29,6 +29,7 @@ type turnModel struct {
 	sensitive func(prompt string) string
 	state     func(prompt string) string // nil: no topics
 	planner   func(prompt string) string // nil: no memory, no tools
+	seen      func(prompt string)        // nil, or called with each prompt before its answer
 	prompts   map[string][]string
 }
 
@@ -89,6 +90,9 @@ func memorySvc(t *testing.T) (*application.Service, *turnModel, *engine.Engine) 
 		m.prompts[kind] = append(m.prompts[kind], prompt)
 		fn := map[string]func(string) string{"episode": m.extract, "explicit": m.explicit, "sensitive": m.sensitive, "state": m.state, "planner": m.planner}[kind]
 		m.mu.Unlock()
+		if m.seen != nil {
+			m.seen(prompt)
+		}
 		if fn != nil {
 			answer = fn(prompt)
 		}

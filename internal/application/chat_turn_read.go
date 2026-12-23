@@ -265,15 +265,18 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 }
 
 // turnMemory reads room memory (roommemory_read.go) and answers an explicit memory request (explicit.go);
-// the explicit answer joins the turn's earlier results.
-func (s *Service) turnMemory(ctx context.Context, in *ChatInput, t *turnRun) {
+// the explicit answer joins the turn's earlier results. Room memory stays out when a message of these rooms was
+// changed since the conversation was read and that is not applied within changeWait: it may still say the old words.
+func (s *Service) turnMemory(ctx context.Context, in *ChatInput, t *turnRun, changeWait time.Duration) {
 	roomIn := *in
 	if in.sourceRefs != nil {
 		// what room memory takes as already known in the room does not depend on what this reply is built on
 		known := append(append(slices.Clone(*in.sourceRefs), t.windowAll...), t.ambient...)
 		roomIn.sourceRefs = &known
 	}
-	t.roomMemory, t.people = s.turnRoomMemory(ctx, roomIn, t.pol, t.voice, t.history, t.recent, &t.personSources)
+	if s.awaitTurnChanges(ctx, *in, &changeWait) == nil {
+		t.roomMemory, t.people = s.turnRoomMemory(ctx, roomIn, t.pol, t.voice, t.history, t.recent, &t.personSources)
+	}
 	explicit, explicitCost := s.explicitMemoryTurn(ctx, *in, t.voice, t.llm, t.history)
 	t.explicitCost = explicitCost
 	if explicit != nil {

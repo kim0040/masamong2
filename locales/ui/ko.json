@@ -4182,6 +4182,7 @@
   "turns.feedback_reason.too_long": "너무 김",
   "turns.feedback_reason.wrong": "틀리거나 지어냄",
   "turns.feedback_title": "Discord에서 사람들이 이 답변에 남긴 반응과 평가",
+  "turns.held_back": "일부 대화는 목록에서 뺐어요. 메시지 수정이나 삭제를 아직 데이터베이스에 반영하지 못한 방의 대화예요.",
   "turns.implicit.correction": "정정 표현",
   "turns.implicit.laugh": "웃음",
   "turns.implicit.recall": "2분 안에 다시 부름",

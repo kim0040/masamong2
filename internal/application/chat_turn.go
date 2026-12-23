@@ -51,7 +51,7 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		return chat.Result{}, errors.New("service closed")
 	}
 	defer done()
-	if s.Store != nil && s.Store.HasPendingEvents("source-change") {
+	if s.turnRefused(ctx, in) {
 		return chat.Result{}, ErrChatBusy
 	}
 	if in.GuildID == "" {
@@ -82,6 +82,9 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		in.vision = &visionState{SkipCounts: map[string]int{}}
 	}
 	res, err := s.chatTurn(ctx, in)
+	if errors.Is(err, errTurnHeldBack) {
+		return res, ErrChatBusy // like a refusal above: nothing was read or spent, and the database may be what is busy
+	}
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
 		return res, err
 	}
@@ -189,6 +192,14 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		ctx, stopTurn = context.WithTimeout(ctx, in.TurnTimeout)
 		defer stopTurn()
 	}
+	// Looked at here and not when the message arrived: the wait for a place can take minutes, and two messages of a
+	// channel that both wait for a change keep their order.
+	changeWait := store.ChangeWait
+	if err := s.awaitTurnChanges(ctx, in, &changeWait); errors.Is(err, ErrChatBusy) {
+		return chat.Result{}, errTurnHeldBack
+	} else if err != nil {
+		return chat.Result{}, err
+	}
 	if err := s.admitTurn(ctx, &in); err != nil {
 		return chat.Result{}, err
 	}
@@ -196,10 +207,13 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if err != nil {
 		return chat.Result{}, err
 	}
+	if err := s.awaitTurnChanges(ctx, in, &changeWait); err != nil { // again: a name call was judged by a model since
+		return chat.Result{}, err
+	}
 	s.readTurnContext(ctx, &in, t)
 	s.turnTools(ctx, in, t)
 	rt := s.turnRuntime(in, t)
-	s.turnMemory(ctx, &in, t)
+	s.turnMemory(ctx, &in, t, changeWait)
 	var images []chat.Image
 	if in.vision != nil {
 		// the pictures the bot was called with: fetched now, looked at by the answer model or described

@@ -6,7 +6,8 @@ import (
 	"sync"
 )
 
-// ErrChatBusy is returned when a channel already has as many turns waiting as it may queue. The
+// ErrChatBusy is returned when a channel already has as many turns waiting as it may queue, or when a
+// changed message the turn could read is not in the database yet (waiting_changes.go). The
 // Discord connector answers it with a short notice, but only to someone who spoke to the bot.
 var ErrChatBusy = errors.New("chat: too many replies waiting in this channel")
 

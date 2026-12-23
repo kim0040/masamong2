@@ -30,6 +30,7 @@ type Store struct {
 	eventFileMu   sync.Mutex
 	eventWakeOnce sync.Once
 	eventWake     chan struct{}
+	eventSettled  chan struct{} // EventsSettled; guarded by eventFileMu
 }
 
 func Open(path string) (*Store, error) {

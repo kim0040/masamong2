@@ -205,6 +205,7 @@ type Service struct {
 	closeOnce      sync.Once
 	closeErr       error
 	eventWorker    atomic.Bool
+	eventRetries   eventRetries
 	backupRunning  atomic.Bool
 	uptimeMu       sync.Mutex
 	disaster       disasterMem
@@ -622,14 +623,8 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 		}
 		return action.Fail(req, errcode.IO, "generic.error", "maintenance recovery required; run masamongd --maintenance doctor", MaintenanceStatus(s.DataRoot))
 	}
-	if s.Store != nil && s.Store.HasPendingEvents("source-change") {
-		group, _, _ := strings.Cut(req.Action, ".")
-		switch group {
-		case "messages", "memory", "chat", "trace", "turns", "lab", "eval", "summaries", "backup":
-			res := action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
-			res.Error.Retryable = true
-			return res
-		}
+	if refused := s.changeBarrier(ctx, req); refused != nil {
+		return *refused
 	}
 	before := s.Revision()
 	res := s.execute(ctx, req)

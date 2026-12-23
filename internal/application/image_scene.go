@@ -15,6 +15,7 @@ import (
 	"masamong/internal/lang"
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/search"
+	"masamong/internal/memory/store"
 	"masamong/internal/tools"
 )
 
@@ -306,8 +307,8 @@ func (s *Service) imageExcluded() (map[string]bool, error) {
 
 // imageSceneRecheck is why a prepared scene may no longer go out ("" = it may): checked right before the
 // picture's text is handed over. The gates are read again; an exclusion added for a leaf the brief read,
-// an exclusion list that cannot be read, a room the channel no longer reads, a pending source change or a
-// room whose evidence revision moved since the search (an edit, a deletion, a hidden or withdrawn line)
+// an exclusion list that cannot be read, a room the channel no longer reads, a source change waiting for one of
+// its rooms or a room whose evidence revision moved since the search (an edit, a deletion, a hidden or withdrawn line)
 // leaves the scene out.
 func (s *Service) imageSceneRecheck(sub imageSubjects, lv imageLevel, d sceneDraft) string {
 	if why := s.imageSceneSkip(sub, s.Doc(), lv); why != "" {
@@ -326,7 +327,7 @@ func (s *Service) imageSceneRecheck(sub imageSubjects, lv imageLevel, d sceneDra
 	if slices.ContainsFunc(d.leaves, func(id string) bool { return excluded[id] }) {
 		return "excluded"
 	}
-	if d.eng == nil || d.eng.Store.DB.HasPendingEvents("source-change") {
+	if d.eng == nil || store.LookAtChanges(context.Background(), d.eng.Store.DB, func(a store.Affected) bool { return a.Rooms(d.rooms...) }) != store.ChangesClear {
 		return "moved"
 	}
 	revisions, err := d.eng.Store.RoomEvidenceRevisions(d.rooms, d.recipe)

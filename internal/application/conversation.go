@@ -250,7 +250,7 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 			st.postedErrors++
 		}
 		st.turnsRead = len(turns)
-		st.turnsGated = len(turns) == 0 && eng.Store.DB.HasPendingEvents("source-change")
+		st.turnsGated = len(turns) == 0 && store.LookAtChanges(context.Background(), eng.Store.DB, func(a store.Affected) bool { return a.Turns(in.ChannelID) }) != store.ChangesClear
 		for _, t := range turns {
 			if t.NativeID == "" {
 				continue

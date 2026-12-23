@@ -135,13 +135,15 @@ func TestLiveFailedDeleteBlocksReadsAndReplaysAfterRestart(t *testing.T) {
 	if err := fsutil.VerifyPrivateFile(filepath.Join(filepath.Dir(s.Store.Path()), "pending-events", "source-change", events[0].ID)); err != nil {
 		t.Fatal(err)
 	}
-	if res := s.Execute(context.Background(), action.Request{Action: "turns.get"}); res.OK || res.Error == nil || !res.Error.Retryable {
+	brief, cancelBrief := context.WithTimeout(context.Background(), 200*time.Millisecond) // a reader waits a moment, within its own time
+	defer cancelBrief()
+	if res := s.Execute(brief, action.Request{Action: "turns.get", Input: json.RawMessage(`{"id":"` + turn + `"}`)}); res.OK || res.Error == nil || !res.Error.Retryable {
 		t.Fatalf("read exposed pending privacy data: %+v", res)
 	}
-	if _, err := e.Search(context.Background(), engine.SearchRequest{}); !errors.Is(err, engine.ErrNotReady) {
+	if _, err := e.Search(brief, engine.SearchRequest{}); !errors.Is(err, engine.ErrNotReady) {
 		t.Fatalf("search accepted pending privacy data: %v", err)
 	}
-	if _, err := s.ChatTurn(context.Background(), ChatInput{Message: "a question", ChannelID: "c"}); !errors.Is(err, ErrChatBusy) {
+	if _, err := s.ChatTurn(context.Background(), ChatInput{Message: "a question", GuildID: "g", ChannelID: "c"}); !errors.Is(err, ErrChatBusy) {
 		t.Fatalf("chat accepted pending privacy data: %v", err)
 	}
 	if turns, err := e.Store.RecentChatTurns("g:c", 10); err != nil || len(turns) != 0 {

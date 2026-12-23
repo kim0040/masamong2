@@ -4050,6 +4050,7 @@
   "turns.implicit.correction": "corrigió",
   "turns.implicit.retag": "etiquetó de nuevo tras un mensaje omitido",
   "turns.implicit.thread_declined": "rechazó la oferta de hilo",
+  "turns.held_back": "Algunas conversaciones no aparecen: son de una sala con una edición o un borrado que aún no está en la base de datos.",
   "conv.d.thread.skip_backoff": "En pausa: las ofertas recientes se ignoraron",
   "stats.export.title": "Exportar estadísticas",
   "stats.export.desc": "Crea un archivo con los totales semanales de esta instalación. No contiene texto de mensajes, nombres, ID, direcciones ni claves, y el programa nunca lo envía a ningún sitio.",
