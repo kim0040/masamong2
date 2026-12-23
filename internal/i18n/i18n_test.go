@@ -38,7 +38,7 @@ func TestOverrideDoesNotWipeBase(t *testing.T) {
 func TestPlaceholders(t *testing.T) {
 	c := New()
 	got := c.T("en", "provider.unconfigured", "provider", "kma")
-	if got != "No credential is configured for kma. Add one in Settings to enable live queries." {
+	if got != "No credential is configured for kma. Add one under Connections to enable live queries." {
 		t.Fatalf("fill: %q", got)
 	}
 	// Unresolved placeholders never reach the screen.

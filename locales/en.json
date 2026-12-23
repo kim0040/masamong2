@@ -79,7 +79,7 @@
   "setup.complete": "Setup complete.",
   "weather.ok": "Current weather from the Korea Meteorological Administration.",
   "weather.fixture": "Sample weather data. Configure a KMA credential to query live data.",
-  "provider.unconfigured": "No credential is configured for {provider}. Add one in Settings to enable live queries.",
+  "provider.unconfigured": "No credential is configured for {provider}. Add one under Connections to enable live queries.",
   "state.ready": "Ready",
   "state.disabled": "Off",
   "state.unavailable": "Unavailable",

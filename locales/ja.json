@@ -79,7 +79,7 @@
   "setup.complete": "セットアップが完了しました。",
   "weather.ok": "韓国気象庁による現在の天気です。",
   "weather.fixture": "サンプルの天気データです。実際のデータを取得するには気象庁の認証情報を設定してください。",
-  "provider.unconfigured": "{provider} の認証情報が設定されていません。設定で追加すると実際のクエリを利用できます。",
+  "provider.unconfigured": "{provider} の認証情報が設定されていません。「接続」で追加すると実際のクエリを利用できます。",
   "state.ready": "準備完了",
   "state.disabled": "オフ",
   "state.unavailable": "利用不可",
