@@ -1,0 +1,392 @@
+package application
+
+import (
+	"context"
+	"maps"
+	"strings"
+	"sync"
+	"time"
+
+	"masamong/internal/memory/engine"
+	"masamong/internal/memory/store"
+)
+
+// From where a channel may miss messages is kept in the database. The newest stored message cannot say it: the first
+// live message after the bot is back is newer than everything it missed. So a channel with a gap has a mark, the
+// message up to which it is complete. The mark is set before live capture can store anything (before the first
+// connection opens, and as of the moment a connection was lost), a run moves it on with every page it has stored, and
+// it goes when a run has read the channel to its end. A failed page, a stopped run, a restart and the page limit leave
+// it where it is, and the next run goes on from there.
+
+// catchUpKey is the admin_state record of the channels that are not simply "captures, misses nothing"
+// (map[string]catchUpRoom, by room).
+const catchUpKey = "backfill:rooms"
+
+// catchUpKeep is how long the note of a switch-on matters: longer than the widest window (memory.backfill_days).
+const catchUpKeep = 31 * 24 * time.Hour
+
+// catchUpRoom is one channel's entry.
+type catchUpRoom struct {
+	// From is the mark: messages after this ID may be missing.
+	From string `json:"from,omitempty"`
+	// Lost is the lost connection that set From, in Unix nanoseconds: the same session, resumed, takes it back.
+	Lost int64 `json:"lost,omitempty"`
+	// Off means the channel does not capture.
+	Off bool `json:"off,omitempty"`
+	// On is when capture was switched on after it had been off, as a message ID. What was posted before is not read
+	// back, although it is newer than the newest stored message. That holds while OnLast still is that message: one
+	// stored since is where to read on from, whether it came live or with an archive the operator imported.
+	On     string `json:"on,omitempty"`
+	OnLast string `json:"on_last,omitempty"`
+}
+
+// catchUpState is the catch-up's bookkeeping in this process.
+type catchUpState struct {
+	// mu orders the changes that come from outside a run (settings, a lost or resumed connection), and has a run wait
+	// for the marks of the loss before it.
+	mu sync.Mutex
+	// warned holds the rooms whose unread gap is in the log already.
+	warned sync.Map
+	// stop ends the retries of the last run after a connect.
+	stopMu sync.Mutex
+	stop   context.CancelFunc
+}
+
+// retry ends the retries that are waiting and keeps how to end the next ones (nil = there are none).
+func (c *catchUpState) retry(stop context.CancelFunc) {
+	c.stopMu.Lock()
+	defer c.stopMu.Unlock()
+	if c.stop != nil {
+		c.stop()
+	}
+	c.stop = stop
+}
+
+// DiscordSession is implemented by a gateway that knows which session delivers its messages.
+type DiscordSession interface {
+	// Session is since when the running session has delivered every message, and when its connection was lost (zero
+	// while it is up). A session that was resumed goes on as if its connection had never been lost.
+	Session() (since, lost time.Time)
+}
+
+// liveSince reports whether every message posted from t on has reached the bot live. If not, lost is the lost
+// connection since which messages are missing, and zero when some from before that are too: a new session began after
+// t. A gateway that does not know its sessions counts as live.
+func (s *Service) liveSince(t time.Time) (live bool, lost time.Time) {
+	g, ok := s.Discord().(DiscordSession)
+	if !ok {
+		return true, time.Time{}
+	}
+	since, lost := g.Session()
+	if t.Before(since) {
+		return false, time.Time{}
+	}
+	return lost.IsZero(), lost
+}
+
+// catchesUp reports whether missed messages are read back at all.
+func (s *Service) catchesUp() bool {
+	doc := s.Doc()
+	return s.Store != nil && doc.Memory.Backfill() > 0 && doc.Discord.MessageContent
+}
+
+func (s *Service) catchUpRooms() (map[string]catchUpRoom, error) {
+	rooms := map[string]catchUpRoom{}
+	found, err := s.kvGet(catchUpKey, &rooms)
+	if found && err != nil {
+		return map[string]catchUpRoom{}, nil // not a record this version can read: start over, as changeCatchUp does
+	}
+	return rooms, err
+}
+
+// changeCatchUp changes the record in one transaction. Entries that say nothing any more are dropped.
+func (s *Service) changeCatchUp(change func(rooms map[string]catchUpRoom)) error {
+	return kvUpdate(s, catchUpKey, func(rooms map[string]catchUpRoom) map[string]catchUpRoom {
+		if rooms == nil {
+			rooms = map[string]catchUpRoom{}
+		}
+		change(rooms)
+		maps.DeleteFunc(rooms, func(_ string, r catchUpRoom) bool { return r == catchUpRoom{} })
+		return rooms
+	})
+}
+
+// newestStored is the newest message ID stored of a room, of those older than the ID before ("" = of all), or "".
+func (s *Service) newestStored(ctx context.Context, room, before string) (string, error) {
+	if s.Store.IsSQLite() {
+		// the memory tables come with their first use, which may be after the first connection
+		var ready bool
+		if err := s.Store.Reader().QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='memory_observations')`).Scan(&ready); err != nil || !ready {
+			return "", err
+		}
+	}
+	return store.LatestNativeIDBefore(ctx, s.Store.Reader(), room, before)
+}
+
+// startsNow is the entry of a channel whose missed messages count from now on only.
+func (s *Service) startsNow(ctx context.Context, room string) (catchUpRoom, error) {
+	newest, err := s.newestStored(ctx, room, "")
+	return catchUpRoom{On: snowflakeAt(s.Clock.Now()), OnLast: newest}, err
+}
+
+// noteCapture brings the record in line with the settings. It runs around every settings change, so that it knows
+// what was off before; a change it did not see (the file edited while the bot was stopped) is noted at the next
+// start, lost connection or run.
+func (s *Service) noteCapture() {
+	if s.Store == nil || s.practice {
+		return
+	}
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	if err := s.noteCaptureLocked(context.Background()); err != nil {
+		s.Log.Warn("discord: which channels are caught up on could not be noted; it is noted at the next connection", "err", err)
+	}
+}
+
+// noteCaptureLocked is noteCapture with mu held. A channel that stopped capturing or is no longer set up loses its
+// mark: nothing is read back for it. One that captures again starts from now.
+func (s *Service) noteCaptureLocked(ctx context.Context) error {
+	rooms, err := s.catchUpRooms()
+	if err != nil {
+		return err
+	}
+	doc, reads := s.Doc(), s.catchesUp()
+	oldest := snowflakeAt(s.Clock.Now().Add(-catchUpKeep))
+	set, setUp := map[string]catchUpRoom{}, map[string]bool{}
+	note := func(room string, captures, caughtUp bool) error {
+		was := rooms[room]
+		is := was
+		switch {
+		case !captures:
+			is = catchUpRoom{Off: true}
+		case was.Off:
+			var err error
+			if is, err = s.startsNow(ctx, room); err != nil {
+				return err
+			}
+		case !caughtUp:
+			is.From, is.Lost = "", 0
+		}
+		if is.On != "" && idLess(is.On, oldest) {
+			is.On, is.OnLast = "", ""
+		}
+		if is != was {
+			set[room] = is
+		}
+		return nil
+	}
+	for g, gs := range doc.Guilds {
+		for c := range gs.Channels {
+			room := engine.RoomKey(g, c)
+			setUp[room] = true
+			if err := note(room, doc.Memory.Capture && s.roomCapturesNow(g, c), reads); err != nil {
+				return err
+			}
+		}
+	}
+	for room := range rooms { // a channel without settings of its own captures, but is not caught up on
+		if !setUp[room] {
+			if err := note(room, doc.Memory.Capture, false); err != nil {
+				return err
+			}
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return s.changeCatchUp(func(rooms map[string]catchUpRoom) { maps.Copy(rooms, set) })
+}
+
+// MarkDiscordGap notes from where messages may be missing, for every channel that is caught up on: the connector
+// calls it before the first connection opens and whenever a connection is lost, with that moment. A channel whose
+// last gap was not read yet keeps the older mark. Nothing is noted when the same session was resumed meanwhile.
+func (s *Service) MarkDiscordGap(ctx context.Context, lost time.Time) {
+	ctx, done, ok := s.beginWork(ctx)
+	if !ok {
+		return
+	}
+	defer done()
+	if !s.catchesUp() {
+		return
+	}
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	if err := s.markGapLocked(ctx, lost); err != nil && ctx.Err() == nil {
+		s.Log.Warn("discord: where to catch up from could not be noted; a message that comes in first may hide missed ones", "err", err)
+	}
+}
+
+func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
+	if err := s.noteCaptureLocked(ctx); err != nil {
+		return err
+	}
+	rooms, err := s.catchUpRooms()
+	if err != nil {
+		return err
+	}
+	// the note may be late, after the next session stored its first messages: only what was there at the loss counts
+	before := snowflakeAt(lost)
+	from := map[string]string{}
+	for _, t := range s.capturingChannels() {
+		room := engine.RoomKey(t[0], t[1])
+		newest, err := s.newestStored(ctx, room, before)
+		if err != nil {
+			return err
+		}
+		if r := rooms[room]; r.On != "" && r.OnLast == newest {
+			newest = r.On
+		}
+		if newest != "" {
+			from[room] = newest
+		}
+	}
+	if len(from) == 0 {
+		return nil
+	}
+	// what is written is decided in the transaction: a run may close a channel's older gap at the same moment (closeGap)
+	return s.changeCatchUp(func(rooms map[string]catchUpRoom) {
+		if _, ok := s.Discord().(DiscordSession); ok {
+			if live, _ := s.liveSince(lost); live {
+				return // resumed since: nothing was missed
+			}
+		}
+		for room, id := range from {
+			if r := rooms[room]; r.From == "" && !r.Off {
+				r.From, r.Lost = id, lost.UnixNano()
+				rooms[room] = r
+			}
+		}
+	})
+}
+
+// DiscordResumed takes back the marks of a lost connection whose session was resumed: Discord has sent everything
+// that was posted in between.
+func (s *Service) DiscordResumed(ctx context.Context, lost time.Time) {
+	_, done, ok := s.beginWork(ctx)
+	if !ok {
+		return
+	}
+	defer done()
+	if lost.IsZero() || !s.catchesUp() {
+		return
+	}
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	rooms, err := s.catchUpRooms()
+	if err == nil && !anyRoom(rooms, func(r catchUpRoom) bool { return r.Lost == lost.UnixNano() }) {
+		return
+	}
+	if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
+		for room, r := range rooms {
+			if r.Lost == lost.UnixNano() {
+				r.From, r.Lost = "", 0
+				rooms[room] = r
+			}
+		}
+	}); err != nil {
+		s.Log.Warn("discord: a resumed session's catch-up marks were not taken back; the next catch-up reads those messages again", "err", err)
+	}
+}
+
+func anyRoom(rooms map[string]catchUpRoom, is func(catchUpRoom) bool) bool {
+	for _, r := range rooms {
+		if is(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// restartCatchUp forgets what a room missed: its stored messages were deleted on purpose, so nothing posted before
+// that is read back into it.
+func (s *Service) restartCatchUp(room string) {
+	if s.Store == nil || !strings.HasPrefix(room, "discord:") {
+		return
+	}
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	is, err := s.startsNow(context.Background(), room)
+	if err == nil {
+		err = s.changeCatchUp(func(rooms map[string]catchUpRoom) {
+			if !rooms[room].Off {
+				rooms[room] = is
+			}
+		})
+	}
+	if err != nil {
+		s.Log.Warn("memory: the catch-up mark of a deleted room was not removed", "err", err)
+	}
+}
+
+// catchUpFrom is the message a channel's run reads on after, and whether that is the channel's mark. "" means the
+// channel is not read: nothing of it was ever stored.
+func (s *Service) catchUpFrom(ctx context.Context, room string) (from string, marked bool, err error) {
+	rooms, err := s.catchUpRooms()
+	if err != nil {
+		return "", false, err
+	}
+	r := rooms[room]
+	if r.From != "" {
+		return r.From, true, nil
+	}
+	newest, err := s.newestStored(ctx, room, "")
+	if err == nil && r.On != "" && r.OnLast == newest {
+		return r.On, false, nil
+	}
+	return newest, false, err
+}
+
+// moveGap notes how far a run that started at from has read a channel: the rest may be missing. It also gives a
+// channel without a mark one, when a run could not finish it. As in closeGap, a mark that could not be written stays
+// where it was: the next run reads the same messages again and stores none of them twice.
+func (s *Service) moveGap(room, from, to string) {
+	s.settleGap(room, from, func(r *catchUpRoom) { r.From, r.Lost = to, 0 })
+}
+
+// closeGap ends a run that started at from and read the channel to its end with a page asked for at asked. The mark
+// goes, unless the gateway was away at some moment since: messages posted after that page may be missing then, and the
+// mark moves to the page's end.
+func (s *Service) closeGap(room, from, to string, asked time.Time) {
+	s.settleGap(room, from, func(r *catchUpRoom) {
+		if r.From == "" {
+			return
+		}
+		live, lost := s.liveSince(asked)
+		r.From, r.Lost = "", 0
+		if !live {
+			r.From = to
+		}
+		if !lost.IsZero() {
+			r.Lost = lost.UnixNano() // the session may still be resumed, and then nothing is missing
+		}
+	})
+}
+
+// dropGap removes the mark of a channel Discord no longer has.
+func (s *Service) dropGap(room string) {
+	s.settleGap(room, "", func(r *catchUpRoom) { r.From, r.Lost = "", 0 })
+}
+
+// settleGap changes a room's entry after a run that started at from ("" = whatever the mark is). A channel that stopped
+// capturing meanwhile gets no mark, and a mark older than the run's start is not the run's to move.
+func (s *Service) settleGap(room, from string, change func(r *catchUpRoom)) {
+	err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
+		r := rooms[room]
+		if r.Off || from != "" && r.From != "" && idLess(r.From, from) {
+			return
+		}
+		change(&r)
+		rooms[room] = r
+	})
+	if err != nil {
+		s.Log.Debug("discord: a channel's catch-up mark was not written", "err", err)
+	}
+}
+
+// noteUnread says once per channel, until its gap is read, that missed messages could not all be read back.
+func (s *Service) noteUnread(room, channelID, class string) {
+	if _, said := s.catchUp.warned.LoadOrStore(room, true); !said {
+		s.Log.Warn("discord: a channel's missed messages could not all be read back; the rest is read by a later catch-up",
+			"channel", "…"+channelID[max(0, len(channelID)-4):], "class", class)
+	}
+}

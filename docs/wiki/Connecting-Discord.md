@@ -182,5 +182,5 @@ The bot can step in with something useful on its own. It is off by default and n
 ## 9. Edits, deletions and catching up
 
 - When someone **edits** a message, memory is updated; when it is **deleted**, it leaves the memory index at once and is excluded from search even before the next indexing run.
-- Conversation that happened while the bot was offline is filled in on reconnect, **up to the last 7 days** (`memory.backfill_days`). The bot does not reply to those late messages.
+- Conversation that happened while the bot was offline is filled in on reconnect, **up to the last 7 days** (`memory.backfill_days`). The bot does not reply to those late messages. A room that could not be read in one go is finished a few minutes later or at the next connection.
 - Messages from people who withdrew memory consent (`/privacy`) are not collected, and what was already stored is deleted. Blocked people only stop getting replies; their messages are still collected to keep the room's context.

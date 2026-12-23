@@ -165,17 +165,33 @@ func (s *Store) Timeline(rooms []string, from, to string, limit int) ([]Timeline
 	return out, rows.Err()
 }
 
+// latestNativeSQL compares the IDs of a room's newest messages by time. Its parameters are the room, then four
+// times the ID they are older than ("" = any). Snowflakes are compared as numbers: by length first, then as text.
+const latestNativeSQL = `SELECT native_message_id FROM (SELECT native_message_id FROM memory_observations
+		WHERE room=? AND native_message_id IS NOT NULL
+		AND (?='' OR LENGTH(native_message_id)<LENGTH(?) OR (LENGTH(native_message_id)=LENGTH(?) AND native_message_id<?))
+		ORDER BY parsed_time DESC LIMIT 200) newest
+	ORDER BY LENGTH(native_message_id) DESC, native_message_id DESC LIMIT 1`
+
 // LatestNativeID is the newest stored native message ID of a room (deleted ones included: they were
 // seen). Discord snowflakes grow with time, so it is where a catch-up read continues from.
 func (s *Store) LatestNativeID(room string) (string, error) {
-	var id sql.NullString
-	// snowflakes are compared as numbers: by length first, then as text
-	err := s.DB.DB.QueryRow(`SELECT native_message_id FROM memory_observations WHERE room=? AND native_message_id IS NOT NULL
-		ORDER BY LENGTH(native_message_id) DESC, native_message_id DESC LIMIT 1`, room).Scan(&id)
+	return LatestNativeIDBefore(context.Background(), s.DB.Reader(), room, "")
+}
+
+// LatestNativeIDBefore is LatestNativeID among the messages older than the ID before ("" = all of them). It is
+// asked for every channel each time the connection is lost, so it reads the end of the room by its time index
+// instead of the whole room. An archive written in another time zone can sort before or after its place there;
+// the ID found is then an older stored one, and a catch-up from it only reads more of what is stored.
+func LatestNativeIDBefore(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, room, before string) (string, error) {
+	var id string
+	err := q.QueryRowContext(ctx, latestNativeSQL, room, before, before, before, before).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return id.String, err
+	return id, err
 }
 
 // RecentMessages returns the last n messages of one room in time order (chat context).

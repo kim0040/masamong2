@@ -111,6 +111,41 @@ func TestBackfillCatchesUpFromTheLastStoredMessage(t *testing.T) {
 	}
 }
 
+// A message the connector could not decode comes back with only its ID. It is counted and left out, and the
+// page it is on still counts as full: the messages after that page are read too.
+func TestBackfillReadsOnPastAnUnreadableMessage(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Memory.Capture = true
+		d.Discord.MessageContent = true
+		d.Guilds = map[string]config.GuildSettings{"g": {Channels: map[string]config.ChannelPolicy{"c": {Respond: "mention", Capture: true}}}}
+	})
+	now := time.Now()
+	gw := &historyGateway{}
+	for i := 0; i < 131; i++ {
+		at := now.Add(-time.Duration(131-i) * time.Minute)
+		gw.msgs = append(gw.msgs, application.HistoryMessage{ID: snowflake(at), AuthorID: "u", AuthorName: "member", Content: "line " + strconv.Itoa(i), At: at})
+	}
+	gw.msgs[40] = application.HistoryMessage{ID: gw.msgs[40].ID, Unreadable: true}
+	svc.SetDiscord(gw)
+	eng, err := svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := gw.msgs[0]
+	if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: m.ID, AuthorID: m.AuthorID, AuthorName: m.AuthorName, Content: m.Content, At: m.At}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := svc.Backfill(context.Background(), "manual", "", "")
+	if err != nil || len(rep.Channels) != 1 {
+		t.Fatalf("%+v err=%v", rep, err)
+	}
+	if ch := rep.Channels[0]; ch.Read != 130 || ch.Stored != 129 || ch.Unreadable != 1 || ch.Skipped != "" || ch.Truncated {
+		t.Fatalf("read %+v, want 130 messages, 129 stored and 1 unreadable", ch)
+	}
+}
+
 func TestBackfillStopsAtTheWindow(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)

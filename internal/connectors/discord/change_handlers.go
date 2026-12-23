@@ -12,10 +12,10 @@ import (
 // change Discord delivered has not reached its handler yet.
 func (g *Gateway) registerHandlers(sess *discordgo.Session) {
 	sess.SyncEvents = true // none of the funcs below blocks the event loop: each only starts a goroutine
-	sess.AddHandler(spawn(g.onGatewayEvent))
-	sess.AddHandler(spawn(g.onReady))
-	sess.AddHandler(spawn(g.onDisconnect))
-	sess.AddHandler(spawn(g.onResumed))
+	sess.AddHandler(g.onRawEvent)
+	sess.AddHandler(g.sessionBegun)
+	sess.AddHandler(g.connectionLost)
+	sess.AddHandler(g.sessionResumed)
 	sess.AddHandler(spawn(g.onInteraction))
 	sess.AddHandler(spawn(g.onMessage))
 	sess.AddHandler(counted(&g.changes, g.onMessageUpdate))
@@ -28,6 +28,25 @@ func (g *Gateway) registerHandlers(sess *discordgo.Session) {
 	sess.AddHandler(spawn(g.onPollVoteRemove))
 	sess.AddHandler(spawn(g.onReactionAdd))
 	sess.AddHandler(spawn(g.onReactionRemove))
+}
+
+// onRawEvent is what DiscordGo calls for every dispatched event, after the handlers of its type. A message
+// event DiscordGo could not decode reaches those handlers empty, so it is read and handled again from the raw
+// data; an edit is counted in before its goroutine starts, like one DiscordGo could decode (counted).
+func (g *Gateway) onRawEvent(s *discordgo.Session, e *discordgo.Event) {
+	if !undecodedMessage(e) {
+		go g.onGatewayEvent(s, e)
+		return
+	}
+	leave := func() {}
+	if _, edit := e.Struct.(*discordgo.MessageUpdate); edit {
+		leave = g.changes.enter()
+	}
+	go func() {
+		defer leave()
+		g.onGatewayEvent(s, e)
+		g.onUndecodedMessage(s, e)
+	}()
 }
 
 // spawn is what DiscordGo calls for an event: it runs the handler in a goroutine of its own.

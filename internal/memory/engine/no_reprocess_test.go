@@ -1,13 +1,16 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -373,5 +376,74 @@ func TestNoReprocessARestartNeverStartsAPeopleBackfill(t *testing.T) {
 	wantSameHistory(t, "a restart with a people backfill stored", history, snapshotHistory(t, db))
 	if requests.Load() != 0 || fp.chatCalls.Load() != 0 || fp.embedCalls.Load() != 0 {
 		t.Fatalf("a restart sent %d requests (chat %d, embed %d)", requests.Load(), fp.chatCalls.Load(), fp.embedCalls.Load())
+	}
+}
+
+// A catch-up stores what was said while the bot was away after live messages that are newer. Everything from the gap
+// on is cut again then. What ended before the gap keeps its leaves, summaries and vectors, and none of its text goes to
+// a model again.
+func TestMessagesStoredLateReprocessNothingBeforeTheirGap(t *testing.T) {
+	seeded, fp := newEngine(t, true)
+	var mu sync.Mutex
+	var sent strings.Builder
+	inner := fp.handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		sent.Write(body)
+		mu.Unlock()
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		inner.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	cred, _ := providers.Resolve("env:FAKE_KEY")
+	settings := seeded.Settings
+	settings.MessageVectors = true
+	e := New(seeded.Store, openai.New(providers.NewClient(5*time.Second, nil), srv.URL, cred), seeded.Models, settings)
+	const room = "discord:100100000000000201:100100000000000301"
+	base := time.Now().Add(-10 * time.Hour).Truncate(time.Minute)
+	at := func(i int) time.Time { return base.Add(time.Duration(i) * time.Minute) }
+	say := func(from, to int, when string) {
+		t.Helper()
+		for i := from; i < to; i++ {
+			if _, err := e.Capture(LiveMessage{GuildID: "100100000000000201", ChannelID: "100100000000000301", MessageID: fmt.Sprintf("1001000000000005%02d", i),
+				AuthorID: "100100000000000101", AuthorName: "member", Content: fmt.Sprintf("something said %s number %d", when, i), At: at(i)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := e.IndexRooms(context.Background(), IndexOptions{BudgetUSD: 1}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say(0, 24, "before")
+	say(40, 60, "after")
+	db := e.Store.DB
+	kept := `WHERE room='` + room + `' AND end_time<='` + at(23).UTC().Format(time.RFC3339) + `'`
+	leavesBefore := tableRows(t, db, "memory_leaves", kept)
+	const vectorsOf = `WHERE observation_id IN (SELECT observation_id FROM memory_observations WHERE content LIKE 'something said before%')`
+	vectorsBefore := tableRows(t, db, "memory_message_vectors", vectorsOf)
+	if len(leavesBefore) != 3 || len(vectorsBefore) != 24 || !strings.Contains(sent.String(), "said before number 3") {
+		t.Fatalf("not indexed to begin with: %d leaves, %d message vectors", len(leavesBefore), len(vectorsBefore))
+	}
+	mu.Lock()
+	sent.Reset()
+	mu.Unlock()
+	say(24, 40, "meanwhile")
+	if got := tableRows(t, db, "memory_leaves", kept); !slices.Equal(got, leavesBefore) {
+		t.Errorf("late messages changed the leaves before the gap:\n%s\nwere\n%s", strings.Join(got, "\n"), strings.Join(leavesBefore, "\n"))
+	}
+	if got := tableRows(t, db, "memory_message_vectors", vectorsOf); !slices.Equal(got, vectorsBefore) {
+		t.Error("late messages changed the message vectors before the gap")
+	}
+	if n := count(t, e, `SELECT COUNT(*) FROM memory_leaves WHERE room=? AND body LIKE '%said meanwhile%'`, room); n == 0 {
+		t.Error("the late messages are in no leaf")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Contains(sent.String(), "said before") {
+		t.Error("text from before the gap went to a model again")
+	}
+	if !strings.Contains(sent.String(), "said meanwhile") {
+		t.Error("the late messages were not indexed")
 	}
 }

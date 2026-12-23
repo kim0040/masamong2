@@ -11,6 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"math/rand"
+	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -75,6 +77,7 @@ type Gateway struct {
 	reactForTest      func(context.Context, string, string, string) error
 	recon             messageReconciler // edits and deletes that could not be applied yet (reconciliation.go)
 	changes           changeHandlers    // edit and delete handlers running now; Wait joins them (change_handlers.go)
+	decodes           decodeNotes       // messages DiscordGo could not decode, by cause (message_decode.go)
 	noticeMu          sync.Mutex
 	notices           map[string]time.Time // "user:channel" and "channel" -> last refusal notice
 	// timeout for one Action execution. The reply that follows (the result, or the error card after a
@@ -92,6 +95,9 @@ type Gateway struct {
 	merge merger
 	// health is the gateway diagnostic state (health.go)
 	health gatewayHealth
+	// session is which session delivers the messages (catch_up.go); catchUpWait shortens guildSettle in tests
+	session     gatewaySession
+	catchUpWait time.Duration
 	// msgs is the message catalog this gateway speaks from (its service's, so operator locale bundles apply).
 	// Start sets it; a gateway built without it reads the service's, or the built-in one (catalog).
 	msgs *i18n.Catalog
@@ -207,7 +213,12 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 // "connecting" instead of a disconnect until the first attempt has an outcome.
 func (g *Gateway) startConnect() {
 	g.setStartupStatus(application.DiscordStartupStatus{Connecting: true})
-	g.work(func(context.Context) { g.connect() })
+	lost := g.session.drop(time.Now())
+	g.work(func(ctx context.Context) {
+		// before the connection opens: after it, the newest stored message may be a live one
+		g.svc.MarkDiscordGap(ctx, lost)
+		g.connect()
+	})
 }
 
 // connect retries transient failures from the first gateway Open. DiscordGo owns reconnects after
@@ -693,13 +704,9 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	// (A resumed session replays missed events itself and sends no Ready.)
 	if g.cfg.MessageContent {
 		g.work(func(ctx context.Context) {
-			// let the guild state fill in first
-			select {
-			case <-time.After(5 * time.Second):
-			case <-ctx.Done():
-				return
+			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) {
+				g.svc.BackfillAfterConnect(ctx)
 			}
-			g.svc.BackfillAfterConnect(ctx)
 		})
 	}
 }
@@ -726,19 +733,40 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	}
 }
 
-// History reads a channel's messages after afterID (application.DiscordHistory).
+// History reads a channel's messages after afterID (application.DiscordHistory). Each message of the page is
+// decoded on its own: DiscordGo's own call gives up on the page, and so on the channel's catch-up, for one
+// message it cannot decode. A message that cannot be read keeps its place, with only its ID if it has one, so a
+// full page still counts as full: a shorter one ends the catch-up.
 func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit int) ([]application.HistoryMessage, error) {
-	msgs, err := g.sess.ChannelMessages(channelID, limit, "", afterID, "", discordgo.WithContext(ctx))
-	if err != nil {
-		return nil, err
+	query := url.Values{}
+	if limit > 0 {
+		query.Set("limit", strconv.Itoa(limit))
 	}
-	out := make([]application.HistoryMessage, 0, len(msgs))
-	for _, m := range msgs {
+	if afterID != "" {
+		query.Set("after", afterID)
+	}
+	endpoint := discordgo.EndpointChannelMessages(channelID)
+	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint+"?"+query.Encode(), nil, endpoint, discordgo.WithContext(ctx))
+	if err != nil {
+		return nil, historyError(err)
+	}
+	var page []json.RawMessage
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, historyFailure{fmt.Errorf("discord history page: %w", err), errclass.Format}
+	}
+	out := make([]application.HistoryMessage, 0, len(page))
+	for _, raw := range page {
+		m := g.readMessage(raw)
 		if m == nil || m.Author == nil {
+			var bare struct {
+				ID string `json:"id"`
+			}
+			_ = json.Unmarshal(raw, &bare)
+			out = append(out, application.HistoryMessage{ID: bare.ID, Unreadable: true})
 			continue
 		}
 		out = append(out, application.HistoryMessage{ID: m.ID, AuthorID: m.Author.ID, AuthorName: historyName(m),
-			Content: m.Content, At: m.Timestamp, Bot: m.Author.Bot})
+			Content: bodyOf(m), At: m.Timestamp, Bot: m.Author.Bot})
 	}
 	return out, nil
 }
