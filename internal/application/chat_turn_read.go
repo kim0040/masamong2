@@ -266,6 +266,11 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 	if note := s.roomStyleRules(in.GuildID, in.ChannelID, t.pol, t.voice.Pack); note != "" && !in.DryRun {
 		rules = strings.TrimSpace(rules + "\n\n" + note)
 	}
+	// last, so that it stands after the persona's and the room style's say about length; a remark of the
+	// bot's own has its own rule above
+	if t.pol.Conversation.ReplyLength == "short" && !in.Proactive && !in.banter {
+		rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Conversation.ReplyShort)
+	}
 	t.rules = rules
 	mem := gatedMemory{s: s, eng: t.eng, inv: &action.Invoker{Via: "chat", GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID}, noWarm: !s.warmsQueries(t.doc, in)}
 	rt := &chat.Runtime{LLM: t.llm, Memory: mem, Tools: s.chatTool(in, t.voice)}

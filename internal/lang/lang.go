@@ -123,6 +123,8 @@ type Conversation struct {
 	FollowupCues []string `json:"followup_cues,omitempty"`
 	// BanterRules are added to a turn that answers a playful mention of the bot (one light line).
 	BanterRules string `json:"banter_rules"`
+	// ReplyShort is added to the rules of a room whose replies are set to short.
+	ReplyShort string `json:"reply_short"`
 	// BanterEmoji are the reactions a playful mention may get instead of a line.
 	BanterEmoji []string `json:"banter_emoji,omitempty"`
 }
@@ -538,6 +540,7 @@ func (p *Pack) missing() []string {
 		"conversation.refer_system": p.Conversation.ReferSystem, "conversation.refer": p.Conversation.Refer,
 		"conversation.name_call_system": p.Conversation.NameCallSystem, "conversation.name_call": p.Conversation.NameCall,
 		"conversation.banter_rules":  p.Conversation.BanterRules,
+		"conversation.reply_short":   p.Conversation.ReplyShort,
 		"conversation.follow_system": p.Conversation.FollowSystem, "conversation.follow": p.Conversation.Follow,
 		"thread.offer": p.Thread.Offer, "thread.open": p.Thread.Open, "thread.stay": p.Thread.Stay, "thread.stop": p.Thread.Stop,
 		"thread.name": p.Thread.Name, "thread.seed": p.Thread.Seed, "thread.seed_plain": p.Thread.SeedPlain, "thread.bye": p.Thread.Bye,

@@ -86,6 +86,10 @@
     "strict": "guilds.g1.channels.c1.participation must be one of [off collect shadow conservative]",
     "lenient": "guilds.g1.channels.c1.participation must be one of [off collect shadow conservative]"
   },
+  "channel reply_length": {
+    "strict": "guilds.g1.channels.c1.conversation.reply_length must be one of [persona short]",
+    "lenient": "guilds.g1.channels.c1.conversation.reply_length must be one of [persona short]"
+  },
   "channel respond": {
     "strict": "guilds.g1.channels.c1.respond must be one of [command mention always off]",
     "lenient": "guilds.g1.channels.c1.respond must be one of [command mention always off]"
