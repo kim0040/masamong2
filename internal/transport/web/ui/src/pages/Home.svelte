@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { t, toolName } from '../lib/i18n.svelte'
   import { overview, overviewSource, startOverview } from '../lib/overview.svelte'
   import { resource } from '../lib/resource.svelte'
@@ -89,20 +90,30 @@
   })
   const hidden = $derived(new Set(prefs.home_hidden ?? []))
   const visible = $derived(order.filter((c) => !hidden.has(c)))
-  const orderVars = $derived(order.map((c, i) => `--o-${c}:${i}`).join(';'))
-  function move(id: CardId, dir: -1 | 1) {
-    const v = [...visible]
-    const i = v.indexOf(id)
-    const j = i + dir
-    if (j < 0 || j >= v.length) return
-    ;[v[i], v[j]] = [v[j], v[i]]
-    setPrefs({ home_order: [...v, ...order.filter((c) => hidden.has(c))] })
+  // the cards are drawn in this order, so reading and Tab order are the order on screen
+  const shown = $derived(visible.filter((c) => c !== 'checklist' || showChecklist))
+  // where a card went: with cards of different widths a move does not always show
+  let moved = $state('')
+  const sayPosition = (id: CardId, list: CardId[]) => (moved = t('home.edit.moved', { name: t(`home.card.${id}`), i: list.indexOf(id) + 1, n: list.length }))
+  async function move(id: CardId, dir: -1 | 1) {
+    const other = shown[shown.indexOf(id) + dir]
+    if (!other) return
+    const button = document.activeElement as HTMLButtonElement | null
+    const next = order.map((c) => (c === id ? other : c === other ? id : c))
+    setPrefs({ home_order: next })
+    sayPosition(id, next.filter((c) => shown.includes(c)))
+    // moving a card in the page drops the focus from its button; at either end that button is disabled, and the
+    // focus goes to the opposite arrow
+    await tick()
+    const opposite = (dir < 0 ? button?.nextElementSibling : button?.previousElementSibling) as HTMLElement | null | undefined
+    ;(button?.disabled ? opposite : button)?.focus()
   }
   function dropOn(target: CardId) {
     if (!dragging || dragging === target) return
     const v = order.filter((c) => c !== dragging)
     v.splice(v.indexOf(target), 0, dragging as CardId)
     setPrefs({ home_order: v })
+    sayPosition(dragging as CardId, v.filter((c) => shown.includes(c)))
     dragging = null
   }
   function hide(id: CardId) {
@@ -114,7 +125,7 @@
   function resetLayout() {
     setPrefs({ home_hidden: [], home_order: [] })
   }
-  const tools = (id: CardId) => ({ name: t(`home.card.${id}`), first: visible[0] === id, last: visible.at(-1) === id, onmove: (d: -1 | 1) => move(id, d), onhide: () => hide(id), ondragstart: () => (dragging = id), ondragend: () => (dragging = null) })
+  const tools = (id: CardId) => ({ name: t(`home.card.${id}`), first: shown[0] === id, last: shown.at(-1) === id, onmove: (d: -1 | 1) => move(id, d), onhide: () => hide(id), ondragstart: () => (dragging = id), ondragend: () => (dragging = null) })
   const dropProps = (id: CardId) => (editing ? { ondragover: (e: DragEvent) => e.preventDefault(), ondrop: (e: DragEvent) => { e.preventDefault(); dropOn(id) } } : {})
   const costDaily = $derived.by(() => {
     const c = series.data?.cost_usd ?? {}
@@ -180,9 +191,7 @@
     {/each}
   </div>
 
-  <div class="bento" class:editing style={orderVars}>
-    <!-- KPIs -->
-{#if !hidden.has('kpis')}
+  {#snippet kpisCard()}
     <Card class="kpis {dragging === 'kpis' ? 'drag' : ''}" {...dropProps('kpis')}>
       {#if editing}<CardTools {...tools('kpis')} />{/if}
       <div class="kpi-row">
@@ -196,10 +205,8 @@
         </Stat>
       </div>
     </Card>
-    {/if}
-
-    <!-- budget -->
-    {#if !hidden.has('budget')}
+  {/snippet}
+  {#snippet budgetCard()}
     <Card title={t('home.budget.title')} class="budget {dragging === 'budget' ? 'drag' : ''}" {...dropProps('budget')}>
       {#if editing}<CardTools {...tools('budget')} />{/if}
       {#snippet actions()}<Button href="/usage" size="sm" variant="ghost" iconEnd={I.ArrowRight}>{t('home.budget.manage')}</Button>{/snippet}
@@ -221,10 +228,8 @@
         </div>
       </div>
     </Card>
-    {/if}
-
-    <!-- attention -->
-    {#if !hidden.has('attention')}
+  {/snippet}
+  {#snippet attentionCard()}
     <Card title={t('home.attention.title')} description={t('home.attention.desc')} class="attention {dragging === 'attention' ? 'drag' : ''}" {...dropProps('attention')} data-tour="attention">
       {#if editing}<CardTools {...tools('attention')} />{/if}
       {#snippet actions()}{#if unreadAttention.length}<Button size="sm" variant="ghost" onclick={() => markAllAttentionRead(attentionItems)}>{t('topbar.mark_all_read')}</Button>{/if}{/snippet}
@@ -243,11 +248,9 @@
         {#if attentionItems.length > 4}<button type="button" class="att-more" aria-expanded={attentionExpanded} onclick={() => (attentionExpanded = !attentionExpanded)}>{attentionExpanded ? t('home.attention.less') : t('home.attention.more', { n: attentionItems.length - 4 })}</button>{/if}
       {/if}
     </Card>
-    {/if}
-
-    {#if showChecklist}
-      {#if !hidden.has('checklist')}
-      <Card title={t('checklist.title')} description={t('checklist.desc', { done: doneN, total: checklist.length })} class="checklist {dragging === 'checklist' ? 'drag' : ''}" tone="accent" {...dropProps('checklist')}>
+  {/snippet}
+  {#snippet checklistCard()}
+    <Card title={t('checklist.title')} description={t('checklist.desc', { done: doneN, total: checklist.length })} class="checklist {dragging === 'checklist' ? 'drag' : ''}" tone="accent" {...dropProps('checklist')}>
         {#if editing}<CardTools {...tools('checklist')} />{/if}
         <Progress value={doneN} max={checklist.length} label={t('checklist.title')} tone={doneN === checklist.length ? 'ok' : 'accent'} />
         <ol class="cl">
@@ -261,11 +264,8 @@
         </ol>
         {#if checklist.length > 5}<button type="button" class="att-more" aria-expanded={checklistExpanded} onclick={() => (checklistExpanded = !checklistExpanded)}>{checklistExpanded ? t('checklist.less') : t('checklist.more', { n: checklist.length - 5 })}</button>{/if}
       </Card>
-      {/if}
-    {/if}
-
-    <!-- activity chart -->
-    {#if !hidden.has('activity')}
+  {/snippet}
+  {#snippet activityCard()}
     <Card title={t('home.activity.title')} description={t('home.activity.desc')} class="activity {dragging === 'activity' ? 'drag' : ''}" {...dropProps('activity')}>
       {#if editing}<CardTools {...tools('activity')} />{/if}
       {#snippet actions()}<Button href="/stats" size="sm" variant="ghost" iconEnd={I.ArrowRight}>{t('home.activity.more')}</Button>{/snippet}
@@ -277,10 +277,8 @@
         {/if}
       {:else}<Skeleton block height={230} />{/if}
     </Card>
-    {/if}
-
-    <!-- tools -->
-    {#if !hidden.has('tools')}
+  {/snippet}
+  {#snippet toolsCard()}
     <Card title={t('home.tools.title')} class="tools {dragging === 'tools' ? 'drag' : ''}" {...dropProps('tools')}>
       {#if editing}<CardTools {...tools('tools')} />{/if}
       {#snippet actions()}<Button href="/tools" size="sm" variant="ghost" iconEnd={I.ArrowRight}>{t('home.tools.all')}</Button>{/snippet}
@@ -299,10 +297,8 @@
         </ul>
       {/if}
     </Card>
-    {/if}
-
-    <!-- jobs -->
-    {#if !hidden.has('jobs')}
+  {/snippet}
+  {#snippet jobsCard()}
     <Card title={t('home.jobs.title')} class="jobs {dragging === 'jobs' ? 'drag' : ''}" {...dropProps('jobs')}>
       {#if editing}<CardTools {...tools('jobs')} />{/if}
       {#snippet actions()}<Button href="/jobs" size="sm" variant="ghost" iconEnd={I.ArrowRight}>{t('home.jobs.all')}</Button>{/snippet}
@@ -317,10 +313,8 @@
         {#if o.jobs.length > 5}<p class="jobs-more xs muted">{t('home.jobs.more', { n: o.jobs.length - 5 })}</p>{/if}
       {/if}
     </Card>
-    {/if}
-
-    <!-- recent turns -->
-    {#if !hidden.has('recent')}
+  {/snippet}
+  {#snippet recentCard()}
     <Card title={t('home.recent.title')} class="recent {dragging === 'recent' ? 'drag' : ''}" {...dropProps('recent')} padded={false}>
       {#if editing}<CardTools {...tools('recent')} />{/if}
       {#snippet actions()}<Button href="/turns" size="sm" variant="ghost" iconEnd={I.ArrowRight}>{t('home.all_turns')}</Button>{/snippet}
@@ -344,7 +338,13 @@
         </ul>
       {/if}
     </Card>
-    {/if}
+  {/snippet}
+  <p class="sr-only" role="status">{moved}</p>
+  <div class="bento" class:editing>
+    {#each shown as id (id)}
+      {@const card = { kpis: kpisCard, budget: budgetCard, attention: attentionCard, checklist: checklistCard, activity: activityCard, tools: toolsCard, jobs: jobsCard, recent: recentCard }[id]}
+      {@render card()}
+    {/each}
   </div>
 {/if}
 
@@ -426,12 +426,11 @@
       grid-template-columns: repeat(6, minmax(0, 1fr));
     }
   }
-  /* Cards on one row share its height, and a moved or hidden card leaves no hole: the next one that
-     fits fills it (dense). */
+  /* Cards on one row share its height. They are placed in the order they are drawn, never pulled forward into a gap:
+     the order on screen is the order a keyboard and a screen reader go through. */
   .bento {
     display: grid;
     align-items: stretch;
-    grid-auto-flow: row dense;
     gap: var(--s-4);
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
@@ -439,14 +438,6 @@
     grid-column: span 12;
     position: relative;
   }
-  .bento > :global(.kpis) { order: var(--o-kpis, 0); }
-  .bento > :global(.budget) { order: var(--o-budget, 1); }
-  .bento > :global(.attention) { order: var(--o-attention, 2); }
-  .bento > :global(.checklist) { order: var(--o-checklist, 3); }
-  .bento > :global(.activity) { order: var(--o-activity, 4); }
-  .bento > :global(.tools) { order: var(--o-tools, 5); }
-  .bento > :global(.jobs) { order: var(--o-jobs, 6); }
-  .bento > :global(.recent) { order: var(--o-recent, 7); }
   .bento.editing > :global(.card) {
     outline: 1.5px dashed var(--border-strong);
     outline-offset: 2px;

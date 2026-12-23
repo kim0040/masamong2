@@ -1390,6 +1390,7 @@
   "home.edit.hide": "Hide {name}",
   "home.edit.hint": "Drag cards or use the arrows to reorder; hide the ones you don't need.",
   "home.edit.later": "Move {name} later",
+  "home.edit.moved": "{name} moved to position {i} of {n}",
   "home.edit.region": "Edit the home layout",
   "home.edit.reset": "Reset layout",
   "home.edit.start": "Edit layout",

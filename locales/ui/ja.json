@@ -1163,6 +1163,7 @@
   "home.edit.region": "ホームレイアウトを編集",
   "home.edit.reset": "レイアウトをリセット",
   "home.edit.start": "レイアウトを編集",
+  "home.edit.moved": "「{name}」カードを{n}枚中{i}番目に移動しました",
   "home.greet.afternoon": "こんにちは",
   "home.greet.afternoon.0": "こんにちは！満足のいくランチは楽しめましたか",
   "home.greet.afternoon.1": "午後の眠気には、軽いストレッチが効果的です",

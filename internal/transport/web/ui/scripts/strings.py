@@ -1522,6 +1522,7 @@ add("home.edit", {
     "start": ("화면 배치 편집", "Edit layout"), "done": ("편집 완료", "Done"), "region": ("홈 화면 카드 배치", "Edit the home layout"),
     "hint": ("카드를 드래그하거나 화살표를 눌러 순서를 변경하고, 불필요한 카드는 숨길 수 있습니다.", "Drag cards or use the arrows to reorder; hide the ones you don't need."),
     "hidden": ("숨겨진 카드:", "Hidden:"), "reset": ("기본 배치로 복원", "Reset layout"), "card": ("{name} 카드", "{name} card"),
+    "moved": ("{name} 카드를 {i}/{n} 위치로 옮겼어요", "{name} moved to position {i} of {n}"),
     "drag": ("드래그하여 이동", "Drag to move"), "earlier": ("{name} 카드를 앞으로", "Move {name} earlier"), "later": ("{name} 카드를 뒤로", "Move {name} later"), "hide": ("{name} 숨기기", "Hide {name}"),
 })
 add("home.card", {

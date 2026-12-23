@@ -1163,6 +1163,7 @@
   "home.edit.region": "编辑主页布局",
   "home.edit.reset": "重置布局",
   "home.edit.start": "编辑布局",
+  "home.edit.moved": "已将“{name}”卡片移到第 {i} 个（共 {n} 个）",
   "home.greet.afternoon": "下午好",
   "home.greet.afternoon.0": "下午好！希望你午餐吃得满意",
   "home.greet.afternoon.1": "下午犯困？简单伸展一下很有效",

@@ -69,3 +69,9 @@ test('a popover is a named dialog that closes when the focus leaves it', () => {
   assert.match(src, /role="dialog" aria-label=\{label\}/)
   for (const f of ['components/TopBar', 'pages/Blocks', 'pages/Room']) for (const m of file(`${f}.svelte`).matchAll(/<Popover\b[^>]*/g)) assert.match(m[0], /label=/, f)
 })
+
+test('Home draws its cards in the saved order, so Tab order follows the screen', () => {
+  const home = file('pages/Home.svelte')
+  assert.match(home, /\{#each shown as id \(id\)\}/)
+  assert.doesNotMatch(home, /order: var\(--o-|row dense/)
+})

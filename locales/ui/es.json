@@ -1163,6 +1163,7 @@
   "home.edit.region": "Editar el diseño de inicio",
   "home.edit.reset": "Restablecer diseño",
   "home.edit.start": "Editar diseño",
+  "home.edit.moved": "{name} pasó a la posición {i} de {n}",
   "home.greet.afternoon": "Buenas tardes",
   "home.greet.afternoon.0": "¡Buenas tardes! Espero que hayas comido bien",
   "home.greet.afternoon.1": "¿Bajón de la tarde? Un buen estirón hace maravillas",
