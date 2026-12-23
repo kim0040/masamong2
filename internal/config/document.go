@@ -417,6 +417,10 @@ type ChannelConversation struct {
 	// is added; default) or short (one instruction after the room's rules: a line or two for small talk,
 	// the conclusion and about three sentences for a question, more only when asked for).
 	ReplyLength string `yaml:"reply_length,omitempty" json:"reply_length,omitempty"`
+	// ReplyStart is when a reply in bubbles begins: early (its first paragraph goes out as soon as the model has
+	// finished it, the rest when the whole answer is there; default) or whole (nothing goes out before the whole
+	// answer is there). In the other shapes, where a reply is one message, it changes nothing.
+	ReplyStart string `yaml:"reply_start,omitempty" json:"reply_start,omitempty"`
 	// Banter answers someone who talks about the bot in fun ("the bot is broken again lol") with one
 	// light line or an emoji: off (default, an experimental feature), shadow (only record what it would
 	// have done) or on. Never for a real complaint; a few times an hour at most.
@@ -437,6 +441,7 @@ var (
 	ThreadRecapModes  = []string{"plan", "always", "off"}
 	ReplyShapes       = []string{"bubbles", "trim", "plain"}
 	ReplyLengths      = []string{"persona", "short"}
+	ReplyStarts       = []string{"early", "whole"}
 	BanterModes       = []string{"off", "shadow", "on"}
 	RoomStyleModes    = []string{"off", "on"}
 )
@@ -712,8 +717,12 @@ func NormalizeChannelPolicy(p ChannelPolicy) ChannelPolicy {
 	p.Conversation.ThreadFollow = firstOr(p.Conversation.ThreadFollow, ThreadFollowModes)
 	p.Conversation.ThreadRecap = firstOr(p.Conversation.ThreadRecap, ThreadRecapModes)
 	p.Conversation.ReplyShape = firstOr(p.Conversation.ReplyShape, ReplyShapes)
+	// these defaults are not written out: a version before 1.12 cannot open a configuration that has the settings
 	if p.Conversation.ReplyLength == ReplyLengths[0] {
-		p.Conversation.ReplyLength = "" // not written out: a version before 1.12 cannot open a configuration that has it
+		p.Conversation.ReplyLength = ""
+	}
+	if p.Conversation.ReplyStart == ReplyStarts[0] {
+		p.Conversation.ReplyStart = ""
 	}
 	p.Conversation.Banter = firstOr(p.Conversation.Banter, BanterModes)
 	p.Conversation.RoomStyle = firstOr(p.Conversation.RoomStyle, RoomStyleModes)

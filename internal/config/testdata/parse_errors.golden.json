@@ -90,6 +90,10 @@
     "strict": "guilds.g1.channels.c1.conversation.reply_length must be one of [persona short]",
     "lenient": "guilds.g1.channels.c1.conversation.reply_length must be one of [persona short]"
   },
+  "channel reply_start": {
+    "strict": "guilds.g1.channels.c1.conversation.reply_start must be one of [early whole]",
+    "lenient": "guilds.g1.channels.c1.conversation.reply_start must be one of [early whole]"
+  },
   "channel respond": {
     "strict": "guilds.g1.channels.c1.respond must be one of [command mention always off]",
     "lenient": "guilds.g1.channels.c1.respond must be one of [command mention always off]"

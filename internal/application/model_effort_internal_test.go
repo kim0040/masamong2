@@ -93,13 +93,13 @@ func TestRoleEffortPrecedenceOnChatCalls(t *testing.T) {
 			t.Fatal(err)
 		}
 		llm := chatLLM{s: s, routes: routes}
-		if _, err := llm.ask(context.Background(), routes["planner"], "planner", []chat.Msg{{Role: "user", Content: "x"}}, 60, 0, false); err != nil {
+		if _, err := llm.ask(context.Background(), routes["planner"], "planner", []chat.Msg{{Role: "user", Content: "x"}}, 60, 0, false, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got := h.last()["reasoning_effort"]; got != c.plain {
 			t.Fatalf("effort %q: a planner call asks %v want %s", c.effort, got, c.plain)
 		}
-		if _, err := llm.ask(withQuickAnswer(context.Background()), routes["planner"], "planner", []chat.Msg{{Role: "user", Content: "x"}}, 60, 0, false); err != nil {
+		if _, err := llm.ask(withQuickAnswer(context.Background()), routes["planner"], "planner", []chat.Msg{{Role: "user", Content: "x"}}, 60, 0, false, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got, limit := h.last()["reasoning_effort"], h.last()["max_tokens"]; got != c.quick || limit != 60+c.quickRoomAddedTo {

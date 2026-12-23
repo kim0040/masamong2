@@ -13,7 +13,8 @@ import (
 // The turn's own clock around the steps the chat runtime times (internal/chat Result.Timing): the wait
 // for the channel's turn and a model slot ("queue_wait"), the time to the first piece of the reply on
 // screen ("first_send": from the turn's start, queue wait included, to the first message the person can
-// read), and what the turn still did after the reply went out ("post_send": keeping the conversation,
+// read), the time until the part of the answer was written that went out before the rest ("first_part",
+// earlyReply), and what the turn still did after the reply went out ("post_send": keeping the conversation,
 // the follow-up window, the trace). Without them a third of a turn's time is in no step.
 
 // firstSendKey carries a turn's first-send marker to the connector that posts the reply.
@@ -24,7 +25,12 @@ type firstSendMark struct {
 	at   time.Time
 }
 
+// withFirstSend gives ctx a first-send marker, or returns the one it has: the parts of a reply that go out one after the
+// other share it.
 func withFirstSend(ctx context.Context) (context.Context, *firstSendMark) {
+	if m, _ := ctx.Value(firstSendKey{}).(*firstSendMark); m != nil {
+		return ctx, m
+	}
 	m := &firstSendMark{}
 	return context.WithValue(ctx, firstSendKey{}, m), m
 }
@@ -90,11 +96,14 @@ const stepWorthShowing = 20 * time.Millisecond
 // console (timing.*).
 func (in ChatInput) step(name string) (end func()) {
 	began := time.Now()
-	return func() {
-		if took := time.Since(began); in.made != nil && took >= stepWorthShowing {
-			at := int(began.Sub(in.started).Milliseconds())
-			in.made.steps = append(in.made.steps, chat.Span{Name: name, StartMS: at, EndMS: at + int(took.Milliseconds())})
-		}
+	return func() { in.stepped(name, began, time.Now()) }
+}
+
+// stepped is step for a stretch that is over.
+func (in ChatInput) stepped(name string, began, ended time.Time) {
+	if took := ended.Sub(began); in.made != nil && took >= stepWorthShowing {
+		at := int(began.Sub(in.started).Milliseconds())
+		in.made.steps = append(in.made.steps, chat.Span{Name: name, StartMS: at, EndMS: at + int(took.Milliseconds())})
 	}
 }
 

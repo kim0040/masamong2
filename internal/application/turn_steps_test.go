@@ -75,7 +75,7 @@ func TestAReplyForTheOperatorSaysHowLongItTook(t *testing.T) {
 func TestEveryTimedStepHasAName(t *testing.T) {
 	t.Parallel()
 	root := testutil.RepoRoot(t)
-	timed := regexp.MustCompile(`(?:\bin\.step\(|noteTurnTiming\(&?res, |Timing\[|sp\.begin\(|sp\.add\(|l\.add\()"([a-z_]+)"`)
+	timed := regexp.MustCompile(`(?:\bin\.step(?:ped)?\(|noteTurnTiming\(&?res, |Timing\[|sp\.begin\(|sp\.add\(|l\.add\()"([a-z_]+)"`)
 	names := map[string]bool{}
 	for _, dir := range []string{"application", "chat"} {
 		files, err := filepath.Glob(filepath.Join(root, "internal", dir, "*.go"))
@@ -95,7 +95,7 @@ func TestEveryTimedStepHasAName(t *testing.T) {
 			}
 		}
 	}
-	for _, sure := range []string{"planner", "answer", "queue_wait", "first_send", "references", "send"} {
+	for _, sure := range []string{"planner", "answer", "queue_wait", "first_send", "references", "send", "send_first"} {
 		if !names[sure] {
 			t.Fatalf("%q was not found in the code: this proves nothing (%v)", sure, names)
 		}

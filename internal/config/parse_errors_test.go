@@ -197,6 +197,7 @@ func parseFaults() []fault {
 		channelFault("channel attribution", "bogus", "attribution"),
 		channelFault("channel thread", "bogus", "conversation", "thread"),
 		channelFault("channel reply_length", "bogus", "conversation", "reply_length"),
+		channelFault("channel reply_start", "bogus", "conversation", "reply_start"),
 		channelFault("channel room_style", "bogus", "conversation", "room_style"),
 		channelFault("channel conversation number", 601, "conversation", "follow_window_sec"),
 		channelFault("channel retain_days", 3651, "logging", "retain_days"),
