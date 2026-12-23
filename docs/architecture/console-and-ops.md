@@ -184,7 +184,7 @@ flowchart TB
 <summary><b>진단, 알림, 기록</b></summary>
 
 - **진단**(`runtime.doctor`, [`doctor.go`](../../internal/application/doctor.go)): 이름 붙인 검사 목록을 한 번에 돌려 Discord 연결, 공급자, 색인 상태, 키가 직접 적힌 도구 등을 알려 준다.
-- **운영자 알림**([`alerts.go`](../../internal/application/alerts.go)): 주의가 필요한 일을 운영자에게 Discord DM으로 보낸다.
+- **운영자 알림**([`alerts.go`](../../internal/application/alerts.go)): 주의가 필요한 일을 운영자에게 Discord DM으로 보낸다. 5분 넘게 Discord에 닿지 못했으면 끝난 뒤에 한 번 알린다.
 - **서버 로그 채널**([`serverlog.go`](../../internal/application/serverlog.go)): 서버마다 선택해서 켠다.
 - **로그**: 회전하는 파일 로그와 콘솔의 실시간 로그. 둘 다 키를 가린다. 본문과 ID는 로그에 쓰지 않는다.
 - **턴 기록**: 콘솔에서 턴마다 단계별 이유·비용·시간을 본다. 운영자는 맞음·틀림·오래됨 표시를 남길 수 있다.

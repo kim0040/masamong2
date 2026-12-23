@@ -49,14 +49,15 @@ type DiscordInfo interface {
 	Permissions(guildID, channelID string) (int64, bool)
 }
 
-// DiscordStartupStatus reports initial gateway connection retries to doctor. LastError is sanitized
-// by the connector before publishing it; NextRetry is empty when no retry is scheduled.
+// DiscordStartupStatus reports the gateway's attempts to connect to doctor, at the start and after a lost
+// connection. LastError is sanitized by the connector before publishing it; NextRetry is empty when no
+// retry is scheduled.
 type DiscordStartupStatus struct {
 	Attempts  int    `json:"attempts"`
 	LastError string `json:"last_error,omitempty"`
 	NextRetry string `json:"next_retry,omitempty"`
-	// Connecting is true from the start of the first connection attempt until the gateway is READY, so
-	// doctor shows "connecting" instead of a disconnect.
+	// Connecting is true from the start of the first attempt until the gateway is READY or RESUMED, or the
+	// attempt failed, so doctor shows "connecting" instead of a disconnect.
 	Connecting bool `json:"connecting,omitempty"`
 }
 

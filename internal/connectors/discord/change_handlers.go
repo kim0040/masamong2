@@ -6,13 +6,14 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
-// registerHandlers adds the gateway's event handlers to the session and gives it the gateway's dialer.
+// registerHandlers adds the gateway's event handlers to the session and makes the connection the gateway's own.
 // DiscordGo calls each handler on its event loop (SyncEvents), and each starts its handler in a goroutine of
 // its own, as DiscordGo did itself. An edit or delete is counted there, before its goroutine is scheduled:
 // Wait cannot find the count at zero while a change Discord delivered has not reached its handler yet.
 func (g *Gateway) registerHandlers(sess *discordgo.Session) {
 	sess.SyncEvents = true // none of the funcs below blocks the event loop: each only starts a goroutine
 	sess.Dialer = gatewayDialer(gatewayHandshake, gatewaySilence)
+	sess.ShouldReconnectOnError = false // connectionLost does it (keepConnected)
 	sess.AddHandler(g.onRawEvent)
 	sess.AddHandler(g.sessionBegun)
 	sess.AddHandler(g.connectionLost)

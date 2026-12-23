@@ -310,7 +310,7 @@ func TestInitialGatewayOpenRetriesWithBoundedBackoff(t *testing.T) {
 			return true
 		},
 	}
-	g.connect()
+	g.connect(g.runCtx(), nil, &tries{})
 	if calls != 9 || g.StartupStatus().Attempts != 9 {
 		t.Fatalf("Open calls/status attempts = %d/%d, want 9/9", calls, g.StartupStatus().Attempts)
 	}
@@ -335,7 +335,7 @@ func TestInvalidDiscordTokenStopsStartupRetries(t *testing.T) {
 		open:      func() error { calls++; return errors.New("authentication failed: invalid token") },
 		retryWait: func(context.Context, time.Duration) bool { t.Fatal("invalid token was retried"); return false },
 	}
-	g.connect()
+	g.connect(g.runCtx(), nil, &tries{})
 	status := g.StartupStatus()
 	if calls != 1 || status.Attempts != 1 || status.NextRetry != "" || !strings.Contains(status.LastError, "invalid token") || strings.Contains(status.LastError, "private-token") {
 		t.Fatalf("invalid token status/calls = %+v/%d", status, calls)
@@ -358,7 +358,7 @@ func TestCancelledDiscordStartupRetryClearsNextAttempt(t *testing.T) {
 		retryJitter: func(delay time.Duration) time.Duration { return delay },
 		retryWait:   func(ctx context.Context, _ time.Duration) bool { cancel(); <-ctx.Done(); return false },
 	}
-	g.connect()
+	g.connect(g.runCtx(), nil, &tries{})
 	status := g.StartupStatus()
 	if status.Attempts != 1 || status.LastError == "" || status.NextRetry != "" {
 		t.Fatalf("cancelled retry state = %+v", status)

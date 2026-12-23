@@ -11,8 +11,9 @@ import (
 
 // staleAckAfter is how long a connected gateway may go without a heartbeat ACK before it needs a look.
 // Discord's heartbeat interval is about 41 s and DiscordGo does not expose it, so this is the "about
-// three intervals" rule as a fixed two minutes. DiscordGo itself only reconnects after five missed
-// intervals, so a state that stays "check" past that means its heartbeat loop is not running.
+// three intervals" rule as a fixed two minutes. A connection on which nothing at all arrives ends sooner
+// (gatewaySilence), and DiscordGo ends one without ACKs after five missed intervals, so a state that stays
+// "check" past that means its heartbeat loop is not running.
 const staleAckAfter = 2 * time.Minute
 
 // processStart anchors the monotonic event clock: a time.Since reading never jumps with the wall clock.
@@ -77,6 +78,16 @@ func readHeartbeat(s *discordgo.Session) heartbeatSample {
 		sample.latency = s.LastHeartbeatAck.Sub(sent) // negative while a heartbeat is still waiting for its ACK
 	}
 	return sample
+}
+
+// lastAck is when Discord last answered a heartbeat or said hello: DiscordGo counts the hello as the first answer. It is
+// zero while the session is busy (readHeartbeat).
+func lastAck(s *discordgo.Session) time.Time {
+	if s == nil || !s.TryRLock() {
+		return time.Time{}
+	}
+	defer s.RUnlock()
+	return s.LastHeartbeatAck
 }
 
 // classifyGateway turns the inputs into a state. The heartbeat ACK is the only signal that can say

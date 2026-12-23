@@ -122,6 +122,9 @@ func (s *Service) channelsList(req action.Request) action.Result {
 	if h, ok := s.gatewayHealth(); ok {
 		out["gateway"] = h
 	}
+	if last := s.lastDiscordOutage(); last != nil {
+		out["last_outage"] = last
+	}
 	return action.OK(req, out)
 }
 

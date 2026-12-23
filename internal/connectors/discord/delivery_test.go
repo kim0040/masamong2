@@ -209,7 +209,7 @@ func TestMissingMessageContentIntentStopsStartupRetries(t *testing.T) {
 	g := &Gateway{svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t",
 		open:      func() error { calls++; return &websocket.CloseError{Code: 4014, Text: "Disallowed intent(s)."} },
 		retryWait: func(context.Context, time.Duration) bool { t.Fatal("a refused intent was retried"); return false }}
-	g.connect()
+	g.connect(g.runCtx(), nil, &tries{})
 	if s := g.StartupStatus(); calls != 1 || s.NextRetry != "" || s.LastError == "" {
 		t.Fatalf("calls %d status %+v", calls, s)
 	}
@@ -225,7 +225,7 @@ func TestStartupIsConnectingUntilReady(t *testing.T) {
 		t.Fatal("the first attempt in flight is connecting")
 	}
 	done := make(chan struct{})
-	go func() { g.connect(); close(done) }()
+	go func() { g.connect(g.runCtx(), nil, &tries{}); close(done) }()
 	close(release)
 	<-done
 	// Open returned but READY has not been handled yet
@@ -242,7 +242,7 @@ func TestStartupIsConnectingUntilReady(t *testing.T) {
 		g2.sessionBegun(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "m"}})
 		return nil
 	}
-	g2.connect()
+	g2.connect(g2.runCtx(), nil, &tries{})
 	if s := g2.StartupStatus(); s.Connecting {
 		t.Fatalf("READY first, then Open returns: %+v", s)
 	}
@@ -252,9 +252,10 @@ func TestConnectIsCountedAndReadyIsIgnoredAfterShutdown(t *testing.T) {
 	svc := svcForTest(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	g := &Gateway{svc: svc, ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t"}
-	release := make(chan struct{})
-	g.open = func() error { <-release; return nil }
+	opening, release := make(chan struct{}), make(chan struct{})
+	g.open = func() error { close(opening); <-release; return nil }
 	g.startConnect()
+	<-opening
 	if g.Wait(30 * time.Millisecond) {
 		t.Fatal("shutdown must wait for a handshake in progress")
 	}

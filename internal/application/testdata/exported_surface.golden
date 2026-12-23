@@ -107,6 +107,9 @@ type DiscordInfo interface
   method Permissions(guildID string, channelID string) (int64, bool)
 type DiscordMembership interface
   method SharedGuildMember(context.Context, string) bool
+type DiscordOutage struct
+  field From time.Time
+  field To time.Time
 type DiscordReconciliationReporter interface
   method ReconciliationBlocked() int
 type DiscordSender interface
@@ -353,6 +356,7 @@ type Service struct
   method (*Service) NoteDelivery(turnID string, guildID string, channelID string, rep DeliveryReport)
   method (*Service) NoteDeliveryProblem(guildID string, channelID string, class masamong/internal/errclass.Class)
   method (*Service) NoteDirectCall(guildID string, channelID string, authorID string)
+  method (*Service) NoteDiscordOutage(from time.Time, to time.Time)
   method (*Service) NoteReplyContinuation(guildID string, channelID string, headID string, said string, ids []string, ends ...int) error
   method (*Service) NoteReplyMessages(turnID string, guildID string, channelID string, messageIDs []string, ends ...int)
   method (*Service) NoteStop(restart bool)

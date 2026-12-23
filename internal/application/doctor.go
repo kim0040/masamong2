@@ -239,7 +239,8 @@ func checkDiscord(r *doctorRun) {
 		r.put("discord", "pending", "gateway_not_started")
 	case s.Discord().Connected():
 		// connected by the SDK's own callbacks, yet Discord has stopped acknowledging heartbeats: a stuck
-		// socket looks like this. A warning only; DiscordGo owns reconnecting.
+		// socket looks like this. A warning only: the gateway ends a connection on which nothing arrives
+		// and connects again by itself.
 		if h, ok := s.gatewayHealth(); ok && h.State == GatewayCheck {
 			r.put("discord", "degraded", "gateway_stale")
 			r.flagText("discord", "gateway_stale", "gateway_stale")

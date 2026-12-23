@@ -13,8 +13,8 @@
       "docs/architecture/README.md": "751bc9aecdee03ea"
     },
     "docs/architecture/console-and-ops": {
-      "docs/architecture/console-and-ops.en.md": "87d51c41d7398099",
-      "docs/architecture/console-and-ops.md": "9cf8184b353d82f4"
+      "docs/architecture/console-and-ops.en.md": "d8fd3af07ac3fba6",
+      "docs/architecture/console-and-ops.md": "b1dcd926d5c2ba36"
     },
     "docs/architecture/data-model": {
       "docs/architecture/data-model.en.md": "5b7c862b7613aeff",
@@ -65,12 +65,12 @@
       "docs/architecture/system.md": "0ddcc4b8b290907e"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "024beb6c625c556d",
-      "docs/wiki/CLI-명령어.md": "ca609fbdb9aed40a"
+      "docs/wiki/CLI-Commands.md": "de855276db478fb7",
+      "docs/wiki/CLI-명령어.md": "e4c5a956840076a2"
     },
     "wiki/Discord-연결": {
-      "docs/wiki/Connecting-Discord.md": "7a64b02372a2cf0c",
-      "docs/wiki/Discord-연결.md": "274f524b2b5dd7d7"
+      "docs/wiki/Connecting-Discord.md": "b9e553425a1b7365",
+      "docs/wiki/Discord-연결.md": "513eaba77760732a"
     },
     "wiki/Home": {
       "docs/wiki/English.md": "39d56d6ea2330be0",
@@ -101,8 +101,8 @@
       "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "0dcd16203b09dbd3",
-      "docs/wiki/문제-해결.md": "7555361adaa49c1f"
+      "docs/wiki/Troubleshooting.md": "eb90633d05dbaf8d",
+      "docs/wiki/문제-해결.md": "eff1c5eaa494a9f4"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",

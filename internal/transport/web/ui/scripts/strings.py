@@ -815,6 +815,7 @@ add("conn", {
     "gw.event_hint": ("조용한 서버에서는 오래 걸려도 정상입니다. 참고용 수치입니다.", "A quiet server can go long without events. For reference only."),
     "gw.ago": ("{when} 전", "{when} ago"), "gw.secs": ("{n}초", "{n}s"), "gw.none": ("없음", "none"),
     "gw.sessions": ("연결 기록", "Connection history"), "gw.sessions_v": ("새 연결 {ready}회 · 재개 {resumed}회 · 끊김 {down}회", "{ready} new · {resumed} resumed · {down} dropped"),
+    "gw.outage": ("마지막 긴 끊김", "Last long outage"), "gw.outage_v": ("{at}부터 {long} 동안", "from {at}, for {long}"),
     "ov.services": ("검색·데이터", "Search & data"), "ov.services_on": ("{n}개 사용 중", "{n} in use"), "ov.services_on.one": ("{n}개 사용 중", "{n} in use"),
     "ov.services_wait": ("{n}개는 키를 넣으면 추가", "{n} more with a key"), "ov.services_wait.one": ("{n}개는 키를 넣으면 추가", "{n} more with a key"),
     "services": ("검색·데이터 서비스", "Search & data services"),
@@ -2437,6 +2438,11 @@ add("attention", {
                                 "Checking KMA for {check} has been failing since {since}. New {check} are not announced until it works again. The bot keeps trying, so waiting is usually enough. If it lasts, check the KMA key and the internet connection."),
     "disaster_checks_back": ("기상청 확인이 {at}부터 다시 되고 있어요. 그 사이에 난 지진이나 아직 발효 중인 특보가 있으면 이어서 알려요.",
                              "Checking KMA works again since {at}. Any earthquake from the gap and any warning still in force is announced now."),
+})
+# told once Discord can be reached again; {from} and {to} are clock times, with the date when it was another day
+add("attention", {
+    "discord_outage": ("봇이 {from}부터 {to}까지 Discord에 연결되어 있지 않았어요. 지금은 다시 연결됐어요.",
+                       "The bot was not connected to Discord from {from} to {to}. It is connected again now."),
 })
 add("attention.fix", {"disaster_checks_failing": ("확인 상태 보기", "See the checks")})
 add("attention.check", {

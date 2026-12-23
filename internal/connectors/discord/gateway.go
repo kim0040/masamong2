@@ -95,6 +95,8 @@ type Gateway struct {
 	merge merger
 	// health is the gateway diagnostic state (health.go)
 	health gatewayHealth
+	// conn brings the connection up and back (connection.go)
+	conn connection
 	// session is which session delivers the messages (catch_up.go); catchUpWait shortens guildSettle in tests
 	session     gatewaySession
 	catchUpWait time.Duration
@@ -145,8 +147,8 @@ const (
 	interactionAckTimeout = 2500 * time.Millisecond
 )
 
-// Start resolves the token, returns the gateway, and retries transient initial Open failures in the
-// background. A missing token is reported as ErrNoToken so the daemon can keep serving everything else.
+// Start resolves the token, returns the gateway, and connects in the background, again after every lost
+// connection. A missing token is reported as ErrNoToken so the daemon can keep serving everything else.
 func Start(ctx context.Context, svc *application.Service, cfg config.Discord, log *slog.Logger) (*Gateway, error) {
 	if log == nil {
 		log = slog.Default()
@@ -209,72 +211,6 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 	return g, nil
 }
 
-// startConnect begins the first connection attempt in the background. The attempt is counted, so
-// shutdown waits for a handshake in progress before the database closes, and doctor reports
-// "connecting" instead of a disconnect until the first attempt has an outcome.
-func (g *Gateway) startConnect() {
-	g.setStartupStatus(application.DiscordStartupStatus{Connecting: true})
-	lost := g.session.drop(time.Now())
-	g.work(func(ctx context.Context) {
-		// before the connection opens: after it, the newest stored message may be a live one
-		g.svc.MarkDiscordGap(ctx, lost)
-		// and nobody may be answered from a message whose edit or deletion was put aside at the last stop
-		g.recon.awaitFirstPass(ctx)
-		g.connect()
-	})
-}
-
-// connect retries transient failures from the first gateway Open. DiscordGo owns reconnects after
-// Open succeeds; this loop only owns the initial connection attempt.
-func (g *Gateway) connect() {
-	ctx := g.runCtx()
-	attempt := 0
-	delay := startupRetryInitial
-	for ctx.Err() == nil {
-		attempt++
-		err := g.open()
-		if err == nil {
-			if ctx.Err() != nil {
-				_ = g.sess.Close()
-				return
-			}
-			// READY may land just before or just after Open returns; whichever comes second clears it
-			g.startupMu.Lock()
-			g.startup = application.DiscordStartupStatus{Attempts: attempt, Connecting: !g.connected.Load()}
-			g.startupMu.Unlock()
-			g.svc.DiscordChanged()
-			return
-		}
-		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
-		if permanentOpenError(err) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error()})
-			g.log.Error("discord: gateway startup failed", "attempt", attempt, "err", err)
-			return
-		}
-		jitter := g.retryJitter
-		if jitter == nil {
-			jitter = jittered
-		}
-		wait := jitter(delay)
-		next := time.Now().Add(wait).UTC().Format(time.RFC3339Nano)
-		g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error(), NextRetry: next})
-		g.log.Warn("discord: gateway open failed; retrying", "attempt", attempt, "next_retry", next, "err", err)
-		waitForRetry := g.retryWait
-		if waitForRetry == nil {
-			waitForRetry = waitContext
-		}
-		if !waitForRetry(ctx, wait) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error()})
-			return
-		}
-		if delay < startupRetryMax/2 {
-			delay *= 2
-		} else {
-			delay = startupRetryMax
-		}
-	}
-}
-
 // noteConnected records READY or RESUMED: the gateway is up, so the first connection is no longer pending. The event
 // loop calls it, as it does connectionLost: from the handlers' own goroutines a late "lost" would undo a newer "back".
 func (g *Gateway) noteConnected() {
@@ -282,6 +218,9 @@ func (g *Gateway) noteConnected() {
 		return // the daemon is stopping
 	}
 	defer g.inflight.Done()
+	g.conn.mu.Lock()
+	g.conn.back = time.Now()
+	g.conn.mu.Unlock()
 	g.startupMu.Lock()
 	g.connected.Store(true)
 	g.startup.Connecting = false
@@ -354,6 +293,7 @@ func (g *Gateway) shutdown(sess *discordgo.Session) {
 	g.draining = true
 	drainDone := g.recon.done
 	g.workMu.Unlock()
+	g.conn.halt()
 	g.stopping.Store(true)
 	done := make(chan struct{})
 	go func() {
@@ -427,6 +367,7 @@ func (g *Gateway) Wait(timeout time.Duration) bool {
 	if cancelDrain != nil {
 		cancelDrain()
 	}
+	g.conn.halt()
 
 	done := make(chan struct{})
 	go func() {
@@ -736,7 +677,7 @@ func historyName(m *discordgo.Message) string {
 func (g *Gateway) onDisconnect(s *discordgo.Session, d *discordgo.Disconnect) {
 	g.health.disconnects.Add(1)
 	g.svc.DiscordChanged()
-	g.log.Warn("discord disconnected; discordgo will resume automatically")
+	g.log.Warn("discord disconnected; connecting again unless the bot stops")
 }
 
 // syncCommands bulk-overwrites the slash commands, once per payload hash, per configured guild (or globally).

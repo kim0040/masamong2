@@ -184,7 +184,7 @@ The procedures are in [STORAGE.md](../STORAGE.md) (Korean) and the wiki's [stora
 <summary><b>Diagnosis, alerts, records</b></summary>
 
 - **Diagnosis** (`runtime.doctor`, [`doctor.go`](../../internal/application/doctor.go)): one run of a list of named checks reports the Discord connection, providers, the index state, tools that still hold a key written in directly, and more.
-- **Operator alerts** ([`alerts.go`](../../internal/application/alerts.go)): what needs attention is sent to the operators by Discord direct message.
+- **Operator alerts** ([`alerts.go`](../../internal/application/alerts.go)): what needs attention is sent to the operators by Discord direct message. A Discord outage of more than five minutes is told once, when it is over.
 - **Server log channel** ([`serverlog.go`](../../internal/application/serverlog.go)): opt-in per server.
 - **Logs**: a rotating file log and the console's live log. Both mask keys. Message text and IDs are not written to logs.
 - **Turn records**: the console shows each turn's reasons, cost and time step by step. The operator can mark a turn right, wrong or out of date.

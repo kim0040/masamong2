@@ -3,7 +3,7 @@
   import { t } from '../../lib/i18n.svelte'
   import { cfg, patchConfig } from '../../lib/config.svelte'
   import { toast } from '../../lib/toast.svelte'
-  import { num, ms, duration } from '../../lib/format'
+  import { num, ms, duration, datetime } from '../../lib/format'
   import { checkBot as askBot, makeInvite as fetchInvite } from '../../lib/discord'
   import type { Connections } from '../../lib/connections.svelte'
   import Card from '../Card.svelte'
@@ -25,6 +25,7 @@
   // gateway health (read-only): the heartbeat decides the state; event age is only a hint, a quiet server is normal
   const gw = $derived(channels.data?.live ? channels.data.gateway : undefined)
   const gwTone = $derived(gw?.state === 'ok' ? 'ok' : gw?.state === 'check' ? 'warn' : 'neutral')
+  const outage = $derived(channels.data?.last_outage) // the newest one of more than five minutes
   const gwAge = (sec: number | undefined) => (sec === undefined || sec < 0 ? t('conn.gw.none') : t('conn.gw.ago', { when: sec < 60 ? t('conn.gw.secs', { n: num(sec) }) : duration(sec) }))
 
   let invite = $state('')
@@ -73,6 +74,7 @@
               <dt>{t('conn.gw.ack')}</dt><dd class="num" class:old={gw.state === 'check'}>{gwAge(gw.ack_age_sec)}</dd>
               <dt>{t('conn.gw.event')}</dt><dd class="num" title={t('conn.gw.event_hint')}>{gwAge(gw.event_age_sec)}</dd>
               <dt>{t('conn.gw.sessions')}</dt><dd class="num">{t('conn.gw.sessions_v', { ready: num(gw.ready_count), resumed: num(gw.resumed_count), down: num(gw.disconnect_count) })}</dd>
+              {#if outage}<dt>{t('conn.gw.outage')}</dt><dd class="num">{t('conn.gw.outage_v', { at: datetime(outage.from), long: duration((Date.parse(outage.to) - Date.parse(outage.from)) / 1000) })}</dd>{/if}
             </dl>
           </div>
         {/if}

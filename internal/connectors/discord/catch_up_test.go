@@ -183,7 +183,7 @@ func awayRoom(t *testing.T, n int) (*Gateway, *fakeDiscord, *channelHistory) {
 	g.open = g.sess.Open
 	g.catchUpWait = 100 * time.Millisecond
 	g.svc.SetDiscord(g)
-	t.Cleanup(func() { _ = g.sess.Close() })
+	t.Cleanup(func() { g.Wait(10 * time.Second) }) // a closed session alone would be opened again
 	eng, err := g.svc.MemoryEngine()
 	if err != nil {
 		t.Fatal(err)
