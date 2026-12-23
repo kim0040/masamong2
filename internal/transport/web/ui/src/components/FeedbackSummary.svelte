@@ -39,8 +39,8 @@
     {:else if total === 0}
       <span class="small muted">{t('turns.fbs.none')}</span>
     {:else}
-      <a class="num" href={turnsHref('good', days)} aria-label={t('turns.fbs.show_good', { n: num(good) })}><I.ThumbsUp size={14} aria-hidden="true" /> {num(good)}</a>
-      <a class="num bad" href={turnsHref('bad', days)} aria-label={t('turns.fbs.show_bad', { n: num(bad) })}><I.ThumbsDown size={14} aria-hidden="true" /> {num(bad)}</a>
+      <a class="num" href={turnsHref('good', days)}><span class="sr-only">{t('turns.fbs.show_good', { n: num(good) })}</span><span aria-hidden="true"><I.ThumbsUp size={14} /> {num(good)}</span></a>
+      <a class="num bad" href={turnsHref('bad', days)}><span class="sr-only">{t('turns.fbs.show_bad', { n: num(bad) })}</span><span aria-hidden="true"><I.ThumbsDown size={14} /> {num(bad)}</span></a>
       <span class="small muted num">{t('turns.fbs.share', { pct: Math.round((100 * good) / total) })}</span>
       {#if reasons.length}
         <span class="xs muted">{t('turns.fbs.reasons')}</span>
