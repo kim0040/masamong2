@@ -199,7 +199,7 @@ func TestStoppingAReplyEndsTheWaitForTheIndex(t *testing.T) {
 func TestAnInheritedIndexIsThereAtOnce(t *testing.T) {
 	old, _ := indexed(t)
 	next := New(old.Store, old.LLM, old.Models, old.Settings)
-	next.Inherit(old)
+	next.Replace(old)
 	if next.Index() == nil {
 		t.Fatal("the index was not taken over")
 	}

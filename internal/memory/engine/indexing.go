@@ -589,7 +589,7 @@ func (e *Engine) EndedTails() ([]string, error) {
 // indexStale reports whether the index has to be built again after a pass over the rooms.
 func (e *Engine) indexStale(rooms []string, rep IndexReport) (bool, error) {
 	ix := e.Index()
-	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() {
+	if ix == nil || indexChanged(rep) || e.Settings.MessageVectors && ix.MessageSpace != e.MessageSpace() || !e.indexFits() {
 		return true, nil
 	}
 	// Search leaves out a room where something was edited or deleted after the index was built. The resync after the

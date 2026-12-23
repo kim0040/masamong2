@@ -323,28 +323,28 @@ func TestMessageWidthChangeRebuildsWithoutMixingSpaces(t *testing.T) {
 	}
 }
 
-func TestInheritKeepsIndexOnlyWhenMessageSettingMatches(t *testing.T) {
+func TestReplaceKeepsIndexOnlyWhenMessageSettingMatches(t *testing.T) {
 	old, _ := messageEngine(t)
 	seed(t, old)
 	if _, err := old.IndexRooms(context.Background(), IndexOptions{BudgetUSD: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	same := New(old.Store, old.LLM, old.Models, old.Settings)
-	same.Inherit(old)
+	same.Replace(old)
 	if same.Index() == nil {
 		t.Fatal("an unchanged configuration drops the loaded index")
 	}
 	narrow := old.Settings
 	narrow.MessageDims = 512
 	other := New(old.Store, old.LLM, old.Models, narrow)
-	other.Inherit(old)
+	other.Replace(old)
 	if other.Index() != nil {
 		t.Fatal("an index with message vectors of another width was handed over")
 	}
 	off := old.Settings
 	off.MessageVectors = false
 	next := New(old.Store, old.LLM, old.Models, off)
-	next.Inherit(old)
+	next.Replace(old)
 	if next.Index() != nil {
 		t.Fatal("an index built with message vectors was handed to an engine without them (its search config would linger)")
 	}
@@ -357,7 +357,7 @@ func TestInheritKeepsIndexOnlyWhenMessageSettingMatches(t *testing.T) {
 	on := plain.Settings
 	on.MessageVectors = true
 	next = New(plain.Store, plain.LLM, plain.Models, on)
-	next.Inherit(plain)
+	next.Replace(plain)
 	if next.Index() != nil {
 		t.Fatal("an index without message vectors was handed to an engine that wants them")
 	}

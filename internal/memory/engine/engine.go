@@ -128,6 +128,11 @@ type Engine struct {
 	// retired is set when a newer engine replaced this one (a config change): a rebuild still running
 	// here must not install an index nobody will ever close.
 	retired atomic.Bool
+	// handover guards the change to the next engine (replace.go): next, builtWith (what the loaded index was built from), and
+	// against it the publishing of an index and the queueing of rooms
+	handover  sync.Mutex
+	next      *Engine
+	builtWith *inputs
 	// stopping is set when the owner shuts down (StopReload): a rebuild stops at its next stage
 	stopping atomic.Bool
 	// adapted is set once stored vectors of a larger dimensionality were moved to this space
@@ -289,57 +294,6 @@ func (e *Engine) LastReused() int { return int(e.lastReused.Load()) }
 // LoadedAt is when the current index was built.
 func (e *Engine) LoadedAt() time.Time { return time.Unix(0, e.loadedAt.Load()) }
 
-// Inherit takes over what the engine built for the previous config revision knew: rooms still
-// waiting for a resync and, while the embedding space is unchanged, its loaded index until the next
-// Reload replaces it. Without it a config change would drop pending resyncs and leave chat turns
-// without memory until a full rebuild finished.
-func (e *Engine) Inherit(old *Engine) {
-	if old == nil {
-		return
-	}
-	e.closers = old.closers
-	if m := old.lastMeasure.Load(); m != nil && e.lastMeasure.Load() == nil {
-		e.lastMeasure.Store(m)
-	}
-	old.dirtyRoom.Range(func(k, v any) bool {
-		e.dirtyRoom.Store(k, v)
-		return true
-	})
-	old.revised.Range(func(k, v any) bool {
-		e.revised.Store(k, v)
-		return true
-	})
-	if ix := old.idx.Load(); ix != nil && old.Settings.Recipe.Version() != e.Settings.Recipe.Version() {
-		for room := range ix.RoomSigs {
-			e.queueRoom(room)
-		}
-	}
-	// an index built without message vectors is not handed to an engine that wants them (or the reverse):
-	// its search config would keep the old setting until the next rebuild
-	if ix := old.idx.Load(); ix != nil && old.EmbedSpace() == e.EmbedSpace() && ix.Recipe == e.Settings.Recipe.Version() &&
-		old.Settings.MessageVectors == e.Settings.MessageVectors && old.MessageSpace() == e.MessageSpace() {
-		e.idx.Store(ix)
-		e.loadedAt.Store(old.loadedAt.Load())
-		e.indexThere()
-	}
-}
-
-// Retire marks the engine as replaced by next (a config change). An index that next did not take over
-// (Inherit shares it while the embedding space is unchanged) is closed once in-flight searches are
-// done, and a rebuild still running here closes its result instead of installing it.
-func (e *Engine) Retire(next *Engine) {
-	if e == nil {
-		return
-	}
-	e.retired.Store(true)
-	// the index stays attached for turns that still hold this engine; it is closed after they finish
-	if ix := e.idx.Load(); ix != nil && (next == nil || next.idx.Load() != ix) {
-		e.closeLater(ix)
-	}
-}
-
-var errRetired = errors.New("memory: engine replaced by a newer configuration")
-
 // closeDelay is how long a replaced index stays open for searches that already hold it.
 var closeDelay = time.Minute
 
@@ -455,6 +409,14 @@ func (e *Engine) EnsureLoaded() error {
 	if e.idx.Load() != nil {
 		return nil
 	}
+	err := e.firstLoad()
+	if next := e.successor(); next != nil && errors.Is(err, errRetired) {
+		return next.EnsureLoaded()
+	}
+	return err
+}
+
+func (e *Engine) firstLoad() error {
 	e.reloadMu.Lock()
 	defer e.reloadMu.Unlock()
 	if e.idx.Load() != nil {
@@ -489,11 +451,16 @@ func (e *Engine) AwaitIndex(ctx context.Context, limit time.Duration) *search.In
 	return e.Index()
 }
 
-// Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in.
+// Reload rebuilds the in-memory index from every room's embedded leaves and swaps it in. An engine that was replaced
+// meanwhile has the one in use now rebuilt: what the caller stored must be found there.
 func (e *Engine) Reload() (map[string]int, error) {
 	e.reloadMu.Lock()
-	defer e.reloadMu.Unlock()
-	return e.reload()
+	info, err := e.reload()
+	e.reloadMu.Unlock()
+	if next := e.successor(); next != nil && errors.Is(err, errRetired) {
+		return next.Reload()
+	}
+	return info, err
 }
 
 // LastReload is how long the latest index build took (0 before the first).
@@ -501,17 +468,15 @@ func (e *Engine) LastReload() time.Duration { return time.Duration(e.lastReload.
 
 func (e *Engine) reload() (map[string]int, error) {
 	if e.reloadStopped("start") {
-		return nil, errRetired // its successor rebuilds, or the owner is closing; this build would be thrown away
+		return nil, errRetired // this build would be thrown away
 	}
 	rec := &reloadRecorder{started: time.Now()}
 	info, err := e.reloadSampled(rec)
 	switch {
 	case errors.Is(err, errRetired):
-		e.finishMeasurement(rec, ReloadDiscarded) // stopped between stages
+		e.finishMeasurement(rec, ReloadDiscarded)
 	case err != nil:
 		e.finishMeasurement(rec, ReloadFailed)
-	case len(rec.samples) == 0 || rec.samples[len(rec.samples)-1].Stage != StagePublish:
-		e.finishMeasurement(rec, ReloadDiscarded) // replaced while building: the result was closed, not published
 	default:
 		e.finishMeasurement(rec, ReloadPublished)
 	}
@@ -830,18 +795,12 @@ func (e *Engine) reloadSampled(rec *reloadRecorder) (map[string]int, error) {
 	for _, r := range rooms {
 		ix.RoomRevisions[r.Room.Room] = r.Revision
 	}
-	if e.reloadStopped("publish") {
-		// replaced while building (the successor has its own index) or the owner is closing. Each index
-		// holds in-memory SQLite databases (a goroutine and memory each), so an unused one is closed.
+	if !e.publish(ix) {
+		// each index holds in-memory SQLite databases (a goroutine and memory each), so an unused one is closed
 		ix.Close()
-		return info, nil
+		return nil, errRetired
 	}
 	rec.sample(StagePublish)
-	if old := e.idx.Swap(ix); old != nil {
-		e.closeLater(old)
-	}
-	e.loadedAt.Store(time.Now().UnixNano())
-	e.indexThere()
 	return info, nil
 }
 
@@ -1362,14 +1321,8 @@ func (e *Engine) DeleteObservations(ctx context.Context, ids []string, at time.T
 
 func (e *Engine) revisedChanged(revs []store.Revision) {
 	rooms := map[string]bool{}
+	e.noteRevised(revs)
 	for _, r := range revs {
-		// Callbacks can arrive out of order after their writer commits.
-		for {
-			old, loaded := e.revised.LoadOrStore(r.Room, r.RoomRevision)
-			if !loaded || old.(int64) >= r.RoomRevision || e.revised.CompareAndSwap(r.Room, old, r.RoomRevision) {
-				break
-			}
-		}
 		rooms[r.Room] = true
 	}
 	names := make([]string, 0, len(rooms))
@@ -1381,6 +1334,22 @@ func (e *Engine) revisedChanged(revs []store.Revision) {
 	sort.Strings(names)
 	if e.OnRevised != nil {
 		e.OnRevised(names)
+	}
+}
+
+// noteRevised remembers the changed rooms for the searches of this engine and of the one that replaced it.
+func (e *Engine) noteRevised(revs []store.Revision) {
+	e.handover.Lock()
+	next := e.next
+	for _, r := range revs {
+		// callbacks can arrive out of order after their writer commits
+		if was, ok := e.revised.Load(r.Room); !ok || was.(int64) < r.RoomRevision {
+			e.revised.Store(r.Room, r.RoomRevision)
+		}
+	}
+	e.handover.Unlock()
+	if next != nil {
+		next.noteRevised(revs)
 	}
 }
 
@@ -1401,16 +1370,27 @@ func (e *ResyncError) Unwrap() error { return e.Err }
 // no other, and search shows it again as well: the edit itself took the text and the vector of the leaf it touched, so
 // only that leaf is missing until the room is cut.
 func (e *Engine) Resync(rooms []string) error {
+	err := e.resync(rooms)
+	if !errors.Is(err, errRetired) {
+		return err
+	}
+	if next := e.successor(); next != nil {
+		return next.Resync(rooms)
+	}
+	return nil // the owner is closing
+}
+
+func (e *Engine) resync(rooms []string) error {
 	var rep IndexReport
 	e.indexMu.Lock()
 	if e.retired.Load() {
 		e.indexMu.Unlock()
-		return nil
+		return errRetired
 	}
 	_, err := e.syncRooms(rooms, &rep, func(string, int, int) {})
 	e.indexMu.Unlock()
 	if errors.Is(err, errRetired) {
-		return nil
+		return err
 	}
 	if e.Index() != nil {
 		stale, err := e.indexStale(rooms, rep)
@@ -1418,7 +1398,7 @@ func (e *Engine) Resync(rooms []string) error {
 			_, err = e.Reload()
 		}
 		if errors.Is(err, errRetired) {
-			return nil
+			return err
 		}
 		if err != nil {
 			e.MarkDirty(rooms...)
@@ -1437,18 +1417,35 @@ func (e *Engine) Resync(rooms []string) error {
 // previous process left waiting). It does not call OnDirty: the caller owns that bookkeeping.
 func (e *Engine) MarkDirty(rooms ...string) {
 	for _, r := range rooms {
-		e.dirtyRoom.Store(r, true)
+		e.queue(r)
 	}
 }
 
 func (e *Engine) queueRoom(room string) {
-	if _, queued := e.dirtyRoom.LoadOrStore(room, true); !queued && e.OnDirty != nil {
+	if e.queue(room) && e.OnDirty != nil {
 		e.OnDirty(room)
 	}
 }
 
+// queue puts a room on the list of the engine in use, and says whether it was not there yet.
+func (e *Engine) queue(room string) bool {
+	e.handover.Lock()
+	next, queued := e.next, true
+	if next == nil {
+		_, queued = e.dirtyRoom.LoadOrStore(room, true)
+	}
+	e.handover.Unlock()
+	if next != nil {
+		return next.queue(room)
+	}
+	return !queued
+}
+
 // QueuedRooms lists rooms waiting for a resync without taking them.
 func (e *Engine) QueuedRooms() []string {
+	if next := e.successor(); next != nil {
+		return next.QueuedRooms()
+	}
 	var out []string
 	e.dirtyRoom.Range(func(k, _ any) bool {
 		out = append(out, k.(string))

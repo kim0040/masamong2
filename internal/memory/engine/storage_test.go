@@ -24,8 +24,15 @@ func count(t *testing.T, e *Engine, q string, args ...any) int {
 // successor is the engine a config change builds: same store and provider, new models.
 func successor(e *Engine, m Models) *Engine {
 	n := New(e.Store, e.LLM, m, e.Settings)
-	e.Retire(n)
+	n.Replace(e)
 	return n
+}
+
+// retire ends an engine's time in use with nothing to follow.
+func retire(e *Engine) {
+	e.handover.Lock()
+	defer e.handover.Unlock()
+	e.replaceBy(nil)
 }
 
 // Leaf and summary vectors live on the leaf only; the embedding cache no longer keeps a second copy.

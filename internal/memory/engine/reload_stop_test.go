@@ -20,11 +20,12 @@ func TestStopReloadEndsARebuildAtTheNextStage(t *testing.T) {
 	if _, err := e.IndexRooms(context.Background(), IndexOptions{BudgetUSD: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
-	base := openLexicalDBs()
+	base, cur := openLexicalDBs(), e
 	for _, stage := range []string{"start", "messages", "vectors", "read", "build", "publish"} {
 		t.Run(stage, func(t *testing.T) {
 			eng := New(e.Store, e.LLM, e.Models, e.Settings)
-			eng.Inherit(e)
+			eng.Replace(cur)
+			cur = eng
 			loaded := eng.Index()
 			seen := map[string]bool{}
 			hook := func(h *Engine, at string) {
@@ -38,10 +39,7 @@ func TestStopReloadEndsARebuildAtTheNextStage(t *testing.T) {
 			reloadStageHook.Store(&hook)
 			defer reloadStageHook.Store(nil)
 			_, err := eng.Reload()
-			switch {
-			case stage == "publish" && err != nil:
-				t.Fatalf("a build stopped at publish: %v", err)
-			case stage != "publish" && !errors.Is(err, errRetired):
+			if !errors.Is(err, errRetired) {
 				t.Fatalf("not stopped at %s: %v", stage, err)
 			}
 			if !seen[stage] {
@@ -68,8 +66,10 @@ func TestStopReloadEndsARebuildAtTheNextStage(t *testing.T) {
 	if got := openLexicalDBs(); got > base {
 		t.Fatalf("in-memory index databases: %d before, %d after stopped rebuilds", base, got)
 	}
-	// the engine that was not stopped still rebuilds
-	if _, err := e.Reload(); err != nil {
+	// one that was not stopped still rebuilds
+	last := New(e.Store, e.LLM, e.Models, e.Settings)
+	last.Replace(cur)
+	if _, err := last.Reload(); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1202,11 +1202,7 @@ func (s *Service) updateMemoryBlock(req action.Request, in map[string]any) actio
 		}
 	}
 	s.emit("memory", b.ID, map[string]any{"source_room": b.SourceRoom, "changed": changed})
-	res := action.OK(req, map[string]any{"source_room": b.SourceRoom, "changed": changed})
-	if eng.Index() != nil && contains(changed, "label") {
-		s.ownedGo("memory reload", func(context.Context) { _, _ = eng.Reload() }) // evidence labels come from the loaded index
-	}
-	return res
+	return action.OK(req, map[string]any{"source_room": b.SourceRoom, "changed": changed})
 }
 
 func contains(list []string, v string) bool {

@@ -436,11 +436,8 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 		st.eng.SetRates(old.Rates())
 	}
 	st.rev, st.key = live.rev, key
-	// Pending resyncs carry over, and while the embedding space is unchanged the loaded index keeps
-	// serving until a background rebuild with the new settings replaces it.
-	st.eng.Inherit(old)
-	old.Retire(st.eng)
-	if st.eng.Index() != nil {
+	// Most changes (another answer model, a new key) keep the loaded index. The others build it again in the background.
+	if st.eng.Replace(old) {
 		e := st.eng
 		// registered under lifeMu, after the closing check: Close cannot wait before this reload counts
 		s.workWG.Add(1)
@@ -474,10 +471,11 @@ func (s *Service) RunMemoryWorker(ctx context.Context) {
 		return
 	}
 	_ = crash.Run(s.Log, "memory initial load", func() {
-		if info, err := eng.Reload(); err != nil {
+		// a chat turn may have started it already
+		if err := eng.EnsureLoaded(); err != nil {
 			s.Log.Warn("memory: initial load failed", "err", err)
-		} else {
-			s.Log.Info("memory: index loaded", "rooms", info["rooms"], "leaves", info["leaves"], "summaries", info["summaries"])
+		} else if ix := eng.Index(); ix != nil {
+			s.Log.Info("memory: index loaded", "rooms", len(ix.RoomSigs), "leaves", len(ix.Leaves), "summaries", ix.SummaryVecs.Rows())
 		}
 	})
 	interval := time.Duration(max(1, s.Doc().Memory.IndexIntervalMin)) * time.Minute

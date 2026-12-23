@@ -64,7 +64,7 @@ func TestRebuildReusesMessageRowsAndReadsOnlyChanges(t *testing.T) {
 		t.Fatal("changed bytes were not loaded")
 	}
 	fresh := New(e.Store, e.LLM, e.Models, e.Settings)
-	defer fresh.Retire(nil)
+	defer retire(fresh)
 	if _, err := fresh.Reload(); err != nil {
 		t.Fatal(err)
 	}

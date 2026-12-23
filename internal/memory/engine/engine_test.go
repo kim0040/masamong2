@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"hash/fnv"
 	"math"
 	"net/http"
@@ -437,14 +436,14 @@ func TestReplacedEnginesCloseTheirIndexes(t *testing.T) {
 	cur := e
 	for i := 0; i < 5; i++ {
 		next := New(cur.Store, cur.LLM, cur.Models, cur.Settings)
-		next.Inherit(cur)
-		cur.Retire(next)
-		// the old engine's rebuild comes back after the switch: it must not install or leak an index
-		if _, err := cur.Reload(); !errors.Is(err, errRetired) {
-			t.Fatalf("retired engine rebuilt: %v", err)
-		}
-		if _, err := next.Reload(); err != nil {
+		next.Replace(cur)
+		loaded := cur.Index()
+		// the old engine's rebuild comes back after the switch: it must not install or leak an index, and the new one is built
+		if _, err := cur.Reload(); err != nil {
 			t.Fatal(err)
+		}
+		if cur.Index() != loaded || next.Index() == loaded {
+			t.Fatal("the rebuild was installed in the engine that is no longer in use")
 		}
 		cur = next
 	}

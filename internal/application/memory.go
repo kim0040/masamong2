@@ -172,7 +172,7 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "scope required: --channel_id (and --guild_id) or --rooms", nil)
 		}
 		if eng.Index() == nil {
-			if _, err := eng.Reload(); err != nil {
+			if err := eng.EnsureLoaded(); err != nil {
 				return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 			}
 		}
