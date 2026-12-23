@@ -173,9 +173,10 @@ var ImplicitKinds []string
 func InstallDir() (string, error)
 func IsFXInputError(res masamong/internal/action.Result) bool
 type Lifecycle string
+func MaintenanceAnswer(dataRoot string, req masamong/internal/action.Request, stopped bool) masamong/internal/action.Result
 func MaintenanceCase(dataRoot string) (string, []string)
 func MaintenancePage(dataRoot string, locale string) string
-func MaintenanceStatus(dataRoot string) map[string]any
+func MaintenanceStatus(dataRoot string, locale string) map[string]any
 func NoteFirstSend(ctx context.Context)
 type ObservedMessage struct
   field Addressed bool

@@ -60,7 +60,8 @@ masamong backup list
 # 3. Verify a backup
 masamong backup verify --name <backup>
 
-# 4. Restore (the name is repeated to confirm)
+# 4. Restore (the name is repeated to confirm). A running service restarts by itself and loads the backup;
+#    if it is stopped, the backup is loaded when you run `masamong start`
 masamong backup restore --name <backup> --confirm <backup>
 
 # 5. Delete a backup
@@ -82,7 +83,8 @@ masamong backup delete --name <backup>
 1. On the old machine: `masamong backup create`
 2. Copy the `backups/<backup>` folder into `backups/` in the new machine's data folder.
 3. Install Masamong on the new machine, run `masamong setup`, then `masamong backup restore --name <backup> --confirm <backup>`.
-4. Enter the model API keys and the Discord token again under **Connections**.
+4. Run `masamong start`. The restore is only prepared until then; the start loads the backup.
+5. Enter the model API keys and the Discord token again under **Connections**.
 
 ## Reset
 

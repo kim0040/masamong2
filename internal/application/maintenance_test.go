@@ -626,7 +626,7 @@ func TestProgramMaintenanceStatusDoesNotRequireDataJournal(t *testing.T) {
 	selfExecutable = func() (string, error) { return filepath.Join(dir, exeName("masamongd")), nil }
 	t.Cleanup(func() { selfExecutable = previous })
 	root := t.TempDir()
-	status := MaintenanceStatus(root)
+	status := MaintenanceStatus(root, "en")
 	if status["maintenance"] != true || status["operation"] != "update" || status["phase"] != "prepared" || status["error"] != nil {
 		t.Fatalf("program recovery status: %v", status)
 	}

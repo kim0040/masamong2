@@ -10,6 +10,7 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/errcode"
 	"masamong/internal/fsutil"
+	"masamong/internal/launcher"
 	"masamong/internal/secrets"
 	"masamong/internal/storage"
 )
@@ -297,8 +298,9 @@ func MaintenanceCase(dataRoot string) (string, []string) {
 	return caseOther, []string{"retry"}
 }
 
-// MaintenanceStatus is readable without opening or migrating the live database.
-func MaintenanceStatus(dataRoot string) map[string]any {
+// MaintenanceStatus is readable without opening or migrating the live database. What each command does is
+// said in locale.
+func MaintenanceStatus(dataRoot, locale string) map[string]any {
 	out := map[string]any{"maintenance": maintenanceNeeded(dataRoot), "bot_running": false, "schedulers_running": false}
 	kind, commands := MaintenanceCase(dataRoot)
 	out["case"] = kind
@@ -317,11 +319,31 @@ func MaintenanceStatus(dataRoot string) map[string]any {
 	for _, command := range commands {
 		line := fmt.Sprintf("masamongd --data-root \"%s\" --maintenance %s", dataRoot, command)
 		recovery = append(recovery, line)
-		steps = append(steps, map[string]string{"name": command, "command": line, "effect": "maintenance.effect." + command + "." + effectVariant(kind, command)})
+		steps = append(steps, map[string]string{"name": command, "command": line,
+			"effect": maintenanceCatalog.T(locale, "maintenance.effect."+command+"."+effectVariant(kind, command))})
 	}
 	out["recovery_commands"], out["recovery"] = recovery, steps
 	out["recovery_requires_stopped_daemon"] = true
 	return out
+}
+
+// MaintenanceAnswer is the reply to req while a staged or unfinished operation keeps the database closed:
+// doctor and status describe the operation, everything else is refused. stopped says that a service has
+// already stopped over it. Without one, a restore that was only staged is no failure to recover from: nothing
+// was moved, and the next start loads the backup.
+func MaintenanceAnswer(dataRoot string, req action.Request, stopped bool) action.Result {
+	st := MaintenanceStatus(dataRoot, req.Locale)
+	key := "maintenance.page.title"
+	msg := maintenanceCatalog.T(req.Locale, key)
+	if st["case"] == caseRestoreRequested && !stopped {
+		key = "backup.restore.waiting"
+		msg = maintenanceCatalog.T(req.Locale, key, "command", launcher.CommandFor(dataRoot, "start"))
+		st["waiting_for_start"], st["message"] = true, msg
+	}
+	if req.Action == "runtime.doctor" || req.Action == "runtime.status" {
+		return action.OK(req, st)
+	}
+	return action.Fail(req, errcode.IO, key, msg, st)
 }
 
 // effectVariant picks the sentence that says what a command does in this situation: cancelling an

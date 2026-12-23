@@ -231,6 +231,9 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 			return s.failErr(req, errcode.IO, "error.file", err, nil)
 		}
 		out := map[string]any{"pending": true, "name": name, "safety_backup": safety, "message": s.msg(req, "backup.restore.pending")}
+		if !s.Daemon { // nothing restarts by itself: the next start loads the backup
+			out["message"] = s.msg(req, "backup.restore.pending_offline", "command", launcher.CommandFor(s.DataRoot, "start"))
+		}
 		if s.Daemon && strVal(in, "restart", "true") != "false" {
 			s.requestLifecycle(lifecycleRestart)
 			out["restarting"] = true

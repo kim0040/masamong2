@@ -376,6 +376,8 @@
   "discord.feedback.reason.too_long": "Demasiado larga",
   "discord.feedback.reason.other": "Otra cosa",
   "backup.restore.pending": "Restauración preparada. El servicio se reinicia y carga la copia de seguridad; el estado anterior a la restauración se conserva como copia de seguridad de seguridad.",
+  "backup.restore.pending_offline": "Restauración preparada, todavía sin aplicar. El estado actual se conserva en una copia de seguridad previa. Para cargar la copia elegida, ejecuta: {command}",
+  "backup.restore.waiting": "Hay una restauración preparada que espera al próximo arranque. Todavía no ha cambiado nada y hasta entonces no se pueden usar otros comandos. Para cargar la copia de seguridad, ejecuta: {command}",
   "updates.installed": "Versión {version} instalada. El servicio se reinicia con ella; el estado anterior a la actualización quedó respaldado.",
   "reset.pending": "Restablecimiento preparado. El servicio se reinicia, borra los datos y abre la configuración inicial.",
   "runtime.stopping": "Deteniendo el servicio. Inícialo de nuevo con el icono de Masamong o masamong start.",

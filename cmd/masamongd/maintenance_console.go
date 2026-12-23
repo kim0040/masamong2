@@ -72,12 +72,12 @@ func maintenanceHandler(root string, stop func()) http.Handler {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	state := func(r *http.Request) map[string]any {
-		st := application.MaintenanceStatus(root)
+	state := func(locale string) map[string]any {
+		st := application.MaintenanceStatus(root, locale)
 		st["maintenance"], st["ready"] = true, false
 		st["version"] = application.Version
 		// Raw recovery errors can contain paths, URLs or credential-bearing configuration.
-		st["error"] = catalog.T(application.AcceptedLocale(r.Header.Get("Accept-Language")), "maintenance.recovery_required")
+		st["error"] = catalog.T(locale, "maintenance.recovery_required")
 		return st
 	}
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +133,11 @@ func maintenanceHandler(root string, stop func()) http.Handler {
 				http.Error(w, "invalid action", http.StatusBadRequest)
 				return
 			}
-			st := state(r)
+			locale := req.Locale
+			if locale == "" {
+				locale = application.AcceptedLocale(r.Header.Get("Accept-Language"))
+			}
+			st := state(locale)
 			if req.Action == "runtime.status" || req.Action == "runtime.doctor" {
 				writeJSON(w, action.OK(req, st))
 				return
@@ -147,7 +151,7 @@ func maintenanceHandler(root string, stop func()) http.Handler {
 			_, _ = io.WriteString(w, application.MaintenancePage(root, application.AcceptedLocale(r.Header.Get("Accept-Language"))))
 			return
 		}
-		writeJSON(w, state(r))
+		writeJSON(w, state(application.AcceptedLocale(r.Header.Get("Accept-Language"))))
 	})
 	return mux
 }

@@ -352,7 +352,7 @@ func runMaintenance(root, bind string, problem error, log *slog.Logger) (bool, s
 
 func maintenanceCLI(root, command string, yes bool) {
 	if command == "status" || command == "doctor" {
-		_ = json.NewEncoder(os.Stdout).Encode(application.MaintenanceStatus(root))
+		_ = json.NewEncoder(os.Stdout).Encode(application.MaintenanceStatus(root, "en"))
 		return
 	}
 	lock, err := launcher.AcquireLock(root)

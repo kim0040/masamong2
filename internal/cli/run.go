@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -392,14 +393,72 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	}
 	req := action.Request{Action: act, Input: input, Locale: opt.Locale, RequestID: "cli"}
 	res := svc.Execute(ctx, req)
-	if act == "runtime.status" && res.OK && res.Output["maintenance"] == true {
-		res.Output["message"] = "masamong is stopped for maintenance"
+	if svc.Store == nil && maintenanceState(res) != nil {
+		return writeMaintenance(stdout, opt, res, "")
+	}
+	return WriteResult(stdout, opt, res)
+}
+
+// maintenanceState is the part of an answer that describes a staged or unfinished operation which keeps the
+// database closed; nil for every other answer.
+func maintenanceState(res action.Result) map[string]any {
+	state := res.Output
+	if res.Error != nil {
+		state = res.Error.Args
+	}
+	if state["recovery_requires_stopped_daemon"] == nil {
+		return nil
+	}
+	return state
+}
+
+// writeMaintenance prints such an answer. Scripts get its fields; a person reads what happened and then, one
+// per line, the commands that can work and what each does. stop is the command that ends a service which is
+// stopped for maintenance (the others need the folder to themselves); empty when none runs.
+func writeMaintenance(stdout io.Writer, opt Options, res action.Result, stop string) int {
+	state, text := maintenanceState(res), i18n.New()
+	waiting := state["waiting_for_start"] == true
+	if res.OK && res.Action == "runtime.status" {
+		if !waiting {
+			state["message"] = "masamong is stopped for maintenance"
+		}
 		if opt.Output != "json" {
-			fmt.Fprintln(stdout, res.Output["message"])
+			fmt.Fprintln(stdout, state["message"])
 			return 0
 		}
 	}
-	return WriteResult(stdout, opt, res)
+	if opt.Output == "json" {
+		return WriteResult(stdout, opt, res)
+	}
+	steps, _ := state["recovery"].([]map[string]string)
+	if waiting {
+		fmt.Fprintln(stdout, state["message"])
+		steps = slices.DeleteFunc(steps, func(s map[string]string) bool { return s["name"] == "retry" }) // the start does that
+	} else {
+		fmt.Fprintf(stdout, "%s\n%s\n", text.T(opt.Locale, "maintenance.page.title"), text.T(opt.Locale, fmt.Sprintf("maintenance.case.%v", state["case"])))
+	}
+	if len(steps) == 0 {
+		fmt.Fprintln(stdout, text.T(opt.Locale, "maintenance.page.none"))
+		stop = ""
+	}
+	if stop != "" {
+		fmt.Fprintf(stdout, "%s\n  %s\n", text.T(opt.Locale, "maintenance.page.step_stop"), stop)
+		run := "maintenance.page.step_run_one"
+		if len(steps) > 1 {
+			run = "maintenance.page.step_run_many"
+		}
+		fmt.Fprintln(stdout, text.T(opt.Locale, run))
+	}
+	for _, s := range steps {
+		fmt.Fprintf(stdout, "  %s - %s\n", s["command"], s["effect"])
+	}
+	if stop != "" {
+		fmt.Fprintln(stdout, text.T(opt.Locale, "maintenance.page.step_start"))
+	}
+	if !res.OK {
+		return 1
+	}
+	return 0
 }
 
 // selfAnswer handles what this program knows without an instance: its usage text, its own version, and
@@ -554,7 +613,7 @@ func adminLink(ctx context.Context, act string, opt Options, stdout, stderr io.W
 	}
 	if errors.Is(err, launcher.ErrNotRunning) {
 		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "daemon.open_first",
-			text.T(opt.Locale, "daemon.open_first", "command", commandFor(opt.DataRoot, "open")), nil))
+			text.T(opt.Locale, "daemon.open_first", "command", launcher.CommandFor(opt.DataRoot, "open")), nil))
 	}
 	if err != nil {
 		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "", err.Error(), nil))
@@ -574,14 +633,6 @@ func refuse(opt Options, stdout, stderr io.Writer, res action.Result) int {
 		return 1
 	}
 	return WriteResult(stdout, opt, res)
-}
-
-// commandFor spells a command that reaches the same data folder when it is typed in this shell.
-func commandFor(dataRoot, command string) string {
-	if filepath.Clean(dataRoot) == filepath.Clean(launcher.DefaultDataRoot()) {
-		return "masamong " + command
-	}
-	return fmt.Sprintf(`masamong --data-root "%s" %s`, dataRoot, command)
 }
 
 // rotateAdminToken re-issues the console sign-in token and returns the new one. A running service

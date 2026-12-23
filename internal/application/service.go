@@ -616,10 +616,7 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 	}
 	defer done()
 	if s.Store == nil && maintenanceNeeded(s.DataRoot) {
-		if req.Action == "runtime.doctor" || req.Action == "runtime.status" {
-			return action.OK(req, MaintenanceStatus(s.DataRoot))
-		}
-		return action.Fail(req, errcode.IO, "generic.error", "maintenance recovery required; run masamongd --maintenance doctor", MaintenanceStatus(s.DataRoot))
+		return MaintenanceAnswer(s.DataRoot, req, false)
 	}
 	if s.Store != nil && s.Store.HasPendingEvents("source-change") {
 		group, _, _ := strings.Cut(req.Action, ".")

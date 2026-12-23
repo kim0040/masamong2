@@ -29,6 +29,14 @@ func DefaultDataRoot() string {
 	return OSDataRoot()
 }
 
+// CommandFor spells a masamong command that reaches the same data folder when it is typed in this shell.
+func CommandFor(dataRoot, command string) string {
+	if filepath.Clean(dataRoot) == filepath.Clean(DefaultDataRoot()) {
+		return "masamong " + command
+	}
+	return fmt.Sprintf(`masamong --data-root "%s" %s`, dataRoot, command)
+}
+
 // OSDataRoot is the platform's default data folder, ignoring MASAMONG_DATA_ROOT.
 func OSDataRoot() string {
 	home, _ := os.UserHomeDir()

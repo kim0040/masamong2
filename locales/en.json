@@ -376,6 +376,8 @@
   "discord.feedback.reason.too_long": "Too long",
   "discord.feedback.reason.other": "Something else",
   "backup.restore.pending": "Restore staged. The service restarts and loads the backup; the state before the restore is kept as a safety backup.",
+  "backup.restore.pending_offline": "Restore staged, not applied yet. The current state is kept as a safety backup. To load the backup, run: {command}",
+  "backup.restore.waiting": "A restore is ready and waits for the next start. Nothing has changed yet, and other commands cannot run until then. To load the backup, run: {command}",
   "updates.installed": "Version {version} installed. The service restarts with it; the state before the update was backed up.",
   "reset.pending": "Reset staged. The service restarts, clears the data and opens the first-run setup.",
   "runtime.stopping": "Stopping the service. Start it again with the Masamong icon or masamong start.",

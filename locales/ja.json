@@ -377,6 +377,8 @@
   "discord.feedback.reason.too_long": "長すぎる",
   "discord.feedback.reason.other": "その他",
   "backup.restore.pending": "復元を準備しました。サービスが再起動してバックアップを読み込みます。復元前の状態は安全用バックアップとして保持されます。",
+  "backup.restore.pending_offline": "復元を準備しました。まだ適用されていません。現在の状態は安全用バックアップとして残しました。バックアップを読み込むには、次を実行してください: {command}",
+  "backup.restore.waiting": "準備した復元が次の起動を待っています。現在のデータはまだ変わっておらず、それまで他のコマンドは使えません。バックアップを読み込むには、次を実行してください: {command}",
   "updates.installed": "バージョン {version} をインストールしました。サービスは新しいバージョンで再起動します。更新前の状態はバックアップしてあります。",
   "reset.pending": "初期化を準備しました。サービスが再起動してデータを消去し、初期設定画面に戻ります。",
   "runtime.stopping": "サービスを停止しています。Masamongアイコンまたは masamong start で再度起動してください。",
