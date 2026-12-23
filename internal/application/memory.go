@@ -49,6 +49,11 @@ func (s *Service) dbBlocks() []blocks.Block {
 	if err != nil {
 		return nil
 	}
+	return roomBlocks(eng, rooms)
+}
+
+// roomBlocks is dbBlocks for rooms that have been read already.
+func roomBlocks(eng *engine.Engine, rooms []store.RoomStats) []blocks.Block {
 	var out []blocks.Block
 	for _, r := range rooms {
 		status := "imported"

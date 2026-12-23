@@ -93,3 +93,43 @@ func TestMemorySizesFollowEveryChange(t *testing.T) {
 	}
 	look("a removed room", 0, 0, 0, true)
 }
+
+// A block list reads the rooms once, however many channels have blocks attached: what it shows about them comes from
+// that one read (the leaves are gone when the list is built).
+func TestBlockListReadsTheRoomsOnce(t *testing.T) {
+	t.Parallel()
+	s := privacyServiceEnv(t, map[string]string{"MASAMONG_OPENROUTER_KEY": "fixture-only"})
+	eng := sizedMemory(t, s)
+	room := engine.RoomKey("g", "c")
+	id := s.dbBlocks()[0].ID
+	awayConfig(t, s, func(d *config.Document) {
+		for _, c := range []string{"100100000000000401", "100100000000000402"} {
+			d.Guilds[awayGuild].Channels[c] = config.ChannelPolicy{Respond: "mention", RAGView: config.MemoryView{Blocks: []string{id}}}
+		}
+	})
+	src := s.readBlocks()
+	if _, err := eng.Store.DB.DB.Exec(`DROP TABLE memory_leaves`); err != nil {
+		t.Fatal(err)
+	}
+	var shown map[string]any
+	for _, b := range s.mergedBlocks(src) {
+		if b["source_room"] == room {
+			shown = b
+		}
+	}
+	if shown == nil || shown["message_count"] != 2 || shown["embedded"] != 1 || len(shown["channels"].([]map[string]any)) != 2 {
+		t.Fatalf("block: %v", shown)
+	}
+	attached := 0
+	for _, c := range s.channelDirectory(src) {
+		for _, a := range c["attached"].([]map[string]any) {
+			if a["stale"] != false || a["source_room"] != room {
+				t.Fatalf("channel: %v", c)
+			}
+			attached++
+		}
+	}
+	if attached != 2 {
+		t.Fatalf("%d channels show the attached block", attached)
+	}
+}

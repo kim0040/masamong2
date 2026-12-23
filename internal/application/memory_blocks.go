@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -85,9 +86,11 @@ func (s *Service) memoryBlocks(ctx context.Context, req action.Request) action.R
 		defer lap.done()
 		mem := s.memoryStatusFor(ctx, true, boolVal(in, "message_vectors_estimate"))
 		lap.mark("memory_status")
-		blocks := s.mergedBlocks()
+		src := s.readBlocks()
+		lap.mark("rooms")
+		blocks := s.mergedBlocks(src)
 		lap.mark("blocks")
-		channels := s.channelDirectory()
+		channels := s.channelDirectory(src)
 		lap.mark("channels")
 		return action.OK(req, map[string]any{
 			"blocks":   blocks,
@@ -101,12 +104,13 @@ func (s *Service) memoryBlocks(ctx context.Context, req action.Request) action.R
 		if id == "" && room == "" {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "block_id or source_room required", nil)
 		}
+		src := s.readBlocks()
 		if id != "" {
-			if b, ok := s.lookupBlock(id); ok {
+			if b, ok := s.blockIn(src, id); ok {
 				room = b.SourceRoom
 			}
 		}
-		for _, b := range s.mergedBlocks() {
+		for _, b := range s.mergedBlocks(src) {
 			if (id != "" && b["block_id"] == id) || (room != "" && b["source_room"] == room) {
 				return action.OK(req, map[string]any{"block": b})
 			}
@@ -1400,18 +1404,14 @@ func (s *Service) knownChannels() []channelInfo {
 }
 
 // channelDirectory is every known channel with the blocks it searches, for the connection map.
-func (s *Service) channelDirectory() []map[string]any {
+func (s *Service) channelDirectory(src blockSources) []map[string]any {
 	out := []map[string]any{}
-	var lookup func(string) (blocks.Block, bool) // read once, at the first attached block
-	for _, c := range s.knownChannels() {
+	for _, c := range src.channels {
 		pol := s.channelPolicy(c.GuildID, c.ID)
 		attached := []map[string]any{}
 		for _, id := range pol.RAGView.Blocks {
 			entry := map[string]any{"block_id": id, "stale": true}
-			if lookup == nil {
-				lookup = s.blockLookup()
-			}
-			if b, ok := lookup(id); ok {
+			if b, ok := s.blockIn(src, id); ok {
 				entry = map[string]any{"block_id": id, "source_room": b.SourceRoom, "label": b.Label, "stale": false}
 			}
 			attached = append(attached, entry)
@@ -1424,10 +1424,15 @@ func (s *Service) channelDirectory() []map[string]any {
 }
 
 func (s *Service) declaredDiscordBlocks() []blocks.Block {
+	return s.channelBlocks(s.knownChannels())
+}
+
+// channelBlocks is declaredDiscordBlocks for channels that have been read already.
+func (s *Service) channelBlocks(channels []channelInfo) []blocks.Block {
 	space := s.embedSpace()
 	seen := map[string]struct{}{}
 	out := []blocks.Block{}
-	for _, c := range s.knownChannels() {
+	for _, c := range channels {
 		room := blocks.ChannelKey(c.GuildID, c.ID)
 		id := blocks.BlockID("discord", room, blocks.UnpreparedSegmentation, space)
 		if _, ok := seen[id]; ok {
@@ -1446,17 +1451,47 @@ func (s *Service) declaredDiscordBlocks() []blocks.Block {
 	return out
 }
 
+// blockSources is everything the memory's blocks are made of, read once for one request: every read of the
+// rooms counts all of their leaves and messages.
+type blockSources struct {
+	channels []channelInfo
+	rooms    []store.RoomStats
+	stored   []blocks.Block // the rooms as blocks
+	declared []blocks.Block // each Discord channel's own room
+	prepared []blocks.Block // the catalog of prepared rooms
+	byID     []blocks.Block // declared, in the order in which IDs are resolved
+}
+
+func (s *Service) readBlocks() blockSources {
+	src := blockSources{channels: s.knownChannels(), prepared: s.loadPreparedBlocks()}
+	if eng, err := s.MemoryEngine(); err == nil {
+		if src.rooms, err = eng.Store.Rooms(); err == nil {
+			src.stored = roomBlocks(eng, src.rooms)
+		}
+	}
+	src.declared = s.channelBlocks(src.channels)
+	src.byID = resolveOrder(src.declared)
+	return src
+}
+
+// blockIn is lookupBlock among sources that have been read already.
+func (s *Service) blockIn(src blockSources, id string) (blocks.Block, bool) {
+	if !validBlockID(id) {
+		return blocks.Block{}, false
+	}
+	return s.resolveBlock(id, src.stored, src.byID, src.prepared)
+}
+
 // mergedBlocks is every block the console shows: stored rooms, prepared artifacts and the Discord
 // channels that have no stored messages yet, each with its counts, span, settings, connected
 // channels and newest job.
-func (s *Service) mergedBlocks() []map[string]any {
+func (s *Service) mergedBlocks(src blockSources) []map[string]any {
 	byRoom := map[string]blocks.Block{}
-	for _, b := range s.declaredDiscordBlocks() {
+	for _, b := range src.declared {
 		byRoom[b.SourceRoom] = b
 	}
-	prepared := s.loadPreparedBlocks()
 	preparedByRoom := map[string][]blocks.Block{}
-	for _, b := range prepared {
+	for _, b := range src.prepared {
 		byRoom[b.SourceRoom] = b
 		preparedByRoom[b.SourceRoom] = append(preparedByRoom[b.SourceRoom], b)
 	}
@@ -1477,14 +1512,12 @@ func (s *Service) mergedBlocks() []map[string]any {
 				resident[room] = true
 			}
 		}
-		if rs, err := eng.Store.Rooms(); err == nil {
-			for _, r := range rs {
-				stats[r.Room.Room] = r
-			}
+		for _, r := range src.rooms {
+			stats[r.Room.Room] = r
 		}
 		spans, _ = eng.Store.RoomSpans()
 	}
-	for _, b := range s.dbBlocks() {
+	for _, b := range src.stored {
 		// Width changes produce a new ID, but preparation belongs to the same
 		// room, recipe and model. Keep the latest compatible preparation record.
 		var latest blocks.Block
@@ -1504,15 +1537,11 @@ func (s *Service) mergedBlocks() []map[string]any {
 	// which channels search each room (attached blocks resolve to their room)
 	usedBy := map[string][]map[string]any{}
 	names := map[string]channelInfo{}
-	var lookup func(string) (blocks.Block, bool) // read once, at the first attached block
-	for _, c := range s.knownChannels() {
+	for _, c := range src.channels {
 		names[engine.RoomKey(c.GuildID, c.ID)] = c
 		pol := s.channelPolicy(c.GuildID, c.ID)
 		for _, id := range pol.RAGView.Blocks {
-			if lookup == nil {
-				lookup = s.blockLookup()
-			}
-			if b, ok := lookup(id); ok {
+			if b, ok := s.blockIn(src, id); ok {
 				usedBy[b.SourceRoom] = append(usedBy[b.SourceRoom], map[string]any{"guild_id": c.GuildID, "channel_id": c.ID,
 					"name": c.Name, "guild_name": c.GuildName, "block_id": id})
 			}
@@ -1586,21 +1615,18 @@ func (s *Service) lookupBlock(id string) (blocks.Block, bool) {
 	return s.blockLookup()(id)
 }
 
-// blockLookup reads the stored, declared and prepared blocks once and resolves any number of ids
-// against them. A page that resolves every channel's attached blocks uses one: each fresh read counts
-// every stored room, about a second on a large memory.
+// blockLookup reads the blocks once and resolves any number of ids against them. A page that resolves every
+// channel's attached blocks uses one: each fresh read counts every stored room, about a second on a large
+// memory.
 func (s *Service) blockLookup() func(id string) (blocks.Block, bool) {
-	stored := s.dbBlocks()
-	declared := s.declaredDiscordBlocks()
-	// Display-name ties or renames must not rebuild aliases for unchanged IDs.
-	sort.Slice(declared, func(i, j int) bool { return declared[i].ID < declared[j].ID })
-	prepared := s.loadPreparedBlocks()
-	return func(id string) (blocks.Block, bool) {
-		if !validBlockID(id) {
-			return blocks.Block{}, false
-		}
-		return s.resolveBlock(id, stored, declared, prepared)
-	}
+	src := s.readBlocks()
+	return func(id string) (blocks.Block, bool) { return s.blockIn(src, id) }
+}
+
+// resolveOrder is the declared blocks by ID: display-name ties or renames must not rebuild aliases for
+// unchanged IDs.
+func resolveOrder(declared []blocks.Block) []blocks.Block {
+	return slices.SortedFunc(slices.Values(declared), func(a, b blocks.Block) int { return strings.Compare(a.ID, b.ID) })
 }
 
 func (s *Service) resolveBlock(id string, stored, declared, prepared []blocks.Block) (blocks.Block, bool) {
