@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -397,4 +398,30 @@ func TestAlertTestFailuresAnswerWithMessageKeys(t *testing.T) {
 	doc.Access.Operators = nil
 	s.setDoc(doc, s.Revision())
 	check("alerts.cannot_send", "no_operators")
+}
+
+// The backup of a new version that is being made is a state the console shows, not a problem: nobody gets a message
+// about it, also not those who want to hear of everything. One that failed is a problem.
+func TestAlertsTellOfAnUpgradeBackupOnlyWhenItFailed(t *testing.T) {
+	t.Parallel()
+	s, dm := alertQueueService(t)
+	doc := s.Doc()
+	doc.Alerts.MinSeverity = "info"
+	s.setDoc(doc, s.Revision())
+	s.backupNow.Store(&backupRun{kind: backupUpgrade, phase: backupCopying, started: s.Clock.Now()})
+	if got := attentionKeys(s); !slices.Contains(got, "info upgrade_backup_running") {
+		t.Fatalf("the console does not show the running backup: %v", got)
+	}
+	s.alertTick(context.Background())
+	if got := strings.Join(dm.take(), "\n"); strings.Contains(got, "first backup after the update") {
+		t.Errorf("a running backup was sent: %s", got)
+	}
+	s.backupNow.Store(nil)
+	if err := s.kvSet(upgradeStateKey, scheduleState{Error: "the disk is full", Detail: map[string]any{"version": s.version()}}); err != nil {
+		t.Fatal(err)
+	}
+	s.alertTick(context.Background())
+	if got := strings.Join(dm.take(), "\n"); !strings.Contains(got, "failed: the disk is full") {
+		t.Errorf("a failed backup was not sent: %s", got)
+	}
 }
