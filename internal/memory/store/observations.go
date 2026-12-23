@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -250,11 +251,16 @@ func (s *Store) DeleteMessagesContext(ctx context.Context, platform string, nati
 	return out, err
 }
 
+// LeavesOfTheirRooms limits a pass over memory_leaves to the rooms of some stored messages (their IDs as one JSON list):
+// a leaf holds messages of its own room alone, and a message never changes its room, not even when its words are erased.
+// An edit or a deletion in one room does not read the leaves of all others while it holds the only writer.
+const LeavesOfTheirRooms = `room IN (SELECT room FROM memory_observations WHERE observation_id IN (SELECT value FROM json_each(?)))`
+
 // Remove persisted leaf bodies/summaries immediately; the delayed resync builds fresh leaves.
 //
-// A few messages (an edit, a deletion) are found by a substring scan of each leaf's ID list, which is
-// cheap even for a large history; a bulk change (a person withdrawing) is found with one JSON pass per
-// chunk of messages instead of one pass per message.
+// Only the leaves of the messages' rooms are looked through, unless the room of one is not known. A few messages (an
+// edit, a deletion) are found by a substring scan of each leaf's ID list, which is cheap even for a large history; a
+// bulk change (a person withdrawing) is found with one JSON pass per chunk of messages instead of one pass per message.
 func (s *Store) invalidateLeaves(tx *sql.Tx, observationIDs ...string) error {
 	if len(observationIDs) == 0 {
 		return nil
@@ -263,7 +269,17 @@ func (s *Store) invalidateLeaves(tx *sql.Tx, observationIDs ...string) error {
 	if _, err := tx.Exec(`INSERT INTO privacy_tombstones(kind,source_id,at) SELECT 'source',value,? FROM json_each(?) WHERE true ON CONFLICT(kind,source_id) DO UPDATE SET at=excluded.at`, s.now(), string(raw)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO privacy_tombstones(kind,source_id,at) SELECT DISTINCT 'source',l.leaf_id,? FROM memory_leaves l,json_each(l.observation_ids) j WHERE j.value IN (SELECT value FROM json_each(?)) ON CONFLICT(kind,source_id) DO UPDATE SET at=excluded.at`, s.now(), string(raw)); err != nil {
+	var unstored bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM memory_observations o WHERE o.observation_id=j.value))`, string(raw)).Scan(&unstored); err != nil {
+		return err
+	}
+	where, rooms := LeavesOfTheirRooms, []any{string(raw)}
+	if unstored {
+		where, rooms = `true`, nil
+	}
+	if _, err := tx.Exec(`INSERT INTO privacy_tombstones(kind,source_id,at) SELECT DISTINCT 'source',l.leaf_id,? FROM memory_leaves l,json_each(l.observation_ids) j
+		WHERE `+where+` AND j.value IN (SELECT value FROM json_each(?)) ON CONFLICT(kind,source_id) DO UPDATE SET at=excluded.at`,
+		append(append([]any{s.now()}, rooms...), string(raw))...); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM memory_embed_cache WHERE cache_key IN (SELECT holder_id FROM evidence_refs WHERE holder_kind='cache' AND source_id IN (SELECT value FROM json_each(?)))`, string(raw)); err != nil {
@@ -272,13 +288,14 @@ func (s *Store) invalidateLeaves(tx *sql.Tx, observationIDs ...string) error {
 	if err := deleteMessageVectors(tx, string(raw)); err != nil {
 		return err
 	}
-	const clear = `UPDATE memory_leaves SET body='', body_hash='', speakers='[]', summary='', leaf_vec=NULL, summary_vec=NULL WHERE `
+	clear := `UPDATE memory_leaves SET body='', body_hash='', speakers='[]', summary='', leaf_vec=NULL, summary_vec=NULL WHERE ` + where + ` AND `
 	const few, chunk = 8, 500
 	for lo := 0; lo < len(observationIDs); lo += chunk {
 		ids := observationIDs[lo:min(len(observationIDs), lo+chunk)]
 		ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 		if len(ids) > few {
-			if _, err := tx.Exec(clear+`leaf_id IN (SELECT l.leaf_id FROM memory_leaves l, json_each(l.observation_ids) j WHERE j.value IN (`+ph+`))`, toAny(ids)...); err != nil {
+			args := append(append(slices.Clone(rooms), rooms...), toAny(ids)...)
+			if _, err := tx.Exec(clear+`leaf_id IN (SELECT l.leaf_id FROM memory_leaves l, json_each(l.observation_ids) j WHERE `+where+` AND j.value IN (`+ph+`))`, args...); err != nil {
 				return err
 			}
 			continue
@@ -286,7 +303,7 @@ func (s *Store) invalidateLeaves(tx *sql.Tx, observationIDs ...string) error {
 		// the ID list is stored as JSON, so an ID occurs in it as its JSON string; json_each then
 		// confirms it is a whole element
 		var cond []string
-		var args []any
+		args := slices.Clone(rooms)
 		for _, id := range ids {
 			quoted, _ := json.Marshal(id)
 			cond = append(cond, `instr(memory_leaves.observation_ids, ?)>0`)

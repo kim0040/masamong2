@@ -439,8 +439,8 @@ func storedAmong(db *storage.Store, obs []string) ([]string, error) {
 }
 
 // leavesHolding lists the leaves that hold any of the observations: a substring scan for a few IDs,
-// one JSON pass for many. No leaf holds one that is not stored, so for a message nobody stored, as most deleted
-// ones are, the leaves are not read at all.
+// one JSON pass for many, over the leaves of their rooms. No leaf holds one that is not stored, so for a message
+// nobody stored, as most deleted ones are, the leaves are not read at all.
 func leavesHolding(db *storage.Store, obs []string) ([]string, error) {
 	obs, err := storedAmong(db, obs)
 	if err != nil || len(obs) == 0 {
@@ -451,17 +451,18 @@ func leavesHolding(db *storage.Store, obs []string) ([]string, error) {
 		want[o] = true
 	}
 	var rows *sql.Rows
+	list, _ := json.Marshal(obs)
 	if len(obs) <= 32 {
 		var cond []string
-		var args []any
+		args := []any{string(list)}
 		for _, o := range obs {
 			quoted, _ := json.Marshal(o)
 			cond = append(cond, `instr(observation_ids, ?)>0`)
 			args = append(args, string(quoted))
 		}
-		rows, err = db.Reader().Query(`SELECT leaf_id, observation_ids FROM memory_leaves WHERE `+strings.Join(cond, " OR "), args...)
+		rows, err = db.Reader().Query(`SELECT leaf_id, observation_ids FROM memory_leaves WHERE `+store.LeavesOfTheirRooms+` AND (`+strings.Join(cond, " OR ")+`)`, args...)
 	} else {
-		rows, err = db.Reader().Query(`SELECT leaf_id, observation_ids FROM memory_leaves`)
+		rows, err = db.Reader().Query(`SELECT leaf_id, observation_ids FROM memory_leaves WHERE `+store.LeavesOfTheirRooms, string(list))
 	}
 	if err != nil {
 		return nil, err

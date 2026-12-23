@@ -109,3 +109,36 @@ func TestTheCountIndexServesOnlyTheCounts(t *testing.T) {
 		}
 	}
 }
+
+// A change to one room's messages looks through that room's leaves alone. The leaf of the other room here cannot be read
+// at all, and it is the pass over every leaf, inside the only writer, that would trip over it.
+func TestAChangeReadsOnlyTheLeavesOfItsRoom(t *testing.T) {
+	st := openStore(t)
+	const other = "discord:1:3"
+	obs := seedMsgs(t, st, msgRoom, 40, time.Now().Add(-48*time.Hour))
+	seedMsgs(t, st, other, 10, time.Now().Add(-48*time.Hour))
+	if _, err := st.DB.DB.Exec(`UPDATE memory_leaves SET observation_ids='no list' WHERE room=?`, other); err != nil {
+		t.Fatal(err)
+	}
+	blank := func() (n int) {
+		t.Helper()
+		if err := st.DB.DB.QueryRow(`SELECT COUNT(*) FROM memory_leaves WHERE body='' AND room=?`, msgRoom).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	at := time.Now().UTC().Format(time.RFC3339)
+	if _, ok, err := st.EditMessage("discord", obs[2].NativeMessageID, "other words", at); err != nil || !ok || blank() != 1 {
+		t.Fatalf("one edit: %v %v, %d leaves without their old words", ok, err, blank())
+	}
+	if gone, err := st.DeleteMessages("discord", []string{obs[20].NativeMessageID}, at); err != nil || len(gone) != 1 || blank() != 2 {
+		t.Fatalf("one deletion: %d %v, %d leaves without their old words", len(gone), err, blank())
+	}
+	var many []string // more than a few: the pass for a bulk change
+	for _, o := range obs[24:40] {
+		many = append(many, o.NativeMessageID)
+	}
+	if gone, err := st.DeleteMessages("discord", many, at); err != nil || len(gone) != 16 || blank() != 4 {
+		t.Fatalf("many deletions: %d %v, %d leaves without their old words", len(gone), err, blank())
+	}
+}

@@ -386,7 +386,8 @@ func (s *Service) commitSourceChange(ctx context.Context, guildID, channelID str
 		}
 		stored := len(j.Obs)
 		obsJSON, _ := json.Marshal(j.Obs)
-		rows, err = tx.Query(`SELECT DISTINCT l.leaf_id FROM memory_leaves l,json_each(l.observation_ids) x WHERE x.value IN (SELECT value FROM json_each(?))`, string(obsJSON))
+		rows, err = tx.Query(`SELECT DISTINCT l.leaf_id FROM memory_leaves l,json_each(l.observation_ids) x
+			WHERE `+store.LeavesOfTheirRooms+` AND x.value IN (SELECT value FROM json_each(?))`, string(obsJSON), string(obsJSON))
 		if err != nil {
 			return err
 		}
