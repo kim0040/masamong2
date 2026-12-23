@@ -163,6 +163,11 @@ func (s *Service) enqueueRedactionTx(tx *sql.Tx, j redactionJob) error {
 	if err := store.Tombstone(tx, "account", j.User, j.At); err != nil {
 		return err
 	}
+	if !s.redaction.classified.Load() { // the caller takes the turns out of the conversation before the queue comes to this
+		if err := indexOldTurns(tx, j.Messages, []string{j.User}); err != nil {
+			return err
+		}
+	}
 	raw, err := json.Marshal(j)
 	if err != nil {
 		return err
@@ -331,18 +336,59 @@ func (s *Service) indexForJobs(ctx context.Context, db *storage.Store, jobs []re
 	if !db.IsSQLite() {
 		return nil
 	}
-	messages, people := []string{}, []string{}
+	messages, people, accounts := []string{}, []string{}, []string{}
 	for _, j := range jobs {
-		messages, people = append(messages, j.Messages...), append(people, j.Ref)
+		messages, people, accounts = append(messages, j.Messages...), append(people, j.Ref), append(accounts, j.User)
 	}
 	rawMessages, _ := json.Marshal(messages)
 	rawPeople, _ := json.Marshal(uniqueStrings(people))
-	_, err := db.DB.ExecContext(ctx, `INSERT OR IGNORE INTO evidence_refs
-		SELECT native_id,'chat','chat:'||id FROM chat_turns WHERE evidence_state=0 AND native_id IN (SELECT value FROM json_each(?))
-		UNION ALL SELECT message_id,'participation',id FROM participation_log WHERE evidence_state=0 AND message_id IN (SELECT value FROM json_each(?))
-		UNION ALL SELECT author_ref,'participation',id FROM participation_log WHERE evidence_state=0 AND author_ref IN (SELECT value FROM json_each(?))`,
-		string(rawMessages), string(rawMessages), string(rawPeople))
-	return err
+	return db.WithWriterContext(ctx, func(tx *sql.Tx) error {
+		if err := indexOldTurns(tx, messages, accounts); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT OR IGNORE INTO evidence_refs
+			SELECT message_id,'participation',id FROM participation_log WHERE evidence_state=0 AND message_id IN (SELECT value FROM json_each(?))
+			UNION ALL SELECT author_ref,'participation',id FROM participation_log WHERE evidence_state=0 AND author_ref IN (SELECT value FROM json_each(?))`,
+			string(rawMessages), string(rawPeople))
+		return err
+	})
+}
+
+// indexOldTurns is indexForJobs for the conversation. A turn is indexed by its message and by its person, as
+// classifyCopies does it: one that goes with its message has no other row that says whose it was in a channel without
+// capture, and a withdrawal after that still has to find the replies built on it.
+func indexOldTurns(tx *sql.Tx, messages, accounts []string) error {
+	var columns int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('chat_turns') WHERE name IN ('native_id','speaker_id','evidence_state')`).Scan(&columns); err != nil || columns < 3 {
+		return err // the memory of this version is not open yet, and a deletion does not wait for it
+	}
+	rawMessages, _ := json.Marshal(uniqueStrings(messages))
+	rawAccounts, _ := json.Marshal(uniqueStrings(accounts))
+	rows, err := tx.Query(`SELECT 'chat:'||id,native_id,speaker_id FROM chat_turns WHERE evidence_state=0
+		AND (native_id IN (SELECT value FROM json_each(?)) OR speaker_id IN (SELECT value FROM json_each(?)))`, string(rawMessages), string(rawAccounts))
+	if err != nil {
+		return err
+	}
+	turns := map[string][]string{}
+	for rows.Next() {
+		var id, message, account string
+		if err := rows.Scan(&id, &message, &account); err != nil {
+			rows.Close()
+			return err
+		}
+		turns[id] = uniqueStrings([]string{message, personRef(account)})
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for id, keys := range turns {
+		if err := indexCopy(tx, "chat", id, keys, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // classifyCopies commits the index and per-row checkpoint together, at most 300 rows per transaction.

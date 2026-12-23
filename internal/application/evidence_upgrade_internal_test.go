@@ -210,6 +210,117 @@ turn text-1 0 {"answer":"","answer_preview":"","context":[],"evidence_redacted":
 	}
 }
 
+// In a channel without capture nothing but the old turn itself says whose words it holds, and a withdrawal removes it. A
+// reply that only links to that turn is found all the same, also when the turn went before, with its message.
+func TestWithdrawingBeforeTheUpgradeCopyReachesRepliesOnOldTurnsOfAChannelWithoutCapture(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	const channel = "discord:g:quiet"
+	for name, before := range map[string]func(*Service) error{
+		"the turn is there": func(*Service) error { return nil },
+		"deleted before":    func(s *Service) error { return s.MessagesDeleted("g", "quiet", []string{"m-alice"}) },
+		"edited before":     func(s *Service) error { return s.MessageEdited("g", "quiet", "m-alice", "new words", time.Now()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := instanceOf(t, "0.2.0")
+			old, err := Open(dir, nil, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := old.MemoryEngine(); err != nil {
+				t.Fatal(err)
+			}
+			for _, person := range []string{"alice", "carol"} {
+				for _, role := range []string{"user", "assistant"} {
+					if _, err := old.Store.DB.Exec(`INSERT INTO chat_turns(channel_key,role,content,created_at,native_id,speaker_id) VALUES(?,?,'old words',?,?,?)`,
+						channel, role, time.Now().UTC().Format(time.RFC3339Nano), "m-"+person, person); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := old.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			s := openVersion(t, dir, nil, "0.3.0")
+			stop := stopBackupsAt(t, s, "backup:snapshot")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go s.RunScheduler(ctx)
+			stop.wait(t, "backup:snapshot")
+			e, err := s.MemoryEngine()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// the new version answers already: bob gets a reply on what each of them had been told
+			for _, person := range []string{"alice", "carol"} {
+				var id int64
+				if err := s.Store.DB.QueryRow(`SELECT id FROM chat_turns WHERE role='assistant' AND native_id=?`, "m-"+person).Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				if err := e.Store.AppendChatTurns(channel, []store.ChatTurn{{Role: "assistant", Content: "on top of it", NativeID: "on-" + person, SpeakerID: "bob", SourceIDs: []string{store.ChatLink(id)}}}, 40); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := func() {
+				t.Helper()
+				testutil.WaitFor(t, 20*time.Second, "the queue to be done", func() bool {
+					pending, err := s.redactionPending()
+					return err == nil && !pending && !s.redaction.running.Load()
+				})
+			}
+			turns := func() string {
+				t.Helper()
+				var out sql.NullString
+				if err := s.Store.DB.QueryRow(`SELECT group_concat(native_id||' '||role||' '||evidence_state,', ') FROM (SELECT * FROM chat_turns ORDER BY id)`).Scan(&out); err != nil {
+					t.Fatal(err)
+				}
+				return out.String
+			}
+
+			if err := before(s); err != nil {
+				t.Fatal(err)
+			}
+			done()
+			if r := s.Execute(ctx, action.Request{Action: "privacy.consent", Input: []byte(`{"scope":"memory","user_id":"alice","decision":"withdraw"}`)}); !r.OK {
+				t.Fatal(r.Error)
+			}
+			done()
+			if !s.upgradeCopyPending() {
+				t.Fatal("the copy did not wait: nothing is tested")
+			}
+			if got, want := turns(), "m-carol user 0, m-carol assistant 0, on-carol assistant 1"; got != want {
+				t.Errorf("while the copy runs the turns are\n%s\nwant\n%s", got, want)
+			}
+			stop.goOn(t, nil)
+			testutil.WaitFor(t, 20*time.Second, "the index of the old turns", func() bool {
+				return turns() == "m-carol user 1, m-carol assistant 1, on-carol assistant 1"
+			})
+		})
+	}
+}
+
+// The table of the conversation gets its newer columns when the memory is opened. A deletion that comes before that is
+// recorded all the same.
+func TestADeletionIsRecordedWhileTheConversationHasItsOldColumns(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	if _, err := s.adminDB(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MemoryEngine(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.DB.Exec(`ALTER TABLE chat_turns DROP COLUMN evidence_state`); err != nil {
+		t.Fatal(err)
+	}
+	s.redaction.classified.Store(false)
+	if err := s.Store.WithWriter(func(tx *sql.Tx) error {
+		return s.enqueueRedactionTx(tx, redactionJob{Messages: []string{"m1"}, Operation: "delete"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A summary from before the index does not say what it was made of. It is no ground for a new one, also while it has
 // not been removed yet.
 func TestAnOldChannelSummaryIsNotBuiltOn(t *testing.T) {
