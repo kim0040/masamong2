@@ -223,26 +223,52 @@ func TestTheDaysAmountHoldsWithoutTheLedger(t *testing.T) {
 }
 
 // A person may prepare only a part of what waits. When the rest is no more than normal use leaves, nothing asks for it
-// any more, so the background pass finishes it although nobody speaks in the room.
+// any more, so the background pass finishes it although nobody speaks in the room. Also when no pass had seen the room.
 func TestTheRestOfAPartlyPreparedHistoryIsFinished(t *testing.T) {
 	t.Parallel()
-	const room, older = "discord:g:partly", 310
+	const older = 310
 	f := &flakyEmbedder{}
 	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
-	storeOld(t, svc, room, older)
-	svc.MemoryPassForTest(context.Background())
-	if attentionArgs(t, svc, "memory_history_waits") == nil || embedded(t, svc, room) != 0 {
-		t.Fatal("the history does not wait")
+	for _, seen := range []bool{true, false} {
+		room := fmt.Sprintf("discord:g:partly-%v", seen)
+		storeOld(t, svc, room, older)
+		if seen {
+			svc.MemoryPassForTest(context.Background())
+			if attentionArgs(t, svc, "memory_history_waits") == nil || embedded(t, svc, room) != 0 {
+				t.Fatal("the history does not wait")
+			}
+		}
+		if res := exec(svc, "memory.reindex", map[string]any{"rooms": []string{room}, "limit": 100}); !res.OK {
+			t.Fatalf("%+v", res.Error)
+		}
+		if n := embedded(t, svc, room); n != 100 || attentionArgs(t, svc, "memory_history_waits") != nil {
+			t.Fatalf("%s after the person's part: %d leaves, still waiting: %v", room, n, attentionArgs(t, svc, "memory_history_waits"))
+		}
+		svc.MemoryPassForTest(context.Background())
+		if n := embedded(t, svc, room); n != older {
+			t.Fatalf("%s: %d of %d leaves are ready, and nothing asks for the rest", room, n, older)
+		}
 	}
-	if res := exec(svc, "memory.reindex", map[string]any{"rooms": []string{room}, "limit": 100}); !res.OK {
+}
+
+// When the rest is a lot, it waits for the person, and the dashboard says so at once: a room that was imported and that
+// nobody speaks in is seen by no background pass. A run over every room looks at every room.
+func TestTheRestOfABigHistoryIsShown(t *testing.T) {
+	t.Parallel()
+	const older = 420
+	f := &flakyEmbedder{}
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	storeOld(t, svc, "kakao:imported", older)
+	if res := exec(svc, "memory.reindex", map[string]any{"limit": 100}); !res.OK {
 		t.Fatalf("%+v", res.Error)
 	}
-	if n := embedded(t, svc, room); n != 100 || attentionArgs(t, svc, "memory_history_waits") != nil {
-		t.Fatalf("after the person's part: %d leaves, still waiting: %v", n, attentionArgs(t, svc, "memory_history_waits"))
+	if args := attentionArgs(t, svc, "memory_history_waits"); args == nil || args["rooms"] != float64(1) {
+		t.Fatalf("the dashboard does not say what is left: %v", args)
 	}
+	calls := f.calls.Load()
 	svc.MemoryPassForTest(context.Background())
-	if n := embedded(t, svc, room); n != older {
-		t.Fatalf("%d of %d leaves are ready, and nothing asks for the rest", n, older)
+	if f.calls.Load() != calls {
+		t.Fatal("the background pass went on with a history that waits for a person")
 	}
 }
 
@@ -257,9 +283,11 @@ func TestAnotherVectorSizeLeavesTheHistoryToAPerson(t *testing.T) {
 	prepareAll(t, svc, room)
 	f.width.Store(6)
 	capture(t, svc, "width", 8)
-	for range 2 { // the first one meets the new size
-		svc.MemoryPassForTest(context.Background())
+	svc.MemoryPassForTest(context.Background()) // meets the new size, and says what it makes pending
+	if args := attentionArgs(t, svc, "memory_width_waits"); args == nil || args["n"] != float64(older) {
+		t.Fatalf("the pass that met the new size says: %v", args)
 	}
+	svc.MemoryPassForTest(context.Background())
 	if n := countRows(t, svc, `SELECT COUNT(*) FROM memory_leaves WHERE length(leaf_vec)=12`); n != 1 {
 		t.Fatalf("%d leaves have the new size, want the new conversation's only", n)
 	}

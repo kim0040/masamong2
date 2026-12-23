@@ -349,16 +349,19 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 		if stop != "" {
 			rep.StoppedBy = stop
 		}
-		if e.Settings.Summaries && rep.StoppedBy == "" {
+		if (e.Settings.Summaries || opts.Auto != nil) && rep.StoppedBy == "" {
+			// Counted again: the provider may have answered with another vector width, and the summaries follow the leaves.
 			leafDims, err = e.pendingLeafDims()
 			if err != nil {
 				return rep, err
 			}
 			olderLeaves = olderLeaves.afresh()
-			pending, err = e.pendingFor(opts, rooms, space, true, leafDims, olderLeaves)
+			pending, err = e.pendingFor(opts, rooms, space, e.Settings.Summaries, leafDims, olderLeaves)
 			if err != nil {
 				return rep, err
 			}
+		}
+		if e.Settings.Summaries && rep.StoppedBy == "" {
 			s, sv, stop := e.summarize(ctx, pending, b, progress)
 			rep.Summaries, rep.SummaryVectors = s, sv
 			if stop != "" {

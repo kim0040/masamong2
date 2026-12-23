@@ -34,6 +34,8 @@ const (
 	indexHeldKey = "index:held"
 	// indexSpentKey keeps, by job id, what the background passes of the last autoIndexPeriod paid.
 	indexSpentKey = "index:auto_spent"
+	// autoSpentStep is how much a pass pays at most before the amount is written: a process that is killed forgets less.
+	autoSpentStep = 0.01
 )
 
 // autoIndexSince parts older work from new for a background pass.
@@ -59,23 +61,33 @@ type autoSpend struct {
 	USD float64   `json:"usd"`
 }
 
-// autoSpends are the amounts of the passes, by job id. Each call is added at once (noteAutoSpend) and the amounts are
-// written when a pass ends. The call ledger holds them too, but it is written a moment later and loses a row rather than
-// hold up an answer; it covers a process that was killed in the middle of a pass. So for each pass the larger one counts.
+// autoSpends are the amounts of the passes, by job id. Each call is added at once (noteAutoSpend), and the amounts are
+// written now and then and when a pass ends. The call ledger holds them too, but it is written a moment later and loses
+// a row rather than hold up an answer. So for each pass the larger one counts.
 type autoSpends struct {
-	mu     sync.Mutex
-	byJob  map[string]autoSpend // nil = not read yet
-	unsent bool                 // something was added since the last write
+	mu      sync.Mutex
+	byJob   map[string]autoSpend // nil = not read yet
+	unsaved float64              // added since the last write
 }
 
-func (a *autoSpends) read(s *Service) map[string]autoSpend {
-	if a.byJob == nil {
-		_, _ = s.kvGet(indexSpentKey, &a.byJob)
-		if a.byJob == nil {
-			a.byJob = map[string]autoSpend{}
-		}
+// read gets the amounts of the process before this one. The caller holds a.mu.
+func (a *autoSpends) read(s *Service) error {
+	if a.byJob != nil {
+		return nil
 	}
-	return a.byJob
+	var kept map[string]autoSpend
+	if _, err := s.kvGet(indexSpentKey, &kept); err != nil {
+		return err
+	}
+	if a.byJob = kept; kept == nil {
+		a.byJob = map[string]autoSpend{}
+	}
+	return nil
+}
+
+// forget drops the passes that no longer count. The caller holds a.mu.
+func (a *autoSpends) forget(before time.Time) {
+	maps.DeleteFunc(a.byJob, func(_ string, p autoSpend) bool { return p.At.Before(before) })
 }
 
 // noteAutoSpend counts a paid call of a background pass; other calls are none of its business.
@@ -87,23 +99,33 @@ func (s *Service) noteAutoSpend(ctx context.Context, usd float64) {
 	a := &s.autoSpent
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.read(s)[job] = autoSpend{At: s.Clock.Now(), USD: a.byJob[job].USD + usd}
-	a.unsent = true
+	if err := a.read(s); err != nil {
+		return // only without a limit: a pass with one does not start before the amounts are read (autoIndexSpent)
+	}
+	a.byJob[job] = autoSpend{At: s.Clock.Now(), USD: a.byJob[job].USD + usd}
+	if a.unsaved += usd; a.unsaved >= autoSpentStep {
+		s.saveAutoSpent()
+	}
 }
 
 // keepAutoSpent writes the amounts for the process after this one.
 func (s *Service) keepAutoSpent() {
-	a := &s.autoSpent
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !a.unsent {
-		return
+	s.autoSpent.mu.Lock()
+	defer s.autoSpent.mu.Unlock()
+	if s.autoSpent.unsaved > 0 {
+		s.saveAutoSpent()
 	}
+}
+
+// saveAutoSpent is keepAutoSpent for a caller that holds autoSpent.mu.
+func (s *Service) saveAutoSpent() {
+	a := &s.autoSpent
+	a.forget(s.Clock.Now().Add(-autoIndexPeriod))
 	if err := s.kvSet(indexSpentKey, a.byJob); err != nil {
 		s.Log.Warn("memory: could not record what the index pass cost", "err", err)
 		return
 	}
-	a.unsent = false
+	a.unsaved = 0
 }
 
 // autoIndexSpent is what the background passes of the last autoIndexPeriod paid together.
@@ -130,7 +152,10 @@ func (s *Service) autoIndexSpent() (float64, error) {
 	a := &s.autoSpent
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	maps.DeleteFunc(a.read(s), func(_ string, p autoSpend) bool { return p.At.Before(since) })
+	if err := a.read(s); err != nil {
+		return 0, err
+	}
+	a.forget(since)
 	for job, p := range a.byJob {
 		spent[job] = max(spent[job], p.USD)
 	}
@@ -181,29 +206,32 @@ func (s *Service) noteHeldWork(rooms []string, rep engine.IndexReport) {
 	}
 }
 
-// recountHeldWork looks again at the rooms with waiting work after a person's run (no rooms = every room). It pays nothing.
-func (s *Service) recountHeldWork(ctx context.Context, rooms ...string) {
-	var again []string
-	for room := range s.heldWork() {
-		if len(rooms) == 0 || slices.Contains(rooms, room) {
-			again = append(again, room)
-		}
-	}
-	if len(again) == 0 {
+// recountHeldWork looks, after a person's run over the rooms, at what it left there. It pays nothing. A lot of older work
+// waits for a person again, also in a room that no background pass has seen yet. A little is the background pass's to
+// finish, unless the person stopped the run (finish false).
+func (s *Service) recountHeldWork(ctx context.Context, finish bool, rooms ...string) {
+	was := s.heldWork()
+	rooms = slices.DeleteFunc(slices.Clone(rooms), func(room string) bool {
+		_, known := was[room]
+		return !known && !s.blockMeta(room).autoUpdate() // the background pass leaves the room alone: nobody is asked
+	})
+	if len(rooms) == 0 || !s.Doc().Memory.Embed {
 		return
 	}
 	eng, err := s.MemoryEngine()
 	var rep engine.IndexReport
 	if err == nil {
-		rep, err = eng.IndexRooms(ctx, engine.IndexOptions{Rooms: again, DryRun: true, Auto: &engine.AutoLimits{Since: s.autoIndexSince()}}, nil)
+		rep, err = eng.IndexRooms(ctx, engine.IndexOptions{Rooms: rooms, DryRun: true, Auto: &engine.AutoLimits{Since: s.autoIndexSince()}}, nil)
 	}
 	if err != nil {
 		s.Log.Warn("memory: could not count the older work again", "err", err)
 		return
 	}
-	s.noteHeldWork(again, rep)
-	// a person may have prepared only a part: what is left of it and no longer waits for them is the background pass's
-	for _, room := range again {
+	s.noteHeldWork(rooms, rep)
+	if !finish || rep.Pending == 0 && (rep.Estimate == nil || rep.Estimate.MessageEmbeds == 0) {
+		return
+	}
+	for _, room := range rooms {
 		if _, waits := rep.Held[room]; !waits {
 			eng.MarkDirty(room)
 		}
