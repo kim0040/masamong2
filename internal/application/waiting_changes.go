@@ -94,8 +94,12 @@ func (s *Service) changeWaits(req action.Request) action.Result {
 // actionReads reports what of the stored messages an Action shows, copies or works on; nil when that is nothing. An
 // Action of these groups that is not named here counts as one that may show any room.
 func (s *Service) actionReads(ctx context.Context, req action.Request) func(store.Affected) bool {
-	switch group, _, _ := strings.Cut(req.Action, "."); group {
+	switch group, rest, _ := strings.Cut(req.Action, "."); group {
 	case "messages", "memory", "chat", "trace", "turns", "lab", "eval", "summaries", "backup", "events":
+	case "room":
+		if !strings.HasPrefix(rest, "style.") {
+			return nil // a tool of the operator's own can have such a name
+		}
 	default:
 		return nil
 	}
@@ -128,6 +132,10 @@ func (s *Service) actionReads(ctx context.Context, req action.Request) func(stor
 			return rooms(block.SourceRoom)
 		}
 	case "memory.state.show":
+		return rooms(engine.RoomKey(guild, channel))
+	case "room.style.show", "room.style.build", "room.style.preview", "room.style.decide":
+		// a version is made of the room's own messages and quotes them; approving one puts its words to use, in place of
+		// the version used until then
 		return rooms(engine.RoomKey(guild, channel))
 	case "summaries.channel":
 		if req.Invoker != nil && req.Invoker.ChannelID != "" {

@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +20,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/chat"
 	"masamong/internal/config"
+	"masamong/internal/errcode"
 	"masamong/internal/memory/blocks"
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/engine"
@@ -561,6 +565,68 @@ func TestTheConsoleShowsTheRoomsNoChangeTouches(t *testing.T) {
 	}
 	if r := asUser(svc, "alice", "memory.mine.show", nil); r.OK {
 		t.Error("a person's memory of the server shows what a deleted message said")
+	}
+}
+
+// How a room talks is worked out from what people wrote in it, and a version of that quotes them. While a message of the
+// room waits for its change, none is made, shown, tried out or approved; the other rooms' go on.
+func TestTheStyleOfARoomWithAWaitingChange(t *testing.T) {
+	t.Parallel()
+	var model recordingServer
+	shown := regexp.MustCompile(`\[(m\d+)\] (words of \w)`)
+	url := model.start(t, func(prompt string) string { // quotes the line it is shown
+		if line := shown.FindStringSubmatch(prompt); line != nil {
+			return fmt.Sprintf(`{"items":[{"kind":"nickname","text":%q,"evidence":[%q]}]}`, line[2], line[1])
+		}
+		return `{"items":[]}`
+	})
+	svc := routedSvc(t, url, url)
+	applyDoc(t, svc, func(d *config.Document) { d.Models["summary"] = d.Models["planner"] })
+	style := func(name, channel string, more map[string]any) action.Result {
+		in := map[string]any{"guild_id": "g", "channel_id": channel}
+		maps.Copy(in, more)
+		return exec(svc, "room.style."+name, in)
+	}
+	for _, channel := range []string{"c", "b"} {
+		for i := range 50 {
+			postLine(t, svc, channel, fmt.Sprintf("%s-%d", channel, i), "an ordinary line")
+		}
+		postLine(t, svc, channel, "said-"+channel, "words of "+channel)
+		if r := style("build", channel, nil); !r.OK || !strings.Contains(fmt.Sprint(r.Output["note"]), "words of "+channel) {
+			t.Fatalf("the first version of %q does not quote the room: this proves nothing (%+v %+v)", channel, r.Output, r.Error)
+		}
+	}
+	// what an operator does with it, in this order: the build makes version 2
+	check := func(channel string, want bool) {
+		t.Helper()
+		second := map[string]any{"version": 2, "message": "hello", "decision": "approve"}
+		for _, step := range []struct {
+			name string
+			more map[string]any
+		}{{"show", nil}, {"build", map[string]any{"dry_run": true}}, {"build", nil}, {"preview", second}, {"decide", second}} {
+			r := style(step.name, channel, step.more)
+			if r.OK != want || !want && r.Error.Code != errcode.ChangePending {
+				t.Errorf("room.style.%s %v in %q: ok=%v, want %v (%+v)", step.name, step.more, channel, r.OK, want, r.Error)
+			}
+		}
+	}
+	allow := failDeletion(t, svc, "c", "said-c")
+	calls := len(model.all())
+	check("c", false)
+	check("b", true)
+	if r := exec(svc, "room.booking", nil); r.OK || r.Error.Code != errcode.ActionUnknown {
+		t.Errorf("a name an operator may give a tool is held back with them: %+v", r)
+	}
+	allow()
+	if err := svc.MessagesDeleted("g", "c", []string{"said-c"}); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, svc)
+	check("c", true)
+	for _, prompt := range model.all()[calls:] {
+		if strings.Contains(prompt, "words of c") {
+			t.Errorf("the deleted words reached a model:\n%s", prompt)
+		}
 	}
 }
 
