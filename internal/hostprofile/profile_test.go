@@ -83,6 +83,29 @@ func TestDetectFromTiersAndEnv(t *testing.T) {
 	}
 }
 
+// Filling the word index faster takes memory for some seconds: only a host that is known to have it does so.
+func TestOnlyAHostWithMemoryFillsTheWordIndexInLargePieces(t *testing.T) {
+	const gib = uint64(1) << 30
+	for _, tc := range []struct {
+		cpus int
+		mem  uint64
+		env  string
+		want int
+	}{
+		{1, 8 * gib, "", 0},
+		{4, gib, "", 0},
+		{2, 2*gib - 1, "", 0},
+		{2, 0, "", 0}, // unknown
+		{2, 2 * gib, "", bulkIndexKiB},
+		{8, 8 * gib, "", bulkIndexKiB},
+		{8, 8 * gib, "small", 0},
+	} {
+		if got := DetectFrom(tc.cpus, tc.mem, tc.env).BulkIndexKiB; got != tc.want {
+			t.Errorf("%d CPUs, %d MiB, %q: %d KiB, want %d", tc.cpus, tc.mem>>20, tc.env, got, tc.want)
+		}
+	}
+}
+
 func TestCurrentStaysMediumUntilApply(t *testing.T) {
 	prev := Current()
 	t.Cleanup(func() { Apply(prev) })
