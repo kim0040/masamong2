@@ -6,7 +6,9 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -206,6 +208,15 @@ func Open(db *storage.Store) (*Store, error) {
 	if _, err := db.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_memory_leaves_room_recipe ON memory_leaves(room,recipe)`); err != nil {
 		return nil, fmt.Errorf("memory migration: active leaf index: %w", err)
 	}
+	// how many leaves each room has, closed, with a vector, with a summary (leafGroups). A leaf's row holds its vectors: a
+	// pass over the rows reads all of them from the disk, 450 MB at 79,000 leaves, which is 3 seconds after a start and 10
+	// while a backup is copied. The first column is one that no other query looks a leaf up by, so none reads in this
+	// index's order. SQLite only: TiDB has indexes on expressions behind a switch, and it is not in use.
+	if db.Backend != storage.BackendTiDB {
+		if _, err := db.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_memory_leaves_count ON memory_leaves((leaf_vec IS NOT NULL), room, recipe, closed, embed_space, (summary<>''))`); err != nil {
+			return nil, fmt.Errorf("memory migration: leaf count index: %w", err)
+		}
+	}
 	// edited_at / deleted_at: a live Discord message that its author edited or deleted (EditMessage,
 	// DeleteMessages). native_id ties a stored chat turn to the Discord message it came from.
 	for _, c := range []struct{ table, col, sqlite, tidb string }{
@@ -323,28 +334,99 @@ func (s *Store) Counts() (map[string]int, error) {
 }
 
 // CountsIn is Counts plus how many of the embedded leaves are in space (the embedding space search reads):
-// after the embedding model changes, the others wait to be embedded again. The leaf numbers come from one
-// pass over the leaves, because each pass reads every leaf row.
+// after the embedding model changes, the others wait to be embedded again.
 func (s *Store) CountsIn(space string) (counts map[string]int, inSpace int, err error) {
-	counts = map[string]int{}
-	var n, closed, embedded, summaries int
-	if err := s.DB.Reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN closed=1 THEN 1 ELSE 0 END),0),
-		COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN summary<>'' THEN 1 ELSE 0 END),0),
-		COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL AND embed_space=? THEN 1 ELSE 0 END),0)
-		FROM memory_leaves WHERE `+activeLeaves, space).Scan(&n, &closed, &embedded, &summaries, &inSpace); err != nil {
+	tx, err := s.DB.Reader().BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true}) // one moment for all of them
+	if err != nil {
 		return nil, 0, err
 	}
-	counts["leaves"], counts["leaves_closed"], counts["leaves_embedded"], counts["summaries"] = n, closed, embedded, summaries
+	defer func() { _ = tx.Rollback() }()
+	active, err := activeRecipes(tx)
+	if err != nil {
+		return nil, 0, err
+	}
+	groups, err := leafGroups(tx)
+	if err != nil {
+		return nil, 0, err
+	}
+	counts = map[string]int{"leaves": 0, "leaves_closed": 0, "leaves_embedded": 0, "summaries": 0}
+	for _, g := range groups {
+		if recipe, ok := active[g.room]; !ok || recipe != g.recipe {
+			continue // an archived recipe, or one whose build has not ended (activeLeaves)
+		}
+		counts["leaves"] += g.n
+		if g.closed {
+			counts["leaves_closed"] += g.n
+		}
+		if g.summarized {
+			counts["summaries"] += g.n
+		}
+		if g.embedded {
+			counts["leaves_embedded"] += g.n
+			if g.space == space {
+				inSpace += g.n
+			}
+		}
+	}
 	for name, q := range map[string]string{
 		"observations": `SELECT COUNT(*) FROM memory_observations WHERE deleted_at=''`,
 		"embed_cache":  `SELECT COUNT(*) FROM memory_embed_cache`,
 	} {
-		if err := s.DB.Reader().QueryRow(q).Scan(&n); err != nil {
+		var n int
+		if err := tx.QueryRow(q).Scan(&n); err != nil {
 			return nil, 0, err
 		}
 		counts[name] = n
 	}
 	return counts, inSpace, nil
+}
+
+// leafGroup is a number of leaves that are alike in all that Rooms and CountsIn count.
+type leafGroup struct {
+	room, recipe, space          string
+	closed, embedded, summarized bool
+	n                            int
+}
+
+// leafGroupsSQL has the terms of idx_memory_leaves_count, letter by letter: with any other the pass reads the rows, and
+// their vectors with them.
+const leafGroupsSQL = `SELECT leaf_vec IS NOT NULL, room, recipe, closed, embed_space, summary<>'', COUNT(*) FROM memory_leaves
+	GROUP BY leaf_vec IS NOT NULL, room, recipe, closed, embed_space, summary<>''`
+
+// leafGroups counts all leaves, those of archived recipes included.
+func leafGroups(tx *sql.Tx) ([]leafGroup, error) {
+	rows, err := tx.Query(leafGroupsSQL)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []leafGroup
+	for rows.Next() {
+		var g leafGroup
+		if err := rows.Scan(&g.embedded, &g.room, &g.recipe, &g.closed, &g.space, &g.summarized, &g.n); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// activeRecipes is each room's active recipe.
+func activeRecipes(tx *sql.Tx) (map[string]string, error) {
+	rows, err := tx.Query(`SELECT room, active_recipe FROM memory_rooms`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var room, recipe string
+		if err := rows.Scan(&room, &recipe); err != nil {
+			return nil, err
+		}
+		out[room] = recipe
+	}
+	return out, rows.Err()
 }
 
 // AddSpend records provider spend (USD, as reported or estimated) under a kind (chat, embed, rerank,

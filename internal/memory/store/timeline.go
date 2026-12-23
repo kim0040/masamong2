@@ -20,35 +20,29 @@ type MessageHit struct {
 
 // Rooms lists registered rooms with message counts.
 func (s *Store) Rooms() ([]RoomStats, error) {
-	// the leaf numbers come from one pass over the leaves grouped by room and recipe, not three
-	// correlated counts per room: on a large memory each of those reads every leaf of the room again
-	type leafCounts struct{ leaves, embedded, open int }
-	byRoom := map[[2]string]leafCounts{}
 	// both reads in one read transaction: the counts and the rooms are of the same moment
 	tx, err := s.DB.Reader().BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	lrows, err := tx.Query(`SELECT room, recipe, COUNT(*), COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL THEN 1 ELSE 0 END),0),
-		COALESCE(SUM(CASE WHEN closed=0 THEN 1 ELSE 0 END),0) FROM memory_leaves GROUP BY room, recipe`)
+	groups, err := leafGroups(tx)
 	if err != nil {
 		return nil, err
 	}
-	for lrows.Next() {
-		var room, recipe string
-		var c leafCounts
-		if err := lrows.Scan(&room, &recipe, &c.leaves, &c.embedded, &c.open); err != nil {
-			lrows.Close()
-			return nil, err
+	type leafCounts struct{ leaves, embedded, open int }
+	byRoom := map[[2]string]leafCounts{}
+	for _, g := range groups {
+		c := byRoom[[2]string{g.room, g.recipe}]
+		c.leaves += g.n
+		if g.embedded {
+			c.embedded += g.n
 		}
-		byRoom[[2]string{room, recipe}] = c
+		if !g.closed {
+			c.open += g.n
+		}
+		byRoom[[2]string{g.room, g.recipe}] = c
 	}
-	if err := lrows.Err(); err != nil {
-		lrows.Close()
-		return nil, err
-	}
-	lrows.Close()
 	rows, err := tx.Query(`SELECT r.room, r.collection, r.platform, r.label, r.naive_timezone, r.updated_at, r.revision, r.active_recipe,
 		(SELECT COUNT(*) FROM memory_observations o WHERE o.room=r.room AND o.deleted_at='')
 		FROM memory_rooms r ORDER BY r.room`)

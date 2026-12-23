@@ -123,7 +123,7 @@
  18  llm_calls table=llm_calls column=created_at days=ledger dayOnly=false extra=""
  19  tool_calls table=tool_calls column=created_at days=ledger dayOnly=false extra=""
  20  poll_messages table=poll_messages column=created_at days=usage dayOnly=false extra=""
-== sqlite_master of the store the application opens (163 objects)
+== sqlite_master of the store the application opens (164 objects)
 -- index idx_banter_turns_created on banter_turns
 CREATE INDEX idx_banter_turns_created ON banter_turns(created_at)
 -- index idx_channel_episode_channel on channel_episode
@@ -175,6 +175,8 @@ CREATE INDEX idx_memory_alias_observation ON memory_observation_aliases(observat
 CREATE INDEX idx_memory_embed_cache_kind ON memory_embed_cache(kind, created_at)
 -- index idx_memory_explicit_person on memory_explicit
 CREATE INDEX idx_memory_explicit_person ON memory_explicit(guild_id, person_ref, key)
+-- index idx_memory_leaves_count on memory_leaves
+CREATE INDEX idx_memory_leaves_count ON memory_leaves((leaf_vec IS NOT NULL), room, recipe, closed, embed_space, (summary<>''))
 -- index idx_memory_leaves_hash on memory_leaves
 CREATE INDEX idx_memory_leaves_hash ON memory_leaves(body_hash)
 -- index idx_memory_leaves_room on memory_leaves
