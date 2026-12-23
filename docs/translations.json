@@ -17,8 +17,8 @@
       "docs/architecture/console-and-ops.md": "9cf8184b353d82f4"
     },
     "docs/architecture/data-model": {
-      "docs/architecture/data-model.en.md": "05a3ecaf2681151d",
-      "docs/architecture/data-model.md": "0e165bf7b182d9fe"
+      "docs/architecture/data-model.en.md": "5b7c862b7613aeff",
+      "docs/architecture/data-model.md": "59b6fcd3613aed8f"
     },
     "docs/architecture/decisions": {
       "docs/architecture/decisions.en.md": "d646a85b30abc968",
@@ -49,8 +49,8 @@
       "docs/architecture/glossary.md": "5b8de1ada72af6b1"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "310af5610eb38c71",
-      "docs/architecture/memory.md": "02de7ded0d6e6da9"
+      "docs/architecture/memory.en.md": "6004c0eccecc4969",
+      "docs/architecture/memory.md": "e5fcff036d587a8b"
     },
     "docs/architecture/message-flow": {
       "docs/architecture/message-flow.en.md": "81a49e02b958eeaa",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "5cae3a784ceed5df",
-      "docs/wiki/보안과-개인정보.md": "7f2aa22842bf673e"
+      "docs/wiki/Security-and-Privacy.md": "bcdb31295c192cf7",
+      "docs/wiki/보안과-개인정보.md": "783217349fc0e12c"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
