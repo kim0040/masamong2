@@ -78,6 +78,7 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	sources := append([]string{}, in.Fragments...)
 	in.sourceRefs = &sources
 	in.context = map[string]any{}
+	in.made = &turnMade{trigger: turnTrigger(in)}
 	if len(in.Images) > 0 {
 		in.imageOnly = in.ImageOnly || strings.TrimSpace(in.Message) == ""
 		in.vision = &visionState{SkipCounts: map[string]int{}}
@@ -145,6 +146,9 @@ func chatTurnBody(in ChatInput, res chat.Result, err error, outcome string) map[
 	var na notAddressedErr
 	if errors.As(err, &na) {
 		body["name_call"] = map[string]any{"decision": na.decision, "tone": na.tone} // closed values, never model text
+	}
+	if in.made != nil {
+		in.made.record(body, res, outcome)
 	}
 	noteMemoryTrouble(body, res)
 	addToolLoop(body, res)

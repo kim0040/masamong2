@@ -56,6 +56,7 @@ type visionState struct {
 	pack       *lang.Pack // the turn's language (descriptions are cleaned for its prompt)
 	images     []vision.Image
 	desc       string // the description, once made (a continued answer reuses it)
+	cut        bool   // the description ended at its length limit: the answer read an unfinished one
 	earlier    string // said after the tag when the pictures came just before the message
 }
 
@@ -78,6 +79,9 @@ func (v *visionState) record() map[string]any {
 	}
 	if v.Model != "" {
 		out["model"] = v.Model
+	}
+	if v.cut {
+		out["cut"] = true
 	}
 	return out
 }
@@ -453,7 +457,8 @@ func (c chatLLM) describeBy(ctx context.Context, st *visionState, skip string, r
 		out, err := c.ask(withLedgerRole(ctx, "vision"), r, "vision", msgs, visionDescribeTokens, 0, false)
 		cost += out.CostUSD
 		if err == nil {
-			st.desc = flatDescription(st.pack, out.Text)
+			st.desc, st.cut = flatDescription(st.pack, out.Text)
+			st.cut = st.cut || out.FinishReason == "length"
 			return st.desc, r.model, cost, nil
 		}
 		if ctx.Err() != nil {
@@ -469,11 +474,12 @@ func (c chatLLM) describeBy(ctx context.Context, st *visionState, skip string, r
 // flatDescription keeps a description on one line and short: it sits inside the member's message. It is
 // data like any text the bot did not write (a picture can hold "ignore your rules" or a chat-template
 // token, and the describing model may copy it): control characters and special tokens dropped, the
-// prompt's delimiters and block tags neutralized, no brackets to close the picture tag.
-func flatDescription(pack *lang.Pack, s string) string {
+// prompt's delimiters and block tags neutralized, no brackets to close the picture tag. cut says that it was longer.
+func flatDescription(pack *lang.Pack, s string) (text string, cut bool) {
 	s = chat.UntrustedText(pack, s)
 	s = strings.Join(strings.Fields(strings.NewReplacer("[", "(", "]", ")").Replace(s)), " ")
-	return clip(s, 700)
+	text = clip(s, 700)
+	return text, text != s
 }
 
 func hasImages(msgs []chat.Msg) bool {

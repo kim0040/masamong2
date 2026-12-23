@@ -24,6 +24,7 @@ import (
 // decided before the answer.
 type turnRun struct {
 	doc   config.Document
+	rev   int // the revision of doc
 	eng   *engine.Engine
 	pol   config.ChannelPolicy
 	voice chat.Voice
@@ -100,7 +101,8 @@ func (s *Service) admitTurn(ctx context.Context, in *ChatInput) error {
 // openTurn reads the configuration the turn runs with: the document, the memory engine, the channel's
 // policy and voice, and the model routes. A picture alone becomes the request's text.
 func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
-	doc := s.Doc()
+	cur := s.snapshot()
+	doc := cur.doc
 	eng, err := s.MemoryEngine()
 	if err != nil {
 		return nil, err
@@ -115,7 +117,7 @@ func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &turnRun{doc: doc, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes},
+	return &turnRun{doc: doc, rev: cur.rev, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes},
 		key: blocks.ChannelKey(in.GuildID, in.ChannelID), room: engine.RoomKey(in.GuildID, in.ChannelID)}, nil
 }
 
@@ -274,7 +276,11 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 	t.rules = rules
 	mem := gatedMemory{s: s, eng: t.eng, inv: &action.Invoker{Via: "chat", GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID}, noWarm: !s.warmsQueries(t.doc, in)}
 	rt := &chat.Runtime{LLM: t.llm, Memory: mem, Tools: s.chatTool(in, t.voice)}
-	t.persona = draftOr(in, in.DraftStyle, s.personaText(personaFor(in, t.pol.PersonaRef)))
+	ref := personaFor(in, t.pol.PersonaRef)
+	t.persona = draftOr(in, in.DraftStyle, s.personaText(ref))
+	if in.made != nil {
+		*in.made = turnMade{trigger: turnTrigger(in), with: madeWith(t.rev, t.doc, t.voice.Pack, ref, t.persona)}
+	}
 	return rt
 }
 

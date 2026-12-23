@@ -134,7 +134,7 @@ type statsMetric struct {
 	Dims  []statsDim // canonical order: the dims column spells them in this order
 	// Vals are the additive numbers a row may carry beside n (summed like n across days and installs).
 	Vals []string
-	// Hist says rows may carry "h", a latency histogram over statsHistBounds (review M1).
+	// Hist says rows may carry "h", a histogram over statsHistBounds (review M1): of latencies, or of what Doc says.
 	Hist    bool
 	Combine statsCombine
 	Export  statsExportPolicy
@@ -584,6 +584,9 @@ var statsRegistry = func() []statsMetric {
 			Dims: []statsDim{closedDim("outcome", []string{"answered", "paused", "disabled", "limited", "budget", "not_addressed",
 				"no_vision", "reacted", "canceled", "error", "silent"}, nil)},
 			Vals: []string{"cost_usd", "hits", "latency_ms"}, Hist: true, Export: operational},
+		{Name: "turns.answer_chars", Group: statsGroupTurns, Kind: statsDerived, Doc: "answers by what made the bot speak; chars and the histogram are their length in characters",
+			Dims: []statsDim{closedDim("trigger", []string{"call", "follow", "chime_in", "banter", "scheduled"}, nil)},
+			Vals: []string{"chars"}, Hist: true, Export: operational},
 		{Name: "turns.hour", Group: statsGroupTurns, Kind: statsDerived, Doc: "turns by local hour (console only, review H5 rule 2)",
 			Dims: []statsDim{{Key: "hour", Values: withOther(hourValues()), Fold: foldHour}}},
 
