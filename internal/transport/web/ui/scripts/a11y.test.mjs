@@ -80,3 +80,12 @@ test('the timeline’s bar style does not reach the legend swatch of the same na
   // a bare .up also matched .lg.up and positioned the swatch outside the legend
   assert.doesNotMatch(file('pages/Logs.svelte'), /^\s*\.up \{/m)
 })
+
+test('the heat map says its values: a table view, a readout line and a summary in its label', () => {
+  const heat = file('components/Heatmap.svelte')
+  assert.match(heat, /aria-pressed=\{asTable\}/)
+  assert.match(heat, /<th scope="col"/)
+  assert.match(heat, /<th scope="row"/)
+  assert.match(heat, /aria-label="\{label\}\. \{summary\}"/)
+  assert.match(heat, /class="readout/)
+})

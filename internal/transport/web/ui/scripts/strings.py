@@ -2181,7 +2181,11 @@ add("stopped", {
 })
 
 # 2026-09-29 sweep: readable names instead of IDs, empty states
-add("heatmap", {"day": ("요일", "Day")})
+add("heatmap", {
+    "day": ("요일", "Day"), "as_table": ("표로 보기", "Show as table"), "none": ("아직 기록이 없어요", "Nothing recorded yet"),
+    "cell": ("{day}요일 {hour}시 {n}건", "{day} {hour}:00, {n} messages"),
+    "busiest": ("가장 많은 시간: {day}요일 {hour}시 {n}건", "Busiest: {day} {hour}:00, {n} messages"),
+})
 add("conn", {"badge_rejected": ("키 거절됨", "Key rejected")})
 add("conn", {
     "provider.cometapi": ("CometAPI (통합 AI 모델)", "CometAPI (many vendors)"), "provider.nanogpt": ("NanoGPT (통합 AI 모델)", "NanoGPT (many vendors)"), "provider.opengateway": ("OpenGateway (통합 AI 모델)", "OpenGateway (many vendors)"),
