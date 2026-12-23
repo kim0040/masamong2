@@ -1036,6 +1036,8 @@
   "disaster.warnings_hint": "Cada sala recibe avisos de emisión, subida de nivel y cese según las zonas y niveles que sigue.",
   "disaster.last_ok.earthquake": "Terremotos: última consulta correcta",
   "disaster.last_ok.warning": "Avisos: última consulta correcta",
+  "disaster.rooms_hint": "El nivel de alertas por zona se fija en cada sala: Servidores y salas → sala → pestaña «Respuestas y persona», tarjeta «Modo de respuesta y persona».",
+  "disaster.rooms_link": "Abrir Servidores y salas",
   "display.comfortable": "Cómoda",
   "display.compact": "Compacta",
   "display.dark": "Oscuro",
@@ -4178,5 +4180,6 @@
   "token_rotate.failed": "No se pudo emitir un token nuevo",
   "feature.tool_keys": "Claves de herramientas",
   "feature.waiting_changes": "Ediciones y borrados pendientes",
-  "feature.unknown_settings": "Ajustes que esta versión no conoce"
+  "feature.unknown_settings": "Ajustes que esta versión no conoce",
+  "pb.open_connections": "Abrir Conexiones"
 }

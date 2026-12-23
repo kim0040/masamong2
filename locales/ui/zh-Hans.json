@@ -1036,6 +1036,8 @@
   "disaster.warnings_hint": "按各房间设置的区域和等级通知特报的发布、升级和解除。",
   "disaster.last_ok.earthquake": "地震：上次成功检查",
   "disaster.last_ok.warning": "预警：上次成功检查",
+  "disaster.rooms_hint": "分区通知等级按房间设置：服务器与房间 → 房间 → “回复与人格”标签页中的“回复模式与人格”卡片。",
+  "disaster.rooms_link": "打开服务器与房间",
   "display.comfortable": "舒适",
   "display.compact": "紧凑",
   "display.dark": "深色",
@@ -4178,5 +4180,6 @@
   "token_rotate.failed": "未能重新签发令牌",
   "feature.tool_keys": "工具密钥",
   "feature.waiting_changes": "等待写入的编辑和删除",
-  "feature.unknown_settings": "此版本不认识的设置"
+  "feature.unknown_settings": "此版本不认识的设置",
+  "pb.open_connections": "打开连接"
 }

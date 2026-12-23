@@ -1036,6 +1036,8 @@
   "disaster.warnings_hint": "各ルームで設定した地域とレベルに応じて、特報の発表・引き上げ・解除を通知します。",
   "disaster.last_ok.earthquake": "地震：最後に成功した確認",
   "disaster.last_ok.warning": "気象警報：最後に成功した確認",
+  "disaster.rooms_hint": "地域別の通知レベルはルームごとに決めます。サーバーとルーム → ルーム → 「応答とペルソナ」タブの「応答モードとペルソナ」カードで設定してください。",
+  "disaster.rooms_link": "「サーバーとルーム」を開く",
   "display.comfortable": "ゆったり",
   "display.compact": "コンパクト",
   "display.dark": "ダーク",
@@ -4178,5 +4180,6 @@
   "token_rotate.failed": "トークンを再発行できませんでした",
   "feature.tool_keys": "ツールのキー",
   "feature.waiting_changes": "反映待ちの編集・削除",
-  "feature.unknown_settings": "このバージョンが知らない設定"
+  "feature.unknown_settings": "このバージョンが知らない設定",
+  "pb.open_connections": "「接続」を開く"
 }
