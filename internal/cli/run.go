@@ -617,7 +617,7 @@ func adminLink(ctx context.Context, act string, opt Options, stdout, stderr io.W
 		return refuse(opt, stdout, stderr, action.Fail(req, errcode.IO, "daemon.open_first",
 			text.T(opt.Locale, "daemon.open_first", "command", launcher.CommandFor(opt.DataRoot, "open")), nil))
 	}
-	if errors.Is(err, launcher.ErrStarting) {
+	if errors.Is(err, launcher.ErrStarting) || errors.Is(err, launcher.ErrNoConsole) {
 		return refuse(opt, stdout, stderr, notReady(act, "daemon.starting", opt.DataRoot, opt.Locale))
 	}
 	if err != nil {

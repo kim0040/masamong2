@@ -149,6 +149,48 @@ func TestStartWaitsForAServiceThatIsStarting(t *testing.T) {
 	}
 }
 
+// A service that runs with its console turned off answers no command, however often one is tried again. The answer says
+// that and how to end it, not "wait a moment and try again".
+func TestNobodyIsAskedToWaitForAServiceWithoutItsConsole(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CI", "")
+	openWait, openMaxWait = 100*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { openWait, openMaxWait = 0, 0 })
+	root, _ := startingRoot(t)
+	t.Setenv("PATH", filepath.Join(t.TempDir(), "never-made")) // where a masamongd would be found
+	if err := launcher.WriteInfo(root, launcher.DaemonInfo{PID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	const key = "daemon.no_console"
+	text := i18n.New()
+	if !text.Has(key) {
+		t.Errorf("no text %s", key)
+	}
+	for _, args := range [][]string{{"stop"}, {"restart"}, {"start"}, {"open"}, {"doctor"}, {"backup", "list"}, {"admin", "token"}, {"admin", "url"}, {"admin", "token", "rotate"}} {
+		var out, errb bytes.Buffer
+		if code := run(context.Background(), append([]string{"--data-root", root, "--no-tray", "--no-browser", "--output", "json"}, args...), &out, &errb, true, false); code != 1 {
+			t.Errorf("%v: exit %d, want 1: %s %s", args, code, out.String(), errb.String())
+		}
+		var res action.Result
+		if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+			t.Errorf("%v: %v: %q, stderr %q", args, err, out.String(), errb.String())
+			continue
+		}
+		if res.OK || res.Error == nil || res.Error.MessageKey != key || res.Error.Retryable || res.Output["starting"] == true || res.Output["stopped"] == true || res.Output["started"] == true {
+			t.Errorf("%v: %s", args, out.String())
+		}
+
+		out.Reset()
+		errb.Reset()
+		if code := run(context.Background(), append([]string{"--data-root", root, "--no-tray", "--no-browser", "--locale", "ko"}, args...), &out, &errb, true, true); code != 1 {
+			t.Errorf("%v: exit %d, want 1", args, code)
+		}
+		if got := out.String() + errb.String(); !strings.Contains(got, text.T("ko", key)) {
+			t.Errorf("%v says %q, want %q", args, got, text.T("ko", key))
+		}
+	}
+}
+
 // A data folder of another account cannot be looked into: whether its service starts, runs or is gone is unknown, so
 // nobody is told to wait for the end of a start.
 func TestAFolderThatCannotBeReadIsNotCalledStarting(t *testing.T) {

@@ -171,6 +171,21 @@ var ErrNotRunning = errors.New("masamong is not running")
 // its record goes first. A masamong command that runs without a service holds the folder for a moment too.
 var ErrStarting = errors.New("the service holds its data folder, but its console does not answer; it may still be starting or ending, so wait a moment and try again")
 
+// ErrNoConsole is a service that runs with its console turned off. Commands reach a service only through its console,
+// so nobody can ask this one anything, now or later: it is ended the way it was started.
+var ErrNoConsole = errors.New("the service runs with its console turned off, so commands cannot reach it; stop or restart it where it was started: with its service manager, or with Ctrl+C in its terminal")
+
+// NoAnswer is why no console answers for the service that holds dataRoot: ErrNoConsole when its record has no address,
+// otherwise ErrStarting.
+func NoAnswer(dataRoot string) error {
+	var info DaemonInfo
+	raw, err := os.ReadFile(infoPath(dataRoot))
+	if err == nil && json.Unmarshal(raw, &info) == nil && info.Bind == "" {
+		return ErrNoConsole
+	}
+	return ErrStarting
+}
+
 // startPatience is how long Open waits for a service that is still starting. It only ends the wait for one that
 // never gets a console.
 const startPatience = 10 * time.Minute
@@ -255,7 +270,7 @@ func Open(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 	if bind == "" && o.NoStart {
-		return res, ErrStarting
+		return res, NoAnswer(o.DataRoot)
 	}
 	if bind == "" {
 		var err error
@@ -330,7 +345,7 @@ func (o Options) await(ctx context.Context, res *Result, proofToken func() (stri
 		case !now.Before(deadline):
 			why := unproven
 			if why == nil && held {
-				why = ErrStarting
+				why = NoAnswer(o.DataRoot)
 			}
 			if !res.Started { // the one that holds the folder was started by somebody else
 				return "", why

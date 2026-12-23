@@ -220,12 +220,12 @@ func (c *Client) execute(ctx context.Context, request action.Request, poll bool)
 }
 
 // Stop asks the daemon for dataRoot to shut down and waits until it is gone. false without an error means that
-// none was running; one whose console does not answer cannot be asked (ErrStarting).
+// none was running; one whose console does not answer cannot be asked (NoAnswer).
 func Stop(ctx context.Context, dataRoot, token, via string) (bool, error) {
 	info, ok := ReadInfo(dataRoot)
 	if !ok {
 		if Running(dataRoot, "daemon.lock") {
-			return false, ErrStarting
+			return false, NoAnswer(dataRoot)
 		}
 		return false, nil
 	}

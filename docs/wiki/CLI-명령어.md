@@ -47,7 +47,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `masamong start` | 데몬만 시작 (서버용). `open`처럼 콘솔이 답할 때까지 기다림 |
 | `masamong status` | 실행 상태 (서비스 PID와 감시 프로세스 PID `supervisor_pid`). 유지보수 모드의 JSON에는 `maintenance:true`와 한 줄 `message`가 들어가고, 일반 출력도 같은 문구를 보여 줌. 서비스가 시작하거나 끝내는 중이라 콘솔이 답하지 않으면 그렇게 알려 줌(JSON에서는 `running:false`와 함께 `starting:true`와 한 줄 `message`) |
 | `masamong restart` | 재시작 |
-| `masamong stop` | 중지 (진행 중인 답변·작업을 마무리하고 프로세스가 끝날 때까지 기다림, 최대 40초). Windows에서는 이 데이터 폴더의 트레이 아이콘도 닫으며, 트레이를 닫지 못해도 경고를 남기고 서비스는 중지함. 서비스가 아직 시작하는 중이면 지금은 끌 수 없다고 알리고 종료 코드 1로 끝남 |
+| `masamong stop` | 중지 (진행 중인 답변·작업을 마무리하고 프로세스가 끝날 때까지 기다림, 최대 40초). Windows에서는 이 데이터 폴더의 트레이 아이콘도 닫으며, 트레이를 닫지 못해도 경고를 남기고 서비스는 중지함. 서비스가 아직 시작하는 중이면 지금은 끌 수 없다고 알리고 종료 코드 1로 끝남. 콘솔을 꺼 둔 채 실행 중인 서비스는 명령을 받지 못하므로 그렇게 알리고 역시 종료 코드 1로 끝남. 이때는 켠 곳에서 끔(서비스 관리자, 또는 그 터미널에서 `Ctrl+C`) |
 | `masamong connect user@host` | 원격 서버의 콘솔을 SSH 터널로 열기 |
 | `masamong tray` | 메뉴 막대·알림 영역 아이콘 |
 | `masamong autostart on` / `off` | 로그인·부팅 시 자동 시작 |

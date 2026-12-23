@@ -25,11 +25,14 @@ var stopTray = launcher.StopTray
 var openWait, openMaxWait time.Duration
 
 // notReady is the answer of a command that needs the console of a service which holds its data folder but does
-// not answer: it is still starting, or ending (launcher.ErrStarting). Nobody is told to wait where that does not
-// help.
+// not answer: it is still starting, or ending (launcher.ErrStarting), or it runs with its console turned off
+// (launcher.ErrNoConsole). Nobody is told to wait where that does not help.
 func notReady(act, key, dataRoot, locale string) action.Result {
 	args := map[string]any{"starting": true}
-	if !web.Embedded() || !launcher.MayBeStarting(dataRoot) {
+	switch {
+	case errors.Is(launcher.NoAnswer(dataRoot), launcher.ErrNoConsole):
+		key, args = "daemon.no_console", nil
+	case !web.Embedded() || !launcher.MayBeStarting(dataRoot):
 		key, args = "features.reason.unavailable", nil
 	}
 	res := action.Fail(action.Request{Action: act, RequestID: "cli"}, errcode.IO, key,
@@ -108,8 +111,9 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		startingKey = "daemon.starting_stop"
 	}
 	fail := func(err error) action.Result {
-		if errors.Is(err, launcher.ErrStarting) {
-			if res := notReady(act, startingKey, root, opt.Locale); starting(res.Error) {
+		noConsole := errors.Is(err, launcher.ErrNoConsole)
+		if noConsole || errors.Is(err, launcher.ErrStarting) {
+			if res := notReady(act, startingKey, root, opt.Locale); noConsole || starting(res.Error) {
 				return res
 			}
 		}

@@ -3,6 +3,7 @@ package launcher
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,14 +229,17 @@ func TestAServiceWithoutAConsoleIsNotStarting(t *testing.T) {
 	if MayBeStarting(dir) {
 		t.Fatal("a service without a console is taken for one that starts")
 	}
-	if stopped, err := Stop(context.Background(), dir, "synthetic-token", "cli"); stopped || err == nil {
-		t.Fatalf("stop: stopped %v, err %v, want a refusal: it runs", stopped, err)
+	// ErrStarting asks for another try in a moment, which would fail the same way for as long as the service runs
+	if stopped, err := Stop(context.Background(), dir, "synthetic-token", "cli"); stopped || err == nil || errors.Is(err, ErrStarting) {
+		t.Errorf("stop: stopped %v, err %v, want a refusal that asks nobody to wait: it runs", stopped, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	res, err := Open(ctx, Options{DataRoot: dir, NoBrowser: true, Daemon: "/nonexistent/masamongd", Wait: 300 * time.Millisecond})
-	if err == nil || res.Started || ctx.Err() != nil {
-		t.Fatalf("open: result %+v, err %v, want an end after the usual wait", res, err)
+	for _, noStart := range []bool{true, false} {
+		res, err := Open(ctx, Options{DataRoot: dir, NoBrowser: true, NoStart: noStart, Daemon: "/nonexistent/masamongd", Wait: 300 * time.Millisecond})
+		if err == nil || errors.Is(err, ErrStarting) || res.Started || ctx.Err() != nil {
+			t.Errorf("open (only a running one: %v): result %+v, err %v, want an end after the usual wait that asks nobody to wait longer", noStart, res, err)
+		}
 	}
 }
 

@@ -109,7 +109,7 @@ func TestTheCommandsKnowADaemonThatIsStillStarting(t *testing.T) {
 }
 
 // A service whose console is turned off runs on without ever listening. It is not one that is still starting: nobody
-// is told to wait for it, and stop does not claim that it was not running.
+// is told to wait for it, and stop says that it runs and where it can be ended.
 func TestAServiceWithoutItsConsoleIsNotCalledStarting(t *testing.T) {
 	if !web.Embedded() {
 		t.Skip("built without the console")
@@ -177,8 +177,8 @@ func TestAServiceWithoutItsConsoleIsNotCalledStarting(t *testing.T) {
 		t.Fatalf("the daemon ended by itself: %v", err)
 	default:
 	}
-	if code, res := command("stop"); code == 0 || res.Output["stopped"] == true || res.Output["starting"] != false {
-		t.Errorf("stop: exit %d, %+v", code, res)
+	if code, res := command("stop"); code == 0 || res.Output["stopped"] == true || res.Output["starting"] != false || res.Error == nil || res.Error.MessageKey != "daemon.no_console" {
+		t.Errorf("stop: exit %d, %+v %+v", code, res, res.Error)
 	}
 	if self, err := os.FindProcess(os.Getpid()); err != nil {
 		t.Fatal(err)
