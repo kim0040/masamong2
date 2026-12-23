@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte'
   import { fly } from 'svelte/transition'
   import { t } from '../lib/i18n.svelte'
   import { motionAllowed } from '../lib/prefs.svelte'
@@ -24,6 +25,44 @@
     pending?.(true)
     pending = null
   }
+  // Said once, when the first change appears: the bar itself comes after all of the page, where a screen reader
+  // does not look, and repeating it on every keystroke would talk over the typing.
+  let announcement = $state('')
+  const dirty = $derived(count > 0)
+  $effect(() => {
+    const now = dirty
+    untrack(() => (announcement = now ? t('savebar.count', { n: count }) : ''))
+  })
+  // the bar is fixed over the page: the page keeps that much room free below, so a focused field scrolls clear of it
+  // and messages stack above it (--savebar-h, global.css)
+  let bar = $state<HTMLDivElement>()
+  $effect(() => {
+    const el = bar
+    if (!el || count === 0) return
+    const style = document.documentElement.style
+    const set = () => style.setProperty('--savebar-h', `calc(${el.offsetHeight}px + var(--s-5))`)
+    const watch = new ResizeObserver(set)
+    watch.observe(el)
+    set()
+    return () => {
+      watch.disconnect()
+      style.removeProperty('--savebar-h')
+    }
+  })
+  // Saving or undoing removes the bar together with the button that had the focus. The focus goes back to the control
+  // that was edited last, or to the page, instead of falling to the top of the document.
+  let edited: HTMLElement | null = null
+  function remember(e: Event) {
+    const el = e.target as HTMLElement
+    if (el.closest('main') && !el.closest('dialog') && !bar?.contains(el)) edited = el
+  }
+  $effect.pre(() => {
+    if (count > 0 || !bar?.contains(document.activeElement)) return
+    void tick().then(() => {
+      if (edited?.isConnected) edited.focus()
+      if (!edited?.isConnected || document.activeElement !== edited) document.getElementById('main')?.focus()
+    })
+  })
   $effect(() => {
     if (count > 0) {
       setNavigationGuard(ask)
@@ -34,9 +73,12 @@
   })
 </script>
 
+<svelte:document oninput={remember} onchange={remember} />
+
+<p class="sr-only" role="status">{announcement}</p>
 <Confirm bind:open={leaveOpen} title={t('savebar.leave_title')} body={t('savebar.leave')} confirmLabel={t('savebar.leave_confirm')} onconfirm={leave} />
 {#if count > 0}
-  <div class="sb" role="region" aria-label={t('savebar.label')} in:fly={{ y: 24, duration: 260 * d }} out:fly={{ y: 12, duration: 150 * d }}>
+  <div class="sb" bind:this={bar} role="region" aria-label={t('savebar.label')} in:fly={{ y: 24, duration: 260 * d }} out:fly={{ y: 12, duration: 150 * d }}>
     <span class="dot" aria-hidden="true"></span>
     <span class="txt"><strong>{t('savebar.count', { n: count })}</strong>{#if note}<span class="note">{note}</span>{/if}</span>
     <Button variant="ghost" size="sm" icon={I.Undo2} onclick={onreset} disabled={saving}>{t('savebar.reset')}</Button>

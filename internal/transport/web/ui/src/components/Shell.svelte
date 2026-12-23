@@ -49,6 +49,6 @@
     view-transition-name: page;
   }
   .page {
-    padding: var(--s-6) clamp(16px, 2.2vw, 40px) var(--s-10);
+    padding: var(--s-6) clamp(16px, 2.2vw, 40px) calc(var(--s-10) + var(--savebar-h, 0px));
   }
 </style>

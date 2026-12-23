@@ -2,10 +2,17 @@
   import type { Snippet } from 'svelte'
   import { X } from '../lib/icons'
   import { t } from '../lib/i18n.svelte'
+  import { untrack } from 'svelte'
+  import { toasts, openDialogs, inDialog, dialogOpened } from '../lib/toast.svelte'
+  import ToastItem from './ToastItem.svelte'
   // Native <dialog>: showModal() gives focus trapping, inert background and Escape for free.
   let { open = $bindable(false), title, description, children, footer, size = 'md', onclose }: { open?: boolean; title: string; description?: string; children?: Snippet; footer?: Snippet; size?: 'sm' | 'md' | 'lg' | 'xl'; onclose?: () => void } = $props()
   let el: HTMLDialogElement | undefined = $state()
   const uid = $props.id()
+  $effect(() => {
+    if (open) return untrack(() => dialogOpened(uid))
+  })
+  const messages = $derived(openDialogs.at(-1) === uid ? toasts.filter(inDialog) : [])
   // typing in the dialog makes a stray click on the backdrop harmless: it would discard what was typed
   let touched = false
   $effect(() => {
@@ -43,6 +50,10 @@
       <button type="button" class="close" aria-label={t('common.close')} onclick={() => (open = false)}><X size={18} aria-hidden="true" /></button>
     </header>
     <div class="content">{@render children?.()}</div>
+    <!-- outside the scrolling part, so a failure is in sight wherever the dialog is scrolled to -->
+    <div class="messages" role="alert">
+      {#each messages as ts (ts.id)}<ToastItem {ts} />{/each}
+    </div>
     {#if footer}<footer>{@render footer()}</footer>{/if}
   </div>
 </dialog>
@@ -144,6 +155,17 @@
     padding: 0 var(--s-5) var(--s-5);
     overflow: auto;
     min-height: 0;
+  }
+  .messages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    max-height: 40dvh;
+    overflow: auto;
+    flex: none;
+  }
+  .messages:not(:empty) {
+    padding: var(--s-2) var(--s-5);
   }
   footer {
     display: flex;

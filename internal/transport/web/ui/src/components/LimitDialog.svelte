@@ -32,7 +32,7 @@
     if (r.ok) {
       open = false
       onsaved?.()
-    } else err = r.error?.message ?? t('common.failed')
+    }
   }
 </script>
 
