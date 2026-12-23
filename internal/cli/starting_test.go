@@ -215,4 +215,63 @@ func TestAFolderThatCannotBeReadIsNotCalledStarting(t *testing.T) {
 			t.Errorf("%v: %s", args, got)
 		}
 	}
+	// nor is it called stopped: that would make somebody start a second service. A folder of one's own can hold the
+	// record of a service that another account runs.
+	mine := t.TempDir()
+	if err := os.WriteFile(filepath.Join(mine, "daemon.json"), []byte(`{"bind":"127.0.0.1:1"}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root, filepath.Join(root, "inside"), mine} {
+		for _, cmd := range []string{"status", "stop"} {
+			for _, tty := range []bool{false, true} {
+				var out, errb bytes.Buffer
+				code := run(context.Background(), []string{"--data-root", dir, cmd}, &out, &errb, true, tty)
+				if got := out.String() + errb.String(); code != 1 || strings.Contains(got, "not running") || strings.Contains(got, `"running":false`) ||
+					!strings.Contains(errb.String(), "may not read the data folder "+dir) {
+					t.Errorf("%s %s: exit %d, %s", cmd, dir, code, got)
+				}
+			}
+		}
+	}
+}
+
+// A stop makes nothing: not the folder somebody mistyped, and no sign-in token in a folder that has no service. Nor
+// does it change who may read what is there already.
+func TestStopMakesNothing(t *testing.T) {
+	old := stopTray
+	stopTray = func(string) error { return nil }
+	t.Cleanup(func() { stopTray = old })
+	missing := filepath.Join(t.TempDir(), "mistyped")
+	for _, tty := range []bool{false, true} {
+		var out, errb bytes.Buffer
+		code := run(context.Background(), []string{"--data-root", missing, "stop"}, &out, &errb, true, tty)
+		if got := out.String(); code != 0 || errb.Len() > 0 || !strings.Contains(got, missing) || !strings.Contains(got, "does not exist") {
+			t.Errorf("exit %d, stdout %s, stderr %s", code, got, errb.String())
+		}
+	}
+	if _, err := os.Lstat(missing); !os.IsNotExist(err) {
+		t.Errorf("stop made the folder: %v", err)
+	}
+
+	other := t.TempDir() // a folder of somebody's, not an instance
+	if err := os.Chmod(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "notes.txt"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"--data-root", other, "--output", "json", "stop"}, &out, &errb, true, false); code != 0 || !strings.Contains(out.String(), `"stopped":false`) {
+		t.Errorf("exit %d, stdout %s, stderr %s", code, out.String(), errb.String())
+	}
+	if left, _ := os.ReadDir(other); len(left) != 1 {
+		t.Errorf("stop left %v", left)
+	}
+	if runtime.GOOS != "windows" {
+		for name, want := range map[string]os.FileMode{other: 0o755, filepath.Join(other, "notes.txt"): 0o644} {
+			if st, err := os.Stat(name); err != nil || st.Mode().Perm() != want {
+				t.Errorf("%s: %v %v", name, st.Mode(), err)
+			}
+		}
+	}
 }

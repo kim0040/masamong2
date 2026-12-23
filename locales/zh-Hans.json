@@ -71,6 +71,8 @@
   "daemon.starting_wait": "Masamong 仍在启动，正在等待控制台响应。更新或恢复之后可能需要几分钟。按 Ctrl+C 只会停止等待，Masamong 会继续启动。",
   "daemon.starting_stop": "现在无法停止 Masamong：它仍在启动，或者已经在收尾。请稍等片刻后再次运行：{command}",
   "daemon.no_console": "Masamong 正在运行，但它的控制台已关闭，命令无法送达。请在启动它的地方停止或重启它：用服务管理器（例如 systemctl），或在它的终端里按 Ctrl+C。",
+  "daemon.no_folder": "那里没有任何程序在运行：数据文件夹 {folder} 不存在。",
+  "daemon.no_access": "此账户无法读取数据文件夹 {folder}，因此不知道 Masamong 是否在那里运行。请用运行 Masamong 的账户执行此命令。",
   "notices.collect_failed": "未能完成通知的收集。详情请查看服务日志。",
   "tool.http_failed": "{tool}没有响应。请稍后重试。",
   "jobs.retry.ok": "任务已加入重试队列。",

@@ -71,6 +71,8 @@
   "daemon.starting_wait": "Masamong todavía se está iniciando; se espera a que su consola responda. Tras una actualización o una restauración puede tardar varios minutos. Ctrl+C solo termina la espera, no detiene Masamong.",
   "daemon.starting_stop": "Ahora no se puede detener Masamong: todavía se está iniciando o ya está terminando. Espera un momento y vuelve a ejecutar: {command}",
   "daemon.no_console": "Masamong está en marcha con la consola desactivada, así que los comandos no le llegan. Detenlo o reinícialo donde se inició: con su gestor de servicios (por ejemplo, systemctl) o con Ctrl+C en su terminal.",
+  "daemon.no_folder": "Ahí no se ejecuta nada: la carpeta de datos {folder} no existe.",
+  "daemon.no_access": "Esta cuenta no puede leer la carpeta de datos {folder}, así que no se sabe si Masamong se ejecuta ahí. Ejecuta el comando con la cuenta que ejecuta Masamong.",
   "notices.collect_failed": "No se pudo terminar de recopilar los avisos. Los detalles están en el registro del servicio.",
   "tool.http_failed": "{tool} no respondió. Inténtalo de nuevo en un momento.",
   "jobs.retry.ok": "Tarea en cola para reintentar.",
