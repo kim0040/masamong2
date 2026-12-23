@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +30,15 @@ func quickRetries(pause time.Duration) func(*serviceHooks) {
 		h.pendingPollMin, h.pendingPollMax = 10*time.Millisecond, 40*time.Millisecond
 		h.eventRetryPauses = []time.Duration{pause}
 	}
+}
+
+// stillService is a service whose worker does not move before the end of the test.
+func stillService(t *testing.T) *Service {
+	t.Helper()
+	hold := make(chan struct{})
+	s := hookedService(t, func(h *serviceHooks) { h.pendingStep = func() { <-hold } })
+	t.Cleanup(func() { close(hold) })
+	return s
 }
 
 // refuseJobs makes the database refuse every change of a message; the returned function ends that.
@@ -141,12 +149,8 @@ func TestARefusedChangeIsAppliedOnceTheCauseIsGone(t *testing.T) {
 
 func TestEachRefusalMakesTheNextPauseLonger(t *testing.T) {
 	t.Parallel()
-	st, err := storage.Open(t.TempDir() + "/events.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	s := &Service{Store: st, Log: slog.Default()} // no worker of its own: the test is the clock
+	s := stillService(t) // the test is the clock
+	st := s.Store
 	id, err := st.EnqueueEvent("source-change", redactionJob{Guild: "g", Channel: "c", Messages: []string{"m"}, Operation: "delete"})
 	if err != nil {
 		t.Fatal(err)
@@ -446,12 +450,8 @@ func TestTheOperatorCanTryAgainAtOnce(t *testing.T) {
 // its way is no news.
 func TestTheOperatorsNoticeCountsWhatIsStuck(t *testing.T) {
 	t.Parallel()
-	st, err := storage.Open(t.TempDir() + "/events.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	s := &Service{Store: st, Log: slog.Default()}
+	s := stillService(t)
+	st := s.Store
 	change := func(channel string) string {
 		t.Helper()
 		id, err := st.EnqueueEvent("source-change", redactionJob{Guild: "g", Channel: channel, Messages: []string{"m"}, Operation: "delete"})
@@ -550,9 +550,7 @@ func TestTheTurnHistoryHidesWhateverQuotesAChangedMessage(t *testing.T) {
 // than for one look.
 func TestTheWaitForChangesIsOneForTheWholeTurn(t *testing.T) {
 	t.Parallel()
-	hold := make(chan struct{})
-	s := hookedService(t, func(h *serviceHooks) { h.pendingStep = func() { <-hold } }) // nothing applies the change
-	t.Cleanup(func() { close(hold) })
+	s := stillService(t) // nothing applies the change
 	if _, err := s.Store.EnqueueEvent("source-change", redactionJob{Guild: "g", Channel: "c", Messages: []string{"m"}, Operation: "delete", At: time.Now().UTC().Format(time.RFC3339Nano)}); err != nil {
 		t.Fatal(err)
 	}
