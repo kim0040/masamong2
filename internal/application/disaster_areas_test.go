@@ -45,7 +45,7 @@ func TestDisasterWatchAreasSuggestKnownAreas(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)
 	svc.SetDiscord(&postingGateway{})
-	levels := map[string]int{"공주": 4, "대구시": 4, "L1030270": 3, "L1990300": 3, "충청남도 공주시": 4, "곰주시": 4, "Busan": 4, "보령시": 4}
+	levels := map[string]int{"공주": 4, "대구시": 4, "L1030270": 3, "L1990300": 3, "충청남도 공주시": 4, "곰주시": 4, "경남": 4, "Busan": 4, "보령시": 4}
 	configure := func() map[string]any {
 		t.Helper()
 		r := exec(svc, "channels.configure", map[string]any{"guild_id": "g1", "id": "c1", "respond": "mention", "watch_level": levels})
@@ -66,10 +66,13 @@ func TestDisasterWatchAreasSuggestKnownAreas(t *testing.T) {
 		areaRow("L1070000", "대구광역시", "L1070400", "대구서북권"),
 		areaRow("L1070000", "대구광역시", "L1070500", "대구도심권"),
 		areaRow("L1080000", "부산·울산·경상남도", "L1080100", "부산"),
+		areaRow("L1080000", "부산·울산·경상남도", "L1080700", "경주"),
+		areaRow("L1000000", "전국", "L1082000", "경상남도"),
 	}
 	learnAreas(t, svc, time.Date(2026, 10, 1, 3, 10, 0, 0, time.UTC), rows...)
 	suggested := configure()["suggestions"].(map[string][]string)
-	for key, want := range map[string]string{"공주": "공주시", "대구시": "대구광역시", "L1030270": "공주시", "충청남도 공주시": "공주시", "곰주시": "공주시"} {
+	for key, want := range map[string]string{"공주": "공주시", "대구시": "대구광역시", "충청남도 공주시": "공주시", "곰주시": "공주시",
+		"경남": "경상남도"} {
 		if got := suggested[key]; len(got) == 0 || got[0] != want {
 			t.Errorf("%s: suggested %q, want %q first", key, got, want)
 		}
@@ -80,12 +83,9 @@ func TestDisasterWatchAreasSuggestKnownAreas(t *testing.T) {
 	if got := suggested["대구시"]; len(got) != 5 {
 		t.Errorf("at most five suggestions, got %q", got)
 	}
-	// a code KMA no longer uses is compared with the ones it uses now; what is offered are names, since a
-	// name stays when areas are merged and their codes change
-	if got := suggested["L1990300"]; len(got) == 0 || len(got) > 5 || strings.Contains(fmt.Sprint(got), "L1") {
-		t.Errorf("an outdated code: suggested %q", got)
-	}
-	for _, key := range []string{"Busan", "보령시"} {
+	// codes of neighbouring areas differ in one digit: a wrong or outdated one says nothing about the area meant,
+	// and one click on a suggestion would send the room another area's warnings
+	for _, key := range []string{"Busan", "보령시", "L1030270", "L1990300"} {
 		if got, ok := suggested[key]; ok {
 			t.Errorf("%s has nothing to suggest, got %q", key, got)
 		}
@@ -198,6 +198,27 @@ func TestDisasterAreaNotSeenYetIsOnlyOnTheConsole(t *testing.T) {
 	texts, _ := gw.take()
 	if strings.Contains(strings.Join(texts, "\n"), "제주도서부") {
 		t.Fatalf("a message about an area that may be right: %q", texts)
+	}
+}
+
+// KMA replaces an area's code when it merges areas. The old code brings no warnings any more and looks as
+// right as the new one, so the operators hear of an unknown code although nothing can be suggested for it.
+func TestAnUnknownAreaCodeIsTold(t *testing.T) {
+	t.Parallel()
+	svc, gw, _ := alertSvc(t)
+	if r := exec(svc, "channels.configure", map[string]any{"guild_id": "g1", "id": "c1", "respond": "mention",
+		"watch_level": map[string]int{"L1030790": 4, "가나다": 4}}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	svc.SetDiscord(&areaGateway{dmGateway: gw})
+	learnAreas(t, svc, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC), areaRow("L1030000", "대전·세종·충청남도", "L1030700", "보령시"))
+	items := areaItems(t, svc)
+	if len(items) != 1 || items[0]["severity"] != "warn" || items[0]["key"] != "disaster_area_unseen" || items[0]["args"].(map[string]any)["area"] != "L1030790" {
+		t.Fatalf("items: %v", items)
+	}
+	svc.AlertTickForTest(context.Background())
+	if texts, _ := gw.take(); !strings.Contains(strings.Join(texts, "\n"), "L1030790") {
+		t.Fatalf("the operators were not told: %q", texts)
 	}
 }
 
