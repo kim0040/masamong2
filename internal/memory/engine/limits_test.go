@@ -60,12 +60,11 @@ func TestASearchThatGivesUpLeavesASharedEmbeddingAlone(t *testing.T) {
 	e, fp := indexed(t)
 	fp.embedDelay.Store(int64(600 * time.Millisecond))
 	const q = "먼저 준비한 질문"
-	warmed := make(chan struct{})
+	warmed, before := make(chan struct{}), fp.embedCalls.Load()
 	go func() { defer close(warmed); e.WarmQuery(context.Background(), q) }()
-	for fp.embedCalls.Load() == 0 || !flying(e, q) {
+	for fp.embedCalls.Load() == before || !flying(e, q) {
 		time.Sleep(time.Millisecond)
 	}
-	before := fp.embedCalls.Load()
 	req := SearchRequest{Query: q, Rooms: []string{"discord:1:10"}, Limits: Limits{Embed: 100 * time.Millisecond}}
 	if _, err := e.Search(context.Background(), req); errclass.Of(err) != errclass.Timeout {
 		t.Fatalf("error %v", err)
@@ -75,8 +74,8 @@ func TestASearchThatGivesUpLeavesASharedEmbeddingAlone(t *testing.T) {
 	if err != nil || len(res.Hits) == 0 {
 		t.Fatalf("the finished vector was not kept: %d hits, %v", len(res.Hits), err)
 	}
-	if got := fp.embedCalls.Load(); got != before {
-		t.Fatalf("%d more embedding calls", got-before)
+	if got := fp.embedCalls.Load(); got != before+1 {
+		t.Fatalf("%d embedding calls for one question", got-before)
 	}
 }
 
