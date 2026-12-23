@@ -168,6 +168,7 @@
   let testing = $state(false)
   let testRes = $state<any>(null)
   let testErr = $state('')
+  let testMissing = $state('')
   let testMode = $state<'form' | 'json'>('form')
   let testVals = $state<InputValues>({})
   $effect(() => {
@@ -179,10 +180,15 @@
   }
   async function runTest() {
     testErr = ''
+    testMissing = ''
     let input = '{}'
     if (testMode === 'form' && inputs.length) {
       const { obj, missing } = toObject(inputs, testVals, {}, true)
-      if (missing) return void (testErr = t('tool.test_missing', { name: inputLabel(id, missing) }))
+      if (missing) {
+        testMissing = missing
+        testErr = t('tool.test_missing', { name: inputLabel(id, missing) })
+        return void focusFirstInvalid()
+      }
       input = JSON.stringify(obj)
     } else {
       try {
@@ -521,9 +527,9 @@
             {#if !tl.implemented}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('tool.not_implemented_body')}</span></div>{/if}
             {#if tl.provider_kinds?.length || isHTTP}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('tool.test_external')}</span></div>{/if}
             {#if testMode === 'form' && inputs.length}
-              <ToolInputs tool={id} {inputs} bind:values={testVals} providers={providerOptions} idPrefix="tp" />
+              <ToolInputs tool={id} {inputs} bind:values={testVals} providers={providerOptions} idPrefix="tp" missing={testMissing} />
               {#if Object.keys(settings.defaults ?? {}).length}<p class="xs muted">{t('tool.test_defaults_note')}</p>{/if}
-              {#if testErr}<p class="small err" role="alert">{testErr}</p>{/if}
+              {#if testErr}<p class="small err" id="tp-err" role="alert">{testErr}</p>{/if}
             {:else}
               <Field id="ti" label={t('tool.test_input')} hint={t('tool.test_input_hint')} error={testErr || undefined}>
                 {#snippet children({ id: fid, describedby, invalid })}<TextArea id={fid} aria-describedby={describedby} {invalid} bind:value={testInput} rows={6} mono spellcheck={false} />{/snippet}

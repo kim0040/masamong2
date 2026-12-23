@@ -52,6 +52,8 @@
   let guildId = $state('')
   let channelId = $state('')
   let idErr = $state('')
+  // which of the two ID boxes is wrong
+  let badID = $state({ guild: false, channel: false })
   let respond = $state('mention')
   let testMsg = $state('')
   let busy = $state(false)
@@ -276,7 +278,8 @@
     if (checked.message !== undefined) botErr = checked.message
   }
   async function saveRoom() {
-    if (!/^\d{5,25}$/.test(guildId.trim()) || !/^\d{5,25}$/.test(channelId.trim())) {
+    badID = { guild: !/^\d{5,25}$/.test(guildId.trim()), channel: !/^\d{5,25}$/.test(channelId.trim()) }
+    if (badID.guild || badID.channel) {
       idErr = t('setup.room.ids_invalid')
       return void focusFirstInvalid()
     }
@@ -338,7 +341,7 @@
     </div>
   </aside>
 
-  <main class="main" id="main" tabindex="-1">
+  <main class="main" id="main" tabindex="-1" aria-label={t(`setup.${cur}.title`)}>
     {#key step}
       <section class="panel" in:fly={{ x: 24 * dir * d, duration: 320 * d, opacity: 0 }} aria-labelledby="step-title">
         <header class="head">
@@ -410,15 +413,15 @@
           {:else if cur === 'room'}
             {#if liveChannels.length}
               <Field id="pick" label={t('setup.room.pick')}>
-                {#snippet children({ id })}<Select {id} value={channelId} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id } }} options={[{ value: '', label: '—' }, ...liveChannels.map((c) => ({ value: c.id, label: '#' + c.name }))]} />{/snippet}
+                {#snippet children({ id })}<Select {id} value={channelId} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; idErr = '' } }} options={[{ value: '', label: '—' }, ...liveChannels.map((c) => ({ value: c.id, label: '#' + c.name }))]} />{/snippet}
               </Field>
             {/if}
             <div class="form-grid">
-              <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={idErr || undefined}>
+              <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild ? idErr || undefined : undefined}>
                 {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={() => (idErr = '')} aria-describedby={describedby} />{/snippet}
               </Field>
-              <Field id="cid" label={t('setup.room.channel')}>
-                {#snippet children({ id })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={!!idErr} aria-describedby={idErr ? 'gid-err' : undefined} oninput={() => (idErr = '')} />{/snippet}
+              <Field id="cid" label={t('setup.room.channel')} error={badID.channel && !badID.guild ? idErr || undefined : undefined}>
+                {#snippet children({ id, describedby })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={badID.channel && !!idErr} aria-describedby={describedby ?? (badID.channel && idErr ? 'gid-err' : undefined)} oninput={() => (idErr = '')} />{/snippet}
               </Field>
             </div>
             <Field id="resp" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${respond}`)}>

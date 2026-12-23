@@ -27,7 +27,7 @@
 
   function measurePill() {
     const el = listEl?.querySelector(`a[data-href="${active}"]`) as HTMLElement | null
-    if (el) pill = { y: el.offsetTop, h: el.offsetHeight, ready: true }
+    pill = el ? { y: el.offsetTop, h: el.offsetHeight, ready: true } : { ...pill, ready: false }
   }
   $effect(() => {
     void active

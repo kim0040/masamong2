@@ -45,9 +45,10 @@ export const extraPages: NavItem[] = [
 
 const under = (path: string, href: string) => href !== '/' && (path === href || path.startsWith(href + '/'))
 
-/** The sidebar item a path belongs to (its own item, or the item it is a section of). */
+/** The sidebar item a path belongs to (its own item, or the item it is a section of); '' for a page the sidebar
+ * does not list, which has its own link or none. */
 export function activeFor(path: string): string {
-  let best = '/'
+  let best = path === '/' ? '/' : ''
   let len = 0
   for (const g of nav)
     for (const it of g.items)

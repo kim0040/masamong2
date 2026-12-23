@@ -150,3 +150,21 @@ test('a failure inside a dialog is announced where it shows', () => {
   // the server's and the list's failures are not a box's error text, which nothing announces
   assert.doesNotMatch(file('pages/Persona.svelte'), /return \(editErr =/)
 })
+
+test('only the page that is open is the current one in the menu', async () => {
+  const m = await loadLib('nav.ts', [["import * as I from './icons'", 'const I = {}']])
+  for (const path of ['/display', '/login', '/nope']) assert.equal(m.activeFor(path), '', path)
+  assert.equal(m.activeFor('/'), '/')
+  assert.equal(m.activeFor('/rooms/1/2'), '/rooms')
+  assert.equal(m.activeFor('/usage'), '/stats')
+})
+
+test('an empty required box of a tool’s test form is marked and focused, and the setup marks only the wrong ID', () => {
+  const tool = file('pages/Tool.svelte')
+  assert.match(tool, /testMissing = missing\s*\n.*\n\s*return void focusFirstInvalid\(\)/)
+  assert.match(file('components/ToolInputs.svelte'), /<Input \{id\} invalid=\{bad\}/)
+  const setup = file('pages/Setup.svelte')
+  assert.match(setup, /<main [^>]*id="main"[^>]*aria-label=/)
+  assert.match(setup, /invalid=\{badID\.channel && !!idErr\}/)
+  assert.doesNotMatch(setup, /invalid=\{!!idErr\}/)
+})
