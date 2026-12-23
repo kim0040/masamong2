@@ -104,6 +104,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | Indexing |
 | `memory search --guild_id G --channel_id C --query "..."` | Memory search (evidence and scores) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | Fill in Discord messages missed while off (last `memory.backfill_days` days) |
+| `memory changes retry` | Try again now what the database refused: edits, deletions and new messages (see below) |
 | `summaries --guild_id G --channel_id C [--refresh true] [--saved true]` | Channel summary (folds in only new messages; `--saved` shows the last one without a model call) |
 | `events --guild_id G --channel_id C [--query "..."]` | Timeline of events (by date; with a question, only related ones) |
 | `messages search --rooms R --query "..."` | Original-text search (free) |
@@ -112,6 +113,8 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `turns list` · `turns get --id T` | Conversation records |
 | `trace show --id T` | A turn's diagnostic trace |
 | `eval run` · `eval runs` | Search quality evaluation |
+
+**`memory changes retry`**: an edit or a deletion of a message that the database refused, and a new message it could not store, wait as files. They are tried again by themselves after 1, 5 and 30 minutes and then every hour, and all at once when Masamong starts. While an edit or a deletion waits, the bot stays silent in the rooms of that message, so that it does not repeat words that are gone. `masamong doctor` (`waiting_changes`), the console's Home and a message to the operators tell you about it. Fix the cause first (a full disk or a damaged index, for example; the log says which), then use this command instead of waiting for the next try. It answers within 20 seconds how many were applied (`applied`) and how many still wait (`waiting`). **Try again now** under **Logs & diagnostics → Health check** does the same.
 
 ## Tools
 

@@ -104,6 +104,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | 색인 |
 | `memory search --guild_id G --channel_id C --query "..."` | 기억 검색 (근거·점수) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | 꺼져 있던 동안의 Discord 메시지 채우기 (최근 `memory.backfill_days`일) |
+| `memory changes retry` | 데이터베이스가 받지 않은 수정·삭제·새 메시지를 지금 다시 시도 (아래 설명 참고) |
 | `summaries --guild_id G --channel_id C [--refresh true] [--saved true]` | 채널 요약 (새 메시지만 이어서 반영, `--saved`는 모델 호출 없이 마지막 요약만) |
 | `events --guild_id G --channel_id C [--query "..."]` | 사건 연표 (날짜별, 질문하면 관련된 것만) |
 | `messages search --rooms R --query "..."` | 원문 검색 (무료) |
@@ -112,6 +113,8 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `turns list` · `turns get --id T` | 대화 기록 |
 | `trace show --id T` | 턴 진단 기록 |
 | `eval run` · `eval runs` | 검색 품질 평가 |
+
+**`memory changes retry`**: 데이터베이스가 받지 않은 메시지 수정·삭제와 저장하지 못한 새 메시지는 파일로 기다립니다. 1분, 5분, 30분 뒤, 그다음부터는 1시간마다 저절로 다시 시도하고, 마사몽을 시작할 때는 모두 한 번에 시도합니다. 수정이나 삭제가 기다리는 동안 봇은 그 메시지가 있는 방에서 답하지 않습니다. 이미 지워진 말을 다시 꺼내지 않기 위해서입니다. 기다리는 변경이 있으면 `masamong doctor`(`waiting_changes`), 콘솔 홈, 운영자에게 가는 메시지로 알려 줍니다. 먼저 원인(가득 찬 디스크, 손상된 색인 등. 로그에 나옵니다)을 고친 다음, 다음 시도를 기다리지 않고 바로 반영하고 싶을 때 이 명령을 쓰세요. 20초 안에 반영한 수(`applied`)와 아직 기다리는 수(`waiting`)를 알려 줍니다. 콘솔 **로그·진단 → 상태 점검**의 **지금 다시 시도**와 같은 일을 합니다.
 
 ## 도구
 
