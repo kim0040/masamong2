@@ -129,10 +129,10 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 	started := s.Clock.Now()
 	st := scheduleState{LastRun: started.UTC().Format(time.RFC3339)}
 	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
-	name := ""
+	name, manifest := "", map[string]any(nil)
 	if err == nil {
 		defer unlock()
-		name, _, err = s.createBackupLockedContext(ctx, backupAuto)
+		name, manifest, err = s.createBackupLockedContext(ctx, backupAuto)
 	}
 	st.DurationMS = s.Clock.Now().Sub(started).Milliseconds()
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 		s.Log.Warn("scheduled backup failed", "err", err)
 	} else {
 		st.OK = true
-		st.Detail = map[string]any{"name": name}
+		st.Detail = map[string]any{"name": name, "copy_ms": manifest["copy_ms"], "check_ms": manifest["check_ms"]}
 		if ctx.Err() == nil {
 			if removed := s.pruneKindLocked(backupAuto, s.Doc().Backup.Keep); len(removed) > 0 {
 				st.Detail["pruned"] = removed

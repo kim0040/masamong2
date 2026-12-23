@@ -34,6 +34,8 @@
   "backup.invalid_name": "Ese no es un nombre de copia de seguridad. Elige uno de la lista.",
   "backup.verify_failed": "La copia de seguridad no pasó la comprobación y no se usó. No se cambió nada.",
   "backup.safety_failed": "Falló la copia de seguridad previa a la restauración, así que no se cambió nada.",
+  "backup.checking": "Esta copia de seguridad todavía se está comprobando. Una copia grande en un disco lento puede tardar varios minutos; al terminar, el resultado aparece en la lista de copias.",
+  "backup.busy": "Esta copia de seguridad se está comprobando ahora mismo, así que no se eliminó. Vuelve a eliminarla cuando termine la comprobación.",
   "agent.plan_rejected": "El plan se rechazó antes de ejecutarse. No se gastó nada.",
   "jobs.not_changeable": "Ese trabajo no se puede cambiar en su estado actual.",
   "backfill.failed": "No se pudo terminar de cargar los mensajes anteriores. Los detalles están en el registro del servicio.",

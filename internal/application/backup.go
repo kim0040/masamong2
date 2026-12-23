@@ -21,6 +21,7 @@ import (
 	"masamong/internal/config"
 	"masamong/internal/errcode"
 	"masamong/internal/fsutil"
+	"masamong/internal/hostprofile"
 	"masamong/internal/launcher"
 	"masamong/internal/storage"
 )
@@ -134,7 +135,15 @@ func (s *Service) detachedWork(ctx context.Context) (context.Context, func(), bo
 }
 
 func (s *Service) backup(ctx context.Context, req action.Request) action.Result {
-	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, req.Action == "backup.list")
+	// These only read finished backups: they answer while a backup is made, which can hold the maintenance
+	// lock for many minutes, and while a restore waits for the next start.
+	switch req.Action {
+	case "backup.list":
+		return action.OK(req, s.backupList())
+	case "backup.verify", "backup.restoreDryRun":
+		return s.checkedBackup(ctx, req)
+	}
+	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.file", err, nil)
 	}
@@ -145,8 +154,6 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 	}
 	in := inputMap(req)
 	switch req.Action {
-	case "backup.list":
-		return action.OK(req, s.backupList())
 	case "backup.create":
 		wctx, done, ok := s.detachedWork(ctx)
 		if !ok {
@@ -157,7 +164,8 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		if err != nil {
 			return s.failErr(req, errcode.IO, "error.file", err, nil)
 		}
-		return action.OK(req, map[string]any{"name": name, "path": filepath.Join(dir, name), "manifest": manifest, "message": s.msg(req, "backup.created")})
+		return action.OK(req, map[string]any{"name": name, "path": filepath.Join(dir, name), "manifest": manifest,
+			"copy_ms": manifest["copy_ms"], "check_ms": manifest["check_ms"], "message": s.msg(req, "backup.created")})
 	case "backup.delete":
 		name := strVal(in, "name", "")
 		target, err := s.backupPath(name)
@@ -167,30 +175,15 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		if _, err := os.Stat(filepath.Join(target, "manifest.json")); err != nil {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "no such backup: "+name, nil)
 		}
+		end, free := s.checks.beginDelete(name)
+		if !free {
+			return action.Fail(req, errcode.ActionUnavailable, "backup.busy", s.msg(req, "backup.busy"), map[string]any{"name": name, "checking": true})
+		}
+		defer end()
 		if err := os.RemoveAll(target); err != nil {
 			return s.failErr(req, errcode.IO, "error.file", err, nil)
 		}
 		return action.OK(req, map[string]any{"deleted": name})
-	case "backup.verify", "backup.restoreDryRun":
-		name := strVal(in, "name", strVal(in, "path", ""))
-		target, err := s.backupPath(name)
-		if err != nil {
-			return s.failErr(req, errcode.InvalidInput, "backup.invalid_name", err, nil)
-		}
-		m, err := verifyBackupDirContext(ctx, target, false)
-		if err != nil {
-			return s.failErr(req, errcode.BackupVerifyFailed, "backup.verify_failed", err, map[string]any{"name": name})
-		}
-		out := map[string]any{"ok": true, "name": name, "manifest": m}
-		if req.Action == "backup.restoreDryRun" {
-			out["applied"], out["dry_run"], out["message"] = false, true, s.msg(req, "backup.dry_run.ok")
-			out["would_replace"] = []string{"database", "config.yaml"}
-			out["would_keep"] = []string{"storage backend", "credential references", "secrets"}
-			out["restore_scope"] = "database_config"
-			out["method"] = restoreMethod(fmt.Sprint(m["db_file"]), s.Store.Backend)
-			out["backup_revision"], out["current_revision"] = m["config_revision"], s.Revision()
-		}
-		return action.OK(req, out)
 	case "backup.restore":
 		if s.practice {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "restore is not available in practice mode", nil)
@@ -250,7 +243,7 @@ func (s *Service) backupList() map[string]any {
 	var lastOK time.Time
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		if !e.IsDir() || !strings.HasPrefix(e.Name(), "backup-") {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "backup-") || s.checks.isDeleting(e.Name()) {
 			continue
 		}
 		item := map[string]any{"name": e.Name(), "kind": backupKindOf(e.Name(), nil)}
@@ -269,9 +262,15 @@ func (s *Service) backupList() map[string]any {
 				}
 			}
 		}
+		if check := s.checks.describe(e.Name()); check != nil {
+			item["check"] = check
+		}
 		list = append(list, item)
 	}
 	out := map[string]any{"backups": list, "dir": dir, "policy": s.Doc().Backup}
+	if run := s.backupNow.Load(); run != nil { // not in the list before it passed its check
+		out["running"] = map[string]any{"kind": run.kind, "phase": run.phase, "started_at": run.started.UTC().Format(time.RFC3339)}
+	}
 	if !lastOK.IsZero() {
 		out["last_backup_at"] = lastOK.UTC().Format(time.RFC3339)
 	}
@@ -361,6 +360,10 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 		_ = os.RemoveAll(target)
 		return "", nil, err
 	}
+	started := s.Clock.Now()
+	s.setBackupRun(&backupRun{kind: kind, phase: backupCopying, started: started})
+	defer s.setBackupRun(nil)
+	copying := time.Now()
 	dbFile := "masamong.db"
 	dbCopy := filepath.Join(target, dbFile)
 	if s.Store.IsSQLite() {
@@ -395,6 +398,13 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	if err := s.lifeErr(); err != nil {
 		return fail(err)
 	}
+	copyMS := time.Since(copying).Milliseconds()
+	s.Log.Info("backup copied", "kind", kind, "copy_ms", copyMS)
+	s.setBackupRun(&backupRun{kind: kind, phase: backupChecking, started: started})
+	checking := time.Now()
+	if err := maintenancePoint("backup:check"); err != nil {
+		return fail(err)
+	}
 	cfg, revision, err := snapshotConfigContext(ctx, dbCopy, dbFile, true)
 	if err != nil {
 		return fail(err)
@@ -421,11 +431,13 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	if err != nil {
 		return fail(err)
 	}
+	checkMS := time.Since(checking).Milliseconds()
 	manifest := map[string]any{
 		"name": name, "kind": kind, "instance": s.Doc().Instance.ID, "schema": 1, "config_revision": revision,
 		"config_sha256": hex.EncodeToString(cfgSum[:]), "db_sha256": dbSum, "db_file": dbFile,
 		"backend": s.Store.Backend, "secrets_included": secretsIncluded, "restore_scope": "database_config",
 		"created_at": s.Clock.Now().UTC().Format(time.RFC3339), "version": s.version(),
+		"copy_ms": copyMS, "check_ms": checkMS,
 	}
 	b, _ := json.MarshalIndent(manifest, "", "  ")
 	if err := fsutil.WriteDurable(filepath.Join(target, "manifest.json"), b, 0o600); err != nil {
@@ -456,6 +468,7 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	if err := fsutil.RenameDurable(target, filepath.Join(dir, name)); err != nil {
 		return fail(err)
 	}
+	s.Log.Info("backup checked", "backup", name, "check_ms", checkMS)
 	return name, manifest, nil
 }
 
@@ -482,8 +495,12 @@ func (s *Service) pruneKindLocked(kind string, keep int) []string {
 	sort.Strings(auto) // names start with a UTC timestamp
 	var removed []string
 	for len(auto) > keep {
-		if p, err := s.backupPath(auto[0]); err == nil && os.RemoveAll(p) == nil {
-			removed = append(removed, auto[0])
+		// one that somebody checks right now stays until the next time
+		if end, free := s.checks.beginDelete(auto[0]); free {
+			if p, err := s.backupPath(auto[0]); err == nil && os.RemoveAll(p) == nil {
+				removed = append(removed, auto[0])
+			}
+			end()
 		}
 		auto = auto[1:]
 	}
@@ -571,8 +588,29 @@ func verifyBackupDirContext(ctx context.Context, target string, justWritten bool
 	return m, nil
 }
 
-// Validation opens snapshots read-only and without migrations. immutable prevents a
-// VACUUM snapshot in WAL mode from creating sidecars or interpreting unrelated WALs.
+// openSnapshot opens a copied database read-only and without migrations. immutable prevents a VACUUM
+// snapshot in WAL mode from creating sidecars or interpreting unrelated WALs. cacheKiB is SQLite's page cache
+// (0 = its default), held by the one connection until the database is closed.
+func openSnapshot(path string, cacheKiB int) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro&immutable=1"}
+	if !strings.HasPrefix(u.Path, "/") {
+		u.Path = "/" + u.Path
+	}
+	if cacheKiB > 0 {
+		u.RawQuery += fmt.Sprintf("&_pragma=cache_size(-%d)", cacheKiB)
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
 func snapshotConfig(path, dbFile string) ([]byte, int, error) {
 	return snapshotConfigContext(context.Background(), path, dbFile, true)
 }
@@ -584,15 +622,17 @@ func snapshotConfigContext(ctx context.Context, path, dbFile string, checkIntegr
 	if dbFile == "dump.json" {
 		return validateLogicalSnapshot(path)
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, 0, err
+	cacheKiB := 0
+	if checkIntegrity {
+		// The check follows the trees of the tables, so it reads the file in random order. On a hard disk that
+		// took most of an hour for 2 GB; with the file read once from start to end before (the system's cache
+		// has it then) it took less than a minute.
+		if err := readThrough(ctx, path); err != nil {
+			return nil, 0, err
+		}
+		cacheKiB = checkCacheKiB(hostprofile.Current())
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro&immutable=1"}
-	if !strings.HasPrefix(u.Path, "/") {
-		u.Path = "/" + u.Path
-	}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := openSnapshot(path, cacheKiB)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -670,15 +710,7 @@ func snapshotSecretsContext(ctx context.Context, path, dbFile string) (bool, err
 		}
 		return snapshotSecretsContext(ctx, dst, "masamong.db")
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false, err
-	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro&immutable=1"}
-	if !strings.HasPrefix(u.Path, "/") {
-		u.Path = "/" + u.Path
-	}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := openSnapshot(path, 0)
 	if err != nil {
 		return false, err
 	}

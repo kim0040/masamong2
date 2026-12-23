@@ -34,6 +34,8 @@
   "backup.invalid_name": "That is not a backup name. Pick one from the backup list.",
   "backup.verify_failed": "The backup failed its check, so it was not used. Nothing was changed.",
   "backup.safety_failed": "The safety backup before the restore failed, so nothing was changed.",
+  "backup.checking": "This backup is still being checked. A large one on a slow disk can take many minutes; the backup list shows the result when it is done.",
+  "backup.busy": "This backup is being checked right now, so it was not deleted. Delete it again when the check is done.",
   "agent.plan_rejected": "That plan was rejected before it ran. Nothing was spent.",
   "jobs.not_changeable": "That job cannot be changed in its current state.",
   "backfill.failed": "Loading earlier messages did not finish. The details are in the daemon log.",

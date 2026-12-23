@@ -34,6 +34,8 @@
   "backup.invalid_name": "这不是有效的备份名称。请从备份列表中选择。",
   "backup.verify_failed": "备份未通过校验，因此没有使用。未做任何更改。",
   "backup.safety_failed": "还原前的安全备份失败，因此未做任何更改。",
+  "backup.checking": "此备份仍在检查中。备份较大且磁盘较慢时可能需要好几分钟；完成后结果会显示在备份列表中。",
+  "backup.busy": "此备份正在检查中，因此没有删除。请在检查完成后再次删除。",
   "agent.plan_rejected": "该计划在执行前被拒绝，没有产生费用。",
   "jobs.not_changeable": "该任务在当前状态下无法更改。",
   "backfill.failed": "未能完成历史消息的载入。详情请查看服务日志。",

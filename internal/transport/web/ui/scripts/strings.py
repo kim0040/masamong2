@@ -2290,6 +2290,15 @@ add("maint", {
     "reset.restarting": ("초기화하는 중입니다. 끝나면 처음 설정 화면이 열립니다.", "Resetting. The first-run setup opens when it is done."),
 })
 add("maint", {"practice_real_only": ("연습 모드에서는 쓸 수 없습니다. 연습을 끝내면 실제 설치의 설정이 보입니다.", "Not available in practice mode. Leave practice to see the real installation's setting.")})
+add("maint", {
+    "run.copying": ("복사 중", "Copying"), "run.checking": ("복사본 확인 중", "Checking the copy"),
+    "run.line": ("백업을 만들고 있습니다({kind}) · {when} 시작. 확인까지 끝나면 목록에 나타납니다.", "A backup is being made ({kind}) · started {when}. It joins the list once its check has passed."),
+    "check.checking": ("확인 중 · {when} 시작", "Checking · started {when}"),
+    "check.ok": ("이상 없음 · {when} 확인", "Intact · checked {when}"),
+    "check.failed": ("손상됨 · {when} 확인", "Damaged · checked {when}"),
+    "check.note": ("백업을 확인하고 있습니다. 백업이 크고 디스크가 느리면 몇 분 넘게 걸립니다. 이 화면을 떠나도 계속되며, 결과는 목록에 나타납니다.", "A backup is being checked. A large one on a slow disk can take many minutes. It goes on when you leave this page, and the list shows the result."),
+    "restore_checking": ("먼저 백업을 확인하고 있습니다. 백업이 크고 디스크가 느리면 몇 분 넘게 걸립니다.", "Checking the backup first. A large one on a slow disk can take many minutes."),
+})
 add("maint.update", {
     "label": ("최신 버전", "Latest release"), "current": ("최신 버전을 쓰고 있습니다", "Up to date"), "newer": ("새 버전 {v}이(가) 있습니다", "Version {v} is available"),
     "never": ("아직 확인하지 않았습니다", "Not checked yet"), "off": ("확인 꺼짐 (설정 → 업데이트)", "Check off (Settings → Updates)"),

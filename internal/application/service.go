@@ -205,7 +205,9 @@ type Service struct {
 	closeOnce      sync.Once
 	closeErr       error
 	eventWorker    atomic.Bool
-	backupRunning  atomic.Bool
+	backupRunning  atomic.Bool               // a backup the scheduler started runs (or waits for the maintenance lock)
+	backupNow      atomic.Pointer[backupRun] // the backup being made now, whoever asked (backup_checks.go)
+	checks         backupChecks              // checks of finished backups (backup_checks.go)
 	uptimeMu       sync.Mutex
 	disaster       disasterMem
 	uptimeWritten  time.Time
