@@ -34,14 +34,15 @@ func (s *Service) searchBudget() float64 {
 	return turn
 }
 
-// mayRerank reports whether a way of ranking can call the rerank model, which costs money.
-func mayRerank(m retrieval.RankingMode) bool { return m == retrieval.Rerank || m == retrieval.Auto }
+// rerankMinUSD must be left of the month for a search that calls the rerank model. With less, the automatic ranking does
+// without the model, and a search that asks for it by name is refused: it would call it whatever is left.
+var rerankMinUSD = retrieval.DefaultAutoPolicy.MinRemainingBudgetUSD
 
-// budgetRefusal refuses what would cost up to usd when the month has less left than that, or nothing. It is nil when
-// there is enough.
+// budgetRefusal refuses searches with the rerank model that cost up to usd together (0: nobody knows) when the month has
+// too little left for them. It is nil when there is enough.
 func (s *Service) budgetRefusal(req action.Request, usd float64) *action.Result {
 	left, limited := s.monthLeft()
-	if !limited || left > 0 && usd <= left {
+	if !limited || left >= max(usd, rerankMinUSD) {
 		return nil
 	}
 	res := action.Fail(req, errcode.BudgetExceeded, "lab.over_budget", s.msg(req, "lab.over_budget"), map[string]any{"left_usd": left, "estimate_usd": usd})
@@ -60,24 +61,37 @@ type labPrices struct {
 	ReplyUSD    *float64 `json:"reply_usd,omitempty"`     // a reply without a web search
 	ReplyWebUSD *float64 `json:"reply_web_usd,omitempty"` // and one with
 	LeftUSD     *float64 `json:"left_usd,omitempty"`      // of the month's budget; missing where there is no budget
+	MinUSD      float64  `json:"min_usd"`                 // what must be left for a search that calls the rerank model
+}
+
+// mayRerank reports whether a search ranked this way can call the rerank model now, which costs money.
+func (p labPrices) mayRerank(m retrieval.RankingMode) bool {
+	switch m {
+	case retrieval.Rerank:
+		return p.Rerank
+	case retrieval.Auto:
+		return p.Rerank && (p.LeftUSD == nil || *p.LeftUSD >= p.MinUSD)
+	}
+	return false
 }
 
 func (s *Service) labPrices(ctx context.Context, db *storage.Store) (labPrices, error) {
-	p := labPrices{Rerank: s.rerankUsable(s.Doc())}
+	p := labPrices{Rerank: s.rerankUsable(s.Doc()), MinUSD: rerankMinUSD}
 	if left, limited := s.monthLeft(); limited {
 		p.LeftUSD = &left
 	}
-	since := s.Clock.Now().AddDate(0, 0, -labPriceDays).Format(time.DateOnly)
 	var calls int
 	var usd float64
-	if err := db.Reader().QueryRowContext(ctx, `SELECT COALESCE(SUM(calls),0), COALESCE(SUM(usd),0) FROM memory_spend WHERE kind='rerank' AND day>=?`, since).Scan(&calls, &usd); err != nil {
+	// the days of the spending are UTC, those of the conversations the instance's
+	if err := db.Reader().QueryRowContext(ctx, `SELECT COALESCE(SUM(calls),0), COALESCE(SUM(usd),0) FROM memory_spend WHERE kind='rerank' AND day>=?`,
+		s.Clock.Now().UTC().AddDate(0, 0, 1-labPriceDays).Format(time.DateOnly)).Scan(&calls, &usd); err != nil {
 		return p, err
 	}
 	if calls > 0 {
 		each := usd / float64(calls)
 		p.SearchUSD = &each
 	}
-	err := statsScan(ctx, db, `SELECT tools LIKE '%search.web%' AS web, COUNT(*), AVG(cost_usd) FROM turn_log WHERE outcome='answered' AND day>=? GROUP BY web`, []any{since}, func(r *sql.Rows) error {
+	err := statsScan(ctx, db, `SELECT `+turnKindSQL(db, "search")+` AS web, COUNT(*), AVG(cost_usd) FROM turn_log WHERE outcome='answered' AND day>=? GROUP BY web`, []any{s.lastDays(labPriceDays).Format(time.DateOnly)}, func(r *sql.Rows) error {
 		var web bool
 		var n int
 		var each float64

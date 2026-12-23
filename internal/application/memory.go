@@ -177,17 +177,16 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 			}
 		}
 		mode := s.retrieveMode()
-		if left, limited := s.monthLeft(); mode == retrieval.Rerank && limited && left <= 0 {
-			mode = retrieval.Auto // which does without the rerank model when nothing is left for it
+		asked, named := retrieval.Normalize(strVal(in, "ranking", ""))
+		if named {
+			mode = asked
 		}
-		if r := strVal(in, "ranking", ""); r != "" {
-			if m, ok := retrieval.Normalize(r); ok {
-				mode = m
-			}
-			if mode == retrieval.Rerank {
-				if refused := s.budgetRefusal(req, 0); refused != nil {
+		if mode == retrieval.Rerank && s.rerankUsable(s.Doc()) {
+			if refused := s.budgetRefusal(req, 0); refused != nil {
+				if named {
 					return *refused
 				}
+				mode = retrieval.Auto // which does without the rerank model when too little is left for it
 			}
 		}
 		it := search.Intent{Kind: "other", Source: "none"}
