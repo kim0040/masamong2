@@ -10,6 +10,19 @@ import (
 	"masamong/internal/config"
 )
 
+// Before the first setup there is nothing to judge, and "all clear" would be wrong.
+func TestTheFirstProblemIsAMissingSetup(t *testing.T) {
+	s, err := Open(t.TempDir(), nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	h := s.Health(context.Background(), "ko")
+	if len(h.Problems) != 1 || h.Problems[0].Key != "setup" || h.Problems[0].Label != "긴급" || !strings.Contains(h.Problems[0].Text, "처음 설정을 하지 않았습니다") {
+		t.Fatalf("problems: %+v", h.Problems)
+	}
+}
+
 // The doctor and the emergency page say what is wrong as sentences, the worst first: the dashboard's rules in the
 // console's words, and what only the doctor finds. Nothing is said twice.
 func TestProblemsAreSentencesTheWorstFirst(t *testing.T) {

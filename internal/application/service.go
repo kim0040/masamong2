@@ -662,7 +662,11 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 
 // notSetUp answers whatever needs the database before the first setup has made one.
 func (s *Service) notSetUp(req action.Request) action.Result {
-	return action.Fail(req, errcode.NotSetup, "setup.needed", s.msg(req, "setup.needed", "command", launcher.CommandFor(s.DataRoot, "open")), nil)
+	return action.Fail(req, errcode.NotSetup, "setup.needed", s.setupNeeded(req.Locale), nil)
+}
+
+func (s *Service) setupNeeded(locale string) string {
+	return s.I18n.T(locale, "setup.needed", "command", launcher.CommandFor(s.DataRoot, "open"))
 }
 
 func (s *Service) execute(ctx context.Context, req action.Request) action.Result {

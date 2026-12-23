@@ -30,11 +30,11 @@ func (s *Service) problems(ctx context.Context, locale string, found []map[strin
 	add := func(to []Problem, severity, key, text, route string) []Problem {
 		page, _, _ := strings.Cut(strings.TrimPrefix(route, "/"), "?")
 		page, _, _ = strings.Cut(page, "/")
-		page = cmp.Or(page, "home")
-		if name, ok := c.Lookup(locale, "nav."+page); ok {
-			page = name
-		}
-		return append(to, Problem{Severity: severity, Label: c.T(locale, "severity."+severity), Key: key, Text: text, Route: route, Page: page})
+		name, _ := c.Lookup(locale, "nav."+cmp.Or(page, "home"))
+		return append(to, Problem{Severity: severity, Label: c.T(locale, "severity."+severity), Key: key, Text: text, Route: route, Page: name})
+	}
+	if !s.Ready() { // nothing else can be judged yet
+		return add(nil, "danger", "setup", s.setupNeeded(locale), "/setup")
 	}
 	by := map[string][]Problem{}
 	discordDown := false
