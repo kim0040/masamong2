@@ -203,6 +203,11 @@ func (s *Service) whenText(locale string, t time.Time, loc *time.Location) strin
 		"weekday", s.I18n.T(locale, "reminders.weekday."+strconv.Itoa(int(lt.Weekday()))), "time", lt.Format("15:04"))
 }
 
+// cardTime is whenText for the text or a field's value of a card: Discord shows it in the reader's own time zone.
+func (s *Service) cardTime(card *action.Card, locale string, t time.Time, loc *time.Location) string {
+	return card.At(s.whenText(locale, t, loc), t)
+}
+
 // ---------------------------------------------------------------------------
 // reminders.propose
 // ---------------------------------------------------------------------------
@@ -383,7 +388,7 @@ func (s *Service) proposalCard(req action.Request, r reminder) action.Card {
 		if r.Repeat != nil {
 			first = s.seriesFirst(r, 0)
 		}
-		card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.whenText(req.Locale, first, loc), Inline: true}}
+		card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.cardTime(&card, req.Locale, first, loc), Inline: true}}
 		if r.Repeat != nil {
 			card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: s.repeatText(req.Locale, s.ruleAt(r, 0), r), Inline: true})
 		}
@@ -501,17 +506,16 @@ func (s *Service) changeReminder(req action.Request, in map[string]any, op, user
 		if dest == "channel" {
 			where = s.msg(req, "reminders.dest.channel")
 		}
-		fields := []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.whenText(req.Locale, due, loc), Inline: true}, {Name: s.msg(req, "reminders.field.where"), Value: where, Inline: true}}
+		card := action.Card{Title: s.msg(req, "reminders.set_title"), Text: r.Content, Ephemeral: true, Pressed: action.CardDone,
+			Buttons: []action.CardButton{{ID: "remind:cancel:" + r.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"}}}
+		card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.cardTime(&card, req.Locale, due, loc), Inline: true}, {Name: s.msg(req, "reminders.field.where"), Value: where, Inline: true}}
 		out := map[string]any{"status": reminderScheduled, "reminder": r}
 		if r.Repeat != nil {
 			text := s.repeatText(req.Locale, *r.Repeat, r)
-			fields = append(fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: text, Inline: true})
+			card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: text, Inline: true})
 			out["repeat_text"] = text
 		}
-		return action.WithCard(action.OK(req, out), action.Card{
-			Title: s.msg(req, "reminders.set_title"), Text: r.Content, Ephemeral: true, Fields: fields, Pressed: action.CardDone,
-			Buttons: []action.CardButton{{ID: "remind:cancel:" + r.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"}},
-		})
+		return action.WithCard(action.OK(req, out), card)
 	case "cancel":
 		if !cancellable(r) {
 			return s.reminderStateCard(req, r)
@@ -538,9 +542,10 @@ func (s *Service) changeReminder(req action.Request, in map[string]any, op, user
 		}
 		switch next, state := s.resumeReminder(r); state {
 		case "ok":
-			return action.WithCard(action.OK(req, map[string]any{"status": reminderScheduled, "name": r.Content, "changed": true, "next": s.whenText(req.Locale, next, loc)}),
-				action.Card{Title: s.msg(req, "reminders.resumed"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardDone,
-					Fields: []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.whenText(req.Locale, next, loc), Inline: true}}})
+			card := action.Card{Title: s.msg(req, "reminders.resumed"), Text: r.Content, Tone: "neutral", Ephemeral: true, Pressed: action.CardDone}
+			when := s.cardTime(&card, req.Locale, next, loc)
+			card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: when, Inline: true}}
+			return action.WithCard(action.OK(req, map[string]any{"status": reminderScheduled, "name": r.Content, "changed": true, "next": when}), card)
 		case "over":
 			return action.WithCard(action.OK(req, map[string]any{"status": "series_over"}),
 				action.Card{Title: title, Text: s.msg(req, "reminders.series_over"), Tone: "neutral", Ephemeral: true})
@@ -668,22 +673,31 @@ func (s *Service) myReminders(req action.Request, userID string) action.Result {
 	if len(list) == 0 {
 		card.Text = s.msg(req, "reminders.list_empty")
 	}
+	// what it is about, then when: a field's name shows no time
+	show := func(content string, lines ...string) {
+		name := fmt.Sprintf("%d. ", len(card.Fields)+1)
+		if strings.ContainsAny(content, "<[\n") { // nor a mention or a link
+			lines = append([]string{content}, lines...)
+		} else {
+			name += content
+		}
+		card.Fields = append(card.Fields, action.CardField{Name: name, Value: strings.Join(lines, "\n")})
+	}
 	for i, r := range list {
-		when := s.msg(req, "reminders.state.proposed")
-		value := clip(r.Content, 200)
+		when := []string{s.msg(req, "reminders.state.proposed")}
 		switch {
 		case r.Repeat != nil && r.Status != reminderProposed:
 			// a series shows its next occurrence (due_at), not the first time it was asked for
 			if at, err := time.Parse(time.RFC3339, r.DueAt); err == nil && r.Status != reminderPaused {
-				when = s.whenText(req.Locale, at, s.reminderLoc(r))
+				when[0] = s.cardTime(&card, req.Locale, at, s.reminderLoc(r))
 			} else {
-				when = s.msg(req, "reminders.state.paused_label")
+				when[0] = s.msg(req, "reminders.state.paused_label")
 			}
-			value = clip(r.Content, 160) + "\n" + s.repeatText(req.Locale, *r.Repeat, r)
+			when = append(when, s.repeatText(req.Locale, *r.Repeat, r))
 		case r.Status == reminderScheduled && len(r.Candidates) == 1:
-			when = s.whenText(req.Locale, r.Candidates[0], s.reminderLoc(r))
+			when[0] = s.cardTime(&card, req.Locale, r.Candidates[0], s.reminderLoc(r))
 		}
-		card.Fields = append(card.Fields, action.CardField{Name: when, Value: value})
+		show(clip(r.Content, 160), when...)
 		if i < 5 {
 			card.Buttons = append(card.Buttons, action.CardButton{ID: "remind:cancel:" + r.ID + ":list",
 				Label: s.msg(req, "reminders.button.cancel_n", "n", i+1), Style: "secondary"})
@@ -707,8 +721,8 @@ func (s *Service) myReminders(req action.Request, userID string) action.Result {
 			if r.Status == reminderUnknown {
 				key = "reminders.maybe_delivered"
 			}
-			when, why := s.whenText(req.Locale, r.wasDue(), s.reminderLoc(r)), s.msg(req, "reminders.why."+notDeliveredWhy(r))
-			card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, key, "when", when), Value: clip(r.Content, 160) + "\n" + why})
+			when, why := s.cardTime(&card, req.Locale, r.wasDue(), s.reminderLoc(r)), s.msg(req, "reminders.why."+notDeliveredWhy(r))
+			show(clip(r.Content, 160), s.msg(req, key, "when", when), why)
 			briefs[i] = map[string]any{"name": clip(r.Content, 120), "was_due": when, "why": why}
 		}
 		out["not_delivered"] = briefs
@@ -957,7 +971,7 @@ func (s *Service) deliverRows(ctx context.Context, due []reminder, now time.Time
 			msgID, err = s.deliverTask(ctx, r, at, req.Locale, dm, poster)
 		} else {
 			card := action.Card{Title: s.msg(req, "reminders.delivery_title"), Text: r.Content, Tone: "reminder",
-				Footer: s.msg(req, "reminders.delivery_footer", "name", r.OwnerName, "when", s.whenText(req.Locale, at, loc))}
+				Footer: s.msg(req, "reminders.delivery_footer", "name", r.OwnerName), Timestamp: at.UTC().Format(time.RFC3339)}
 			if series {
 				card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: s.repeatText(req.Locale, *r.Repeat, r), Inline: true})
 			}

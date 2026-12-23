@@ -118,6 +118,10 @@ func TestReminderLifecycle(t *testing.T) {
 	if c.Text != "call mom" || len(c.Buttons) != 3 || !strings.Contains(strings.Join(buttonIDs(c), " "), "remind:here:"+id) {
 		t.Fatalf("proposal card: %+v", c)
 	}
+	tomorrow := time.Date(2026, 9, 29, 15, 0, 0, 0, seoul)
+	if !c.Moments[c.Fields[0].Value].Equal(tomorrow) {
+		t.Fatalf("Discord does not know the time as one: %+v", c)
+	}
 	// someone else cannot confirm it
 	if r := as(svc, "reminders.update", map[string]any{"op": "confirm", "id": id, "destination": "dm"}, inChannel("u2")); r.OK || r.Error.Code != errcode.PermissionDenied {
 		t.Fatalf("another person confirmed: %+v", r)
@@ -134,7 +138,7 @@ func TestReminderLifecycle(t *testing.T) {
 	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 29, 15, 0, 30, 0, seoul)}
 	application.DeliverRemindersForTest(svc, context.Background())
 	application.DeliverRemindersForTest(svc, context.Background())
-	if gw.dmCount() != 1 || gw.to[0] != "u1" || gw.sent[0].Text != "call mom" {
+	if gw.dmCount() != 1 || gw.to[0] != "u1" || gw.sent[0].Text != "call mom" || gw.sent[0].Timestamp != tomorrow.UTC().Format(time.RFC3339) {
 		t.Fatalf("delivered: %+v", gw.sent)
 	}
 	list := exec(svc, "reminders.update", map[string]any{"op": "list", "user_id": "u1"})
@@ -391,7 +395,7 @@ func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
 		t.Fatalf("the room is told once a day, without what it was about: %q", gw.posts)
 	}
 	fields, _ := list(inv)
-	if len(fields) != 2 || !strings.Contains(fields[0], "10:06") || !strings.Contains(fields[0], "보내지 못했어요") || !strings.Contains(fields[0], "약 먹기") || !strings.Contains(fields[1], "DM이 닫혀 있었어요") {
+	if len(fields) != 2 || fields[0] != "1. 약 먹기\n9월 28일 (월) 10:06 · 보내지 못했어요\nDM이 닫혀 있었어요. 서버 설정에서 DM을 허용하거나, 새로 만들 때 \"현재 채널에 받기\"를 골라 주세요." || !strings.HasPrefix(fields[1], "2. 병원 예약 전화\n") {
 		t.Fatalf("the list, the newest first: %q", fields)
 	}
 

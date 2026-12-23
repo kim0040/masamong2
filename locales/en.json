@@ -1127,7 +1127,7 @@
   "reminders.state.missed": "The bot was offline at the time, so it was missed.",
   "reminders.state.cancelled": "This reminder was cancelled.",
   "reminders.delivery_title": "⏰ Reminder",
-  "reminders.delivery_footer": "Asked for by {name} · {when}",
+  "reminders.delivery_footer": "Asked for by {name}",
   "reminders.when": "{weekday} {month}/{day} {time}",
   "reminders.weekday.0": "Sun",
   "reminders.weekday.1": "Mon",

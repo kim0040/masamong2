@@ -91,13 +91,16 @@ func (s *Service) taskProposed(req action.Request, r reminder, now time.Time) ac
 	if dest == "channel" {
 		where = s.msg(req, "reminders.dest.channel")
 	}
+	card := action.Card{Title: s.msg(req, "reminders.task_set_title"), Text: set.Task, Ephemeral: true, Pressed: action.CardDone,
+		Buttons: []action.CardButton{{ID: "remind:cancel:" + set.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"}}}
+	when := s.cardTime(&card, req.Locale, first, loc)
 	out := map[string]any{"status": reminderScheduled, "kind": reminderKindTask, "id": set.ID, "name": set.Content, "task": set.Task,
-		"first_run": s.whenText(req.Locale, first, loc), "where": where, "scheduled": true}
-	fields := []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: out["first_run"].(string), Inline: true},
+		"first_run": when, "where": where, "scheduled": true}
+	card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: when, Inline: true},
 		{Name: s.msg(req, "reminders.field.where"), Value: where, Inline: true}}
 	if set.Repeat != nil {
 		out["repeat"] = s.repeatText(req.Locale, *set.Repeat, set)
-		fields = append(fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: out["repeat"].(string), Inline: true})
+		card.Fields = append(card.Fields, action.CardField{Name: s.msg(req, "reminders.field.repeat"), Value: out["repeat"].(string), Inline: true})
 	} else {
 		out["repeat"] = "none"
 	}
@@ -105,8 +108,7 @@ func (s *Service) taskProposed(req action.Request, r reminder, now time.Time) ac
 	if req.Invoker != nil && req.Invoker.Via == "chat" {
 		return res // the answer confirms it in words
 	}
-	return action.WithCard(res, action.Card{Title: s.msg(req, "reminders.task_set_title"), Text: set.Task, Ephemeral: true, Fields: fields,
-		Buttons: []action.CardButton{{ID: "remind:cancel:" + set.ID, Label: s.msg(req, "reminders.button.cancel"), Style: "danger"}}})
+	return action.WithCard(res, card)
 }
 
 // errTaskHeld is an occurrence the bot may not run now (replies paused or off here, the monthly budget

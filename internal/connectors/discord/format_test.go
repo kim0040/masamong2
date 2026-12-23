@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/bwmarrin/discordgo"
@@ -107,6 +108,28 @@ func TestEverySlashCommandFitsDiscordLimits(t *testing.T) {
 		if total > 4000 {
 			t.Fatalf("%s: %d characters in all (max 4000)", c.Name, total)
 		}
+	}
+}
+
+// The times a card names are Discord's own where Discord shows those: each reader sees them in their time zone, with how
+// far off they are. A title, a field's name, a footer and a button keep the words.
+func TestCardTimesAreInTheReadersZone(t *testing.T) {
+	at := time.Date(2026, 12, 25, 6, 0, 0, 0, time.UTC)
+	var c action.Card
+	when := c.At("12월 25일 (금) 15:00", at)
+	c.Title, c.Text, c.Footer = "t "+when, "text "+when, "f "+when
+	c.Fields = []action.CardField{{Name: "n " + when, Value: "v " + when + "\n" + when}}
+	c.Buttons = []action.CardButton{{ID: "remind:pick:1:0", Label: when}}
+	r := renderCard(c, false)
+	shown := "<t:1798178400:f> (<t:1798178400:R>)"
+	if e := r.Embed; e.Description != "text "+shown || e.Fields[0].Value != "v "+shown+"\n"+shown {
+		t.Errorf("times as Discord shows them: %q %q", e.Description, e.Fields[0].Value)
+	}
+	if e := r.Embed; e.Title != c.Title || e.Fields[0].Name != "n "+when || e.Footer.Text != c.Footer || buttons(r)[0].Label != when {
+		t.Errorf("where Discord prints the code: %q %q %q %+v", e.Title, e.Fields[0].Name, e.Footer.Text, buttons(r))
+	}
+	if raw := string(mustJSON(c)); c.Fields[0].Value != "v "+when+"\n"+when || strings.Contains(raw, "<t:") || strings.Contains(raw, "1798178400") {
+		t.Errorf("everything else reads the words: %s", raw)
 	}
 }
 

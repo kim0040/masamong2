@@ -1127,7 +1127,7 @@
   "reminders.state.missed": "机器人当时离线，因此错过了。",
   "reminders.state.cancelled": "此提醒已取消。",
   "reminders.delivery_title": "⏰ 提醒",
-  "reminders.delivery_footer": "{name} 请求 · {when}",
+  "reminders.delivery_footer": "{name} 请求",
   "reminders.when": "{weekday} {month}月{day}日 {time}",
   "reminders.weekday.0": "周日",
   "reminders.weekday.1": "周一",

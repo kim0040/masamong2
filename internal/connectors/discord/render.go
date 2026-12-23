@@ -3,6 +3,7 @@ package discord
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -237,7 +238,29 @@ func discordTime(raw string) string {
 	if err != nil {
 		return raw
 	}
+	return discordMoment(t)
+}
+
+func discordMoment(t time.Time) string {
 	return fmt.Sprintf("<t:%d:f> (<t:%d:R>)", t.Unix(), t.Unix())
+}
+
+// discordMoments shows the times a card names (action.Card.At) the way Discord does, where Discord does it: a title, a
+// field's name, a footer and a button would print the code.
+func discordMoments(c action.Card) action.Card {
+	if len(c.Moments) == 0 {
+		return c
+	}
+	var said []string
+	for words, at := range c.Moments {
+		said = append(said, words, discordMoment(at))
+	}
+	show := strings.NewReplacer(said...)
+	c.Text, c.Fields = show.Replace(c.Text), slices.Clone(c.Fields)
+	for i := range c.Fields {
+		c.Fields[i].Value = show.Replace(c.Fields[i].Value)
+	}
+	return c
 }
 
 func truncate(s string, n int) string {
@@ -326,6 +349,7 @@ func chunkText(text string, limit int) []string {
 // Discord limit: a long text continues in more embeds of the same message, and when the 6000-character
 // budget of a message runs out the text is cut with an ellipsis.
 func renderCard(c action.Card, ephemeral bool) Rendered {
+	c = discordMoments(c)
 	color := colorOK
 	if v, ok := toneColors[c.Tone]; ok {
 		color = v

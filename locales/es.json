@@ -1127,7 +1127,7 @@
   "reminders.state.missed": "El bot estaba desconectado en ese momento, así que se perdió.",
   "reminders.state.cancelled": "Este recordatorio se canceló.",
   "reminders.delivery_title": "⏰ Recordatorio",
-  "reminders.delivery_footer": "Pedido por {name} · {when}",
+  "reminders.delivery_footer": "Pedido por {name}",
   "reminders.when": "{weekday} {day}/{month} {time}",
   "reminders.weekday.0": "dom",
   "reminders.weekday.1": "lun",

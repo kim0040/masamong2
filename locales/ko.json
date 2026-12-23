@@ -1129,7 +1129,7 @@
   "reminders.state.missed": "그 시각에 봇이 꺼져 있어서 보내지 못한 알림이에요.",
   "reminders.state.cancelled": "취소한 알림이에요.",
   "reminders.delivery_title": "⏰ 예약 알림",
-  "reminders.delivery_footer": "{name}님이 예약한 알림 · {when}",
+  "reminders.delivery_footer": "{name}님이 예약한 알림",
   "reminders.when": "{month}월 {day}일 ({weekday}) {time}",
   "reminders.weekday.0": "일",
   "reminders.weekday.1": "월",
