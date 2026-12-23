@@ -979,7 +979,7 @@ func (g *Gateway) handleCommand(s *discordgo.Session, i *discordgo.InteractionCr
 		// the action's context may be spent (it timed out): the result or error card gets its own
 		final, cancelFinal := g.finalContext(base)
 		defer cancelFinal()
-		if _, err := s.InteractionResponseEdit(i.Interaction, edit, discordgo.WithContext(final)); err != nil {
+		if err := editResponse(final, s, i.Interaction, edit); err != nil {
 			g.log.Warn("discord: response edit failed", "cmd", cmd.Name, "err", err)
 		}
 	})
@@ -1143,12 +1143,12 @@ func (g *Gateway) PostChannel(ctx context.Context, channelID, replyTo, text stri
 // retried like any post of ours. Nobody is mentioned. The picture shows what a person asked for, so
 // when the message it replies to is gone nothing is posted (ErrReplyTargetGone), not even without the
 // reference.
-func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, _ action.Card, imageID string) (string, error) {
+func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, card action.Card, imageID string) (string, error) {
 	msg := &discordgo.MessageSend{AllowedMentions: noMentions}
 	if replyTo != "" {
 		msg.Reference = &discordgo.MessageReference{MessageID: replyTo, ChannelID: channelID, FailIfNotExists: ptrBool(true)}
 	}
-	f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID}}, nil)
+	f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID, "card": card}}, nil)
 	if f == nil {
 		return "", errors.New("discord: generated picture is not available")
 	}
@@ -1237,7 +1237,7 @@ func (g *Gateway) SendDM(ctx context.Context, userID string, card action.Card, i
 	r := renderCard(card, false)
 	msg := &discordgo.MessageSend{Embeds: r.Embeds(), Components: r.Components, AllowedMentions: noMentions}
 	if imageID != "" {
-		if f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID}}, r.Embed); f != nil {
+		if f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID, "card": card}}, r.Embed); f != nil {
 			msg.Files = []*discordgo.File{f}
 		}
 	}
@@ -1264,7 +1264,8 @@ func ptrEmbeds(e []*discordgo.MessageEmbed) *[]*discordgo.MessageEmbed { return 
 // A generated picture goes out as the file alone: no card around it (no colour bar, title or model and
 // ratio line), so the channel sees just the picture (owner's call, 2026-11-24). Every path that posts
 // one (chat, the /image and !image commands, the picture queue) passes a nil embed here and sends no
-// embeds with the file. A picture that cannot go out is still the image.failed line.
+// embeds with the file. A picture that cannot go out is still the image.failed line. The card's ImageAlt goes with
+// the file: it is heard, not seen.
 func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *discordgo.File {
 	id, _ := res.Output["image_id"].(string)
 	if !res.OK || id == "" {
@@ -1275,7 +1276,7 @@ func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *disc
 		g.log.Warn("discord: generated picture missing", "err", err)
 		return nil
 	}
-	name := id + map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[mime]
+	name := "picture" + map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[mime]
 	if e != nil {
 		e.Image = &discordgo.MessageEmbedImage{URL: "attachment://" + name}
 	}
@@ -1285,7 +1286,8 @@ func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *disc
 	if err != nil {
 		return nil
 	}
-	return &discordgo.File{Name: name, ContentType: mime, Reader: bytes.NewReader(data)}
+	card, _ := res.Output["card"].(action.Card)
+	return &discordgo.File{Name: name, ContentType: mime, Reader: picture{bytes.NewReader(data), card.ImageAlt}}
 }
 
 // featureButton maps a card button (action.CardButton ID "<feature>:<verb>:<args>") to its Action.
@@ -2140,7 +2142,7 @@ func (g *Gateway) sendCommandCard(base context.Context, s *discordgo.Session, m 
 		g.sendPrivateCard(ctx, s, m, cmd, ictx, msg)
 		return
 	}
-	sent, err := s.ChannelMessageSendComplex(m.ChannelID, msg, discordgo.WithContext(ctx))
+	sent, err := postReply(ctx, s, m.ChannelID, msg, newNonce())
 	if err != nil {
 		g.log.Warn("discord: send failed", "cmd", cmd.Name, "err", err)
 		return
@@ -2249,18 +2251,64 @@ func (g *Gateway) sendReply(ctx context.Context, s *discordgo.Session, guildID, 
 		})
 }
 
+// picture is a picture's bytes with the words a screen reader says for it: discordgo's File, MessageSend and
+// WebhookEdit have no field for them, so postReply and editResponse build the body that carries them.
+type picture struct {
+	*bytes.Reader
+	alt string
+}
+
+// fileNote describes files[ID] of an upload.
+type fileNote struct {
+	ID          int    `json:"id"`
+	Description string `json:"description,omitempty"`
+}
+
+// fileNotes describes the files of an upload; nil when none has words.
+func fileNotes(files []*discordgo.File) (notes []fileNote) {
+	said := false
+	for i, f := range files {
+		p, _ := f.Reader.(picture)
+		notes, said = append(notes, fileNote{ID: i, Description: truncate(p.alt, 1024)}), said || p.alt != ""
+	}
+	if !said {
+		return nil
+	}
+	return notes
+}
+
+// editResponse edits the first response to an interaction.
+func editResponse(ctx context.Context, s *discordgo.Session, i *discordgo.Interaction, edit *discordgo.WebhookEdit) error {
+	notes := fileNotes(edit.Files)
+	if notes == nil {
+		_, err := s.InteractionResponseEdit(i, edit, discordgo.WithContext(ctx))
+		return err
+	}
+	contentType, body, err := discordgo.MultipartBodyWithJSON(struct {
+		*discordgo.WebhookEdit
+		Attachments []fileNote `json:"attachments"`
+	}{edit, notes}, edit.Files)
+	if err != nil {
+		return err
+	}
+	endpoint := discordgo.EndpointWebhookMessage(i.AppID, i.Token, "@original")
+	_, err = s.RequestRaw("PATCH", endpoint, contentType, body, endpoint, 0, discordgo.WithContext(ctx))
+	return err
+}
+
 // replyPost is a reply with a nonce: discordgo's MessageSend has no such field, so the body is built
 // here. With enforce_nonce Discord answers a repeated nonce with the first message instead of posting a
 // second copy, so a part that was sent but whose answer was lost can be sent again safely.
 type replyPost struct {
 	*discordgo.MessageSend
-	Nonce        string `json:"nonce,omitempty"`
-	EnforceNonce bool   `json:"enforce_nonce,omitempty"`
+	Nonce        string     `json:"nonce,omitempty"`
+	EnforceNonce bool       `json:"enforce_nonce,omitempty"`
+	Attachments  []fileNote `json:"attachments,omitempty"`
 }
 
 func postReply(ctx context.Context, s *discordgo.Session, channelID string, msg *discordgo.MessageSend, nonce string) (*discordgo.Message, error) {
 	endpoint := discordgo.EndpointChannelMessages(channelID)
-	post := replyPost{MessageSend: msg, Nonce: nonce, EnforceNonce: nonce != ""}
+	post := replyPost{MessageSend: msg, Nonce: nonce, EnforceNonce: nonce != "", Attachments: fileNotes(msg.Files)}
 	var body []byte
 	var err error
 	if len(msg.Files) > 0 { // a picture: multipart, with the same nonce on every retry

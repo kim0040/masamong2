@@ -533,6 +533,7 @@
   "discord.command.admin.option.user.name": "usuario",
   "discord.command.admin.option.user.description": "A quién bloquear o desbloquear en este servidor",
   "image.title": "🎨 Imagen",
+  "image.alt": "Imagen dibujada por el bot",
   "image.blocked": "Eso no es algo que pueda dibujar. Prueba otra escena.",
   "image.unconfigured": "Aún no hay ningún modelo de imágenes conectado. Elige uno para el rol de imagen en Conexiones → Modelos de la consola.",
   "image.busy": "La imagen anterior tardó demasiado, así que esta no se inició (no se contó). Inténtalo de nuevo en un momento.",

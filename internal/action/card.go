@@ -12,6 +12,7 @@ type Card struct {
 	Footer    string       `json:"footer,omitempty"`
 	URL       string       `json:"url,omitempty"`
 	ImageURL  string       `json:"image_url,omitempty"`
+	ImageAlt  string       `json:"image_alt,omitempty"` // what a screen reader says for the generated picture sent with the card or in its place
 	Timestamp string       `json:"timestamp,omitempty"` // RFC 3339; shown by the footer in the reader's time zone
 	Ephemeral bool         `json:"ephemeral,omitempty"` // only the person who asked sees it (slash commands)
 }

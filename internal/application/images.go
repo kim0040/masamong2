@@ -221,7 +221,7 @@ func (s *Service) imageResult(req action.Request, m config.Model, prompt, ar str
 		"aspect_ratio": ar, "cost_usd": saved.Cost, "elapsed_ms": saved.Elapsed.Milliseconds()}
 	// the prompt stays out of the posted card: the picture answers the request, and a planner-written
 	// prompt (or a long one) read under it looks like the bot's notes rather than a reply
-	return action.WithCard(action.OK(req, out), action.Card{Title: s.msg(req, "image.title"),
+	return action.WithCard(action.OK(req, out), action.Card{Title: s.msg(req, "image.title"), ImageAlt: s.msg(req, "image.alt"),
 		Footer: fmt.Sprintf("%s · %s", m.Model, ar)})
 }
 

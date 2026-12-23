@@ -533,6 +533,7 @@
   "discord.command.admin.option.user.name": "user",
   "discord.command.admin.option.user.description": "Who to block or unblock in this server",
   "image.title": "🎨 Picture",
+  "image.alt": "Picture drawn by the bot",
   "image.blocked": "That is not something I can draw. Try another scene.",
   "image.unconfigured": "No picture model is connected yet. Pick one for the image role under Connections → Models in the console.",
   "image.busy": "The picture before this one took too long, so this one did not start (it was not counted). Try again in a moment.",

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,12 +58,18 @@ func imageCommandGateway(t *testing.T) (*Gateway, *fakeDiscord) {
 	return g, fake
 }
 
-// pictureAlone fails the test unless body is a multipart upload of picture whose JSON part has no card:
+// pictureAlone fails the test unless body is a multipart upload of picture whose JSON part says what a screen reader
+// reads out for it and has no card:
 // no embed, no attachment:// reference to the file, and none of the card's words.
 func pictureAlone(t *testing.T, step, body, picture string, cardWords ...string) {
 	t.Helper()
-	if !strings.Contains(body, `name="payload_json"`) || !strings.Contains(body, picture) {
+	if !strings.Contains(body, `name="payload_json"`) || !strings.Contains(body, picture) || !strings.Contains(body, `filename="picture.png"`) {
 		t.Fatalf("%s: not a multipart upload of the picture:\n%s", step, body)
+	}
+	if !slices.ContainsFunc(shippedCatalog().Locales(), func(locale string) bool {
+		return strings.Contains(body, `"attachments":[{"id":0,"description":"`+shippedCatalog().T(locale, "image.alt")+`"}]`)
+	}) {
+		t.Fatalf("%s: a screen reader has only the file's name for the picture:\n%s", step, body)
 	}
 	if strings.Contains(body, `"embeds":[{`) || strings.Contains(body, "attachment://") {
 		t.Fatalf("%s: the picture goes with a card; it goes alone:\n%s", step, body)

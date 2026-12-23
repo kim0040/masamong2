@@ -535,6 +535,7 @@
   "discord.command.admin.option.user.name": "대상",
   "discord.command.admin.option.user.description": "이 서버에서 차단하거나 풀 사람",
   "image.title": "🎨 그림",
+  "image.alt": "봇이 그린 그림",
   "image.blocked": "안전 정책상 생성하기 어려운 내용이에요. 다른 주제나 장면으로 요청해 주세요.",
   "image.unconfigured": "그림을 그릴 모델이 아직 없어요. 콘솔의 [연결] → [모델]에서 이미지 모델을 골라 주세요.",
   "image.busy": "이전 이미지 생성이 진행 중이라 이번 요청을 시작하지 못했어요. 사용 횟수에는 차감되지 않으니 잠시 후 다시 요청해 주세요.",

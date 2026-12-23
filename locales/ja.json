@@ -534,6 +534,7 @@
   "discord.command.admin.option.user.name": "ユーザー",
   "discord.command.admin.option.user.description": "このサーバーでブロックまたは解除する相手",
   "image.title": "🎨 画像",
+  "image.alt": "ボットが描いた絵",
   "image.blocked": "それは描けません。別のシーンを試してください。",
   "image.unconfigured": "画像モデルがまだ接続されていません。コンソールの接続 → モデルで画像用のモデルを選んでください。",
   "image.busy": "前の画像に時間がかかりすぎたため、これは開始されませんでした（回数にも数えていません）。しばらくしてからもう一度お試しください。",

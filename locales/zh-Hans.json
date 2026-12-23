@@ -533,6 +533,7 @@
   "discord.command.admin.option.user.name": "用户",
   "discord.command.admin.option.user.description": "在本服务器要屏蔽或解除屏蔽谁",
   "image.title": "🎨 图片",
+  "image.alt": "机器人画的图片",
   "image.blocked": "这个我画不了。请换个场景。",
   "image.unconfigured": "尚未连接图片模型。请在控制台的 连接 → 模型 中为图片角色选择一个模型。",
   "image.busy": "上一张图片耗时过长，因此这张没有开始生成（未计入次数）。请稍后重试。",
