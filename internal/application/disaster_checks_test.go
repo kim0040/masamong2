@@ -305,7 +305,7 @@ func TestTheConsoleSeesTheLastSuccessfulCheck(t *testing.T) {
 
 func (w *watching) items(t *testing.T) (found []map[string]any) {
 	t.Helper()
-	list, _ := out(t, w.Service, "dashboard.overview", nil)["attention"].([]any)
+	list := application.AttentionOf(t, w.Service)
 	for _, a := range list {
 		if m := a.(map[string]any); m["key"] == "disaster_checks_failing" {
 			found = append(found, m)

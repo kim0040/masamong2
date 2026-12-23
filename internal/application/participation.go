@@ -602,12 +602,12 @@ func (s *Service) offerPlan(ctx context.Context, cand *partCandidate, mode strin
 		what = w.Rest
 	}
 	req := action.Request{Locale: pack.Tag}
-	card := action.Card{Title: s.msg(req, "reminders.offer_title"), Text: clip(what, 300), Tone: "neutral",
-		Fields: []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: s.whenText(req.Locale, w.Candidates[0].At, loc), Inline: true}},
-		Footer: s.msg(req, "reminders.offer_footer")}
+	card := action.Card{Title: s.msg(req, "reminders.offer_title"), Text: clip(what, 300), Tone: "neutral", Footer: s.msg(req, "reminders.offer_footer")}
+	times := s.cardTime(&card, req.Locale, w.Candidates[0].At, loc)
 	if len(w.Candidates) > 1 {
-		card.Fields[0].Value = s.whenText(req.Locale, w.Candidates[0].At, loc) + " / " + s.whenText(req.Locale, w.Candidates[1].At, loc)
+		times += " / " + s.cardTime(&card, req.Locale, w.Candidates[1].At, loc)
 	}
+	card.Fields = []action.CardField{{Name: s.msg(req, "reminders.field.when"), Value: times, Inline: true}}
 	draft := card.Title + " — " + card.Text + " (" + card.Fields[0].Value + ")"
 	if !s.partFinal(cand, mode, j.Score, draft, cost) {
 		return

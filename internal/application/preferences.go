@@ -3,7 +3,6 @@ package application
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -153,23 +152,6 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 	}
 	p := s.userPrefs(userID)
 	changed := false
-	set := func(key string, dst *string, check func(string) error) error {
-		v, ok := in[key]
-		if !ok {
-			return nil
-		}
-		val := strings.TrimSpace(fmt.Sprint(v))
-		if v == nil {
-			val = ""
-		}
-		if val != "" && check != nil {
-			if err := check(val); err != nil {
-				return fmt.Errorf("%s: %w", key, err)
-			}
-		}
-		*dst, changed = val, true
-		return nil
-	}
 	if boolVal(in, "reset") {
 		p = UserPrefs{UserID: userID, UpdateNews: p.UpdateNews} // the news subscription has its own command
 		changed = true
@@ -177,30 +159,30 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 	for _, f := range []struct {
 		key   string
 		dst   *string
-		check func(string) error
+		wrong string // the sentence about a value that cannot be used
+		ok    func(string) bool
 	}{
-		{"locale", &p.Locale, func(v string) error {
-			if lang.Normalize(v) == "" {
-				return errors.New("unknown language")
-			}
-			return nil
-		}},
-		{"timezone", &p.Timezone, func(v string) error { _, err := time.LoadLocation(v); return err }},
-		{"quiet_start", &p.QuietStart, checkHHMM},
-		{"quiet_end", &p.QuietEnd, checkHHMM},
-		{"weather_region", &p.WeatherRegion, func(v string) error {
-			if len([]rune(v)) > 40 {
-				return errors.New("too long")
-			}
-			return nil
-		}},
+		{"locale", &p.Locale, "prefs.bad_language", s.speaks},
+		{"timezone", &p.Timezone, "prefs.bad_timezone", func(v string) bool { _, err := time.LoadLocation(v); return err == nil }},
+		{"quiet_start", &p.QuietStart, "fortune.bad_time", hhmm.MatchString},
+		{"quiet_end", &p.QuietEnd, "fortune.bad_time", hhmm.MatchString},
+		{"weather_region", &p.WeatherRegion, "prefs.region_long", func(v string) bool { return len([]rune(v)) <= 40 }},
 	} {
-		if err := set(f.key, f.dst, f.check); err != nil {
-			return action.Fail(req, errcode.InvalidInput, "prefs.invalid", s.msg(req, "prefs.invalid", "error", err.Error()), nil)
+		v, given := in[f.key]
+		if !given {
+			continue
 		}
+		val := ""
+		if v != nil {
+			val = strings.TrimSpace(fmt.Sprint(v))
+		}
+		if val != "" && !f.ok(val) {
+			return s.refuse(req, errcode.InvalidInput, f.wrong, "value", clip(val, 40), "list", languageNames())
+		}
+		*f.dst, changed = val, true
 	}
 	if (p.QuietStart == "") != (p.QuietEnd == "") {
-		return action.Fail(req, errcode.InvalidInput, "prefs.invalid", s.msg(req, "prefs.invalid", "error", "quiet hours need both a start and an end"), nil)
+		return s.refuse(req, errcode.InvalidInput, "prefs.quiet_pair")
 	}
 	if changed {
 		db, err := s.adminDB()
@@ -223,6 +205,9 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 			return s.failErr(req, errcode.IO, "error.storage", err, nil)
 		}
 	}
+	if _, given := in["locale"]; given && fromDiscord && p.Locale != "" {
+		req.Locale = p.Locale // the answer to "speak Japanese" is in Japanese
+	}
 	unset := s.msg(req, "prefs.unset")
 	or := func(v string) string {
 		if v == "" {
@@ -238,7 +223,7 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 		{Name: s.msg(req, "prefs.weather_region"), Value: or(p.WeatherRegion), Inline: true},
 		{Name: s.msg(req, "prefs.timezone"), Value: or(p.Timezone), Inline: true},
 		{Name: s.msg(req, "prefs.quiet"), Value: quiet, Inline: true},
-		{Name: s.msg(req, "prefs.locale"), Value: or(p.Locale), Inline: true},
+		{Name: s.msg(req, "prefs.locale"), Value: or(languageName(p.Locale)), Inline: true},
 	}}
 	if changed {
 		card.Title, card.Tone = s.msg(req, "prefs.saved"), "ok"
@@ -246,11 +231,27 @@ func (s *Service) preferencesAction(req action.Request) action.Result {
 	return action.WithCard(action.OK(req, map[string]any{"prefs": p, "changed": changed}), card)
 }
 
-func checkHHMM(v string) error {
-	if !hhmm.MatchString(v) {
-		return errors.New("use HH:MM")
+// speaks reports whether the bot has texts in the language of tag.
+func (s *Service) speaks(tag string) bool {
+	tag = lang.Normalize(tag)
+	return tag != "" && s.I18n.Resolve(tag) == tag
+}
+
+// languageName is what a language calls itself; a tag without a language pack stays as it is.
+func languageName(tag string) string {
+	if p, ok := lang.Get(tag); ok {
+		return p.Name
 	}
-	return nil
+	return tag
+}
+
+// languageNames are the languages the bot speaks, each in its own words.
+func languageNames() string {
+	var names []string
+	for _, tag := range lang.Available() {
+		names = append(names, languageName(tag))
+	}
+	return strings.Join(names, ", ")
 }
 
 // preferencesList is everyone's settings (console).

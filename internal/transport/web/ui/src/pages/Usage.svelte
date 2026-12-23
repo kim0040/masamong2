@@ -27,7 +27,7 @@
   useConfig()
   startOverview()
   const tools = resource<any>('tools.list', () => ({}), { live: ['config', 'turn'] })
-  const providers = resource<any>('providers.list', () => ({}), { live: ['config'] })
+  const providers = resource<any>('providers.list', () => ({}), { live: ['config', 'provider'] })
   const month = $derived(overview.data?.month)
   // the call columns and the spend line follow one window: today's live counters, or usage.period's
   // totals for yesterday and the last 7 or 30 days (the instance's days, as the daily limits)

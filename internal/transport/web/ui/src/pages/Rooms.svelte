@@ -25,6 +25,7 @@
   import Switch from '../components/Switch.svelte'
   import Confirm from '../components/Confirm.svelte'
   import { personaTitle, personaOptionsFor } from '../lib/persona'
+  import { pausedBy } from '../lib/pause'
   import { useRooms } from '../lib/rooms.svelte'
   import * as I from '../lib/icons'
 
@@ -71,11 +72,13 @@
   const pending = $derived(guilds.filter((g) => !g.allowed))
 
   // server approval (config access): a server the bot is newly invited to waits here
-  async function access(input: Record<string, unknown>, ok: string) {
+  async function access(input: Record<string, unknown>, ok: string, undo?: () => void) {
     const r = await call('access.policy', input)
-    r.ok ? toast('ok', ok) : toast('error', t('common.failed'), r.error?.message)
+    r.ok ? toast('ok', ok, undefined, undo && { label: t('common.undo'), run: undo }) : toast('error', t('common.failed'), r.error?.message)
     void list.refresh()
   }
+  const unblock = (guild_id: string, id: string) =>
+    access({ guild_id, unblock: id }, t('rooms.server.unblocked'), () => void access({ guild_id, block: id }, t('rooms.server.reblocked')))
   // strict privacy (config guilds.<id>.privacy): four opt-in switches per server, all off by default; off is stored as unset
   const PRIVACY = ['own_card_only', 'no_hearsay', 'no_sensitive', 'card_channel_only'] as const
   const privacyOn = (g: Guild, k: (typeof PRIVACY)[number]) => !!cfg.doc?.guilds?.[g.id]?.privacy?.[k]
@@ -101,7 +104,7 @@
     const l = logOf(g)
     if (l.source === 'off') return t(g.channels.some((c) => c.name?.toLowerCase() === 'logs') ? 'rooms.log.state_off_logs' : 'rooms.log.state_off')
     if (!l.channel_id) return t('rooms.log.state_none')
-    return t('rooms.log.state_on', { name: l.channel_name || l.channel_id })
+    return t('rooms.log.state_on', { name: names.channel(l.channel_name, l.channel_id).label })
   }
   async function setLog(g: Guild, k: 'channel' | 'deletes' | 'deleted_text' | 'problems', v: string | boolean) {
     const path = ['guilds', g.id, 'log', k]
@@ -135,7 +138,6 @@
     void list.refresh()
   }
   const serverState = (g: Guild) => (!g.allowed ? { tone: 'warn', label: t('rooms.server.pending') } : g.approved ? { tone: 'ok', label: t('rooms.server.approved') } : list.data?.server_approval ? { tone: 'ok', label: t('rooms.server.configured') } : { tone: 'neutral', label: t('rooms.server.open') })
-  const pauseChannels = $derived(overview.data?.pause?.channels ?? {})
   const key = (c: any) => `${c.guild_id}:${c.id}`
   // a channel Discord lists but whose name it hides: the bot cannot read it, so it is folded away per server
   const nm = (c: any) => names.channel(c.name, c.id)
@@ -228,7 +230,7 @@
     const respond = on ? 'mention' : 'off'
     rowBusy = new Set(rowBusy).add(k)
     const r = await call('channels.configure', { guild_id: c.guild_id, channel_id: c.id, respond })
-    if (r.ok) toast('ok', t('rooms.respond_set', { name: c.name, mode: t(`rooms.respond.${respond}`) }))
+    if (r.ok) toast('ok', t('rooms.respond_set', { name: nm(c).label, mode: t(`rooms.respond.${respond}`) }))
     else toast('error', t('common.failed'), r.error?.message)
     await list.refresh()
     const s = new Set(rowBusy)
@@ -248,7 +250,7 @@
   async function setPersona(c: any, id: string) {
     if (!id || id === c.persona_ref) return
     const r = await call('personas.apply', { id, guild_id: c.guild_id, channel_id: c.id })
-    r.ok ? toast('ok', t('rooms.persona_set', { name: c.name, persona: personaLabel(id) })) : toast('error', t('common.failed'), r.error?.message)
+    r.ok ? toast('ok', t('rooms.persona_set', { name: nm(c).label, persona: personaLabel(id) })) : toast('error', t('common.failed'), r.error?.message)
     void list.refresh()
   }
   const personaOptions = $derived(personaOptionsFor((personas.data?.personas ?? []) as any[], i18n.lang))
@@ -275,7 +277,7 @@
 
 {#snippet row(c: any)}
     <tr class:selected={selected.has(key(c))}>
-      <td class="cb"><input type="checkbox" data-room={key(c)} checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label.replace(/^#/, '') })} /></td>
+      <td class="cb"><input type="checkbox" data-room={key(c)} checked={selected.has(key(c))} onchange={() => toggle(c)} aria-label={t('rooms.select_one', { name: nm(c).label })} /></td>
       <td><a class="chname" href="/rooms/{c.guild_id}/{c.id}"><I.Hash size={14} aria-hidden="true" />{#if nm(c).hidden}<span class="unnamed" title={t('rooms.channel.unnamed')}>{nm(c).label}</span>{:else}{c.name}{/if}</a>{#if !c.configured}<span class="chip">{t('rooms.defaults')}</span>{/if}{@render watchChip(c)}</td>
       <td>
         <div class="rsp">
@@ -287,7 +289,7 @@
       <td>{#if c.memory_use === 'on'}<span class="chip accent"><I.Brain size={12} aria-hidden="true" />{t('common.on')}</span>{:else}<span class="chip">{t('common.off')}</span>{/if}</td>
       <td>
         {#if nm(c).hidden}<Status tone="neutral" label={t('rooms.unseen')} size="sm" />
-  {:else if pauseChannels[key(c)]}<Status tone="warn" label={t('rooms.paused')} size="sm" />
+  {:else if pausedBy(overview.data?.pause, c.guild_id, c.id)}<Status tone="warn" label={t('rooms.paused')} size="sm" />
         {:else if c.live}<Status tone="ok" label={t('rooms.live')} size="sm" />
         {:else if c.practice}<Status tone="info" label={t('rooms.practice')} size="sm" />
         {:else}<Status tone="neutral" label={t('rooms.offline')} size="sm" />{/if}
@@ -350,7 +352,7 @@
           <div class="blocked">
             <span class="xs muted">{t('rooms.server.blocked')}</span>
             {#each g.blocked_users as id (id)}
-              <span class="chip"><code class="xs">{id}</code><button type="button" class="x" onclick={() => access({ guild_id: g.id, unblock: id }, t('rooms.server.unblocked'))} aria-label={t('rooms.server.unblock', { id })}><I.X size={12} aria-hidden="true" /></button></span>
+              <span class="chip"><code class="xs">{id}</code><button type="button" class="x" onclick={() => unblock(g.id, id)} aria-label={t('rooms.server.unblock', { id })}><I.X size={12} aria-hidden="true" /></button></span>
             {/each}
           </div>
         {/if}

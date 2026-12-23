@@ -63,6 +63,8 @@ type DaemonInfo struct {
 	Bind       string `json:"bind"` // empty for a daemon that runs with its console turned off
 	Started    string `json:"started"`
 	Version    string `json:"version"`
+	// PortTaken is the port the console is configured for, when another program holds it and Bind has another one.
+	PortTaken string `json:"port_taken,omitempty"`
 }
 
 func infoPath(dataRoot string) string { return filepath.Join(dataRoot, "daemon.json") }

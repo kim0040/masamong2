@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"masamong/internal/action"
@@ -15,7 +14,6 @@ import (
 	"masamong/internal/fsutil"
 	"masamong/internal/hostprofile"
 	"masamong/internal/memlimit"
-	"masamong/internal/memory/engine"
 	"masamong/internal/providers/websearch"
 	"masamong/internal/storage"
 )
@@ -27,6 +25,9 @@ import (
 // The report is the result of running doctorChecks in order. A check adds feature items (put) and
 // attention lines (flag); a later check may read what an earlier one found (llmReady, memStatus).
 func (s *Service) doctor(ctx context.Context, req action.Request) action.Result {
+	if inv := req.Invoker; inv != nil && !(inv.Private && s.mayAdmin(inv)) {
+		return action.OK(req, map[string]any{"card": s.statusCard(ctx, req)})
+	}
 	lap := s.laps(ctx, "doctor")
 	defer lap.done()
 	r := &doctorRun{s: s, ctx: ctx, req: req, features: map[string]any{}, attention: []map[string]any{}}
@@ -34,7 +35,19 @@ func (s *Service) doctor(ctx context.Context, req action.Request) action.Result 
 		c.run(r)
 		lap.mark(c.name)
 	}
-	return action.OK(req, r.report())
+	out := r.report()
+	out["problems"] = s.problems(ctx, req.Locale, r.attention)
+	lap.mark("problems")
+	return action.OK(req, out)
+}
+
+// doctorItems runs some of the doctor's checks and returns their items, for a page that shows only those.
+func (s *Service) doctorItems(ctx context.Context, req action.Request, checks ...func(*doctorRun)) map[string]any {
+	r := &doctorRun{s: s, ctx: ctx, req: req, features: map[string]any{}, attention: []map[string]any{}}
+	for _, check := range checks {
+		check(r)
+	}
+	return r.features
 }
 
 // doctorRun is one pass of the doctor: the request it answers, the items and attention lines the
@@ -53,38 +66,39 @@ type doctorRun struct {
 
 // doctorCheck is one named step of the doctor. The name labels the step in the slow-request log.
 type doctorCheck struct {
-	name string
-	run  func(r *doctorRun)
+	name   string
+	run    func(r *doctorRun)
+	counts bool // reads the memory's sizes, which can take seconds: Health leaves it out
 }
 
 // doctorChecks is the doctor's list, in the order its items and attention lines are produced.
 var doctorChecks = []doctorCheck{
-	{"core", checkCore},
-	{"memory_limit", checkMemoryLimit},
-	{"host_profile", checkHostProfile},
-	{"timezones", checkTimezones},
-	{"web", checkWeb},
-	{"discord", checkDiscord},
-	{"delivery_permission", checkDeliveryPermission},
-	{"reconciliation", checkReconciliation},
-	{"waiting_changes", checkWaitingChanges},
-	{"leftovers", checkLeftovers},
-	{"restore", checkLastRestore},
-	{"config_problems", checkConfigProblems},
-	{"providers", checkProviders},
-	{"tool_keys", checkToolKeys},
-	{"live_features", checkLiveFeatures},
-	{"llm", checkLLM},
-	{"fortune", checkFortune},
-	{"notices", checkNotices},
-	{"images", checkImages},
-	{"vision", checkVision},
-	{"memory", checkMemory},
-	{"message_vectors", checkMessageVectors},
-	{"residency", checkResidency},
-	{"participation", checkParticipation},
-	{"eval", checkEval},
-	{"data_folder", checkDataFolder},
+	{name: "core", run: checkCore},
+	{name: "memory_limit", run: checkMemoryLimit},
+	{name: "host_profile", run: checkHostProfile},
+	{name: "timezones", run: checkTimezones},
+	{name: "web", run: checkWeb},
+	{name: "discord", run: checkDiscord},
+	{name: "delivery_permission", run: checkDeliveryPermission},
+	{name: "reconciliation", run: checkReconciliation},
+	{name: "waiting_changes", run: checkWaitingChanges},
+	{name: "leftovers", run: checkLeftovers},
+	{name: "restore", run: checkLastRestore},
+	{name: "config_problems", run: checkConfigProblems},
+	{name: "providers", run: checkProviders},
+	{name: "tool_keys", run: checkToolKeys},
+	{name: "live_features", run: checkLiveFeatures},
+	{name: "llm", run: checkLLM},
+	{name: "fortune", run: checkFortune},
+	{name: "notices", run: checkNotices},
+	{name: "images", run: checkImages},
+	{name: "vision", run: checkVision},
+	{name: "memory", run: checkMemory, counts: true},
+	{name: "message_vectors", run: checkMessageVectors, counts: true},
+	{name: "residency", run: checkResidency, counts: true},
+	{name: "participation", run: checkParticipation},
+	{name: "eval", run: checkEval},
+	{name: "data_folder", run: checkDataFolder},
 }
 
 // put records one feature item. reason is a code (features.reason.<code>, "code:arg" for one
@@ -525,7 +539,8 @@ func checkEval(r *doctorRun) { r.put("eval", "ready", "") }
 func checkDataFolder(r *doctorRun) {
 	r.dataWarnings = fsutil.Warnings()
 	for _, w := range r.dataWarnings {
-		r.attention = append(r.attention, map[string]any{"item": "data_folder", "reason": "data_folder_permissions", "detail": w})
+		r.flagText("data_folder", "data_folder_permissions", "data_folder_permissions", w)
+		r.attention[len(r.attention)-1]["detail"] = w
 	}
 }
 
@@ -607,59 +622,31 @@ func (s *Service) memoryDoctor() (string, string) {
 	if err != nil {
 		return "error", err.Error()
 	}
-	// two counts over every leaf: the dashboard asks twice per load and the status page polls, so a
-	// "ready" answer is reused for a few seconds while the space and the loaded index stay the same
-	space := eng.EmbedSpace()
-	key := space + "|" + strconv.FormatInt(eng.LoadedAt().UnixNano(), 10)
-	c := &s.memDoctorCache
-	c.mu.Lock()
-	if c.key == key && time.Since(c.at) < memDoctorFresh {
-		st, why := c.status, c.reason
-		c.mu.Unlock()
-		return st, why
-	}
-	c.mu.Unlock()
-	st, why := s.memoryDoctorCount(eng, space)
-	c.mu.Lock()
-	if st == "ready" {
-		c.key, c.at, c.status, c.reason = key, time.Now(), st, why
-	} else {
-		c.key = ""
-	}
-	c.mu.Unlock()
-	return st, why
-}
-
-type memDoctorCache struct {
-	mu             sync.Mutex
-	key            string
-	at             time.Time
-	status, reason string
-}
-
-// memDoctorFresh outlasts the console overview's 30-second poll, so an open console counts every leaf
-// once every two minutes instead of on every poll (the key still changes the moment the index reloads)
-const memDoctorFresh = 2 * time.Minute
-
-func (s *Service) memoryDoctorCount(eng *engine.Engine, space string) (string, string) {
-	counts, err := eng.Store.Counts()
-	if err != nil {
-		return "error", err.Error()
-	}
-	if counts["observations"] == 0 {
-		return "empty", "no_messages"
-	}
-	// search reads only leaves embedded by the current model: after a model change the others count
-	// for nothing until they are indexed again
-	total, inSpace, err := eng.Store.SpaceCounts(space)
-	if err != nil {
-		return "error", err.Error()
-	}
+	size, err := s.memorySizes(eng)
 	switch {
-	case total == 0:
+	case err != nil:
+		return "error", err.Error()
+	case size.counts["observations"] == 0:
+		return "empty", "no_messages"
+	case size.counts["leaves_embedded"] == 0:
 		return "pending_index", "needs_reindex"
-	case inSpace == 0:
+	case size.inSpace == 0:
+		// search reads only leaves embedded by the current model: after a model change the others count
+		// for nothing until they are indexed again
 		return "pending_index", "embed_model_changed"
 	}
-	return "ready", fmt.Sprintf("leaves_embedded:%d", inSpace)
+	return "ready", fmt.Sprintf("leaves_embedded:%d", size.inSpace)
+}
+
+// embedModelChanged is memoryDoctor's "embed_model_changed" without counting the memory.
+func (s *Service) embedModelChanged() bool {
+	if a, err := s.llmAdapter("embed"); err != nil || !a.Configured() {
+		return false
+	}
+	eng, err := s.MemoryEngine()
+	if err != nil {
+		return false
+	}
+	changed, err := eng.Store.EmbeddedElsewhere(eng.EmbedSpace())
+	return err == nil && changed
 }

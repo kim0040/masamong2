@@ -12,6 +12,7 @@
   import { toast } from '../lib/toast.svelte'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
+  import Confirm from '../components/Confirm.svelte'
   import Tabs from '../components/Tabs.svelte'
   import Segmented from '../components/Segmented.svelte'
   import Button from '../components/Button.svelte'
@@ -149,16 +150,18 @@
     toast('ok', t('memory.people_linked', { name: linkName.trim() }))
     void people.refresh()
   }
-  async function unlink(name: string) {
+  let unlinkFor = $state<any>(null)
+  let unlinkOpen = $state(false)
+  async function unlink() {
+    const name = unlinkFor.name
     const r = await call('people.merge', { name, remove: true })
-    if (r.ok) {
-      toast('ok', t('memory.people_unlinked', { name }))
-      void people.refresh()
-    }
+    r.ok ? toast('ok', t('memory.people_unlinked', { name })) : toast('error', t('common.failed'), r.error?.message)
+    void people.refresh()
   }
 </script>
 
 <PageHeader title={t('memory.title')} description={t('memory.desc')} />
+<Confirm bind:open={unlinkOpen} danger title={t('memory.unlink_title', { name: unlinkFor?.name ?? '' })} body={t('memory.unlink_body', { names: (unlinkFor?.aliases ?? []).join(', ') })} confirmLabel={t('memory.unlink')} onconfirm={unlink} />
 
 <div data-tour="memory-tabs"><Tabs id="memory" bind:active={tab} onchange={(v) => setQuery({ tab: v === 'search' ? null : v })} tabs={[
   { id: 'search', label: t('memory.tab.search'), icon: I.Search },
@@ -283,7 +286,7 @@
           <ul class="links">
             {#each people.data.people as p (p.name)}
               <li><div><strong>{p.name}</strong><div class="chips">{#each p.aliases as a}<span class="chip">{a}</span>{/each}</div></div>
-                <div class="row"><Button size="sm" variant="ghost" icon={I.PencilLine} disabled={!can('people.merge')} onclick={() => openLink(p)}>{t('common.edit')}</Button><Button size="sm" variant="danger-ghost" icon={I.Unlink} disabled={!can('people.merge')} onclick={() => unlink(p.name)}>{t('memory.unlink')}</Button></div></li>
+                <div class="row"><Button size="sm" variant="ghost" icon={I.PencilLine} disabled={!can('people.merge')} onclick={() => openLink(p)}>{t('common.edit')}</Button><Button size="sm" variant="danger-ghost" icon={I.Unlink} disabled={!can('people.merge')} onclick={() => { unlinkFor = p; unlinkOpen = true }}>{t('memory.unlink')}</Button></div></li>
             {/each}
           </ul>
         {/if}

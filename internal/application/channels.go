@@ -433,7 +433,7 @@ func (s *Service) channelsInvite(req action.Request) action.Result {
 func (s *Service) channelsLeave(req action.Request, in map[string]any) action.Result {
 	guildID := strVal(in, "guild_id", "")
 	if !snowflakeRE.MatchString(guildID) {
-		return action.Fail(req, errcode.InvalidInput, "access.bad_id", s.msg(req, "access.bad_id", "id", guildID), nil)
+		return s.refuse(req, errcode.InvalidInput, "access.bad_id", "id", guildID)
 	}
 	name := guildID
 	present := false

@@ -234,6 +234,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				}
 			}
 		}
+		human += addressNotes(root, opt.Locale, act == "launcher.open")
 		return emit(out, human)
 	case "launcher.status":
 		info, ok := launcher.ReadInfo(root)
@@ -270,6 +271,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				if out["paused"] == true {
 					human += " — replies are paused"
 				}
+				human += addressNotes(root, opt.Locale, false)
 			}
 		} else if web.Embedded() && launcher.MayBeStarting(root) {
 			// "not running" would make somebody start it again, or end it in the middle of a migration

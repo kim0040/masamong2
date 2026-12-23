@@ -73,7 +73,7 @@
     const was = paused
     const r = await setPaused(PAUSE_ALL, !was)
     pausing = false
-    if (r.ok) toast(was ? 'ok' : 'warn', was ? t('pause.resumed') : t('pause.paused'), was ? undefined : t('pause.paused_body'), was ? undefined : { label: t('pause.undo'), run: () => void setPaused(PAUSE_ALL, false) })
+    if (r.ok) toast(was ? 'ok' : 'warn', was ? t('pause.resumed') : t('pause.paused'), was ? undefined : t('pause.paused_body'), was ? undefined : { label: t('common.undo'), run: () => void setPaused(PAUSE_ALL, false) })
     else toast('error', t('pause.failed'), r.message)
   }
 </script>

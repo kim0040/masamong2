@@ -115,8 +115,7 @@ func TestARefusedChangeIsAppliedOnceTheCauseIsGone(t *testing.T) {
 	s := hookedService(t, quickRetries(50*time.Millisecond))
 	storeLine(t, s, "secret", "the old words")
 	notices := func() (keys []string) {
-		overview := s.Execute(context.Background(), action.Request{Action: "dashboard.overview"})
-		for _, a := range overview.Output["attention"].([]attention) {
+		for _, a := range bothAttention(t, s) {
 			if strings.HasPrefix(a.Key, "changes_waiting") {
 				keys = append(keys, a.Severity+" "+a.Key)
 			}

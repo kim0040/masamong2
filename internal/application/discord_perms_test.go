@@ -17,7 +17,7 @@ func (f *fakeGateway) Permissions(string, string) (int64, bool)  { return f.bits
 func permAlerts(t *testing.T, svc *application.Service) map[string]string {
 	t.Helper()
 	got := map[string]string{}
-	for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, a := range application.AttentionOf(t, svc) {
 		m := a.(map[string]any)
 		if k, _ := m["key"].(string); k == "discord_perms_missing" || k == "discord_perms_lost" {
 			got[k] = m["severity"].(string)

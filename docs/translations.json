@@ -65,12 +65,12 @@
       "docs/architecture/system.md": "0ddcc4b8b290907e"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "5d8c1efdab8cd7f3",
-      "docs/wiki/CLI-명령어.md": "851e9b597b0d6e2d"
+      "docs/wiki/CLI-Commands.md": "024beb6c625c556d",
+      "docs/wiki/CLI-명령어.md": "ca609fbdb9aed40a"
     },
     "wiki/Discord-연결": {
-      "docs/wiki/Connecting-Discord.md": "366b93c849372443",
-      "docs/wiki/Discord-연결.md": "6c798edaeb5e8f1f"
+      "docs/wiki/Connecting-Discord.md": "7a64b02372a2cf0c",
+      "docs/wiki/Discord-연결.md": "274f524b2b5dd7d7"
     },
     "wiki/Home": {
       "docs/wiki/English.md": "39d56d6ea2330be0",
@@ -81,16 +81,16 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "090c2c7a92fad465",
-      "docs/wiki/관리-콘솔.md": "cdb9d7bdaed35857"
+      "docs/wiki/Admin-Console.md": "77f8f0310f8cb256",
+      "docs/wiki/관리-콘솔.md": "4fdbfd5b1f82d9dd"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
       "docs/wiki/기억-블록.md": "2ce5e628c78168a2"
     },
     "wiki/도구와-한도": {
-      "docs/wiki/Tools-and-Limits.md": "58d3081a83f24fa5",
-      "docs/wiki/도구와-한도.md": "3f4ee64402e84751"
+      "docs/wiki/Tools-and-Limits.md": "31198d836ab69b7a",
+      "docs/wiki/도구와-한도.md": "5e918880794ae650"
     },
     "wiki/동시-처리와-성능": {
       "docs/wiki/Concurrency-and-Performance.md": "25ffd7831ee7b3b2",
@@ -101,8 +101,8 @@
       "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "a456540e19dca80b",
-      "docs/wiki/문제-해결.md": "1d4172f2449a0151"
+      "docs/wiki/Troubleshooting.md": "0dcd16203b09dbd3",
+      "docs/wiki/문제-해결.md": "7555361adaa49c1f"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "03a4489d1fe42530"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "3b1bce3567fdf00a",
-      "docs/wiki/설정-레퍼런스.md": "abdca2dcc8734737"
+      "docs/wiki/Configuration-Reference.md": "8b9a11078e4215a1",
+      "docs/wiki/설정-레퍼런스.md": "4579bb43880bc904"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "987bbe45dee60331",
@@ -133,8 +133,8 @@
       "docs/wiki/언어-설정.md": "a3c9ff0790320b61"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "37dcc6f404f79e57",
-      "docs/wiki/저장소와-백업.md": "86e469485a6041a1"
+      "docs/wiki/Storage-and-Backup.md": "ca1de4962ec4ad55",
+      "docs/wiki/저장소와-백업.md": "ab8b1fb776285fd5"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

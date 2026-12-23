@@ -38,7 +38,7 @@ func TestSlashImageResponseWithMissingFileIsTheFailureText(t *testing.T) {
 	ictx := InvokeContext{ChannelID: "c1", GuildID: "g1", Locale: g.locale("g1")}
 	res := action.Result{OK: true, Action: "images.generate", Output: map[string]any{"status": "ok", "image_id": "img_ffffffffffffffff", "bytes": 10}}
 	edit := g.responseEdit(res, cmd, ictx)
-	if len(edit.Files) != 0 || edit.Content == nil || *edit.Content != g.svc.Msg(g.locale("g1"), "image.failed") || edit.Embeds == nil || len(*edit.Embeds) != 0 {
+	if len(edit.Files) != 0 || edit.Content == nil || *edit.Content != g.svc.RoomMsg("g1", "c1", g.locale("g1"), "image.failed") || edit.Embeds == nil || len(*edit.Embeds) != 0 {
 		t.Fatalf("a missing picture file must answer with the failure text only: %+v", edit)
 	}
 }

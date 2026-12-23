@@ -213,7 +213,7 @@ func jobResult(t *testing.T, out map[string]any) map[string]any {
 
 func blockOf(t *testing.T, s *Service, room string) map[string]any {
 	t.Helper()
-	for _, b := range s.mergedBlocks() {
+	for _, b := range s.mergedBlocks(s.readBlocks()) {
 		if b["source_room"] == room {
 			return b
 		}

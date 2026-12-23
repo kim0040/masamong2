@@ -485,7 +485,7 @@ func (s *Service) runtimeHistory(req action.Request) action.Result {
 // autostartAction reads or changes starting at login for this data folder (current OS user only).
 func (s *Service) autostartAction(req action.Request) action.Result {
 	if s.practice {
-		return action.Fail(req, errcode.InvalidInput, "generic.error", "not available in practice mode", nil)
+		return s.refuse(req, errcode.InvalidInput, "practice.blocked")
 	}
 	if req.Action == "runtime.autostart.set" {
 		in := inputMap(req)
@@ -496,7 +496,22 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 		if err != nil {
 			return s.failErr(req, errcode.IO, "autostart.failed", err, map[string]any{"autostart": st})
 		}
-		return action.OK(req, map[string]any{"autostart": st})
+		return s.autostartResult(req, st)
 	}
-	return action.OK(req, map[string]any{"autostart": launcher.AutostartStatus(s.DataRoot)})
+	return s.autostartResult(req, launcher.AutostartStatus(s.DataRoot))
+}
+
+// autostartResult says, on a server, what the registration alone does not do.
+func (s *Service) autostartResult(req action.Request, st launcher.Autostart) action.Result {
+	out := map[string]any{"autostart": st}
+	c := uiCatalog()
+	locale := c.Resolve(orDefault(req.Locale, s.alertLocale()))
+	switch {
+	case !st.Enabled:
+	case st.Linger == "off":
+		out["notice"] = c.T(locale, "maint.autostart_linger") + " loginctl enable-linger"
+	case st.Linger == "unknown":
+		out["notice"] = c.T(locale, "maint.autostart_linger_unknown") + " loginctl show-user --property=Linger $USER"
+	}
+	return action.OK(req, out)
 }

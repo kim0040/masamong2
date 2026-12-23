@@ -75,6 +75,14 @@ func (s *Store) bumpRoomRevision(ctx context.Context, tx *sql.Tx, room string, i
 	return revision, err
 }
 
+// Generation changes whenever a message is stored, edited or deleted and when a room is added or removed. Both
+// parts are read by key, so a number that takes a pass over the tables can be kept until it changes.
+func (s *Store) Generation() (string, error) {
+	var revision, rooms int64
+	err := s.DB.Reader().QueryRow(`SELECT (SELECT revision FROM memory_revision_sequence WHERE id=1), (SELECT COUNT(*) FROM memory_rooms)`).Scan(&revision, &rooms)
+	return fmt.Sprintf("%d/%d", revision, rooms), err
+}
+
 // PendingSyncRooms is committed with source changes. A failed queue callback or a process restart
 // therefore cannot lose the room; SyncLeaves clears its marker only for the revision it synchronized.
 func (s *Store) PendingSyncRooms() ([]string, error) {

@@ -18,7 +18,7 @@ var unansweredStatuses = map[string]bool{"unconfigured": true, "no_results": tru
 // Unanswered reports whether a result gave the person nothing: it failed, or its status says so. A
 // refusal (no permission) and a currency the person typed wrongly are answers: the person is told and nothing else is tried.
 func Unanswered(res action.Result) bool {
-	if IsFXInputError(res) {
+	if IsInputError(res) {
 		return false // the person is told how to write it; no other tool or model is asked
 	}
 	if !res.OK {

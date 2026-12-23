@@ -57,6 +57,7 @@ type Server struct {
 	// console is turned off.
 	OnListen   func(addr string)
 	addr       string // the address actually bound
+	portTaken  string
 	signin     map[string]string
 	i18nMu     sync.Mutex
 	i18nCache  map[string]i18nPayload
@@ -208,6 +209,7 @@ func (s *Server) Listen(ctx context.Context) error {
 		return err
 	}
 	s.addr = ln.Addr().String()
+	s.portTaken = takenPort(loopbackBind(s.svc.Doc().Admin.Web.Bind), s.addr)
 	if s.OnListen != nil {
 		s.OnListen(s.addr)
 	}
@@ -238,6 +240,23 @@ func (s *Server) Listen(ctx context.Context) error {
 		return nil
 	}
 	return err
+}
+
+// PortTaken is the port the console is configured for, when another program holds it and the console listens on
+// another one; empty otherwise. It is known once OnListen is called.
+func (s *Server) PortTaken() string { return s.portTaken }
+
+func takenPort(want, got string) string {
+	_, wantPort, err := net.SplitHostPort(want)
+	_, gotPort, _ := net.SplitHostPort(got)
+	if err != nil || wantPort == gotPort || wantPort == "0" {
+		return ""
+	}
+	if ln, err := net.Listen("tcp", want); err == nil {
+		_ = ln.Close() // it is free: this start kept the address of the one before
+		return ""
+	}
+	return wantPort
 }
 
 // PreserveSessionsForRestart marks this shutdown as an intentional restart. It is safe to call

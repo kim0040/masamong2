@@ -1,8 +1,7 @@
 package discord
 
 import (
-	"io"
-	"log/slog"
+	"errors"
 	"testing"
 	"time"
 
@@ -98,7 +97,7 @@ func TestReadHeartbeatNilAndBusySession(t *testing.T) {
 }
 
 func TestGatewayEventHookCountsSessions(t *testing.T) {
-	g := &Gateway{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	g, _ := gatewayWithFakeDiscord(t)
 	if g.health.lastEvent.Load() != 0 {
 		t.Fatal("no event yet")
 	}
@@ -110,5 +109,59 @@ func TestGatewayEventHookCountsSessions(t *testing.T) {
 	h := g.GatewayHealth()
 	if h.Ready != 1 || h.Resumed != 1 || h.Disconnects != 1 || h.EventAgeSec < 0 {
 		t.Fatalf("counters: %+v", h)
+	}
+}
+
+// The console waits for a "discord" event wherever it shows the connection, the servers, the rooms or the bot's
+// rights. What a start brings at once (one event per server) is told once.
+func TestTheConsoleHearsWhatChangesInDiscord(t *testing.T) {
+	g, _ := gatewayWithFakeDiscord(t)
+	id, name := "bot", "Masamong"
+	g.botID.Store(&id)
+	g.botName.Store(&name)
+	events, stop := g.svc.Subscribe()
+	t.Cleanup(stop)
+	told := func(within time.Duration) (n int) {
+		for end := time.After(within); ; {
+			select {
+			case ev := <-events:
+				if ev.Kind == "discord" {
+					n++
+				}
+			case <-end:
+				return n
+			}
+		}
+	}
+	member := func(id string) any {
+		return &discordgo.GuildMemberUpdate{Member: &discordgo.Member{GuildID: "g", User: &discordgo.User{ID: id}}}
+	}
+	for what, c := range map[string]struct {
+		happens func()
+		want    int
+	}{
+		"a start with many servers": {func() {
+			g.onReady(g.sess, &discordgo.Ready{User: &discordgo.User{ID: id, Username: name}})
+			for range 60 {
+				g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_CREATE"})
+			}
+		}, 1},
+		"the connection is lost": {func() { g.onDisconnect(g.sess, &discordgo.Disconnect{}) }, 1},
+		"Discord refuses the token": {func() {
+			g.open = func() error { return errors.New("authentication failed: invalid token") }
+			g.connect()
+		}, 1},
+		"a room is renamed":         {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "CHANNEL_UPDATE"}) }, 1},
+		"the bot gets a role":       {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_MEMBER_UPDATE", Struct: member(id)}) }, 1},
+		"somebody else gets a role": {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_MEMBER_UPDATE", Struct: member("u1")}) }, 0},
+		"people talk": {func() {
+			g.onGatewayEvent(nil, &discordgo.Event{Type: "MESSAGE_CREATE"})
+			g.onGatewayEvent(nil, &discordgo.Event{Type: "TYPING_START"})
+		}, 0},
+	} {
+		c.happens()
+		if n := told(800 * time.Millisecond); n != c.want {
+			t.Errorf("%s: told %d times, want %d", what, n, c.want)
+		}
 	}
 }

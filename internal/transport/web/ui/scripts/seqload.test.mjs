@@ -85,11 +85,13 @@ function slowLoads() {
   return { started, load: () => { const l = later(); started.push(l); return l.p } }
 }
 const settled = async (p) => { let done = false; void p.then(() => (done = true)); for (let i = 0; i < 10; i++) await null; return done }
+const nextStep = () => Promise.resolve() // what happens after this is a later step than what happened before
 
 test('shared loads: a reader that asks because something changed waits for a load that started after it asked', async () => {
   const l = sharedLoads()
   const { started, load } = slowLoads()
   const timer = l.join(load)
+  await nextStep()
   const change = l.fresh(load)
   const another = l.fresh(load)
   assert.equal(started.length, 1, 'nothing runs beside the first')
@@ -108,6 +110,7 @@ test('shared loads: a timer takes what is on its way, and a waiting load when th
   const first = l.fresh(load)
   const timer = l.join(load)
   assert.equal(started.length, 1)
+  await nextStep()
   const change = l.fresh(load)
   const late = l.join(load)
   started[0].done()
@@ -123,9 +126,22 @@ test('shared loads: a timer takes what is on its way, and a waiting load when th
   await next
 })
 
+test('shared loads: parts of the screen that hear of one change in one step share one load', async () => {
+  const l = sharedLoads()
+  const { started, load } = slowLoads()
+  const first = l.fresh(load)
+  const second = l.fresh(load)
+  const opened = l.join(load)
+  assert.equal(started.length, 1, 'the request leaves after everything they know about')
+  started[0].done()
+  await Promise.all([first, second, opened])
+  assert.equal(started.length, 1)
+})
+
 test('shared loads: a load that fails does not block the ones after it', async () => {
   const l = sharedLoads()
   const bad = l.fresh(() => Promise.reject(new Error('down')))
+  await nextStep()
   let ran = 0
   const good = l.fresh(async () => void ran++)
   await assert.rejects(bad)
@@ -142,13 +158,14 @@ globalThis.__latest = latest
 const effects = []
 globalThis.$effect = (fn) => void effects.push(fn)
 const answers = []
-globalThis.__call = (action, input, opts) => { const l = later(); answers.push({ action, opts, answer: (output) => l.done({ ok: true, output }) }); return l.p }
+globalThis.__call = (action, input, opts) => { const l = later(); answers.push({ action, input, opts, answer: (output) => l.done({ ok: true, output }) }); return l.p }
 const api = ["import { call, canLoadProtectedActions, session } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a), canLoadProtectedActions = () => true, session = {}']
 
 test('the dashboard snapshot after a change is newer than the change', async () => {
   answers.length = 0
   const m = await loadLib('overview.svelte.ts', [api, ["import { onLive } from './live.svelte'", ''], ["import { sharedLoads } from './seqload'", 'const sharedLoads = globalThis.__sharedLoads']])
   const timer = m.refreshOverview(true)
+  await nextStep()
   const change = m.refreshOverview()
   answers[0].answer({ pause: {} })
   await timer
@@ -160,15 +177,45 @@ test('the dashboard snapshot after a change is newer than the change', async () 
   assert.deepEqual(m.overview.data, { pause: { all: true } })
 })
 
+const heard = []
+const resources = () => loadLib('resource.svelte.ts', [
+  ["import { untrack } from 'svelte'", 'const untrack = (fn) => fn()'],
+  ["import { call, canLoadProtectedActions, session, type ActionError, type ActionResult } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a), canLoadProtectedActions = () => true, session = {}'],
+  ["import { onLive } from './live.svelte'", 'const onLive = (kinds, fn) => { globalThis.__heard.push(fn); return () => {} }'],
+  ["import { latest, sharedLoads, type SharedLoads } from './seqload'", 'const latest = globalThis.__latest, sharedLoads = globalThis.__sharedLoads'],
+])
+globalThis.__heard = heard
+
+test('parts of the screen that show the same thing share one request, and ask once more after a change', async () => {
+  answers.length = 0
+  effects.length = 0
+  heard.length = 0
+  const m = await resources()
+  const page = m.resource('memory.blocks.list', () => ({}), { live: ['memory'] })
+  const child = m.resource('memory.blocks.list', () => ({}), { live: ['memory'] })
+  const other = m.resource('memory.blocks.list', () => ({ light: true }))
+  effects.forEach((run) => run())
+  assert.deepEqual(answers.map((a) => a.input), [{}, { light: true }], 'one request for each input')
+  await nextStep()
+  heard.forEach((change) => change()) // a change while the first answer is on its way
+  answers[0].answer('before')
+  await settled(Promise.resolve())
+  assert.equal(page.data, undefined, 'the answer from before the change is not drawn')
+  assert.equal(answers.length, 3, 'one more request for both')
+  answers[2].answer('after')
+  answers[1].answer('light')
+  await settled(Promise.resolve())
+  assert.deepEqual([page.data, child.data, other.data, page.loading], ['after', 'after', 'light', false])
+  heard.forEach((change) => change())
+  assert.equal(answers.length, 4, 'a later change asks at once, once')
+})
+
 test('a refresh that was overtaken ends when the data on screen is the newer one', async () => {
   answers.length = 0
-  const m = await loadLib('resource.svelte.ts', [
-    ["import { call, canLoadProtectedActions, session, type ActionError } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a), canLoadProtectedActions = () => true, session = {}'],
-    ["import { onLive } from './live.svelte'", 'const onLive = () => () => {}'],
-    ["import { latest } from './seqload'", 'const latest = globalThis.__latest'],
-  ])
+  const m = await resources()
   const r = m.resource('channels.list')
   const saved = r.refresh()
+  await nextStep()
   const event = r.refresh() // the change also arrives as a live event
   answers[0].answer('old')
   assert.equal(await settled(saved), false)

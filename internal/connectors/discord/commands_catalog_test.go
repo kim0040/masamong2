@@ -99,7 +99,14 @@ func TestSlashNamesInCatalogs(t *testing.T) {
 		asideCache[locale] = asides
 		return asides
 	}
+	token := regexp.MustCompile(`\{/([^}]*)\}`) // a command filled in for the reader (i18n.Catalog.T)
 	check := func(source, locale, text string) {
+		text = token.ReplaceAllStringFunc(text, func(m string) string {
+			if name := m[2 : len(m)-1]; !valid["en"][name] {
+				t.Errorf("%s: %s is no command", source, m)
+			}
+			return ""
+		})
 		asides := asidesFor(locale)
 		docnames.Scan(text, asides, func(w string, _ int) {
 			if got := docnames.Match(w, known); got != "" && !valid[locale][got] {

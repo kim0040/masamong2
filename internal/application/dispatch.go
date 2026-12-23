@@ -119,6 +119,7 @@ func buildActionTable() map[string]actionHandler {
 	register((*Service).schedulesAction, "schedules.list", "schedules.run")
 	register((*Service).statsRollupAction, "stats.rollup")
 	register(plainHandler((*Service).channelsPermissions), "channels.permissions")
+	register((*Service).channelsWhy, "channels.why")
 	register(plainHandler((*Service).autostartAction), "runtime.autostart", "runtime.autostart.set")
 	register((*Service).alertsAction, "alerts.status", "alerts.test")
 	register((*Service).serverLogTest, "serverlog.test")

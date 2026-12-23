@@ -22,3 +22,14 @@ func (s *Service) failErr(req action.Request, code, key string, err error, args 
 	s.Log.Log(context.Background(), level, "action failed", "action", req.Action, "code", code, "key", key, "err", err)
 	return action.Fail(req, code, key, s.msg(req, key, msgArgs...), args)
 }
+
+// refuse is a failure whose sentence is filled from pairs. A Discord card fills the sentence again, in the
+// reader's language, from the error's args: both get the same values.
+func (s *Service) refuse(req action.Request, code, key string, pairs ...any) action.Result {
+	pairs = append(pairs[:len(pairs):len(pairs)], s.commandArgs(req, key)...)
+	args := make(map[string]any, len(pairs)/2)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		args[pairs[i].(string)] = pairs[i+1]
+	}
+	return action.Fail(req, code, key, s.I18n.T(req.Locale, key, pairs...), args)
+}

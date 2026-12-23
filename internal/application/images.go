@@ -137,7 +137,7 @@ func (s *Service) images(ctx context.Context, req action.Request) action.Result 
 	title := s.msg(req, "image.title")
 	prompt := strings.TrimSpace(strVal(in, "prompt", ""))
 	if prompt == "" {
-		return action.Fail(req, errcode.InvalidInput, "image.empty", s.msg(req, "image.empty"), nil)
+		return s.refuse(req, errcode.InvalidInput, "usage.image", "command", s.commandWord(req, "image"))
 	}
 	if len([]rune(prompt)) > imagePromptMax {
 		prompt = string([]rune(prompt)[:imagePromptMax])
@@ -149,7 +149,7 @@ func (s *Service) images(ctx context.Context, req action.Request) action.Result 
 	m, ok := modelOf(doc, "image")
 	if !ok {
 		return action.WithCard(action.OK(req, map[string]any{"status": "unconfigured", "live": false}),
-			action.Card{Title: title, Text: s.msg(req, "image.unconfigured"), Tone: "warn"})
+			action.Card{Title: title, Text: s.setupMsg(req, "image.unconfigured"), Tone: "warn"})
 	}
 	ar := strVal(in, "aspect_ratio", imageDefaultAR)
 	if !aspectRatio[ar] {
@@ -221,7 +221,7 @@ func (s *Service) imageResult(req action.Request, m config.Model, prompt, ar str
 		"aspect_ratio": ar, "cost_usd": saved.Cost, "elapsed_ms": saved.Elapsed.Milliseconds()}
 	// the prompt stays out of the posted card: the picture answers the request, and a planner-written
 	// prompt (or a long one) read under it looks like the bot's notes rather than a reply
-	return action.WithCard(action.OK(req, out), action.Card{Title: s.msg(req, "image.title"),
+	return action.WithCard(action.OK(req, out), action.Card{Title: s.msg(req, "image.title"), ImageAlt: s.msg(req, "image.alt"),
 		Footer: fmt.Sprintf("%s · %s", m.Model, ar)})
 }
 

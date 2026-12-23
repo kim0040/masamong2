@@ -188,7 +188,7 @@ func TestAPassThatFailsBeforeTheFirstRoomIsNoticed(t *testing.T) {
 			svc.MemoryPassForTest(context.Background())
 			told := func() bool {
 				t.Helper()
-				for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+				for _, a := range application.AttentionOf(t, svc) {
 					if a.(map[string]any)["key"] == "memory_index_failing" {
 						return true
 					}

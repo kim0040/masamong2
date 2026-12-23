@@ -114,9 +114,12 @@
     grouped = false
   }
 
-  const doctor = resource<any>('runtime.doctor', () => ({}), { live: ['config', 'provider'] })
+  const doctor = resource<any>('runtime.doctor', () => ({}), { live: ['config', 'provider', 'discord'] })
   // edits and deletions the database refused: shown above the table, with the one thing the operator can do about them
   const stuck = $derived(doctor.data?.features?.waiting_changes)
+  // in words from the service; the waiting changes have their own notice with a button
+  type Problem = { severity: 'danger' | 'warn' | 'info'; label: string; key: string; text: string; route: string; page: string }
+  const problems = $derived(((doctor.data?.problems ?? []) as Problem[]).filter((p) => !p.key.startsWith('changes_waiting')))
   let retrying = $state(false)
   async function retryChanges() {
     retrying = true
@@ -193,7 +196,17 @@
         <Button size="sm" variant="secondary" icon={I.RefreshCw} loading={retrying} onclick={retryChanges}>{t('logs.changes_retry')}</Button>
       </div>
     {/if}
-    <Card padded={false} title={t('logs.doctor_title')} description={t('logs.doctor_desc')}>
+    {#if problems.length}
+      <Card title={t('home.attention.title')}>
+        <ul class="problems">
+          {#each problems as p}
+            <li><Status tone={p.severity} label={p.label} size="sm" /><span class="break">{p.text}</span>
+              {#if !p.route.startsWith('/logs?tab=doctor')}<Button href={p.route} size="sm" variant="secondary">{p.page}</Button>{/if}</li>
+          {/each}
+        </ul>
+      </Card>
+    {/if}
+    <Card padded={false} title={t('logs.doctor_title')} description={t('logs.doctor_desc')} class={problems.length ? 'mt' : ''}>
       {#snippet actions()}<Button size="sm" icon={I.RefreshCw} onclick={() => doctor.refresh()}>{t('logs.recheck')}</Button>{/snippet}
       {#if doctor.error}<div class="callout danger resource-error" role="alert"><span>{doctor.error.message}</span><Button size="sm" variant="secondary" onclick={() => doctor.refresh()}>{t('common.retry')}</Button></div>
       {:else if doctor.data}
@@ -202,7 +215,7 @@
           <tbody>
             {#each Object.entries(doctor.data.features ?? {}).filter(([k]) => k !== 'waiting_changes') as [k, v]}
               {@const f = v as any}
-              <tr><td><strong>{t(`feature.${k}`)}</strong> <span class="xs subtle mono">{k}</span></td><td><Status tone={f.status === 'ready' ? 'ok' : f.status === 'disabled' || f.status === 'off' ? 'neutral' : f.status === 'error' ? 'danger' : 'warn'} label={t(`state.${f.status}`)} size="sm" /></td><td class="small muted break">{f.reason_text ?? f.reason ?? ''}</td></tr>
+              <tr><td><strong>{t(`feature.${k}`)}</strong> <span class="xs subtle mono">{k}</span></td><td class="state"><Status tone={f.status === 'ready' ? 'ok' : f.status === 'disabled' || f.status === 'off' ? 'neutral' : f.status === 'error' ? 'danger' : 'warn'} label={t(`state.${f.status}`)} size="sm" /></td><td class="small muted break">{f.reason_text ?? f.reason ?? ''}</td></tr>
             {/each}
           </tbody>
         </table></div>
@@ -244,6 +257,28 @@
 <style>
   .panel {
     margin-top: var(--s-4);
+  }
+  .state {
+    white-space: nowrap;
+  }
+  .problems {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+  .problems li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+  }
+  .problems .break {
+    flex: 1 1 160px;
+    min-width: 0;
   }
   .bar {
     display: flex;

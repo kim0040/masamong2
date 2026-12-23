@@ -44,6 +44,7 @@ func (s *Service) noteProvider(id string, err error) {
 	key := "provider:" + id
 	var h ProviderHealth
 	_, _ = s.kvGet(key, &h)
+	refused := h.Rejected
 	now := s.Clock.Now().UTC()
 	if err == nil {
 		if last, e := time.Parse(time.RFC3339, h.LastOK); e == nil && now.Sub(last) < 10*time.Minute && !h.Rejected {
@@ -55,13 +56,32 @@ func (s *Service) noteProvider(id string, err error) {
 			return // our own limits and missing keys are shown elsewhere
 		}
 		h.LastError, h.LastErrorAt = providerErrorSummary(err), now.Format(time.RFC3339)
-		h.Rejected = errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
+		// another failure after a refusal says nothing about the key: only an answer clears it
+		h.Rejected = h.Rejected || errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
 		var pe *providers.Error
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
 		}
 	}
 	_ = s.kvSet(key, h)
+	if h.Rejected != refused {
+		s.emit("provider", id, nil) // the pages that show the key
+	}
+}
+
+// keyReplaced forgets that a provider refused the key it had: nothing is known about the new one yet.
+func (s *Service) keyReplaced(id string) {
+	if s.Store == nil || s.practice {
+		return
+	}
+	s.stateLocks.providerHealth.Lock()
+	defer s.stateLocks.providerHealth.Unlock()
+	var h ProviderHealth
+	if _, _ = s.kvGet("provider:"+id, &h); h.Rejected {
+		h.Rejected = false
+		_ = s.kvSet("provider:"+id, h)
+		s.emit("provider", id, nil)
+	}
 }
 
 // providerHealth returns every provider's health with the key file's age.
@@ -154,7 +174,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		}
 		doc, err := config.ValidateCandidate([]byte(yaml))
 		if err != nil {
-			return s.failErr(req, errcode.ConfigInvalid, "config.invalid", err, nil, "reason", err.Error())
+			return s.failErr(req, errcode.ConfigInvalid, "config.invalid", err, map[string]any{"reason": err.Error()}, "reason", err.Error())
 		}
 		// keep what must follow this machine, not the snapshot: instance identity and console address
 		doc.Instance.ID, doc.Instance.DataDir, doc.Admin = s.Doc().Instance.ID, s.Doc().Instance.DataDir, s.Doc().Admin

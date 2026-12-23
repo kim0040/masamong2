@@ -25,6 +25,7 @@ import (
 	"masamong/internal/fsutil"
 	"masamong/internal/i18n"
 	"masamong/internal/lang"
+	"masamong/internal/launcher"
 	memstore "masamong/internal/memory/store"
 	"masamong/internal/observability"
 	"masamong/internal/providers"
@@ -119,6 +120,8 @@ type Service struct {
 	WebBuild bool // false when compiled with noweb
 	Log      *slog.Logger
 	discord  atomic.Pointer[DiscordInfo] // nil until the daemon attaches a gateway (SetDiscord)
+	// discordTelling is set while a "discord" event is about to be sent (DiscordChanged)
+	discordTelling atomic.Bool
 	// Daemon is set in the daemon's service (OpenLogged): restart/stop requests have a reader only in the
 	// daemon process, and only its scheduler makes the backup a new version owes (upgrade_backup.go).
 	Daemon bool
@@ -152,15 +155,20 @@ type Service struct {
 	// write. It clears only with the process (the next start either can write again or cannot).
 	probeSpendBroken atomic.Bool
 	// jobCtx bounds background jobs to the daemon run (ResumeJobs sets it); nil = context.Background.
-	jobCtx         context.Context
-	jobsWG         sync.WaitGroup
-	watchers       map[chan Event]struct{}
-	eventSeq       atomic.Int64    // the last event ID this service handed out; each service counts its own
-	practice       bool            // the console's practice instance: offline models, no Discord, no OS-level actions
-	kv             kvCache         // recent admin_state values (see kvGet)
-	peopleScans    peopleScanCache // people.servers groups, reused for a minute
-	memDoctorCache memDoctorCache  // memoryDoctor's answer, reused for a few seconds
-	residency      residencyCache  // readMemoryResidency's numbers, reused like memDoctorCache
+	jobCtx      context.Context
+	jobsWG      sync.WaitGroup
+	watchers    map[chan Event]struct{}
+	eventSeq    atomic.Int64                       // the last event ID this service handed out; each service counts its own
+	practice    bool                               // the console's practice instance: offline models, no Discord, no OS-level actions
+	kv          kvCache                            // recent admin_state values (see kvGet)
+	peopleScans peopleScanCache                    // people.servers groups, reused for a minute
+	memSizes    kept[memSizes]                     // how much the memory holds (memorySizes)
+	spans       kept[map[string]memstore.RoomSpan] // when each room's messages start and end (roomSpans)
+	disk        kept[diskUse]                      // what the data folder holds (diskUse)
+	residency   residencyCache                     // readMemoryResidency's numbers, reused for keptFresh
+	// freeBytes and twoDisks stand in for the machine's disks in tests (free, backupsApart)
+	freeBytes func(path string) (uint64, error)
+	twoDisks  bool
 	// noticeFetchPrivate lets tests read notice boards from a local server (never set in production)
 	noticeFetchPrivate bool
 	// discordAPI replaces discord.com/api/v10 for discord.check in tests ("" = Discord)
@@ -660,6 +668,15 @@ func (s *Service) Execute(ctx context.Context, req action.Request) action.Result
 	return res
 }
 
+// notSetUp answers whatever needs the database before the first setup has made one.
+func (s *Service) notSetUp(req action.Request) action.Result {
+	return action.Fail(req, errcode.NotSetup, "setup.needed", s.setupNeeded(req.Locale), map[string]any{"command": launcher.CommandFor(s.DataRoot, "open")})
+}
+
+func (s *Service) setupNeeded(locale string) string {
+	return s.I18n.T(locale, "setup.needed", "command", launcher.CommandFor(s.DataRoot, "open"))
+}
+
 func (s *Service) execute(ctx context.Context, req action.Request) action.Result {
 	if req.Action == "" {
 		return action.Fail(req, errcode.ActionUnknown, "action.unknown", s.msg(req, "action.unknown"), nil)
@@ -669,10 +686,10 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		// Operator-defined tools (config tools.<id>.http) are Actions without a catalog entry.
 		if r, isTool := tools.Find(s.toolRegistry(), req.Action); isTool && r.Kind == "http" {
 			if s.Store == nil {
-				return action.Fail(req, errcode.NotSetup, "generic.error", "run setup first", nil)
+				return s.notSetUp(req)
 			}
 			if s.practice {
-				return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: HTTP tools call real servers", map[string]any{"action": req.Action})
+				return action.Fail(req, errcode.InvalidInput, "practice.blocked", s.msg(req, "practice.blocked"), map[string]any{"action": req.Action})
 			}
 			req, refused := s.gateTool(req)
 			if refused != nil {
@@ -691,7 +708,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		})
 	}
 	if s.practice && practiceBlocked[req.Action] {
-		return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: this changes the real installation", map[string]any{"action": req.Action})
+		return action.Fail(req, errcode.InvalidInput, "practice.blocked", s.msg(req, "practice.blocked"), map[string]any{"action": req.Action})
 	}
 	// the service must be stoppable and restartable before setup has created the database
 	if s.Store == nil {
@@ -703,7 +720,7 @@ func (s *Service) execute(ctx context.Context, req action.Request) action.Result
 		}
 	}
 	if req.Action != "setup.resume" && req.Action != "help.version" && s.Store == nil {
-		return action.Fail(req, errcode.NotSetup, "generic.error", "run setup first", nil)
+		return s.notSetUp(req)
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -814,10 +831,9 @@ func (s *Service) usage(req action.Request) action.Result {
 // Msg exposes the catalog to transports for chrome text (nav labels, headings).
 func (s *Service) Msg(locale, key string, args ...any) string { return s.I18n.T(locale, key, args...) }
 
-func (s *Service) HasMessage(key string) bool { return s.I18n != nil && s.I18n.Has(key) }
-
+// msg is a text of the catalog for the person who asked: commands it names are written the way they call them.
 func (s *Service) msg(req action.Request, key string, args ...any) string {
-	return s.I18n.T(req.Locale, key, args...)
+	return s.I18n.T(req.Locale, key, append(args[:len(args):len(args)], s.commandArgs(req, key)...)...)
 }
 
 // ---------------------------------------------------------------------------

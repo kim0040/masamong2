@@ -14,7 +14,7 @@ import (
 )
 
 func chatPictureResults(id string) []chat.ToolResult {
-	return []chat.ToolResult{{Tool: "images.generate", OK: true, Data: map[string]any{"card": action.Card{Title: "Picture", Text: "a cat"}, "image_id": id, "bytes": 10}}}
+	return []chat.ToolResult{{Tool: "images.generate", OK: true, Data: map[string]any{"card": action.Card{Title: "Picture", Text: "a cat", ImageAlt: "Picture drawn by the bot"}, "image_id": id, "bytes": 10}}}
 }
 
 // The picture is posted like a queued one (strict reply); when the bot lacks the permission to post, no

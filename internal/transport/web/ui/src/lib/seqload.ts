@@ -38,28 +38,34 @@ export function latest(): Latest {
   }
 }
 
-export type SharedLoads = {
-  /** What is being loaded now, or a new load: for a reader that takes any recent answer (a timer). */
-  join: (load: () => Promise<void>) => Promise<void>
+export type SharedLoads<T = void> = {
+  /** What is being loaded now, or a new load: for a reader that takes any recent answer (a page that opens, a timer). */
+  join: (load: () => Promise<T>) => Promise<T>
   /** A load that starts after this call: for a reader that asks because something changed. */
-  fresh: (load: () => Promise<void>) => Promise<void>
+  fresh: (load: () => Promise<T>) => Promise<T>
 }
 
 /** One load at a time for a copy that several parts of the screen share. A load already on its way may have
  * read the server before the change that made somebody ask again, so its answer is not theirs: one more runs
  * after it, and everybody who asks meanwhile waits for that one. */
-export function sharedLoads(): SharedLoads {
-  let running: Promise<void> | null = null
-  let next: Promise<void> | null = null
-  const begin = (load: () => Promise<void>): Promise<void> => {
+export function sharedLoads<T = void>(): SharedLoads<T> {
+  let running: Promise<T> | null = null
+  let next: Promise<T> | null = null
+  // The load that began in this same step (several parts of the screen hear of one change in one step): its
+  // request leaves after everything any of them knows about, so it is new enough for all of them.
+  let justBegun: Promise<T> | null = null
+  const begin = (load: () => Promise<T>): Promise<T> => {
     const mine = load().finally(() => {
       if (running === mine) running = null
     })
+    justBegun = mine
+    queueMicrotask(() => (justBegun = null))
     return (running = mine)
   }
   return {
     join: (load) => next ?? running ?? begin(load),
     fresh(load) {
+      if (justBegun) return justBegun
       if (next) return next
       if (!running) return begin(load)
       const after = () => {

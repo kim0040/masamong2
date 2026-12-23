@@ -40,18 +40,20 @@ func uniqueStrings(in []string) []string {
 }
 
 // dbBlocks exposes stored rooms as memory blocks (attachable to channel views).
-func (s *Service) dbBlocks() []blocks.Block { return s.storedBlocks((*store.Store).Rooms) }
-
-// storedBlocks makes a block of each stored room, with the counts that list gives.
-func (s *Service) storedBlocks(list func(*store.Store) ([]store.RoomStats, error)) []blocks.Block {
+func (s *Service) dbBlocks() []blocks.Block {
 	eng, err := s.MemoryEngine()
 	if err != nil {
 		return nil
 	}
-	rooms, err := list(eng.Store)
+	rooms, err := eng.Store.Rooms()
 	if err != nil {
 		return nil
 	}
+	return roomBlocks(eng, rooms)
+}
+
+// roomBlocks is dbBlocks for rooms that have been read already.
+func roomBlocks(eng *engine.Engine, rooms []store.RoomStats) []blocks.Block {
 	var out []blocks.Block
 	for _, r := range rooms {
 		status := "imported"
@@ -337,7 +339,8 @@ func (s *Service) memoryStatusFor(ctx context.Context, pending, estimate bool) m
 	if err != nil {
 		return map[string]any{"status": "unavailable", "reason": err.Error()}
 	}
-	counts, _ := eng.Store.Counts()
+	size, _ := s.memorySizes(eng)
+	counts := size.counts
 	out := map[string]any{"counts": counts, "embed_space": eng.EmbedSpace(), "recipe": eng.Settings.Recipe.Version(),
 		"retrieve": s.Doc().Memory.Retrieve, "capture": s.Doc().Memory.Capture}
 	if ix := eng.Index(); ix != nil {

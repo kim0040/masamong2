@@ -291,7 +291,15 @@ func (l *Lexicon) text(locale string, p *message.Printer, code string, v float64
 	if dot := strings.IndexByte(shortest, '.'); dot >= 0 {
 		fraction = len(shortest) - dot - 1
 	}
-	n := p.Sprint(number.Decimal(v, number.MaxFractionDigits(fraction)))
+	return l.named(locale, code, p.Sprint(number.Decimal(v, number.MaxFractionDigits(fraction))))
+}
+
+// Amount writes v of a currency for locale with that many decimals: "298,123원", "213.40 USD".
+func (l *Lexicon) Amount(locale, code string, v float64, decimals int) string {
+	return l.named(locale, code, message.NewPrinter(language.Make(locale)).Sprint(number.Decimal(v, number.Scale(decimals))))
+}
+
+func (l *Lexicon) named(locale, code, n string) string {
 	if name := l.Name(locale, code); name != "" {
 		return l.cat.T(locale, "fx.amount.named", "value", n, "name", name)
 	}

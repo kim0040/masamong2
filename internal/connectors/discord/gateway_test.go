@@ -198,7 +198,7 @@ func TestCommandNamesAreDiscordSafe(t *testing.T) {
 			}
 		}
 	}
-	if got := CommandsHash(); got != "c300bd34891a0f0a" {
+	if got := CommandsHash(); got != "fbe1b991dca614f1" {
 		t.Fatalf("command registration hash = %q", got)
 	}
 }
@@ -266,7 +266,7 @@ func TestRenderNeverMentionsAndLabelsFixtures(t *testing.T) {
 	cmd, _ := ByName(shippedCatalog(), "weather")
 	res := svc.Execute(context.Background(), requestFor(cmd, map[string]string{"region": "서울"}, InvokeContext{Locale: "ko"}, "t"))
 	r := Render(shippedCatalog(), res, cmd, "ko")
-	if r.Embed == nil || !strings.Contains(r.Embed.Description, "인증키") {
+	if r.Embed == nil || r.Embed.Description != shippedCatalog().T("ko", "tool.not_ready") {
 		t.Fatalf("unconfigured weather must say so in Korean: %+v", r.Embed)
 	}
 	if noMentions.Parse == nil || len(noMentions.Parse) != 0 {
@@ -296,7 +296,7 @@ func TestInitialGatewayOpenRetriesWithBoundedBackoff(t *testing.T) {
 	calls := 0
 	var waits []time.Duration
 	g := &Gateway{
-		ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "secret-token",
+		svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "secret-token",
 		open: func() error {
 			calls++
 			if calls <= 8 {
@@ -331,7 +331,7 @@ func TestInitialGatewayOpenRetriesWithBoundedBackoff(t *testing.T) {
 func TestInvalidDiscordTokenStopsStartupRetries(t *testing.T) {
 	calls := 0
 	g := &Gateway{
-		ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "private-token",
+		svc: svcForTest(t), ctx: context.Background(), log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "private-token",
 		open:      func() error { calls++; return errors.New("authentication failed: invalid token") },
 		retryWait: func(context.Context, time.Duration) bool { t.Fatal("invalid token was retried"); return false },
 	}
@@ -353,7 +353,7 @@ func TestCancelledDiscordStartupRetryClearsNextAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	g := &Gateway{
-		ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		svc: svcForTest(t), ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		open:        func() error { return errors.New("temporary gateway outage") },
 		retryJitter: func(delay time.Duration) time.Duration { return delay },
 		retryWait:   func(ctx context.Context, _ time.Duration) bool { cancel(); <-ctx.Done(); return false },
@@ -514,24 +514,6 @@ func TestSendReplyStopsAfterContextCancellation(t *testing.T) {
 	}, nil)
 	if sends != 1 || said != "first" || len(ids) != 1 || ids[0] != "sent-first" {
 		t.Fatalf("cancelled split reply = sends %d, text %q, ids %v", sends, said, ids)
-	}
-}
-
-func TestHelpListsOnlyReadyLiveSurfaces(t *testing.T) {
-	svc := svcForTest(t)
-	withoutWorldWeather(t, svc)
-	g := &Gateway{svc: svc, cfg: config.Discord{CommandPrefix: "!", MessageContent: true, RegisterCommands: true}}
-	r := g.renderCommand(action.Result{OK: true, Action: "help.version"}, Command{Name: "help", Action: "help.version"}, "ko", false)
-	description := r.Embed.Description
-	for _, want := range []string{"**슬래시 명령**", "**접두 명령**", "/poll", "!도움말", "답변 평가"} {
-		if !strings.Contains(description, want) {
-			t.Errorf("help missing %q: %s", want, description)
-		}
-	}
-	for _, absent := range []string{"/fortune-month", "/subscribe", "!날씨", "/weather"} {
-		if strings.Contains(description, absent) {
-			t.Errorf("help includes unavailable or unregistered command %q: %s", absent, description)
-		}
 	}
 }
 

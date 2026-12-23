@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/clock"
 	"masamong/internal/config"
+	"masamong/internal/providers/kma"
 )
 
 // postingGateway is a connected Discord that records the bot's own posts and edits.
@@ -24,7 +26,18 @@ type postingGateway struct {
 	mu    sync.Mutex
 	posts []string // channel|title|text
 	edits []string // channel|message|title|text
+	plain []string // times in a card's text that Discord would not show in the reader's own time zone
 	n     int
+}
+
+var disasterTime = regexp.MustCompile(`\d\d-\d\d \d\d:\d\d`)
+
+func (g *postingGateway) seen(card *action.Card) {
+	for _, words := range disasterTime.FindAllString(card.Text, -1) {
+		if at, ok := card.Moments[words]; !ok || at.In(kma.KST).Format("01-02 15:04") != words {
+			g.plain = append(g.plain, words)
+		}
+	}
 }
 
 func (g *postingGateway) PostChannel(_ context.Context, channelID, _, _ string, card *action.Card) (string, error) {
@@ -32,6 +45,7 @@ func (g *postingGateway) PostChannel(_ context.Context, channelID, _, _ string, 
 	defer g.mu.Unlock()
 	g.n++
 	g.posts = append(g.posts, channelID+"|"+card.Title+"|"+card.Text)
+	g.seen(card)
 	return fmt.Sprint("m", g.n), nil
 }
 
@@ -39,6 +53,7 @@ func (g *postingGateway) EditChannel(_ context.Context, channelID, messageID str
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.edits = append(g.edits, channelID+"|"+messageID+"|"+card.Title+"|"+card.Text)
+	g.seen(card)
 	return nil
 }
 
@@ -159,6 +174,11 @@ func TestDisasterAlertsWatchKMAAndAnnounce(t *testing.T) {
 	if len(gw.edits) != 1 || !strings.HasPrefix(gw.edits[0], "c1|m1|") || !strings.Contains(gw.edits[0], "같은 지역 지진 3건") {
 		t.Fatalf("the aftershock edits the incident's message: %v", gw.edits)
 	}
+	defer func() {
+		if len(gw.plain) != 0 {
+			t.Errorf("times Discord does not know as times: %v", gw.plain)
+		}
+	}()
 	// weather warnings: the first check (with the first earthquake check) found none in force
 	feed.warnings = []string{
 		warning("L1100100", "서울·인천·경기도", "서울동남권", "폭염", "주의", "발표"),

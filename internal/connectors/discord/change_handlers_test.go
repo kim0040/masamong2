@@ -77,7 +77,7 @@ func TestRegisteredHandlersRunAndTheSessionClosesOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.LogLevel = discordgo.LogError
-	g := &Gateway{sess: sess, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	g := &Gateway{svc: svcForTest(t), sess: sess, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	g.registerHandlers(sess)
 	if !sess.SyncEvents {
 		t.Fatal("DiscordGo still starts the handlers itself: a delivered change is not counted until its goroutine runs")

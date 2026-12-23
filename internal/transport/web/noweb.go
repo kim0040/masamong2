@@ -24,6 +24,8 @@ func (s *Server) Bind() string { return "" }
 
 func (s *Server) UseRestartBind(string) {}
 
+func (s *Server) PortTaken() string { return "" }
+
 func (s *Server) PreserveSessionsForRestart() {}
 
 func (s *Server) Listen(ctx context.Context) error {

@@ -64,7 +64,7 @@ func pictureGateway(t *testing.T, script ...int) (*Gateway, *bodyRecorder, strin
 func TestPostPictureRepliesWithTheFileAndRetriesWholeUnderOneNonce(t *testing.T) {
 	fastReplyBackoff(t)
 	g, rec, id := pictureGateway(t, http.StatusInternalServerError, http.StatusOK)
-	msgID, err := g.PostPicture(context.Background(), "c1", "m1", action.Card{Title: "Picture", Text: "a cat"}, id)
+	msgID, err := g.PostPicture(context.Background(), "c1", "m1", action.Card{Title: "Picture", Text: "a cat", ImageAlt: "drawn by the bot"}, id)
 	if err != nil || msgID != "posted" {
 		t.Fatalf("PostPicture = %q, %v", msgID, err)
 	}
@@ -79,7 +79,7 @@ func TestPostPictureRepliesWithTheFileAndRetriesWholeUnderOneNonce(t *testing.T)
 		if !strings.Contains(body, "picture-bytes") {
 			t.Fatalf("attempt %d lost the file", i)
 		}
-		for _, want := range []string{`"message_reference"`, `"message_id":"m1"`, `"enforce_nonce":true`, `"parse":[]`} {
+		for _, want := range []string{`"message_reference"`, `"message_id":"m1"`, `"enforce_nonce":true`, `"parse":[]`, `"attachments":[{"id":0,"description":"drawn by the bot"}]`} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("attempt %d lacks %s:\n%s", i, want, body)
 			}

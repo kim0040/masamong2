@@ -375,8 +375,8 @@ func TestMessageVectorsPendingCountIsCachedAndRefreshedInTheBackground(t *testin
 		t.Fatalf("after the announced recount = %v, want 1", got)
 	}
 	// deleting a waiting message (it has no vector, so the stored count stays) is counted again too
-	if _, err := svc.Store.DB.Exec(`UPDATE memory_observations SET deleted_at='2026-09-02T00:00:00Z' WHERE observation_id='o2'`); err != nil {
-		t.Fatal(err)
+	if gone, err := eng.Store.DeleteMessages("kakao", []string{"n2"}, "2026-09-02T00:00:00Z"); err != nil || len(gone) != 1 {
+		t.Fatalf("deleted %v, %v", gone, err)
 	}
 	pending()
 	deadline := time.Now().Add(10 * time.Second)

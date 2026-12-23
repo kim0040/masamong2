@@ -15,7 +15,7 @@ const CHANNELS_POLL_MS = 30_000
 const CAPS_RECHECK_MS = [2000, 5000, 10_000]
 
 export class Connections {
-  readonly providers = resource<any>('providers.list', () => ({}), { live: ['config'] })
+  readonly providers = resource<any>('providers.list', () => ({}), { live: ['config', 'provider'] })
   readonly channels = resource<any>('channels.list', () => ({}), { live: ['discord', 'config'], poll: CHANNELS_POLL_MS })
   /** services whose connection test is running, by id */
   testing = $state<Record<string, boolean>>({})

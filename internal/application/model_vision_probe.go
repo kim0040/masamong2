@@ -26,7 +26,7 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "confirm_cost=true is required: the probe sends one paid model request", map[string]any{"confirm_cost": false})
 	}
 	if s.practice {
-		return action.Fail(req, errcode.InvalidInput, "practice.blocked", "not available in practice mode: the probe calls a real provider", map[string]any{"reason": "practice"})
+		return action.Fail(req, errcode.InvalidInput, "practice.blocked", s.msg(req, "practice.blocked"), map[string]any{"reason": "practice"})
 	}
 	reg := s.Registry()
 	a, ok := reg.LLM[id]

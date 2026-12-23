@@ -316,27 +316,35 @@ func hashText(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Counts summarizes the memory tables. The leaf numbers come from one pass over the leaves: the
-// dashboard and the doctor both ask, and each pass reads every leaf row.
+// Counts summarizes the memory tables.
 func (s *Store) Counts() (map[string]int, error) {
-	out := map[string]int{}
+	counts, _, err := s.CountsIn("")
+	return counts, err
+}
+
+// CountsIn is Counts plus how many of the embedded leaves are in space (the embedding space search reads):
+// after the embedding model changes, the others wait to be embedded again. The leaf numbers come from one
+// pass over the leaves, because each pass reads every leaf row.
+func (s *Store) CountsIn(space string) (counts map[string]int, inSpace int, err error) {
+	counts = map[string]int{}
 	var n, closed, embedded, summaries int
 	if err := s.DB.Reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN closed=1 THEN 1 ELSE 0 END),0),
-		COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN summary<>'' THEN 1 ELSE 0 END),0)
-		FROM memory_leaves WHERE `+activeLeaves).Scan(&n, &closed, &embedded, &summaries); err != nil {
-		return nil, err
+		COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN summary<>'' THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN leaf_vec IS NOT NULL AND embed_space=? THEN 1 ELSE 0 END),0)
+		FROM memory_leaves WHERE `+activeLeaves, space).Scan(&n, &closed, &embedded, &summaries, &inSpace); err != nil {
+		return nil, 0, err
 	}
-	out["leaves"], out["leaves_closed"], out["leaves_embedded"], out["summaries"] = n, closed, embedded, summaries
+	counts["leaves"], counts["leaves_closed"], counts["leaves_embedded"], counts["summaries"] = n, closed, embedded, summaries
 	for name, q := range map[string]string{
 		"observations": `SELECT COUNT(*) FROM memory_observations WHERE deleted_at=''`,
 		"embed_cache":  `SELECT COUNT(*) FROM memory_embed_cache`,
 	} {
 		if err := s.DB.Reader().QueryRow(q).Scan(&n); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		out[name] = n
+		counts[name] = n
 	}
-	return out, nil
+	return counts, inSpace, nil
 }
 
 // AddSpend records provider spend (USD, as reported or estimated) under a kind (chat, embed, rerank,

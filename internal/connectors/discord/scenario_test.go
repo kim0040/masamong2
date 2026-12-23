@@ -51,6 +51,7 @@ func runPrefix(t *testing.T, svc *application.Service, ictx InvokeContext, text 
 	if !ok {
 		t.Fatalf("%q is not a command", text)
 	}
+	ictx.Typed = true
 	res := svc.Execute(context.Background(), requestFor(cmd, opts, ictx, "dc:test"))
 	r := Render(shippedCatalog(), res, cmd, ictx.Locale)
 	checkRendered(t, text, r)
@@ -148,8 +149,9 @@ func TestScenarioReminderThroughDiscord(t *testing.T) {
 
 	// "!알림 내일 오후 3시 회의": a proposal with where-to buttons, only for the one who asked
 	res, r := runPrefix(t, svc, cheolsu, "!알림 내일 오후 3시 회의")
-	if !res.OK || !strings.Contains(embedText(r), "회의") || !strings.Contains(embedText(r), "15:00") {
-		t.Fatalf("proposal: %s", embedText(r))
+	card, _ := res.Output["card"].(action.Card)
+	if !res.OK || !strings.Contains(embedText(r), "회의") || len(card.Fields) != 1 || !strings.HasSuffix(card.Fields[0].Value, "15:00") || !strings.Contains(embedText(r), ": <t:") {
+		t.Fatalf("proposal: %+v %s", card, embedText(r))
 	}
 	dm := buttonWith(t, r, "remind:dm:")
 	cancel := buttonWith(t, r, "remind:cancel:")

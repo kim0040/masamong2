@@ -13,6 +13,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/currency"
 	"masamong/internal/i18n"
+	"masamong/internal/lang"
 )
 
 // Command binds one Discord surface (slash command or legacy prefix alias) to an Application Action.
@@ -24,6 +25,7 @@ type Command struct {
 	Name      string
 	Desc      string
 	Action    string
+	Label     string   // an operator's own tool as people know it (its first word); else empty: the catalog names it
 	Aliases   []string // default prefix words: every locale's discord.command.<name>.aliases
 	Options   []*discordgo.ApplicationCommandOption
 	Build     func(opts map[string]string, ctx InvokeContext) (string, map[string]any) // returns action id + input
@@ -305,7 +307,7 @@ func (s surface) Commands() []Command {
 				option(str, "region", "Default place for weather (e.g. Seoul)", false),
 				option(str, "timezone", "Time zone (e.g. Asia/Seoul)", false),
 				option(str, "quiet", "Quiet hours for scheduled DMs, HH:MM-HH:MM (\"off\" clears)", false),
-				choiceOption("language", "Language of my cards and DMs", false, "ko", "en", "default"),
+				languageOption(cat, "language", "Language of my cards and DMs"),
 			},
 			Build: buildMysettings,
 		},
@@ -394,13 +396,24 @@ func choiceOption(name, desc string, required bool, values ...string) *discordgo
 	return o
 }
 
+// languageOption offers the languages the bot has texts in, each under its own name in every client, and "default".
+func languageOption(cat *i18n.Catalog, name, desc string) *discordgo.ApplicationCommandOption {
+	o := choiceOption(name, desc, false, append(cat.Locales(), "default")...)
+	for _, c := range o.Choices {
+		if p, ok := lang.Get(fmt.Sprint(c.Value)); ok {
+			c.Name = p.Name
+		}
+	}
+	return o
+}
+
 // wordsFor maps the words people may type for a command's fixed values to the values: each value
 // itself plus every locale's comma-separated discord.command.<cmd>.<group>.<value> (e.g. the Korean
 // "동의" for privacy's grant). Words live in the message catalogs, never in code.
 func wordsFor(cat *i18n.Catalog, cmd, group string, values ...string) map[string]string {
 	out := map[string]string{}
 	for _, v := range values {
-		out[v] = v
+		out[strings.ToLower(v)] = v
 		for _, loc := range cat.Locales() {
 			words, ok := cat.Lookup(loc, "discord.command."+cmd+"."+group+"."+v)
 			if !ok {
@@ -518,6 +531,9 @@ func fnv64(b []byte) uint64 {
 
 // LocalName is the command's name in locale (falls back to the canonical name).
 func LocalName(cat *i18n.Catalog, c Command, locale string) string {
+	if c.Label != "" {
+		return c.Label
+	}
 	if v, ok := cat.Lookup(locale, "discord.command."+c.Name+".name"); ok {
 		return v
 	}
@@ -620,6 +636,9 @@ func (t PrefixTable) byAlias(alias string) (Command, bool) {
 func customCommand(c ToolCommand) Command {
 	param := c.FirstParam
 	cmd := Command{Name: c.Tool, Desc: c.Tool, Action: c.Tool, Aliases: c.Aliases}
+	if len(c.Aliases) > 0 {
+		cmd.Label = c.Aliases[0]
+	}
 	if param != "" {
 		cmd.Options = []*discordgo.ApplicationCommandOption{option(discordgo.ApplicationCommandOptionString, param, param, false)}
 	}
@@ -719,5 +738,5 @@ func requestFor(cmd Command, opts map[string]string, ctx InvokeContext, requestI
 	act, input := cmd.Build(opts, ctx)
 	raw, _ := json.Marshal(input)
 	return action.Request{RequestID: requestID, Action: act, Input: raw, Locale: ctx.Locale,
-		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Name: ctx.UserName}}
+		Invoker: &action.Invoker{Via: "command", GuildID: ctx.GuildID, ChannelID: ctx.ChannelID, UserID: ctx.UserID, Manager: ctx.Manager, Private: ctx.Private, Slash: !ctx.Typed, Name: ctx.UserName}}
 }

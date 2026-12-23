@@ -1,11 +1,14 @@
 package discord
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,12 +60,18 @@ func imageCommandGateway(t *testing.T) (*Gateway, *fakeDiscord) {
 	return g, fake
 }
 
-// pictureAlone fails the test unless body is a multipart upload of picture whose JSON part has no card:
+// pictureAlone fails the test unless body is a multipart upload of picture whose JSON part says what a screen reader
+// reads out for it and has no card:
 // no embed, no attachment:// reference to the file, and none of the card's words.
 func pictureAlone(t *testing.T, step, body, picture string, cardWords ...string) {
 	t.Helper()
-	if !strings.Contains(body, `name="payload_json"`) || !strings.Contains(body, picture) {
+	if !strings.Contains(body, `name="payload_json"`) || !strings.Contains(body, picture) || !strings.Contains(body, `filename="picture.png"`) {
 		t.Fatalf("%s: not a multipart upload of the picture:\n%s", step, body)
+	}
+	if !slices.ContainsFunc(shippedCatalog().Locales(), func(locale string) bool {
+		return strings.Contains(body, `"attachments":[{"id":0,"description":"`+shippedCatalog().T(locale, "image.alt")+`"}]`)
+	}) {
+		t.Fatalf("%s: a screen reader has only the file's name for the picture:\n%s", step, body)
 	}
 	if strings.Contains(body, `"embeds":[{`) || strings.Contains(body, "attachment://") {
 		t.Fatalf("%s: the picture goes with a card; it goes alone:\n%s", step, body)
@@ -146,4 +155,36 @@ func TestSynchronousChatPictureIsPostedAlone(t *testing.T) {
 			t.Fatalf("chat: the post lacks %s:\n%s", want, rec.bodies[0])
 		}
 	}
+}
+
+// refusesWords is Discord refusing the words that describe a file.
+type refusesWords struct{ *bodyRecorder }
+
+func (r refusesWords) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.bodyRecorder.RoundTrip(req)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if strings.Contains(r.bodies[len(r.bodies)-1], `"attachments"`) {
+		resp.StatusCode = http.StatusBadRequest
+		resp.Body = io.NopCloser(strings.NewReader(`{"message":"Invalid Form Body","code":50035,"errors":{"attachments":{"0":{"description":{"_errors":[]}}}}}`))
+	}
+	return resp, err
+}
+
+// The picture matters more than its description: refused with it, the same picture goes out without, at once.
+func TestAPictureIsNotLostForItsDescription(t *testing.T) {
+	g, rec, id := pictureGateway(t, http.StatusOK)
+	g.sess.Client = &http.Client{Transport: refusesWords{rec}}
+	card := action.Card{Title: "Picture", ImageAlt: "drawn by the bot"}
+	sent := func(what string, err error) {
+		t.Helper()
+		if err != nil || len(rec.bodies) != 2 || !strings.Contains(rec.bodies[0], "drawn by the bot") || strings.Contains(rec.bodies[1], `"attachments"`) || !strings.Contains(rec.bodies[1], "picture-bytes") {
+			t.Fatalf("%s: %v\n%q", what, err, rec.bodies)
+		}
+		rec.bodies = nil
+	}
+	_, err := g.PostPicture(context.Background(), "c1", "m1", card, id)
+	sent("in a conversation", err)
+	f := &discordgo.File{Name: "picture.png", ContentType: "image/png", Reader: picture{bytes.NewReader([]byte("picture-bytes")), card.ImageAlt}}
+	sent("as the answer to a slash command", editResponse(context.Background(), g.sess, &discordgo.Interaction{AppID: "app", Token: "tok"}, &discordgo.WebhookEdit{Files: []*discordgo.File{f}}))
 }

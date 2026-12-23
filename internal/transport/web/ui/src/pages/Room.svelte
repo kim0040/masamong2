@@ -4,7 +4,7 @@
   import { t, toolName, i18n } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
   import { call } from '../lib/api.svelte'
-  import { setPaused, roomPaused } from '../lib/pause'
+  import { setPaused, pausedBy } from '../lib/pause'
   import { makeInvite } from '../lib/discord'
   import { adopt, dirtyKeys } from '../lib/draft'
   import { resource } from '../lib/resource.svelte'
@@ -12,6 +12,9 @@
   import { cfg, useConfig, patchConfig, loadConfig } from '../lib/config.svelte'
   import { overview } from '../lib/overview.svelte'
   import { toast } from '../lib/toast.svelte'
+  import { attachBlock, detachBlock } from '../lib/attach'
+  import { channelByID } from '../lib/rooms'
+  import { roomWords } from '../lib/rooms.svelte'
   import { relative, datetime, num, usd } from '../lib/format'
   import { blockState, stateTone, blockHref, isKakao } from '../lib/blocks'
   import PageHeader from '../components/PageHeader.svelte'
@@ -39,6 +42,7 @@
   import ConversationCard from '../components/ConversationCard.svelte'
   import RemindersList from '../components/RemindersList.svelte'
   import WeeklyUse from '../components/WeeklyUse.svelte'
+  import WhyNoAnswer from '../components/WhyNoAnswer.svelte'
   import { personaOptionsFor } from '../lib/persona'
   import { watchApplyTargets } from '../lib/watchapply'
   import { areaIndex, areaNames, areaState } from '../lib/watchareas'
@@ -56,6 +60,7 @@
   const ops = resource<any>('channels.ops_log', () => ({ guild_id: g, channel_id: c }), { live: ['config'] })
   const perms = resource<any>('channels.permissions', () => ({ guild_id: g, channel_id: c }), { live: ['discord', 'config'] })
 
+  let whyOpen = $state(false)
   let tab = $state(route.query.get('tab') ?? 'behavior')
   // a ?tab= link to this room that arrives while its page is already open selects that tab
   // (only the query is tracked: a click on another tab is not undone by the link that opened the page)
@@ -74,12 +79,13 @@
     })
   })
   const ch = $derived((list.data?.channels ?? []).find((x: any) => x.id === c && x.guild_id === g))
+  const roomLabel = $derived(channelByID(ch?.name, c, roomWords(), list.data).label)
   const guildName = $derived.by(() => {
     const n = (list.data?.guilds ?? []).find((x: any) => x.id === g)?.name
     return n && n !== g ? n : ''
   })
   const pol = $derived(cfg.doc?.guilds?.[g]?.channels?.[c] ?? {})
-  const paused = $derived(roomPaused(overview.data?.pause, g, c))
+  const paused = $derived(pausedBy(overview.data?.pause, g, c))
 
   // editable copy of the behavior form
   let form = $state({ respond: 'mention', persona_ref: '', rules: '', capture: false, logging_level: 'ops', memory_use: 'on', disaster_alerts: 'on', update_news: 'off', watch_level: [] as { region: string; level: string }[] })
@@ -135,7 +141,12 @@
 
   async function setPause(v: boolean) {
     const r = await setPaused({ scope: 'channel', guild_id: g, channel_id: c }, v)
-    r.ok ? toast(v ? 'warn' : 'ok', v ? t('rooms.paused_toast') : t('rooms.resumed_toast')) : toast('error', r.message ?? '')
+    r.ok ? toast(v ? 'warn' : 'ok', v ? t('rooms.paused_toast') : t('rooms.resumed_toast')) : toast('error', t('pause.failed'), r.message)
+  }
+  // the server's pause holds whatever this room's own switch says: it is resumed as a server
+  async function resumeServer() {
+    const r = await setPaused({ scope: 'guild', guild_id: g }, false)
+    r.ok ? toast('ok', t('room.resumed_server')) : toast('error', t('pause.failed'), r.message)
   }
 
   // per-channel tool switch: default (follow instance) | on | off
@@ -153,15 +164,12 @@
   const attachable = $derived(allBlocks.filter((b) => (b.message_count ?? 0) > 0 && b.source_room !== `discord:${g}:${c}` && !attached.some((a) => a.source_room === b.source_room)))
   async function attach(b: any, close: () => void) {
     close()
-    const r = await call('channels.view.attach', { guild_id: g, channel_id: c, block_id: b.block_id })
-    r.ok ? toast('ok', t('rooms.block_attached')) : toast('error', t('rooms.block_failed'), r.error?.message)
-    void blocks.refresh()
+    await attachBlock({ guild_id: g, channel_id: c, block_id: b.block_id }, { block: b.label, channel: roomLabel }, blocks.refresh)
   }
-  async function detach(id: string) {
-    const r = await call('channels.view.detach', { guild_id: g, channel_id: c, block_id: id })
-    r.ok ? toast('ok', t('rooms.block_detached')) : toast('error', t('rooms.block_failed'), r.error?.message)
-    void blocks.refresh()
-  }
+  const detach = (a: any) => detachBlock({ guild_id: g, channel_id: c, block_id: a.block_id }, { block: a.label || t('connect.stale'), channel: roomLabel }, blocks.refresh, a.stale)
+  // a block that is gone cannot be connected again: asked first
+  let gone = $state<any>(null)
+  let goneOpen = $state(false)
   // try before saving: a lab turn (nothing sent to Discord) with the edited persona and rules
   const persona = $derived((personas.data?.personas ?? []).find((p: any) => p.id === form.persona_ref))
   // persona choices: the room's language first, other languages labelled, hidden ones left out
@@ -316,17 +324,19 @@
   }
 </script>
 
-<PageHeader title={ch ? `#${ch.name}` : `#${c}`} description={guildName ? t('room.desc', { guild: guildName }) : t('rooms.server.unnamed')} crumbs={[{ href: '/rooms', label: t('nav.rooms') }]}>
+<PageHeader title={roomLabel} description={guildName ? t('room.desc', { guild: guildName }) : t('rooms.server.unnamed')} crumbs={[{ href: '/rooms', label: t('nav.rooms') }]}>
   {#snippet actions()}
+    <Button variant="ghost" icon={I.CircleHelp} onclick={() => (whyOpen = true)}>{t('why.title')}</Button>
     <Button href="/lab?guild={g}&channel={c}" icon={I.FlaskConical}>{t('room.test_here')}</Button>
     <Button data-tour="room-copy" variant="ghost" icon={I.Copy} onclick={() => (copyOpen = true)} disabled={!ch}>{t('room.copy')}</Button>
-    {#if paused}<Button variant="primary" icon={I.Play} onclick={() => setPause(false)}>{t('room.resume')}</Button>
+    {#if paused === 'guild'}<Button variant="primary" icon={I.Play} onclick={resumeServer}>{t('room.resume_server')}</Button>
+    {:else if paused}<Button variant="primary" icon={I.Play} onclick={() => setPause(false)}>{t('room.resume')}</Button>
     {:else}<Button variant="secondary" icon={I.Pause} onclick={() => setPause(true)}>{t('room.pause')}</Button>{/if}
   {/snippet}
   <div class="row">
     {#if ch}
       <Status tone={ch.live ? 'ok' : ch.practice ? 'info' : 'neutral'} label={ch.live ? t('rooms.live') : ch.practice ? t('rooms.practice') : t('rooms.offline')} size="sm" />
-      {#if paused}<Status tone="warn" label={t('rooms.paused')} size="sm" />{/if}
+      {#if paused}<Status tone="warn" label={t(paused === 'guild' ? 'room.server_paused' : 'rooms.paused')} size="sm" />{/if}
       {#if !ch.configured}<span class="chip">{t('rooms.defaults')}</span>{/if}
       {#if watchCount}<span class="chip">{t('room.watch_chip', { n: watchCount })}</span>{/if}
     {/if}
@@ -341,6 +351,8 @@
     </dl>
   </details>
 </PageHeader>
+
+<WhyNoAnswer bind:open={whyOpen} guild={g} channel={c} />
 
 <div data-tour="room-tabs"><Tabs id="room" bind:active={tab} tabs={[
   { id: 'behavior', label: t('room.tab.behavior'), icon: I.SlidersHorizontal },
@@ -495,7 +507,7 @@
                 {:else}<a href={blockHref(a.source_room)}><strong>{a.label}</strong></a>{#if a.block}<span class="xs muted">{t('blocks.meta.messages', { n: num(a.block.message_count) })}</span>{/if}{/if}
               </span>
               {#if a.block && blockState(a.block) !== 'ready'}<Status tone={stateTone[blockState(a.block)]} label={t(`blocks.state.${blockState(a.block)}`)} size="sm" />{/if}
-              <Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => detach(a.block_id)}>{t('room.detach')}</Button>
+              <Button size="sm" variant="danger-ghost" icon={I.X} onclick={() => (a.stale ? ((gone = a), (goneOpen = true)) : detach(a))}>{t('room.detach')}</Button>
             </li>
           {/each}
         </ul>
@@ -624,12 +636,13 @@
         {/if}
       </Card>
       <Card title={t('room.pause_title')} description={t('room.pause_desc')}>
-        <Switch checked={paused} onchange={setPause} label={t('room.pause_switch')} />
+        <Switch checked={paused === 'channel'} disabled={paused === 'guild'} onchange={setPause} label={t('room.pause_switch')} hint={paused === 'guild' ? t('room.pause_by_server') : ''} />
       </Card>
     </div>
   {/if}
 </div>
 
+<Confirm bind:open={goneOpen} danger title={t('connect.gone_title')} body={t('connect.gone_body')} confirmLabel={t('common.remove')} onconfirm={() => gone && detach(gone)} />
 <Confirm bind:open={applyAllOpen} title={t('room.watch_apply_title')} body={`${dirty ? t('room.watch_apply_unsaved') + ' ' : ''}${t('room.watch_apply_body', { n: sameGuild.length })}`} confirmLabel={t('room.watch_apply')} onconfirm={applyAlertsToGuild} />
 
 <Dialog bind:open={copyOpen} title={t('room.copy_title')} description={t('room.copy_desc')}>

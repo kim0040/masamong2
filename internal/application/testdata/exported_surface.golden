@@ -144,6 +144,7 @@ type Event struct
   field Kind string
   field Ref string
   field Revision int
+func FeatureName(locale string, item string) string
 var FeedbackReasons []string
 const GatewayCheck untyped string = "check"
 type GatewayHealth struct
@@ -164,6 +165,13 @@ type GuildInfo struct
   field Name string
 type GuildLeaver interface
   method LeaveGuild(ctx context.Context, guildID string) error
+type Health struct
+  field Discord HealthItem
+  field Model HealthItem
+  field Problems []Problem
+type HealthItem struct
+  field Reason string
+  field Status string
 type Held struct
   field First time.Time
   field Last time.Time
@@ -182,7 +190,7 @@ type ImagePoster interface
 const ImageUploadLimit untyped int = 10485760
 var ImplicitKinds []string
 func InstallDir() (string, error)
-func IsFXInputError(res masamong/internal/action.Result) bool
+func IsInputError(res masamong/internal/action.Result) bool
 type Lifecycle string
 func MaintenanceAnswer(dataRoot string, req masamong/internal/action.Request, stopped bool) masamong/internal/action.Result
 func MaintenanceCase(dataRoot string) (string, []string)
@@ -217,6 +225,13 @@ type PauseState struct
 const PracticeChannel untyped string = "lounge"
 const PracticeGuild untyped string = "practice"
 func PracticeRoot(dataRoot string) string
+type Problem struct
+  field Key string
+  field Label string
+  field Page string
+  field Route string
+  field Severity string
+  field Text string
 type ProviderHealth struct
   field KeyUpdatedAt string
   field LastError string
@@ -300,6 +315,7 @@ type Service struct
   method (*Service) ClaimDMNotice(userID string, kind string) bool
   method (*Service) Close() error
   method (*Service) CloseThread(ctx context.Context, threadID string, reason string) error
+  method (*Service) CommandHere(tool string, inv masamong/internal/action.Invoker) bool
   method (*Service) CommandToChat(ctx context.Context, res masamong/internal/action.Result, in ChatInput) (masamong/internal/chat.Result, bool)
   method (*Service) CompleteWithToken(id string, token string, result string) (masamong/internal/jobs.Job, error)
   method (*Service) ConsentAllows(userID string, scope string) bool
@@ -307,6 +323,7 @@ type Service struct
   method (*Service) DeclineThread(guildID string, channelID string, callerID string)
   method (*Service) DeliverReplyContinuation(ctx context.Context, guildID string, channelID string, headID string, send func() (string, []string, []int)) error
   method (*Service) Discord() DiscordInfo
+  method (*Service) DiscordChanged()
   method (*Service) DiscordResumed(ctx context.Context, lost time.Time)
   method (*Service) Doc() masamong/internal/config.Document
   method (*Service) DrainRedactions(ctx context.Context) error
@@ -315,7 +332,7 @@ type Service struct
   method (*Service) FollowUp(ctx context.Context, m ObservedMessage) bool
   method (*Service) FollowWindowOpen(guildID string, channelID string, authorID string) bool
   method (*Service) GuildAllowed(guildID string) bool
-  method (*Service) HasMessage(key string) bool
+  method (*Service) Health(ctx context.Context, locale string) Health
   method (*Service) ImageFile(id string) (io.ReadCloser, string, error)
   method (*Service) IsOperator(userID string) bool
   method (*Service) LeaseComplete(id string, token string, result string, ttl time.Duration) (masamong/internal/jobs.Job, error)
@@ -353,6 +370,7 @@ type Service struct
   method (*Service) ReplyTurn(messageID string) (string, bool)
   method (*Service) ResumeJobs(ctx context.Context)
   method (*Service) Revision() int
+  method (*Service) RoomMsg(guildID string, channelID string, locale string, key string) string
   method (*Service) RunMemoryWorker(ctx context.Context)
   method (*Service) RunRoomMemory(ctx context.Context) RoomMemoryReport
   method (*Service) RunScheduler(ctx context.Context)
@@ -381,6 +399,10 @@ type Service struct
   method (*Service) TurnStopCue(guildID string, channelID string, text string) bool
   method (*Service) WaitJobs(timeout time.Duration)
   method (*Service) WaitLine(guildID string, channelID string, locale string, more bool, pick func(n int) int) string
+  method (*Service) Welcome(ctx context.Context, inv masamong/internal/action.Invoker) Welcome
+func StateName(locale string, status string) string
+const TalkCall untyped string = "call"
+const TalkFree untyped string = "free"
 type ThreadArchiver interface
   method ArchiveThread(ctx context.Context, threadID string) error
 type ThreadOffer struct
@@ -397,6 +419,7 @@ type ThreadView struct
   field Participant bool
 type ToolCommand struct
   field Aliases []string
+  field Asks string
   field Custom bool
   field FirstParam string
   field Tool string
@@ -436,3 +459,8 @@ type UserPrefs struct
   field UserID string
   field WeatherRegion string
 var Version string
+type Welcome struct
+  field Asks []string
+  field Name string
+  field Rates bool
+  field Talk string

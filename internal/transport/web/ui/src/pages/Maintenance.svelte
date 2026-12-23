@@ -11,6 +11,7 @@
   import { noteLifecycle } from '../lib/live.svelte'
   import { useConfig, patchConfig } from '../lib/config.svelte'
   import { parseRetentionDays } from '../lib/validate'
+  import { backupKinds, holds, noRoom, otherFiles, type DiskUse } from '../lib/diskuse'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
   import Button from '../components/Button.svelte'
@@ -31,10 +32,20 @@
 
   startOverview()
   const cfg = useConfig()
-  const storage = resource<any>('storage.status', () => ({}), { live: ['config'] })
+  const storage = resource<any>('storage.status', () => ({ counts: false }), { live: ['config', 'audit'] })
+  const disk = $derived<DiskUse | undefined>(storage.data?.disk)
+  // counting rows reads every table, so it waits until somebody opens the list
+  const rows = $state<{ tables: Record<string, number> | null; error: string }>({ tables: null, error: '' })
+  async function countRows() {
+    const r = await call('storage.status')
+    if (r.ok) rows.tables = r.output.tables ?? {}
+    rows.error = r.ok ? '' : (r.error?.message ?? '')
+  }
   // making or checking a backup can take many minutes: the poll keeps "started … ago" right between events
   const backups = resource<any>('backup.list', () => ({}), { live: ['audit'], poll: 15_000 })
-  const autostart = resource<any>('runtime.autostart', () => ({}))
+  const autostart = practice.on ? undefined : resource<any>('runtime.autostart', () => ({})) // the practice service never starts by itself
+  // registered with systemd: a server without a desktop, so there is no tray icon either
+  const onServer = $derived(autostart?.data?.autostart?.method === 'systemd')
   const updates = resource<any>('updates.status', () => ({}), { live: ['config'] })
   // what changed in the running version, for operators and for chat members (updates.notes); "earlier" steps back one version
   let newsVersion = $state('')
@@ -112,9 +123,9 @@
   async function backup() {
     backingUp = true
     const r = await call('backup.create')
-    backingUp = false
     r.ok ? toast('ok', t('maint.backup_done'), r.output.name) : toast('error', t('maint.backup_failed'), r.error?.message)
-    void backups.refresh()
+    await backups.refresh() // the button is busy until then: the old list still says a backup is being made, which disables it
+    backingUp = false
   }
   // The service checks, not this request: reading the whole copy can take many minutes, and leaving the page
   // must not end it. The list shows how it went; a toast says so to whoever asked and is still here.
@@ -249,7 +260,7 @@
     autoBusy = false
     if (r.ok) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
     else toast('error', t('common.failed'), r.error?.message)
-    void autostart.refresh()
+    void autostart?.refresh()
   }
 
   let restartOpen = $state(false)
@@ -355,20 +366,22 @@
     {/if}
   </Card>
 
-  <Card class="a-autostart" title={t('maint.autostart')} description={t('maint.autostart_desc', { tray: tp('platform.tray') })}>
+  <Card class="a-autostart" title={t('maint.autostart')} description={onServer ? t('maint.autostart_desc_server') : t('maint.autostart_desc', { tray: tp('platform.tray') })}>
     {#if practice.on}
       <p class="small muted">{t('maint.practice_real_only')}</p>
-    {:else if autostart.data?.autostart}
+    {:else if autostart?.data?.autostart}
       {@const a = autostart.data.autostart}
       <div class="stack">
-        <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set') || practice.on} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
+        <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set')} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
         {#if a.note}<p class="xs warn-t break">{a.note}</p>{/if}
+        {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>
+        {:else if a.enabled && a.linger === 'unknown'}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.autostart_linger_unknown')} <code>loginctl show-user --property=Linger $USER</code></span></div>{/if}
         <details><summary class="small muted">{t('maint.autostart_detail')}</summary>
           <KeyValue items={[{ k: t('maint.autostart_where'), v: a.path, mono: true }, { k: t('maint.autostart_cmd'), v: (a.command ?? []).join(' '), mono: true }]} />
         </details>
-        <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.tray_note', { tray: tp('platform.tray') })}</span></div>
+        {#if !onServer}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.tray_note', { tray: tp('platform.tray') })}</span></div>{/if}
       </div>
-    {:else if autostart.error}
+    {:else if autostart?.error}
       <p class="small err">{autostart.error.message}</p>
     {/if}
   </Card>
@@ -377,13 +390,27 @@
     {#if storage.data}
       <div class="stack">
         <div class="row"><Status tone="ok" label="SQLite" />{#if storage.data.restart_pending}<Status tone="warn" label={t('maint.restart_pending')} />{/if}</div>
-        <KeyValue items={[
-          { k: t('maint.location'), v: storage.data.location, mono: true },
-          { k: t('maint.size'), v: storage.data.size_bytes !== undefined ? bytes(storage.data.size_bytes) : '–' },
-          { k: t('maint.rows'), v: num(storage.data.rows) },
-        ]} />
-        <details><summary class="small muted">{t('maint.tables')}</summary>
-          <div use:scrollable class="table-scroll"><table class="table"><tbody>{#each Object.entries(storage.data.tables ?? {}).sort((a, b) => (b[1] as number) - (a[1] as number)) as [k, v]}<tr><td class="mono small">{k}</td><td class="r num">{num(v as number)}</td></tr>{/each}</tbody></table></div>
+        {#if disk}
+          {@const size = bytes((disk.database_bytes ?? 0) + (disk.wal_bytes ?? 0))}
+          {#if noRoom(disk)}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('attention.backup_no_room', { free: bytes(disk.backup_free_bytes ?? disk.free_bytes), need: bytes(disk.next_backup_bytes) })}</span></div>{/if}
+          <KeyValue items={[
+            { k: t('maint.location'), v: storage.data.location, mono: true },
+            { k: t('maint.b.backend'), v: (disk.reusable_bytes ?? 0) >= 1 << 20 ? t('maint.disk.db', { size, reuse: bytes(disk.reusable_bytes) }) : size },
+            { k: t('maint.backups'), v: disk.backups.count ? t('maint.disk.backups', { n: disk.backups.count, size: bytes(disk.backups.bytes) }) : '–' },
+            { k: t('maint.disk.files'), v: otherFiles(disk).map((f) => `${t(`maint.disk.f.${f.key}`)} ${bytes(f.bytes)}`).join(' · ') },
+            { k: t('maint.disk.free'), v: disk.backup_free_bytes === undefined ? bytes(disk.free_bytes) : t('maint.disk.free_two', { free: bytes(disk.free_bytes), backup: bytes(disk.backup_free_bytes) }) },
+            { k: t('maint.disk.next'), v: disk.next_backup_bytes === undefined ? '–' : t('maint.disk.about', { size: bytes(disk.next_backup_bytes) }) },
+          ]} />
+          {#if (disk.reusable_bytes ?? 0) >= 1 << 20}<p class="xs muted">{t('maint.disk.reuse_note')}</p>{/if}
+        {/if}
+        <details ontoggle={(e) => { if (e.currentTarget.open) void countRows() }}><summary class="small muted">{t('maint.holds')}</summary>
+          {#if rows.tables}
+            <KeyValue items={holds(rows.tables).map((h) => ({ k: t(`maint.holds.${h.key}`), v: num(h.n) }))} />
+            <details><summary class="small muted">{t('maint.tables')}</summary>
+              <div use:scrollable class="table-scroll"><table class="table"><tbody>{#each Object.entries(rows.tables).sort((a, b) => b[1] - a[1]) as [k, n] (k)}<tr><td class="mono small">{k}</td><td class="r num">{num(n)}</td></tr>{/each}</tbody></table></div>
+            </details>
+          {:else if rows.error}<p class="small err">{rows.error}</p>
+          {:else}<Skeleton lines={3} />{/if}
         </details>
         <p class="xs muted">{t('maint.cli_only.migrate')}</p>
       </div>
@@ -456,12 +483,12 @@
 </div>
 
 <Card padded={false} title={t('maint.backups')} description={t('maint.backups_desc')} class="bk" data-tour="maint-backups">
-  {#snippet actions()}<Button variant="primary" icon={I.Save} loading={backingUp} disabled={!can('backup.create')} onclick={backup}>{t('maint.backup_now')}</Button>{/snippet}
+  {#snippet actions()}<Button variant="primary" icon={I.Save} loading={backingUp} disabled={!can('backup.create') || (!!making && !backingUp)} aria-describedby={making ? 'bk-run' : undefined} onclick={backup}>{t('maint.backup_now')}</Button>{/snippet}
   {#if upgradeFailed}
     <div class="in"><div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="break">{t('attention.upgrade_backup_failed', { version: upgradeFailed.detail?.version, error: upgradeFailed.error })}</span></div></div>
   {/if}
   {#if making}
-    <div class="in row"><span role="status"><Status tone="busy" label={t(`maint.run.${making.phase}`)} /></span><span class="small">{t('maint.run.line', { kind: t(`maint.kind.${making.kind}`), when: relative(making.started_at) })}</span></div>
+    <div class="in row" id="bk-run"><span role="status"><Status tone="busy" label={t(`maint.run.${making.phase}`)} /></span><span class="small">{t('maint.run.line', { kind: t(`maint.kind.${making.kind}`), when: relative(making.started_at) })}</span></div>
   {/if}
   {#if !backups.data}
     <div class="in"><LoadState res={backups}><Skeleton lines={3} /></LoadState></div>
@@ -485,6 +512,7 @@
     </table></div>
   {/if}
   {#if checking}<p class="small muted in">{t('maint.check.note')}</p>{/if}
+  {#if disk && backupKinds(disk).length > 1}<p class="small muted in">{backupKinds(disk).map((k) => t('maint.disk.kind', { kind: t(`maint.kind.${k.kind}`), n: k.count, size: bytes(k.bytes) })).join(' · ')}</p>{/if}
   <p class="xs muted foot">{t('maint.backup_note2')}</p>
 </Card>
 

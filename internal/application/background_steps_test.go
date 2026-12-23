@@ -25,7 +25,7 @@ func until(t *testing.T, what string, done func() bool) {
 func stepItems(t *testing.T, svc *application.Service) []map[string]any {
 	t.Helper()
 	var items []map[string]any
-	list, _ := out(t, svc, "dashboard.overview", nil)["attention"].([]any)
+	list := application.AttentionOf(t, svc)
 	for _, a := range list {
 		if m := a.(map[string]any); m["key"] == "step_failing" {
 			items = append(items, m)

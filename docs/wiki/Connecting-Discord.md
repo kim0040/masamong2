@@ -98,7 +98,7 @@ masamong channels configure --guild_id 123456789 --id 987654321 --respond mentio
 | `/mymemory`, `/forgetme` | What the bot remembers about you in this server (only you see the answer), and a preview of it with a confirm button to delete it |
 | `/updates` | What changed in the version the bot runs (only the part that matters to people using it), `previous` for the version before, `subscribe` / `unsubscribe` / `status` for a private message when the bot moves to a new release |
 | `/admin` | Run the bot in this room: pause and resume, reply mode, collecting, chiming in, blocking people in this server (visible to server managers only) |
-| `/status` | Bot status (visible only to you) |
+| `/status` | Whether conversation, memory, weather, search and the other parts work here right now, in words (visible only to you). The bot operator and server managers get the full check instead. `!상태` is posted in the room, so it is always the short form |
 | `/help` | Commands available right now: registered slash commands whose tools are ready, your language's prefix commands only when Message Content Intent and a command prefix are enabled, and the "Rate this reply" menu item |
 
 Turning a tool off removes its slash command from Discord's menu at once.

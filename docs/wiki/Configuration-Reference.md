@@ -349,7 +349,7 @@ personas:
     hidden: true   # hide a built-in; remove the entry to restore it
 ```
 
-`register` picks which built-in set of "still looking" lines a persona's rooms get ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)). Empty means auto: casual for an id that starts with `friendly_`, polite for every other. A persona of your own that speaks casually should set `register: casual`. `wait_lines` (up to 40 lines of up to 120 characters, one line each, no control characters) replaces the built-in sets for that persona, at both stages. Both are set in the console's persona editor. A version before v1.9.0 refuses a config with these two keys, so remove them before going back to one.
+`register` picks how the bot's ready-made lines sound in a persona's rooms: the "still looking" lines, and the ones that say a picture did not come out or the line is full ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)). Empty means auto: casual for an id that starts with `friendly_`, polite for every other. A persona of your own that speaks casually should set `register: casual`. `wait_lines` (up to 40 lines of up to 120 characters, one line each, no control characters) replaces the built-in sets for that persona, at both stages. Both are set in the console's persona editor. A version before v1.9.0 refuses a config with these two keys, so remove them before going back to one.
 
 ## backup
 

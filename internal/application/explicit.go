@@ -1145,7 +1145,7 @@ func (s *Service) mineAction(ctx context.Context, req action.Request) action.Res
 		}
 		res := action.OK(req, map[string]any{"applied": true, "deleted": n, "scope": scope})
 		if command {
-			res = action.WithCard(res, action.Card{Title: s.msg(req, "memory.forget.title"), Text: s.msg(req, "memory.forget.done", "n", n), Ephemeral: true})
+			res = action.WithCard(res, action.Card{Title: s.msg(req, "memory.forget.title"), Text: s.msg(req, "memory.forget.done", "n", n), Ephemeral: true, Pressed: action.CardDone})
 		}
 		return res
 	}
@@ -1200,7 +1200,7 @@ func (s *Service) mineCard(req action.Request, items []map[string]any, eps int, 
 }
 
 func (s *Service) forgetCard(req action.Request, p forgetPlan, scope string, stale bool) action.Card {
-	c := action.Card{Title: s.msg(req, "memory.forget.title"), Ephemeral: true, Tone: "warn"}
+	c := action.Card{Title: s.msg(req, "memory.forget.title"), Ephemeral: true, Tone: "warn", Pressed: action.CardNext}
 	// forgetting everything is offered even with nothing stored: confirming it records the cutoff that a
 	// later extraction or backfill checks (person_memory_suppress)
 	if p.count == 0 && len(p.episodes) == 0 && p.cards == 0 && p.claims == 0 && scope != "all" {

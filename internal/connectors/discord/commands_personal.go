@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"masamong/internal/i18n"
+	"masamong/internal/lang"
 )
 
 // Builders of a member's own commands: settings, update news, consent, reminders and memory.
@@ -47,14 +48,29 @@ func settingsInput(cat *i18n.Catalog, o map[string]string, typed bool) map[strin
 			in["quiet_start"], in["quiet_end"] = "", ""
 		}
 	}
-	switch v := strings.TrimSpace(o["language"]); {
-	case v == "":
-	case wordsFor(cat, "mysettings", "value", "default")[strings.ToLower(v)] == "default":
-		in["locale"] = ""
-	default:
+	if v := strings.TrimSpace(o["language"]); v != "" {
+		if known, ok := languageWords(cat)[strings.ToLower(v)]; ok {
+			v = known
+		}
+		if v == "default" {
+			v = ""
+		}
 		in["locale"] = v
 	}
 	return in
+}
+
+// languageWords maps the words for a language after "!내설정 언어" to its tag: the tag, its own name and what each
+// catalog calls it ("영어", "Korean").
+func languageWords(cat *i18n.Catalog) map[string]string {
+	tags := append(cat.Locales(), "default")
+	words := wordsFor(cat, "mysettings", "value", tags...)
+	for _, tag := range tags {
+		if p, ok := lang.Get(tag); ok {
+			words[strings.ToLower(p.Name)] = tag
+		}
+	}
+	return words
 }
 
 // buildUpdates maps the updates command's options to its Action input.

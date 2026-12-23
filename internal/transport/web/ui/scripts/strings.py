@@ -21,7 +21,7 @@ add("common", {
     "default": ("기본값", "Default"), "delete": ("삭제", "Delete"), "details": ("상세", "Details"), "dismiss": ("알림 닫기", "Dismiss"), "done": ("완료", "Done"),
     "edit": ("편집", "Edit"), "failed": ("실패했습니다", "Failed"), "load_more": ("더 보기", "Load more"), "loading": ("불러오는 중…", "Loading…"),
     "off": ("끔", "Off"), "on": ("켬", "On"), "ok": ("성공", "OK"), "raw": ("원본 데이터 보기", "View raw data"), "remove": ("제거", "Remove"),
-    "retry": ("다시 시도", "Retry"), "save": ("저장", "Save"), "settings": ("설정", "Settings"), "todo": ("할 일", "To do"),
+    "retry": ("다시 시도", "Retry"), "save": ("저장", "Save"), "settings": ("설정", "Settings"), "todo": ("할 일", "To do"), "undo": ("되돌리기", "Undo"),
     "type_to_confirm": ("확인하려면 '{word}'를 입력하세요", "Type {word} to confirm"),
 })
 add("lang", {"ko": ("한국어", "한국어"), "en": ("English", "English")})  # endonyms: a language is named in itself
@@ -131,7 +131,7 @@ add("palette", {
 add("pause", {
     "pause_all": ("전체 일시 중지", "Pause all"), "resume": ("응답 다시 켜기", "Resume replies"), "paused": ("모든 응답을 일시 중지했습니다", "All replies are paused"),
     "paused_body": ("관리 화면과 백그라운드 작업은 정상 동작합니다.", "The console and jobs keep running."), "resumed": ("응답을 다시 켰습니다", "Replies are back on"),
-    "undo": ("되돌리기", "Undo"), "failed": ("일시 중지 설정을 변경하지 못했습니다", "Unable to change the pause"),
+    "failed": ("일시 중지 설정을 변경하지 못했습니다", "Unable to change the pause"),
 })
 add("banner", {
     "region": ("알림", "Notices"),
@@ -261,7 +261,7 @@ add("setup", {
     "discord.nav": ("Discord", "Discord"), "discord.title": ("Discord 봇을 연결합니다", "Connect the Discord bot"),
     "discord.body": ("Discord 개발자 포털에서 발급받은 봇 토큰을 입력합니다. 토큰을 저장하고 서비스를 다시 시작하면 봇이 연결됩니다.", "Paste the bot token from the Discord developer portal. The bot signs in after the service restarts."),
     "discord.token": ("봇 토큰", "Bot token"), "discord.token_hint": ("Developer Portal → Bot → Reset Token에서 확인합니다. 비워 두면 기존 토큰을 유지합니다.", "Developer Portal → Bot → Reset Token. Leave empty to keep the current token."),
-    "discord.save": ("저장하고 켜기", "Save and enable"), "discord.saved": ("Discord 설정을 저장했습니다", "Discord settings saved"),
+    "discord.save": ("저장하고 켜기", "Save and enable"),
     "discord.restart_hint": ("서비스를 다시 시작하면 봇이 접속합니다.", "The bot connects after a restart."), "discord.enabled": ("켜짐", "Enabled"), "discord.not_enabled": ("꺼짐", "Not enabled"),
     "discord.invite": ("서버에 봇 초대", "Invite the bot to a server"),
     "discord.invite_hint": ("토큰을 저장하면 봇 ID를 Discord에서 알아와 링크를 만들 수 있습니다. 봇에 꼭 필요한 권한만 요청합니다. 새로 초대한 서버는 [서버·방]에서 승인해야 봇이 동작합니다.", "Once the token is saved the bot ID comes from Discord and you can make the link. It asks only for the permissions the bot uses. A newly invited server works after you approve it under Servers & rooms."),
@@ -400,13 +400,11 @@ add("rooms", {
     "search": ("채널 이름이나 ID로 검색", "Find by channel name or ID"), "gateway_live": ("Discord 연결됨", "Discord connected"), "gateway_down": ("Discord 연결 끊김", "Discord disconnected"),
     "gateway_off": ("Discord 꺼짐", "Discord off"), "selected": ("{n}개 선택", "{n} selected"), "bulk_done": ("{total}개 중 {n}개 방에 적용했습니다", "Applied to {n} of {total} rooms"),
     "empty": ("아직 등록된 방이 없습니다", "No rooms yet"), "empty_body": ("Discord를 연결하면 참여 중인 채널이 자동으로 표시됩니다. 연결 전에는 ID로 직접 추가할 수 있습니다.", "Channels appear once Discord connects. Before that, add rooms by ID."),
-    "connect_discord": ("Discord 연결", "Connect Discord"), "channel_count": ("채널 {n}개", "{n} channels"), "select": ("선택", "Select"), "select_one": ("#{name} 선택", "Select #{name}"),
+    "connect_discord": ("Discord 연결", "Connect Discord"), "channel_count": ("채널 {n}개", "{n} channels"), "select": ("선택", "Select"), "select_one": ("{name} 선택", "Select {name}"),
     "col.channel": ("채널", "Channel"), "col.persona": ("말투", "Persona"), "col.memory": ("기억", "Memory"), "col.state": ("상태", "State"), "respond": ("응답 조건", "Reply mode"),
     "defaults": ("기본 설정", "Defaults"), "paused": ("일시 중지", "Paused"), "live": ("연결됨", "Live"), "offline": ("연결 안 됨", "Not connected"), "manage": ("관리", "Manage"),
     "saved": ("방 설정을 저장했습니다", "Room settings saved"), "tool_saved": ("이 방의 도구 설정을 저장했습니다", "Tool setting saved for this room"),
     "paused_toast": ("이 방의 응답을 일시 중지했습니다", "Replies paused in this room"), "resumed_toast": ("이 방의 응답을 다시 켰습니다", "Replies resumed in this room"),
-    "block_attached": ("채널 기억 검색 대상에 블록을 추가했습니다", "Source added to this room's memory"), "block_detached": ("채널 기억 검색 대상에서 블록을 제외했습니다", "Source removed from this room's memory"),
-    "block_failed": ("기억 대상을 변경하지 못했습니다", "Unable to change the memory view"),
 })
 add("rooms.respond", {"always": ("모든 메시지", "Every message"), "mention": ("부를 때만", "When mentioned"), "command": ("명령만", "Commands only"), "off": ("응답 안 함", "Off")})
 add("rooms.respond_hint", {
@@ -1017,7 +1015,7 @@ add("maint", {
     "restart_body": ("봇이 몇 초간 일시 중단됩니다. 서비스가 다시 시작되면 관리 콘솔이 자동으로 재연결됩니다.", "The bot is offline for a few seconds. The console reconnects on its own."),
     "restart_confirm": ("재시작", "Restart"), "restarting": ("서비스를 다시 시작하는 중입니다", "Restarting"), "restarting_body": ("잠시 후 콘솔이 자동으로 다시 연결됩니다.", "The console reconnects in a moment."),
     "storage": ("저장소", "Storage"), "storage_desc": ("설정, 기억, 대화 기록이 저장되는 SQLite 데이터베이스입니다. 이전 또는 복원 시 백업을 활용하세요.", "The SQLite file holding settings, memory and history. Use backups to move or roll back."),
-    "location": ("파일 위치", "Location"), "size": ("파일 크기", "Size"), "rows": ("전체 행 수", "Rows"), "tables": ("테이블별 행 수", "Rows per table"), "restart_pending": ("재시작 대기 중", "Restart pending"),
+    "location": ("파일 위치", "Location"), "size": ("파일 크기", "Size"), "tables": ("테이블별 행 수", "Rows per table"), "restart_pending": ("재시작 대기 중", "Restart pending"),
     "backups": ("백업", "Backups"), "backups_desc": ("설정 파일과 데이터베이스를 함께 압축 보관합니다. 비밀 키는 포함되지 않습니다.", "Config and database together. Secrets are not included."),
     "backup_now": ("지금 백업", "Back up now"), "backup_done": ("백업 아카이브를 생성했습니다", "Backup created"), "backup_failed": ("백업 생성에 실패했습니다", "Unable to back up"),
     "no_backups": ("생성된 백업이 없습니다", "No backups"), "no_backups_body": ("중요한 설정 변경 전에 백업을 생성해 두는 것을 권장합니다.", "Make one before big changes."),
@@ -1129,7 +1127,7 @@ add("rooms.server", {
     "leave_title": ("{name}에서 봇을 내보낼까요?", "Take the bot out of {name}?"),
     "leave_body": ("봇이 이 서버를 떠납니다. 저장된 설정과 기억은 남으며, 다시 초대하면 승인할 수 있습니다.", "The bot leaves this server. Its settings and memory are kept; if it is invited again you can approve it."),
     "left": ("{name}에서 나왔습니다", "Left {name}"),
-    "blocked": ("이 서버에서 차단한 사람", "Blocked in this server"), "unblock": ("{id} 차단 해제", "Unblock {id}"), "unblocked": ("차단을 해제했습니다", "Unblocked"),
+    "blocked": ("이 서버에서 차단한 사람", "Blocked in this server"), "unblock": ("{id} 차단 해제", "Unblock {id}"), "unblocked": ("차단을 해제했습니다", "Unblocked"), "reblocked": ("다시 차단했습니다", "Blocked again"),
 })
 add("attention", {
     "backup_stale": ("마지막 백업이 {days}일 전입니다.", "The last backup is {days} days old."), "backup_none": ("아직 생성된 백업이 없습니다.", "There is no backup yet."),
@@ -1139,8 +1137,8 @@ add("attention", {
     "key_rejected": ("{provider} API 키가 거절되었습니다. 새 키로 교체해 주세요.", "{provider} rejected its key. Replace it."),
     "key_old": ("{provider} API 키를 {days}일 동안 변경하지 않았습니다.", "The {provider} key is {days} days old."),
     "crashed": ("최근 7일간 서비스 비정상 종료가 {n}회 발생했습니다.", "The service stopped unexpectedly {n} times in 7 days."),
-    "discord_perms_missing": ("#{channel_id} 채널에서 봇 권한이 부족합니다.", "The bot lacks permissions in #{channel_id}."),
-    "discord_perms_lost": ("#{channel_id} 채널에서 봇 권한이 회수되었습니다.", "The bot lost permissions in #{channel_id}."),
+    "discord_perms_missing": ("{room} 채널에서 봇 권한이 부족합니다.", "The bot lacks permissions in {room}."),
+    "discord_perms_lost": ("{room} 채널에서 봇 권한이 회수되었습니다.", "The bot lost permissions in {room}."),
     "servers_pending": ("봇이 초대된 서버 {n}곳이 승인을 기다립니다: {name}", "{n} server(s) the bot was invited to wait for approval: {name}"),
 })
 add("attention.fix", {
@@ -1156,6 +1154,28 @@ add("attention", {
 })
 add("attention.fix", {
     "upgrade_backup_running": ("백업 보기", "View backup"), "upgrade_backup_failed": ("백업 확인", "Check backups"),
+})
+add("attention", {
+    "disk_low": ("데이터베이스가 있는 디스크에 {free}만 남았습니다. 가득 차면 봇이 아무것도 저장하지 못합니다.", "Only {free} left on the database's disk. When it is full, the bot cannot save anything."),
+    "backup_no_room": ("다음 백업을 만들 공간이 부족합니다: {free} 남았고, 약 {need}가 필요합니다.", "No room for the next backup: {free} free, about {need} needed."),
+})
+add("attention.fix", {
+    "disk_low": ("저장소 보기", "View storage"), "backup_no_room": ("백업 정리", "Tidy backups"),
+})
+add("maint.disk", {
+    "db": ("{size}, 그중 {reuse}는 다시 쓸 빈 공간", "{size}, {reuse} of it free for new data"),
+    "reuse_note": ("자료를 지워도 데이터베이스 파일은 줄지 않습니다. 새 자료가 빈 공간부터 채웁니다.", "Deleting data does not shrink the database file. New data fills the free space first."),
+    "backups": ("{n}개, {size}", "{n} backups, {size}"), "kind": ("{kind} {n}개 {size}", "{kind}: {n}, {size}"),
+    "files": ("그 밖의 파일", "Other files"),
+    "f.logs": ("로그", "Logs"), "f.images": ("사진", "Pictures"), "f.imports": ("가져온 파일", "Imported files"), "f.practice": ("연습 모드", "Practice mode"), "f.other": ("기타", "Other"),
+    "free": ("남은 디스크 공간", "Free disk space"), "free_two": ("{free} (백업 디스크는 {backup})", "{free} ({backup} on the backup disk)"),
+    "next": ("다음 백업에 필요한 공간", "Room for the next backup"), "about": ("약 {size}", "about {size}"),
+})
+add("maint", {
+    "holds": ("데이터베이스에 든 것", "What the database holds"),
+    "holds.messages": ("메시지", "Messages"), "holds.pieces": ("기억 조각", "Memory pieces"), "holds.vectors": ("메시지 벡터", "Message vectors"),
+    "holds.episodes": ("에피소드", "Episodes"), "holds.people": ("사람에 대한 기억", "Facts about people"),
+    "holds.turns": ("대화 기록", "Conversations"), "holds.calls": ("모델 호출 기록", "Model calls"),
 })
 add("error", {
     "PERMISSION_DENIED": ("현재 권한으로는 수행할 수 없는 작업입니다. 소유자에게 문의해 주세요.", "Your role cannot do this. Ask an owner."),
@@ -1179,6 +1199,9 @@ add("maint", {
     "stop_body": ("봇 프로세스와 관리 콘솔이 종료됩니다. 다시 실행하려면 {tray}을 클릭하거나 터미널에서 masamong start 를 실행하세요.", "The bot and this console stop. Start again from the {tray} or with masamong start."),
     "stop_confirm": ("종료", "Stop"), "stopping": ("서비스를 종료하는 중입니다", "Stopping"), "stopping_body": ("관리 콘솔 연결이 곧 종료됩니다.", "This console disconnects shortly."),
     "autostart": ("로그인 시 자동 실행", "Start at login"), "autostart_desc": ("컴퓨터에 로그인하면 Masamong 백그라운드 서비스와 {tray}이 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts Masamong and its {tray} when you log in. Registered for this user only."),
+    "autostart_desc_server": ("서버가 켜지면 Masamong 서비스가 자동으로 실행됩니다. 현재 사용자 계정에만 등록됩니다.", "Starts the Masamong service when the server starts. Registered for this user only."),
+    "autostart_linger_unknown": ("로그아웃한 뒤에도 봇이 계속 켜져 있는지 확인하지 못했습니다. 서버에서 확인해 보세요. Linger=no로 나오면 loginctl enable-linger를 한 번 실행해 주세요:", "Whether the bot keeps running after you log out could not be read. Check it on the server; if it says Linger=no, run loginctl enable-linger once:"),
+    "autostart_linger": ("지금은 로그아웃하면 봇이 멈추고, 서버를 다시 켜도 로그인할 때까지 시작하지 않습니다. 서버에서 한 번 실행해 주세요:", "The bot now stops when you log out and does not start with the server until you log in. Run this once on the server:"),
     "autostart_switch": ("로그인 시 자동 실행", "Start when I log in"), "autostart_on": ("로그인 시 자동으로 실행됩니다", "Masamong now starts at login"), "autostart_off": ("자동 실행 설정을 해제했습니다", "Start at login turned off"),
     "autostart_detail": ("등록 정보 및 실행 명령", "Where and what"), "autostart_where": ("등록 경로", "Registered at"), "autostart_cmd": ("실행 명령", "Command"),
     "autostart_method.launchd": ("macOS 로그인 항목(LaunchAgent)으로 등록합니다.", "Registered as a macOS LaunchAgent."),
@@ -1232,6 +1255,8 @@ add("settings", {
     "snap_restore": ("복원", "Restore"), "snap_restore_title": ("'{name}' 스냅샷으로 복원", "Restore {name}"), "snap_restore_desc": ("변경되는 설정 항목을 확인하세요.", "Review the lines that change."),
     "snap_confirm_title": ("이 스냅샷으로 복원할까요?", "Restore this snapshot?"), "snap_confirm_body": ("현재 설정은 변경 이력에 남아 있어 언제든 다시 되돌릴 수 있습니다.", "The current config stays in the change log and can be restored."),
     "snap_restored": ("'{name}' 스냅샷으로 복원했습니다", "Restored {name}"),
+    "snap_delete_title": ("'{name}' 스냅샷을 삭제할까요?", "Delete snapshot {name}?"), "snap_delete_body": ("삭제한 스냅샷은 되돌릴 수 없습니다. 현재 설정은 바뀌지 않습니다.", "A deleted snapshot cannot be brought back. The current config does not change."),
+    "snap_deleted": ("'{name}' 스냅샷을 삭제했습니다", "Deleted snapshot {name}"),
 })
 add("usage", {
     "b.alert": ("예산 경고 임계치", "Budget warning at"), "b.alert_hint": ("월 예산의 몇 %를 소진했을 때 알림을 보낼지 설정합니다", "Warn when this share of the monthly budget is used"),
@@ -1291,7 +1316,8 @@ add("memory", {
     "link_name": ("대표 이름", "Main name"), "link_name_hint": ("질문 시 주로 호칭할 대표 이름", "The name people usually use"),
     "link_aliases": ("다른 별칭", "Other names"), "link_aliases_hint": ("한 줄에 하나씩 입력 (카카오톡 실명, Discord 닉네임 등)", "One per line (chat names, nicknames…)"),
     "link_save": ("연결 저장", "Link"), "people_linked": ("'{name}' 님의 별칭을 연결했습니다", "Linked names for {name}"), "people_unlinked": ("'{name}' 님의 별칭 연결을 해제했습니다", "Unlinked {name}"),
-    "unlink": ("연결 해제", "Unlink"),
+    "unlink": ("연결 해제", "Unlink"), "unlink_title": ("'{name}' 님의 별칭 연결을 해제할까요?", "Unlink the names of {name}?"),
+    "unlink_body": ("{names}: 이 이름의 메시지를 다시 다른 사람의 것으로 봅니다. 나중에 다시 연결할 수 있습니다.", "{names}: messages under these names count as other people's again. You can link them later."),
 })
 add("room", {
     "perms_title": ("봇 권한", "Bot permissions"), "perms_desc": ("이 채널에서 봇이 메시지를 수집하고 응답하기 위해 필요한 권한입니다. 권한이 회수되면 알림이 표시됩니다.", "What the bot needs to read and reply here. You get an alert when one disappears."),
@@ -1624,6 +1650,8 @@ add("rem", {
     "repeat.hours": ("{n}시간마다", "Every {n} hours"), "repeat.until": ("{date}까지", "until {date}"), "repeat.count": ("총 {n}회", "{n} times in all"),
     "next": ("다음 {when}", "Next {when}"), "occurrences": ("{n}회 발송", "{n} sent"),
     "pause": ("일시 정지", "Pause"), "resume": ("다시 시작", "Resume"), "cancel_series": ("반복 취소", "Stop repeating"),
+    "cancel_title": ("이 알림을 취소할까요?", "Cancel this reminder?"), "cancel_series_title": ("이 반복 알림을 끝낼까요?", "Stop this repeating reminder?"), "cancel_confirm": ("알림 취소", "Cancel reminder"),
+    "cancel_body": ("“{text}” 다시 등록하는 것은 본인만 Discord에서 할 수 있습니다.", "“{text}” Only the person who asked can set it again, in Discord."),
     "paused": ("반복 알림을 일시 정지했습니다", "Repeating reminder paused"), "resumed": ("반복 알림을 다시 시작했습니다", "Repeating reminder resumed"),
     # scheduled tasks: the bot runs the request when due and posts the answer
     "kind.task": ("예약 작업", "Task"), "task_line": ("실행할 요청: {task}", "Runs: {task}"),
@@ -1773,7 +1801,7 @@ add("blocks", {
     "silent": ("대화를 수집하지 않는 Discord 채널 {n}개", "{n} Discord channels with no stored messages"),
     "silent_note": ("수집을 활성화하면 이후 수신되는 대화가 해당 채널 블록으로 저장됩니다. 활성화 이전의 과거 대화는 자동으로 수집되지 않습니다.", "Once collection is on, new messages become that channel's block. Earlier messages are not fetched."),
     "capture_on": ("수집 활성화", "Turn on"), "capture_waiting": ("수집 활성화됨 · 새 대화 대기 중", "On · waiting for messages"),
-    "capture_on_toast": ("#{name} 채널의 대화를 수집합니다", "Collecting {name}"),
+    "capture_on_toast": ("{name} 채널의 대화를 수집합니다", "Collecting {name}"),
     "already_running": ("이미 색인 작업이 진행 중입니다", "Already preparing"), "prepare_started": ("색인 작업을 시작했습니다", "Preparation started"),
     "prepare_failed": ("색인 작업을 시작하지 못했습니다", "Could not start preparing"), "cancelled": ("색인 작업을 취소했습니다", "Preparation cancelled"),
     "phase.queued": ("작업 대기 중", "Queued"), "phase.sync": ("대화를 청크 단위로 분할하는 중", "Partitioning chat into chunks"),
@@ -1811,10 +1839,11 @@ add("connect", {
     "memory_off_hint": ("이 채널은 기억 검색 기능이 꺼져 있어, 블록을 연결해도 대화 시 검색하지 않습니다.", "Memory is off here, so the channel will not search it."),
     "own_note": ("채널 자체 블록은 목록에 표시되지 않습니다. 채널은 항상 자신의 대화 기억을 기본으로 검색합니다.", "The block's own channel is not listed; a channel always remembers its own conversation."),
     "save_n": ("변경 사항 {n}건 저장", "Save {n} changes"), "saved": ("채널 연결 설정을 저장했습니다", "Connections saved"), "failed": ("{n}건의 설정을 변경하지 못했습니다", "{n} changes failed"),
-    "attached": ("#{channel}에 '{block}' 블록을 연결했습니다", "Connected {block} to #{channel}"),
-    "detached": ("#{channel}에서 '{block}' 블록 연결을 해제했습니다", "Disconnected {block} from #{channel}"),
+    "attached": ("{channel}에 '{block}' 블록을 연결했습니다", "Connected {block} to {channel}"),
+    "detached": ("{channel}에서 '{block}' 블록 연결을 해제했습니다", "Disconnected {block} from {channel}"),
+    "gone_title": ("유실된 블록을 제거할까요?", "Remove the missing block?"), "gone_body": ("더 이상 없는 블록이라 다시 연결할 수 없습니다.", "This block no longer exists, so it cannot be connected again."),
     "stale": ("유실된 블록", "Missing block"), "detach": ("'{block}' 연결 해제", "Disconnect {block}"),
-    "add": ("블록 연결", "Add block"), "add_to": ("#{channel}에 연결할 기억 블록", "Blocks for #{channel}"),
+    "add": ("블록 연결", "Add block"), "add_to": ("{channel}에 연결할 기억 블록", "Blocks for {channel}"),
     "lead": ("각 채널에서 어떤 기억 블록을 참조할지 설정합니다. 채널은 항상 자신의 대화를 기본으로 기억하며, 여기서 연결한 블록을 추가로 검색합니다.", "Choose what each channel remembers. A channel always remembers its own conversation and also searches the blocks connected here."),
     "own": ("채널 자체 대화", "This channel"), "own_title": ("채널 자신의 대화는 항상 기본 기억으로 포함됩니다", "A channel's own conversation is always included"),
     "own_waiting": ("수집 활성화됨 · 새 대화 대기 중", "collecting, no messages yet"), "own_off": ("대화 수집 꺼짐", "collection off"),
@@ -1867,7 +1896,7 @@ add("block", {
     "re_estimate": ("예상 비용 재계산", "Re-estimate"), "last_run": ("최근 실행 결과", "Last run"),
     "channels_title": ("연결된 채널", "Connected channels"), "channels_desc": ("이 채널들이 답변을 생성할 때 이 블록의 기억을 함께 검색합니다.", "These channels search this block when they reply."),
     "detach": ("연결 해제", "Disconnect"),
-    "discord_title": ("Discord 실시간 대화 수집", "Discord collection"), "discord_desc": ("#{channel} 채널의 실시간 대화가 이 블록에 저장되는 방식입니다.", "How #{channel}'s messages build this block."),
+    "discord_title": ("Discord 실시간 대화 수집", "Discord collection"), "discord_desc": ("{channel} 채널의 실시간 대화가 이 블록에 저장되는 방식입니다.", "How {channel}'s messages build this block."),
     "capture_hint": ("활성화하면 이 채널의 새 메시지를 실시간으로 저장합니다. 저장된 데이터는 로컬 데이터베이스에만 보관됩니다.", "Stores new messages from this channel, only in this server's database."),
     
     "capture_off_toast": ("대화 수집을 비활성화했습니다", "Collection turned off"),
@@ -2230,8 +2259,8 @@ add("login", {
 })
 add("rooms", {
     "apply": ("선택한 방에 적용", "Apply to selected"), "bulk_respond_keep": ("응답 조건 그대로", "Keep reply mode"), "bulk_persona_keep": ("말투 그대로", "Keep persona"),
-    "persona_set": ("#{name} 말투: {persona}", "#{name} persona: {persona}"), "select_all": ("{name}의 방 모두 선택", "Select every room in {name}"),
-    "persona_of": ("#{name} 방의 말투", "Persona of #{name}"),
+    "persona_set": ("{name} 말투: {persona}", "{name} persona: {persona}"), "select_all": ("{name}의 방 모두 선택", "Select every room in {name}"),
+    "persona_of": ("{name} 방의 말투", "Persona of {name}"),
 })
 add("persona", {
     "desc": ("말투를 만들고 방마다 다르게 적용합니다. 방 목록(서버·방)이나 각 말투 카드의 '방에 적용'에서 바꿀 수 있습니다.", "Make personas and give each room its own. Change them from Servers & rooms, or with Apply to rooms on a card."),
@@ -2366,7 +2395,7 @@ add("rooms.log", {
     "channel_hint": ("로그 채널은 관리자만 볼 수 있게 해 두는 것을 권합니다.", "Keep the log channel visible to the server's managers only."),
     "auto": ("자동 (logs 채널이 있으면 사용)", "Automatic (a channel named logs, if any)"),
     "off": ("끄기", "Off"),
-    "state_on": ("#{name}에 올림", "Posted in #{name}"),
+    "state_on": ("{name}에 올림", "Posted in {name}"),
     "state_off": ("꺼짐", "Off"),
     "state_off_logs": ("꺼짐: logs 채널이 있으니 자동을 고르면 그 채널에 올립니다", "Off: this server has a logs channel, so Automatic posts there"),
     "state_none": ("logs 채널 없음", "No logs channel"),
@@ -2705,6 +2734,11 @@ add("savebar", {
 })
 add("setup", {
     "discord.token_required": ("봇 토큰을 먼저 붙여 넣으세요.", "Paste the bot token first."),
+    "discord.restart_needed": ("서비스를 다시 시작해야 봇이 Discord에 접속합니다.", "Restart the service to connect the bot to Discord."),
+    "discord.restarting": ("다시 시작하는 중입니다. 봇이 접속하면 방을 고르는 단계로 넘어갑니다.", "Restarting. When the bot is connected, you pick a room next."),
+    "discord.not_live": ("봇이 아직 Discord에 접속하지 못했습니다.", "The bot is not connected to Discord yet."),
+    "room.invite_first": ("봇이 들어가 있는 서버의 방이 여기에 나옵니다. 먼저 봇을 서버에 초대하세요.", "Rooms of the servers the bot is in are listed here. Invite the bot to a server first."),
+    "room.look_again": ("다시 확인", "Look again"), "room.pick_first": ("방을 고르세요", "Pick a room"), "room.by_id": ("ID로 직접 입력", "Enter the IDs yourself"), "room.to_discord": ("Discord 단계로", "Go to the Discord step"),
     "discord.unverified": ("켜짐 · 토큰을 확인하지 못했습니다", "Enabled · token not verified"),
     "welcome.bot_lang": ("봇이 답하는 언어", "Bot's language"),
     "welcome.bot_lang_hint": ("새 방은 이 언어와 이 언어의 기본 말투로 시작합니다. 방마다, 또는 설정에서 언제든 바꿀 수 있습니다.", "New rooms start in this language with its built-in persona. You can change it per room or in Settings at any time."),
@@ -3067,8 +3101,57 @@ add("dt", {
     "spoiler": ("가려진 내용 (눌러서 보기)", "Hidden text (press to show)"),
     "user": ("사용자 …{tail}", "user …{tail}"), "role": ("역할 …{tail}", "role …{tail}"), "channel": ("채널 …{tail}", "channel …{tail}"),
 })
+add("people", {
+    "only_self": ("다시 설정하는 것은 본인만 Discord에서 할 수 있습니다.", "Only this person can set it up again, in Discord."),
+    "withdraw_title": ("{scope} 동의를 철회할까요?", "Withdraw consent for {scope}?"),
+    "withdraw_keeps": ("이용과 자동 발송을 멈추고, 저장된 설정은 남겨 둡니다. 다시 동의하는 것은 본인만 Discord에서 할 수 있습니다.", "Use and automatic messages stop; saved settings stay. Only this person can consent again, in Discord."),
+    "withdraw_deletes": ("이 동의로 저장한 정보도 삭제합니다. 다시 동의하는 것은 본인만 Discord에서 할 수 있습니다.", "What was stored under this consent is deleted too. Only this person can consent again, in Discord."),
+    "fortune.stop_title": ("매일 운세를 끌까요?", "Stop the daily briefings?"), "news.off_title": ("업데이트 소식 DM을 끌까요?", "Turn off update news by DM?"),
+    "notice.delete_title": ("'{notice}' 구독을 삭제할까요?", "Delete the {notice} subscription?"),
+    "prefs.reset_title": ("개인 설정을 초기화할까요?", "Reset this person's settings?"),
+    "prefs.reset_body": ("날씨 지역, 시간대, 방해 금지 시간, 언어를 지웁니다. 다시 설정하는 것은 본인만 Discord에서 할 수 있습니다.", "Clears the weather region, time zone, quiet hours and language. Only this person can set them again, in Discord."),
+    "access.op_title": ("{who} 님을 운영자에서 뺄까요?", "Remove {who} as an operator?"), "access.op_body": ("운영자 권한으로 관리 명령을 쓸 수 없게 됩니다. 나중에 다시 추가할 수 있습니다.", "They can no longer use the admin command as an operator. You can add them again later."),
+    "access.unblocked": ("{who} 님의 차단을 해제했습니다", "Unblocked {who}"), "access.reblocked": ("{who} 님을 다시 차단했습니다", "Blocked {who} again"),
+})
+add("room", {
+    "resume_server": ("이 서버 다시 켜기", "Resume this server"), "resumed_server": ("이 서버의 응답을 다시 켰습니다", "Replies resumed in this server"),
+    "server_paused": ("서버 일시 중지", "Server paused"), "pause_by_server": ("서버 전체가 일시 중지되어 있습니다.", "The whole server is paused."),
+})
+add("why", {
+    "title": ("왜 답이 없나요?", "Why no answer?"),
+    "none": ("이 방에서 답을 막는 것은 없습니다", "Nothing keeps the bot from answering here"),
+    "blocked": ("지금 이 방에서는 답하지 않습니다", "The bot does not answer here now"),
+    "notes": ("답하지 않는 메시지", "Messages that get no answer"),
+    "scope": ("방 설정만 확인한 결과입니다. 메시지 하나에 왜 답하지 않았는지는 여기서 알 수 없습니다.", "This checks the room only. It cannot tell why one message got no answer."),
+    "turns": ("이 방의 대화 기록", "This room's conversations"),
+    "go": ("설정 열기", "Open setting"),
+    "see": ("기록 보기", "View record"),
+    "discord_off": ("Discord 연결이 꺼져 있습니다.", "The Discord connection is switched off."),
+    "discord_down": ("Discord에 연결되어 있지 않습니다.", "The bot is not connected to Discord."),
+    "content_off": ("메시지 내용 읽기가 꺼져 있어 서버의 대화를 읽지 못합니다. 슬래시 명령만 동작합니다.", "Reading message content is off, so the bot cannot read server conversations. Only slash commands work."),
+    "server_pending": ("이 서버는 아직 승인되지 않았습니다.", "This server is still waiting for approval."),
+    "perms": ("Discord 권한이 부족합니다: {missing}", "Missing Discord permissions: {missing}"),
+    "respond_off": ("이 방의 답변이 꺼져 있습니다.", "Answers are switched off in this room."),
+    "respond_command": ("이 방에서는 명령에만 응답합니다.", "This room answers commands only."),
+    "paused_all": ("모든 방의 답변이 일시 중지되어 있습니다.", "Answers are paused everywhere."),
+    "paused_guild": ("이 서버의 답변이 일시 중지되어 있습니다.", "Answers are paused in this server."),
+    "paused_channel": ("이 방의 답변이 일시 중지되어 있습니다.", "Answers are paused in this room."),
+    "chat_off": ("대화 답변 도구가 꺼져 있습니다(전체 또는 이 방).", "The chat reply tool is off (everywhere or in this room)."),
+    "budget": ("이번 달 모델 예산을 모두 썼습니다.", "This month's model budget is spent."),
+    "limit_per_day": ("오늘의 답변 한도에 닿았습니다({used}/{limit}).", "Today's reply limit is reached ({used}/{limit})."),
+    "limit_per_channel_per_day": ("이 방의 오늘 답변 한도에 닿았습니다({used}/{limit}).", "This room's reply limit for today is reached ({used}/{limit})."),
+    "no_model": ("답변 모델이나 API 키가 설정되지 않았습니다.", "No answer model or API key is set."),
+    "mention": ("봇을 부르지 않은 메시지에는 답하지 않습니다.", "Messages that do not call the bot get no answer."),
+    "name_off": ("봇 이름만 적은 메시지에는 답하지 않습니다. 멘션하거나 봇의 메시지에 답장해야 합니다.", "A message that only says the bot's name gets no answer. It has to mention the bot or reply to it."),
+    "name_off_n": ("봇 이름만 적은 메시지에는 답하지 않습니다(최근 {days}일 동안 {n}개). 멘션하거나 봇의 메시지에 답장해야 합니다.", "A message that only says the bot's name gets no answer ({n} in the last {days} days). It has to mention the bot or reply to it."),
+    "name_judged": ("봇 이름만 적은 메시지는 봇에게 한 말로 보일 때만 답합니다.", "A message that only says the bot's name is answered only when it seems to be said to the bot."),
+    "to_someone": ("다른 사람에게 한 말(답장, 멘션, 이름 부르기)에는 답하지 않습니다.", "Messages said to someone else (a reply, a mention, their name) get no answer."),
+    "blocked_people": ("차단된 사람 {n}명의 메시지에는 답하지 않습니다.", "Messages from {n} blocked people get no answer."),
+    "last_failed": ("이 방의 마지막 답변이 오류로 끝났습니다.", "The last answer in this room ended in an error."),
+})
 add("rp", {
     "hidden": ("볼 수 없는 채널 …{tail}", "Channel the bot cannot see …{tail}"),
+    "room": ("방 …{tail}", "Room …{tail}"),
     "server": ("서버 …{tail}", "Server …{tail}"),
     "kakao": ("카카오톡 가져오기", "KakaoTalk imports"),
     "filter": ("방이나 서버 이름 찾기", "Find a room or server"),
@@ -3183,6 +3266,9 @@ add("", {
     "attention.discord_reconciliation": ("복구를 기다리는 Discord 편집·삭제 파일이 {n}개 있어요. 처리하기 전까지 Discord 편집 반영이 멈춰 있어요. 방법은 docs/memory-operations.md §17에 있어요.", "{n} saved Discord edit/delete files are waiting for recovery. Edits from Discord stay paused until they are handled. See docs/memory-operations.md §17."),
     "attention.fix.discord_reconciliation": ("처리 방법 보기", "See what to do"),
     "feature.discord_reconciliation": ("Discord 복구 대기 파일", "Discord recovery queue"),
+    "feature.timezone": ("시간대", "Time zone"),
+    "feature.memory_timezone": ("기억의 시간대", "Memory time zone"),
+    "feature.maintenance_files": ("복원·백업이 남긴 파일", "Files left by a restore or backup"),
     "attention.changes_waiting": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있어요. 반영될 때까지 그 메시지가 있는 방 {rooms}곳에서는 봇이 답하지 않아요. 자동으로 계속 다시 시도하고 있어요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}. Until they do, the bot stays silent in the {rooms} room(s) of those messages. It keeps trying on its own."),
     "attention.fix.changes_waiting": ("처리 방법 보기", "See what to do"),
     "attention.changes_waiting_everywhere": ("메시지 수정이나 삭제 {n}건을 {since}부터 데이터베이스에 반영하지 못하고 있고, 그중에 어느 방의 것인지 알 수 없는 기록이 있어요. 해결될 때까지 봇이 모든 방에서 답하지 않아요.", "{n} edit(s) or deletion(s) of messages have not reached the database since {since}, and at least one record does not say which room it is about. Until that is settled, the bot stays silent in every room."),
@@ -3364,7 +3450,7 @@ add("rooms", {
     "bulk_on": ("켜기", "Turn on"), "bulk_off": ("끄기", "Turn off"), "bulk_clear": ("선택 해제", "Clear selection"), "bulk_more": ("세부 설정", "More settings"),
     "bulk_progress": ("{done}/{total} 적용 중", "Applying {done}/{total}"),
     "bulk_pending_note": ("선택한 방 중 {n}개는 아직 승인되지 않은 서버에 있어요. 서버를 승인해야 답합니다.", "{n} of the selected rooms are in a server that is not approved yet. They only answer once it is."),
-    "respond_set": ("#{name} 응답: {mode}", "#{name} replies: {mode}"), "respond_of": ("#{name} 방 응답 켜기·끄기", "Replies on or off in #{name}"),
+    "respond_set": ("{name} 응답: {mode}", "{name} replies: {mode}"), "respond_of": ("{name} 방 응답 켜기·끄기", "Replies on or off in {name}"),
 })
 
 # 2026-10-14 people: per-server people

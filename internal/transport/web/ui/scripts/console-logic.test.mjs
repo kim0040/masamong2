@@ -215,9 +215,10 @@ test('protected page resources wait for both sign-in and completed setup', async
   globalThis.$effect = (fn) => { fn() }
   globalThis.__seqload = await load('seqload.ts', [])
   const resourceModule = await load('resource.svelte.ts', [
-    ["import { call, canLoadProtectedActions, session, type ActionError } from './api.svelte'", 'const { call, canLoadProtectedActions, session } = globalThis.__firstLoad'],
+    ["import { untrack } from 'svelte'", 'const untrack = (fn) => fn()'],
+    ["import { call, canLoadProtectedActions, session, type ActionError, type ActionResult } from './api.svelte'", 'const { call, canLoadProtectedActions, session } = globalThis.__firstLoad'],
     ["import { onLive } from './live.svelte'", 'const onLive = () => () => {}'],
-    ["import { latest } from './seqload'", 'const { latest } = globalThis.__seqload'],
+    ["import { latest, sharedLoads, type SharedLoads } from './seqload'", 'const { latest, sharedLoads } = globalThis.__seqload'],
   ])
   const res = resourceModule.resource('stats.series', () => ({ days: 14 }))
   await Promise.resolve()

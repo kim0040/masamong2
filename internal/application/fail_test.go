@@ -53,7 +53,7 @@ func TestHTTPToolFailureHasNoServerText(t *testing.T) {
 }
 
 // A settings file the validator refuses is told as the key's sentence followed by the validator's own reason
-// (the setting and the rule: that is what the operator has to fix), the way prefs.invalid does.
+// (the setting and the rule: that is what the operator has to fix).
 func TestConfigRefusalNamesTheReasonAfterTheKeysSentence(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)

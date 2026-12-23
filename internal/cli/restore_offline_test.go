@@ -79,8 +79,11 @@ func TestRestoreWithoutAServiceSaysWhatLoadsTheBackup(t *testing.T) {
 	if err := application.RecoverMaintenance(root, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	if code, printed, _ := command(t, root, true, "doctor"); code != 0 || strings.Contains(printed, start) {
+	if code, printed, _ := command(t, root, true, "doctor"); code != 0 || strings.Contains(printed, "maintenance") {
 		t.Fatalf("doctor after the start: exit %d\n%s", code, printed)
+	}
+	if _, raw, res := command(t, root, false, "doctor"); !res.OK || res.Output["waiting_for_start"] != nil || res.Output["features"] == nil {
+		t.Fatalf("doctor after the start: %s", raw)
 	}
 }
 

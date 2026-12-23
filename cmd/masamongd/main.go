@@ -313,7 +313,7 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 		// that nobody takes this service for one that is still starting
 		srv.OnListen = func(addr string) {
 			_ = launcher.WriteInfo(dataRoot, launcher.DaemonInfo{PID: os.Getpid(), Supervisor: supervisor, Bind: addr,
-				Started: time.Now().UTC().Format(time.RFC3339), Version: application.Version})
+				Started: time.Now().UTC().Format(time.RFC3339), Version: application.Version, PortTaken: srv.PortTaken()})
 		}
 		defer launcher.RemoveInfo(dataRoot)
 	}

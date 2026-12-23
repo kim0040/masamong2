@@ -242,6 +242,7 @@ func (g *Gateway) connect() {
 			g.startupMu.Lock()
 			g.startup = application.DiscordStartupStatus{Attempts: attempt, Connecting: !g.connected.Load()}
 			g.startupMu.Unlock()
+			g.svc.DiscordChanged()
 			return
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
@@ -285,12 +286,14 @@ func (g *Gateway) noteConnected() {
 	g.connected.Store(true)
 	g.startup.Connecting = false
 	g.startupMu.Unlock()
+	g.svc.DiscordChanged()
 }
 
 func (g *Gateway) setStartupStatus(status application.DiscordStartupStatus) {
 	g.startupMu.Lock()
 	g.startup = status
 	g.startupMu.Unlock()
+	g.svc.DiscordChanged()
 }
 
 // StartupStatus is consumed by application doctor without depending on the Discord package.
@@ -468,9 +471,12 @@ func (g *Gateway) commandToolEnabled(action string) bool {
 // renderInvoked renders a result for the person who ran the command. Only someone who may administer
 // the bot (an operator, or a server manager where managers may) also sees the error code.
 func (g *Gateway) renderInvoked(res action.Result, cmd Command, ictx InvokeContext) Rendered {
-	r := g.renderCommand(res, cmd, ictx.Locale, ictx.Manager)
+	if res.OK && res.Action == "help.version" {
+		return g.renderHelp(ictx)
+	}
+	r := renderFor(g.catalog(), res, cmd, ictx.Locale, g.svc != nil && g.svc.IsOperator(ictx.UserID))
 	if !res.OK && res.Error != nil && res.Error.Code != "" && r.Embed != nil && g.mayAdmin(ictx) {
-		r.Embed.Footer = &discordgo.MessageEmbedFooter{Text: res.Error.Code}
+		r.Embed.Footer = &discordgo.MessageEmbedFooter{Text: failureNote(res.Error)}
 	}
 	return r
 }
@@ -481,70 +487,6 @@ func (g *Gateway) mayAdmin(ictx InvokeContext) bool {
 		return false
 	}
 	return g.svc.IsOperator(ictx.UserID) || ictx.Manager && ictx.GuildID != "" && g.svc.Doc().Access.GuildAdminsAllowed()
-}
-
-func (g *Gateway) renderCommand(res action.Result, cmd Command, locale string, manager bool) Rendered {
-	if !res.OK || res.Action != "help.version" {
-		return Render(g.catalog(), res, cmd, locale)
-	}
-	var slash, prefixes []string
-	var registeredCommands []*discordgo.ApplicationCommand
-	if g.cfg.RegisterCommands { // slash commands exist only when the bot registers them
-		registeredCommands = applicationCommandsIn(g.catalog(), g.commandToolEnabled)
-	}
-	for _, ac := range registeredCommands {
-		// Discord defaults an omitted type to a chat-input command; localized() relies on that default
-		// for the payload, so it is represented as zero here.
-		if ac.Type != 0 && ac.Type != discordgo.ChatApplicationCommand {
-			continue
-		}
-		registered, ok := ByName(g.catalog(), ac.Name)
-		if !ok || registered.ManagersOnly && !manager {
-			continue
-		}
-		label := "/" + ac.Name
-		if local := LocalName(g.catalog(), registered, locale); local != registered.Name {
-			label += " (" + local + ")"
-		}
-		slash = append(slash, label+" — "+LocalDesc(g.catalog(), registered, locale))
-	}
-
-	if !g.cfg.MessageContent || g.cfg.CommandPrefix == "" {
-		// "!" commands are read from message text: without the message-content intent (or a prefix)
-		// they cannot run, so help does not offer them
-		return RenderHelp(g.catalog(), locale, slash, nil)
-	}
-	commands := g.prefixTable()
-	aliases := map[string]bool{}
-	for _, c := range commandsIn(g.catalog()) {
-		if c.ManagersOnly && !manager || !g.commandToolEnabled(c.Action) {
-			continue
-		}
-		for _, alias := range aliasesForLocale(g.catalog(), c.Name, locale) {
-			aliases[alias] = true
-		}
-	}
-	for _, c := range g.svc.ToolCommands() {
-		if g.commandToolEnabled(c.Tool) {
-			for _, alias := range c.Aliases {
-				aliases[alias] = true
-			}
-		}
-	}
-	aliasNames := make([]string, 0, len(aliases))
-	for alias := range aliases {
-		aliasNames = append(aliasNames, alias)
-	}
-	sort.Strings(aliasNames)
-	for _, alias := range aliasNames {
-		resolved, ok := commands.byAlias(alias)
-		if !ok || resolved.ManagersOnly && !manager || !g.commandToolEnabled(resolved.Action) {
-			continue
-		}
-		label := g.cfg.CommandPrefix + alias
-		prefixes = append(prefixes, label+" — "+LocalDesc(g.catalog(), resolved, locale))
-	}
-	return RenderHelp(g.catalog(), locale, slash, prefixes)
 }
 
 // redactedError shows the text with the token removed and still unwraps to the original error, so
@@ -793,6 +735,7 @@ func historyName(m *discordgo.Message) string {
 
 func (g *Gateway) onDisconnect(s *discordgo.Session, d *discordgo.Disconnect) {
 	g.health.disconnects.Add(1)
+	g.svc.DiscordChanged()
 	g.log.Warn("discord disconnected; discordgo will resume automatically")
 }
 
@@ -995,7 +938,7 @@ func (g *Gateway) handleCommand(s *discordgo.Session, i *discordgo.InteractionCr
 		req := requestFor(cmd, opts, ictx, "dc:"+i.ID)
 		mark := g.svc.SettledMark() // before the command reads anything: its result may go on into a chat turn
 		res := g.svc.Execute(ctx, req)
-		if application.IsFXInputError(res) && !ictx.Private {
+		if application.IsInputError(res) && !ictx.Private {
 			g.answerPrivately(base, s, i, res, cmd, ictx)
 			return
 		}
@@ -1044,7 +987,7 @@ func (g *Gateway) handleCommand(s *discordgo.Session, i *discordgo.InteractionCr
 		// the action's context may be spent (it timed out): the result or error card gets its own
 		final, cancelFinal := g.finalContext(base)
 		defer cancelFinal()
-		if _, err := s.InteractionResponseEdit(i.Interaction, edit, discordgo.WithContext(final)); err != nil {
+		if err := editResponse(final, s, i.Interaction, edit); err != nil {
 			g.log.Warn("discord: response edit failed", "cmd", cmd.Name, "err", err)
 		}
 	})
@@ -1077,7 +1020,7 @@ func (g *Gateway) responseEdit(res action.Result, cmd Command, ictx InvokeContex
 	r := g.renderInvoked(res, cmd, ictx)
 	f, failed := g.pictureFile(res, nil)
 	if failed {
-		failure := g.svc.Msg(ictx.Locale, "image.failed")
+		failure := g.svc.RoomMsg(ictx.GuildID, ictx.ChannelID, ictx.Locale, "image.failed")
 		return &discordgo.WebhookEdit{Content: &failure, Embeds: ptrEmbeds([]*discordgo.MessageEmbed{}), AllowedMentions: noMentions}
 	}
 	if f != nil { // the picture alone, without its card
@@ -1106,7 +1049,7 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 	parts := strings.Split(data.CustomID, ":")
 	ictx := InvokeContext{ChannelID: i.ChannelID, GuildID: i.GuildID, UserID: actorID(i.Interaction), Locale: localeOf(i.Interaction),
 		Manager: interactionManager(i.Interaction), UserName: interactionName(i.Interaction)}
-	ictx.Private = true // button answers are ephemeral (polls set their own visibility below)
+	ictx.Private = true // button answers are ephemeral (polls and decisions set their own visibility below)
 	if parts[0] == "fb" {
 		g.handleRateComponent(s, i, parts)
 		return
@@ -1144,15 +1087,22 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 		return
 	}
 	parts, ictx = dmButtonGuild(parts, ictx) // a personal card's button pressed in a DM (private_cards.go)
+	decides := decisionButton(parts)
+	ictx.Private = !decides || !roomSees(i)
 	req, ok := featureButton(parts, ictx, "dc:"+i.ID)
 	if !ok {
 		return
 	}
-	// feature buttons may call a model (a fortune): acknowledge now, answer privately when done
+	// feature buttons may call a model (a fortune): acknowledge now, answer privately when done. A decision is
+	// shown on the card itself (card_press.go).
+	ack := &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral}}
+	if decides {
+		ack = &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredMessageUpdate}
+	}
 	ackCtx, cancelAck := context.WithTimeout(g.runCtx(), 2500*time.Millisecond)
 	defer cancelAck()
-	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral}}, discordgo.WithContext(ackCtx)); err != nil {
+	if err := s.InteractionRespond(i.Interaction, ack, discordgo.WithContext(ackCtx)); err != nil {
 		g.log.Warn("discord: button ack failed", "err", err)
 		return
 	}
@@ -1161,12 +1111,16 @@ func (g *Gateway) handleComponent(s *discordgo.Session, i *discordgo.Interaction
 		defer cancel()
 		res := g.svc.Execute(ctx, req)
 		r := g.renderInvoked(res, Command{Name: parts[0], Action: req.Action}, ictx)
+		final, cancelFinal := g.finalContext(base)
+		defer cancelFinal()
+		if decides {
+			g.showDecision(final, s, i, res, r, ictx)
+			return
+		}
 		edit := &discordgo.WebhookEdit{Embeds: ptrEmbeds(r.Embeds()), AllowedMentions: noMentions}
 		if r.Components != nil {
 			edit.Components = dmRefresh(r.Components, i.GuildID, ictx) // a DM press keeps the server (private_cards.go)
 		}
-		final, cancelFinal := g.finalContext(base)
-		defer cancelFinal()
 		if _, err := s.InteractionResponseEdit(i.Interaction, edit, discordgo.WithContext(final)); err != nil {
 			g.log.Warn("discord: button response failed", "err", err)
 		}
@@ -1208,12 +1162,12 @@ func (g *Gateway) PostChannel(ctx context.Context, channelID, replyTo, text stri
 // retried like any post of ours. Nobody is mentioned. The picture shows what a person asked for, so
 // when the message it replies to is gone nothing is posted (ErrReplyTargetGone), not even without the
 // reference.
-func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, _ action.Card, imageID string) (string, error) {
+func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, card action.Card, imageID string) (string, error) {
 	msg := &discordgo.MessageSend{AllowedMentions: noMentions}
 	if replyTo != "" {
 		msg.Reference = &discordgo.MessageReference{MessageID: replyTo, ChannelID: channelID, FailIfNotExists: ptrBool(true)}
 	}
-	f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID}}, nil)
+	f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID, "card": card}}, nil)
 	if f == nil {
 		return "", errors.New("discord: generated picture is not available")
 	}
@@ -1302,7 +1256,7 @@ func (g *Gateway) SendDM(ctx context.Context, userID string, card action.Card, i
 	r := renderCard(card, false)
 	msg := &discordgo.MessageSend{Embeds: r.Embeds(), Components: r.Components, AllowedMentions: noMentions}
 	if imageID != "" {
-		if f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID}}, r.Embed); f != nil {
+		if f := g.attachment(action.Result{OK: true, Output: map[string]any{"image_id": imageID, "card": card}}, r.Embed); f != nil {
 			msg.Files = []*discordgo.File{f}
 		}
 	}
@@ -1329,7 +1283,8 @@ func ptrEmbeds(e []*discordgo.MessageEmbed) *[]*discordgo.MessageEmbed { return 
 // A generated picture goes out as the file alone: no card around it (no colour bar, title or model and
 // ratio line), so the channel sees just the picture (owner's call, 2026-11-24). Every path that posts
 // one (chat, the /image and !image commands, the picture queue) passes a nil embed here and sends no
-// embeds with the file. A picture that cannot go out is still the image.failed line.
+// embeds with the file. A picture that cannot go out is still the image.failed line. The card's ImageAlt goes with
+// the file: it is heard, not seen.
 func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *discordgo.File {
 	id, _ := res.Output["image_id"].(string)
 	if !res.OK || id == "" {
@@ -1340,7 +1295,7 @@ func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *disc
 		g.log.Warn("discord: generated picture missing", "err", err)
 		return nil
 	}
-	name := id + map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[mime]
+	name := "picture" + map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}[mime]
 	if e != nil {
 		e.Image = &discordgo.MessageEmbedImage{URL: "attachment://" + name}
 	}
@@ -1350,7 +1305,8 @@ func (g *Gateway) attachment(res action.Result, e *discordgo.MessageEmbed) *disc
 	if err != nil {
 		return nil
 	}
-	return &discordgo.File{Name: name, ContentType: mime, Reader: bytes.NewReader(data)}
+	card, _ := res.Output["card"].(action.Card)
+	return &discordgo.File{Name: name, ContentType: mime, Reader: picture{bytes.NewReader(data), card.ImageAlt}}
 }
 
 // featureButton maps a card button (action.CardButton ID "<feature>:<verb>:<args>") to its Action.
@@ -1400,6 +1356,9 @@ func featureButton(parts []string, ictx InvokeContext, requestID string) (action
 		case "join":
 			act, in = "reminders.propose", map[string]any{"offer_id": parts[2]}
 		}
+		if len(parts) == 4 && parts[3] == "list" {
+			in["list"] = true
+		}
 	default:
 		if b, ok := extraButtons[parts[0]]; ok {
 			act, in, ok = b(parts)
@@ -1411,7 +1370,7 @@ func featureButton(parts []string, ictx InvokeContext, requestID string) (action
 		}
 	}
 	return action.Request{RequestID: requestID, Action: act, Input: mustJSON(in), Locale: ictx.Locale,
-		Invoker: &action.Invoker{Via: "command", GuildID: ictx.GuildID, ChannelID: ictx.ChannelID, UserID: ictx.UserID, Private: ictx.GuildID == "", Name: ictx.UserName}}, true
+		Invoker: &action.Invoker{Via: "command", GuildID: ictx.GuildID, ChannelID: ictx.ChannelID, UserID: ictx.UserID, Private: ictx.Private || ictx.GuildID == "", Name: ictx.UserName}}, true
 }
 
 // extraButtons are the feature button families (feature -> parser); the parsers live next to their
@@ -2189,7 +2148,7 @@ func (g *Gateway) sendCommandCard(base context.Context, s *discordgo.Session, m 
 	if r.Poll != nil && res.OK {
 		msg.Poll = r.Poll
 	} else if f, failed := g.pictureFile(res, nil); failed { // Discord would refuse the file, or it is gone: one line, like a queued picture
-		msg.Content = g.svc.Msg(ictx.Locale, "image.failed")
+		msg.Content = g.svc.RoomMsg(ictx.GuildID, ictx.ChannelID, ictx.Locale, "image.failed")
 	} else if f != nil { // the picture alone, without its card
 		msg.Files = []*discordgo.File{f}
 	} else {
@@ -2205,7 +2164,7 @@ func (g *Gateway) sendCommandCard(base context.Context, s *discordgo.Session, m 
 		g.sendPrivateCard(ctx, s, m, cmd, ictx, msg)
 		return
 	}
-	sent, err := s.ChannelMessageSendComplex(m.ChannelID, msg, discordgo.WithContext(ctx))
+	sent, err := postReply(ctx, s, m.ChannelID, msg, newNonce())
 	if err != nil {
 		g.log.Warn("discord: send failed", "cmd", cmd.Name, "err", err)
 		return
@@ -2314,13 +2273,78 @@ func (g *Gateway) sendReply(ctx context.Context, s *discordgo.Session, guildID, 
 		})
 }
 
+// picture is a picture's bytes with the words a screen reader says for it: discordgo's File, MessageSend and
+// WebhookEdit have no field for them, so postReply and editResponse build the body that carries them (upload).
+type picture struct {
+	*bytes.Reader
+	alt string
+}
+
+// fileNote describes files[ID] of an upload.
+type fileNote struct {
+	ID          int    `json:"id"`
+	Description string `json:"description,omitempty"`
+}
+
+// fileNotes describes the files of an upload; nil when none has words.
+func fileNotes(files []*discordgo.File) (notes []fileNote) {
+	said := false
+	for i, f := range files {
+		p, _ := f.Reader.(picture)
+		notes, said = append(notes, fileNote{ID: i, Description: truncate(p.alt, 1024)}), said || p.alt != ""
+	}
+	if !said {
+		return nil
+	}
+	return notes
+}
+
+// upload sends a message with files and the words for them. The picture matters more than its words: if Discord refuses
+// those, it goes out without them.
+func upload(ctx context.Context, s *discordgo.Session, method, endpoint string, files []*discordgo.File, message func([]fileNote) any) ([]byte, error) {
+	notes := fileNotes(files)
+	for {
+		for _, f := range files { // a second try reads the file again from its start
+			if sk, ok := f.Reader.(io.Seeker); ok {
+				_, _ = sk.Seek(0, io.SeekStart)
+			}
+		}
+		contentType, raw, err := discordgo.MultipartBodyWithJSON(message(notes), files)
+		if err != nil {
+			return nil, err
+		}
+		body, err := s.RequestRaw(method, endpoint, contentType, raw, endpoint, 0, discordgo.WithContext(ctx))
+		var rest *discordgo.RESTError
+		if notes == nil || !errors.As(err, &rest) || !bytes.Contains(rest.ResponseBody, []byte(`"attachments"`)) {
+			return body, err
+		}
+		notes = nil
+	}
+}
+
+// editResponse edits the first response to an interaction.
+func editResponse(ctx context.Context, s *discordgo.Session, i *discordgo.Interaction, edit *discordgo.WebhookEdit) error {
+	if len(edit.Files) == 0 {
+		_, err := s.InteractionResponseEdit(i, edit, discordgo.WithContext(ctx))
+		return err
+	}
+	_, err := upload(ctx, s, "PATCH", discordgo.EndpointWebhookMessage(i.AppID, i.Token, "@original"), edit.Files, func(notes []fileNote) any {
+		return struct {
+			*discordgo.WebhookEdit
+			Attachments []fileNote `json:"attachments,omitempty"`
+		}{edit, notes}
+	})
+	return err
+}
+
 // replyPost is a reply with a nonce: discordgo's MessageSend has no such field, so the body is built
 // here. With enforce_nonce Discord answers a repeated nonce with the first message instead of posting a
 // second copy, so a part that was sent but whose answer was lost can be sent again safely.
 type replyPost struct {
 	*discordgo.MessageSend
-	Nonce        string `json:"nonce,omitempty"`
-	EnforceNonce bool   `json:"enforce_nonce,omitempty"`
+	Nonce        string     `json:"nonce,omitempty"`
+	EnforceNonce bool       `json:"enforce_nonce,omitempty"`
+	Attachments  []fileNote `json:"attachments,omitempty"`
 }
 
 // postReply posts one message; of the message it returns only the ID is filled in.
@@ -2330,16 +2354,10 @@ func postReply(ctx context.Context, s *discordgo.Session, channelID string, msg 
 	var body []byte
 	var err error
 	if len(msg.Files) > 0 { // a picture: multipart, with the same nonce on every retry
-		for _, f := range msg.Files { // a retry reads the file again from its start
-			if sk, ok := f.Reader.(io.Seeker); ok {
-				_, _ = sk.Seek(0, io.SeekStart)
-			}
-		}
-		contentType, raw, encErr := discordgo.MultipartBodyWithJSON(post, msg.Files)
-		if encErr != nil {
-			return nil, encErr
-		}
-		body, err = s.RequestRaw("POST", endpoint, contentType, raw, endpoint, 0, discordgo.WithContext(ctx))
+		body, err = upload(ctx, s, "POST", endpoint, msg.Files, func(notes []fileNote) any {
+			post.Attachments = notes
+			return post
+		})
 	} else {
 		body, err = s.RequestWithBucketID("POST", endpoint, post, endpoint, discordgo.WithContext(ctx))
 	}
@@ -2513,7 +2531,7 @@ func (g *Gateway) postToolArtifacts(ctx context.Context, s *discordgo.Session, g
 				if ctx.Err() != nil {
 					return posted
 				}
-				fail := &discordgo.MessageSend{Content: g.svc.Msg(g.locale(guildID), "image.failed"), AllowedMentions: noMentions, Reference: ref}
+				fail := &discordgo.MessageSend{Content: g.svc.RoomMsg(guildID, channelID, g.locale(guildID), "image.failed"), AllowedMentions: noMentions, Reference: ref}
 				if _, err := g.postRetrying(ctx, channelID, fail); err != nil {
 					g.log.Warn("discord: chat picture failure line not posted", "err", err)
 				} else {

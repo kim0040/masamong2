@@ -42,6 +42,8 @@ type Invoker struct {
 	// Private is set by the connector when only the invoker sees the answer: a direct message, or a
 	// slash command answered ephemerally. Personal results (a fortune) are shown in full only then.
 	Private bool
+	// Slash is set for a slash command: a command named in its answer is written the same way.
+	Slash bool
 	// Name is the invoker's display name (a fortune greets them by it).
 	Name string
 }

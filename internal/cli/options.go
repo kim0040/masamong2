@@ -160,6 +160,10 @@ func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
 			return Options{}, "", nil, err
 		}
 	}
+	if act == "runtime.doctor" {
+		opt.All = kv["all"] == true
+		delete(kv, "all")
+	}
 	raw, _ := json.Marshal(kv)
 	return opt, act, raw, nil
 }
@@ -286,11 +290,13 @@ func commandInputs(act string) ([]catalog.Input, bool) {
 		return in, true
 	}
 	in := catalog.Inputs(act)
-	switch act { // files that are read or written here, in the shell that names them
+	switch act { // what is read here, not by the Action: files, in the shell that names them, and how much to print
 	case "config.apply", "config.diff", "config.validate", "stats.export":
 		in = append(in, catalog.Input{Name: "file"})
 	case "tools.test":
 		in = append(in, catalog.Input{Name: "input_file"})
+	case "runtime.doctor":
+		in = append(in, catalog.Input{Name: "all", Kind: catalog.YesNo})
 	}
 	return in, knownAction(act)
 }

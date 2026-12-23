@@ -167,8 +167,8 @@ func (s *Service) alertLocale() string {
 	return "ko"
 }
 
-// alertText is an attention item's sentence, with the IDs of tools, providers, steps and checks named as the
-// console names them.
+// alertText is an attention item's sentence, with the IDs of tools, providers, model roles, steps and checks named
+// as the console names them.
 func alertText(locale, key string, args map[string]any) string {
 	c := uiCatalog()
 	if key == "crash_restarted" {
@@ -194,6 +194,16 @@ func alertText(locale, key string, args map[string]any) string {
 					parts[i] = p
 				}
 				v = strings.Join(parts, " / ")
+			case "roles":
+				parts := strings.Split(str, ",")
+				for i, p := range parts {
+					p = strings.TrimSpace(p)
+					if name, ok := c.Lookup(locale, "role."+p); ok {
+						p = name
+					}
+					parts[i] = p
+				}
+				v = strings.Join(parts, ", ")
 			case "step", "check":
 				if name, ok := c.Lookup(locale, "attention."+k+"."+str); ok {
 					v = name
@@ -276,10 +286,7 @@ func (s *Service) alertTick(ctx context.Context) {
 	now := s.Clock.Now()
 	locale := s.alertLocale()
 	least := severityRank[s.Doc().Alerts.Least()]
-	var items []attention
-	if res := s.dashboardOverview(withBackgroundRead(ctx), action.Request{Action: "dashboard.overview", Locale: locale}); res.OK {
-		items, _ = res.Output["attention"].([]attention)
-	}
+	items := s.attentionItems(ctx)
 	sent := map[string]alertSent{}
 	_, _ = s.kvGet("alerts:sent", &sent)
 	var queue []alertEvent

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -899,4 +900,19 @@ func HeldTaskAnswersForTest(s *Service) int {
 	n := 0
 	s.taskAnswers.Range(func(_, _ any) bool { n++; return true })
 	return n
+}
+
+// AttentionOf is the dashboard's attention list as the console reads it, after checking that the alert loop
+// sees the same one.
+func AttentionOf(t *testing.T, s *Service) []any {
+	t.Helper()
+	raw, err := json.Marshal(bothAttention(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []any
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
 }

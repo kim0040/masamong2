@@ -636,7 +636,7 @@ func (s *Service) zodiac(ctx context.Context, req action.Request, in map[string]
 	if raw := strings.TrimSpace(strVal(in, "sign", "")); raw != "" && !ranking {
 		n, ok := s.signOf(raw)
 		if !ok {
-			return action.Fail(req, errcode.InvalidInput, "fortune.bad_sign", s.msg(req, "fortune.bad_sign", "sign", raw), nil)
+			return s.refuse(req, errcode.InvalidInput, "fortune.bad_sign", "sign", clip(raw, 40))
 		}
 		sign = n
 	}
@@ -659,7 +659,7 @@ func (s *Service) zodiac(ctx context.Context, req action.Request, in map[string]
 		now := time.Now()
 		if _, last, ok := s.zodiacCooldown().get(req.Invoker.UserID, now); ok && now.Sub(last) < cd {
 			wait := int((cd - now.Sub(last)).Seconds()) + 1
-			return action.Fail(req, errcode.ToolLimited, "tool.cooldown", s.msg(req, "tool.cooldown", "tool", "fortune", "seconds", wait), nil)
+			return s.refuse(req, errcode.ToolLimited, "tool.cooldown", "tool", s.toolName(req.Locale, "fortune.query"), "seconds", wait)
 		}
 		s.zodiacCooldown().put(req.Invoker.UserID, struct{}{}, now)
 	}
@@ -810,9 +810,9 @@ func (s *Service) fortuneSubscribe(req action.Request) action.Result {
 	}
 	switch op {
 	case "register":
-		np, bad := s.parseProfile(req, in)
+		np, bad := s.parseProfile(in)
 		if bad != "" {
-			return action.Fail(req, errcode.InvalidInput, "fortune.bad_profile", s.msg(req, "fortune.bad_profile"), nil)
+			return s.refuse(req, errcode.InvalidInput, bad)
 		}
 		_, err := db.DB.Exec(`INSERT INTO fortune_profiles(user_id, birth_date, birth_time, gender, birth_place, display_name, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)
 			ON CONFLICT(user_id) DO UPDATE SET birth_date=excluded.birth_date, birth_time=excluded.birth_time, gender=excluded.gender,
@@ -879,8 +879,9 @@ func (s *Service) profileCard(req action.Request, p fortuneProfile) action.Card 
 		}}
 }
 
-// parseProfile validates registration input; the second value is the reason when it is not valid.
-func (s *Service) parseProfile(req action.Request, in map[string]any) (fortuneProfile, string) {
+// parseProfile validates registration input; the second value is the message key of the reason when it is not
+// valid.
+func (s *Service) parseProfile(in map[string]any) (fortuneProfile, string) {
 	if text := strings.TrimSpace(strVal(in, "text", "")); text != "" && strVal(in, "birth_date", "") == "" {
 		// "!운세 등록 1990-01-01 14:30 남 서울": date, then optionally a time, a gender and a place
 		in = s.splitProfileText(text)
@@ -891,13 +892,13 @@ func (s *Service) parseProfile(req action.Request, in map[string]any) (fortunePr
 		p.BirthDate = p.BirthDate[:4] + "-" + p.BirthDate[4:6] + "-" + p.BirthDate[6:]
 	}
 	if _, ok := validBirthDate(p.BirthDate, s.birthNow()); !ok {
-		return p, s.msg(req, "fortune.bad_date")
+		return p, "fortune.bad_date"
 	}
 	unknown := map[string]string{}
 	s.catalogWords(unknown, "fortune.words.unknown", "unknown")
 	if t := strings.TrimSpace(strVal(in, "birth_time", "")); t != "" && unknown[strings.ToLower(strings.ReplaceAll(t, " ", ""))] == "" {
 		if !hhmm.MatchString(t) {
-			return p, s.msg(req, "fortune.bad_birth_time")
+			return p, "fortune.bad_birth_time"
 		}
 		tt, _ := time.Parse("15:04", t)
 		p.BirthTime = tt.Format("15:04")
@@ -909,7 +910,7 @@ func (s *Service) parseProfile(req action.Request, in map[string]any) (fortunePr
 		s.catalogWords(words, "fortune.words.unknown", "")
 		v, ok := words[strings.ToLower(g)]
 		if !ok {
-			return p, s.msg(req, "fortune.bad_gender")
+			return p, "fortune.bad_gender"
 		}
 		p.Gender = v
 	}

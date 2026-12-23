@@ -114,17 +114,24 @@ func (s *Service) setup(_ context.Context, req action.Request) action.Result {
 	} else if s.Registry().Quota.Store == nil {
 		s.setDoc(s.Doc(), s.Revision()) // opened before setup: quota counting can use the database only now
 	}
-	key := s.msg(req, "setup.complete")
+	key := "setup.complete"
 	if already && s.Revision() >= 1 {
-		key = s.msg(req, "setup.already")
+		key = "setup.already"
 	}
+	// what was chosen, too: without options it is an English bot on UTC, with the Korean services off
+	doc := s.Doc()
+	alerts := "setup.alerts_on"
+	if on, set := doc.Features["disasters"]; set && !on {
+		alerts = "setup.alerts_off"
+	}
+	message := s.msg(req, key) + " " + s.msg(req, "setup.chosen", "language", doc.I18n.DefaultLocale, "timezone", doc.I18n.Timezone, "alerts", s.msg(req, alerts))
 	out := map[string]any{
 		"instance":   s.Doc().Instance.ID,
 		"profile":    s.Doc().Limits.Profile,
 		"revision":   s.Revision(),
 		"data_root":  s.DataRoot,
 		"storage":    s.Store.Backend,
-		"message":    key,
+		"message":    message,
 		"idempotent": true,
 	}
 	for k, v := range redactedEnvNote() {

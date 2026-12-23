@@ -146,7 +146,7 @@ func TestEmbedWidthLowerKeepsBlockConnections(t *testing.T) {
 			if !found {
 				t.Fatal("prepared block missing from list")
 			}
-			for _, c := range s.channelDirectory() {
+			for _, c := range s.channelDirectory(s.readBlocks()) {
 				for _, b := range c["attached"].([]map[string]any) {
 					if b["stale"] != false {
 						t.Error("channel directory calls an attached block stale")

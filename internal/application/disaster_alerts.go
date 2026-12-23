@@ -273,8 +273,9 @@ func (s *Service) earthquakeCard(locale string, inc []kma.Earthquake) action.Car
 			strongest = e
 		}
 	}
+	card := action.Card{Title: t("disaster.eqk.title_overseas"), Tone: "quake", Footer: t("disaster.footer", "time", s.Clock.Now().In(kma.KST).Format("01-02 15:04"))}
 	line := func(e kma.Earthquake) string {
-		l := t("disaster.eqk.line", "mag", fmt.Sprintf("%.1f", *e.Magnitude), "place", e.Location, "time", e.EventTime.In(kma.KST).Format("01-02 15:04"))
+		l := t("disaster.eqk.line", "mag", fmt.Sprintf("%.1f", *e.Magnitude), "place", e.Location, "time", card.At(e.EventTime.In(kma.KST).Format("01-02 15:04"), e.EventTime))
 		if e.DepthKM != nil {
 			l += t("disaster.eqk.depth", "km", fmt.Sprintf("%.0f", *e.DepthKM))
 		}
@@ -299,11 +300,11 @@ func (s *Service) earthquakeCard(locale string, inc []kma.Earthquake) action.Car
 			lines = append(lines, t("disaster.eqk.more", "n", rest))
 		}
 	}
-	title := t("disaster.eqk.title_overseas")
 	if strongest.Domestic {
-		title = t("disaster.eqk.title_domestic")
+		card.Title = t("disaster.eqk.title_domestic")
 	}
-	return action.Card{Title: title, Text: strings.Join(lines, "\n"), Tone: "quake", Footer: t("disaster.footer", "time", s.Clock.Now().In(kma.KST).Format("01-02 15:04"))}
+	card.Text = strings.Join(lines, "\n")
+	return card
 }
 
 // ---------------------------------------------------------------------------
@@ -675,11 +676,11 @@ func (s *Service) warningCard(g *warningGroup, shown []kma.Warning, locale strin
 	if g.change == "lifted" {
 		tone = "ok"
 	}
-	text := clip(strings.Join(regions, ", "), 1500)
-	if at := warningTime(g.at); at != "" && g.change != "lifted" {
-		text += "\n" + t("disaster.wrn.effective", "time", at)
+	card := action.Card{Title: title, Text: clip(strings.Join(regions, ", "), 1500), Tone: tone, Footer: t("disaster.footer", "time", s.Clock.Now().In(kma.KST).Format("01-02 15:04"))}
+	if at, ok := warningTime(g.at); ok && g.change != "lifted" {
+		card.Text += "\n" + t("disaster.wrn.effective", "time", card.At(at.Format("01-02 15:04"), at))
 	}
-	return action.Card{Title: title, Text: text, Tone: tone, Footer: t("disaster.footer", "time", s.Clock.Now().In(kma.KST).Format("01-02 15:04"))}
+	return card
 }
 
 // warningAreasMax bounds the area names and codes the watcher remembers; KMA has a few hundred areas.
@@ -739,13 +740,10 @@ func (s *Service) watchLevelCheck(levels map[string]int) map[string]any {
 	return map[string]any{"checked": len(known) > 0, "matched": matched, "suggestions": suggestions}
 }
 
-// warningTime is TM_EF (YYYYMMDDHHMM) as "MM-DD HH:MM".
-func warningTime(raw string) string {
+// warningTime reads TM_EF (YYYYMMDDHHMM).
+func warningTime(raw string) (time.Time, bool) {
 	t, err := time.ParseInLocation("200601021504", strings.TrimSpace(raw), kma.KST)
-	if err != nil {
-		return ""
-	}
-	return t.Format("01-02 15:04")
+	return t, err == nil
 }
 
 // ---------------------------------------------------------------------------

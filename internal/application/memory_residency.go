@@ -37,7 +37,7 @@ type memoryResidency struct {
 	LastStage   string
 }
 
-// residencyCache keeps the last measurement for memDoctorFresh while the same index stays loaded: the
+// residencyCache keeps the last measurement for keptFresh while the same index stays loaded: the
 // numbers only move when the index reloads, and reading them walks every room and both full-text
 // databases.
 type residencyCache struct {
@@ -57,7 +57,7 @@ func (s *Service) readMemoryResidency(ctx context.Context) memoryResidency {
 	key := eng.LoadedAt().UnixNano()
 	c := &s.residency
 	c.mu.Lock()
-	if c.key == key && time.Since(c.at) < memDoctorFresh {
+	if c.key == key && time.Since(c.at) < keptFresh {
 		out := c.val
 		c.mu.Unlock()
 		return out

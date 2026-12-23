@@ -9,6 +9,8 @@
   import { toast } from '../lib/toast.svelte'
   import { overview } from '../lib/overview.svelte'
   import { cfg } from '../lib/config.svelte'
+  import { roomEntries, finds } from '../lib/palette'
+  import { roomWords } from '../lib/rooms.svelte'
   import * as I from '../lib/icons'
 
   // ⌘K: jump to any page, tool, room or setting, or run a safe command. A combobox over a listbox.
@@ -19,6 +21,7 @@
   let el: HTMLDialogElement | undefined = $state()
   let input: HTMLInputElement | undefined = $state()
   let tools = $state<{ id: string }[]>([])
+  let rooms = $state<any>()
 
   $effect(() => {
     if (!el) return
@@ -28,6 +31,8 @@
       idx = 0
       queueMicrotask(() => input?.focus())
       if (!tools.length) void call('tools.list').then((r) => r.ok && (tools = r.output.tools))
+      // every time: rooms and their names change in Discord; the last list stays until the new one is here
+      void call('channels.list').then((r) => r.ok && (rooms = r.output))
     } else if (!open && el.open) el.close()
   })
 
@@ -69,15 +74,15 @@
     out.push({ id: 'c-uptime', group: t('palette.commands'), label: t('logs.tab.uptime'), icon: I.Activity, keywords: 'uptime crash 가동', run: () => navigate('/logs?tab=uptime') })
     out.push({ id: 'c-newtool', group: t('palette.commands'), label: t('tools.new'), icon: I.Plus, keywords: 'http tool add', run: () => navigate('/tools/new') })
     for (const tl of tools) out.push({ id: 't' + tl.id, group: t('palette.tools'), label: toolName(tl.id), hint: tl.id, icon: I.Wrench, keywords: tl.id, run: () => navigate(`/tools/${encodeURIComponent(tl.id)}`) })
-    for (const [g, gv] of Object.entries<any>(cfg.doc?.guilds ?? {})) for (const c of Object.keys(gv?.channels ?? {})) out.push({ id: `r${g}:${c}`, group: t('palette.rooms'), label: `#${c}`, hint: g, icon: I.Hash, keywords: `${g} ${c}`, run: () => navigate(`/rooms/${g}/${c}`) })
+    for (const r of roomEntries(rooms, roomWords())) out.push({ ...r, group: t('palette.rooms'), icon: I.Hash, run: () => navigate(r.href) })
     for (const sec of Object.keys(cfg.doc ?? {})) out.push({ id: 's' + sec, group: t('palette.settings'), label: has(`cfg.${sec}`) ? t(`cfg.${sec}`) : sec, hint: sec, icon: I.Settings2, keywords: `config ${sec}`, run: () => navigate(`/settings?section=${encodeURIComponent(sec)}`) })
     // important nested keys, deep-linked to their friendly home (or the settings section without one)
     for (const n of NESTED) out.push({ id: 'n' + n.key, group: t('palette.settings'), label: t(`palette.key.${n.key}`), hint: t(`nav.${n.page}`), icon: I.Settings2, keywords: n.kw, run: () => (n.go ? n.go() : navigate(n.href!)) })
     return out
   })
   const filtered = $derived.by(() => {
-    const s = q.trim().toLowerCase()
-    const list = s ? items.filter((i) => (i.label + ' ' + (i.hint ?? '') + ' ' + (i.keywords ?? '')).toLowerCase().includes(s)) : items.filter((i) => i.group !== t('palette.settings'))
+    const s = q.trim()
+    const list = s ? items.filter((i) => finds(i, s)) : items.filter((i) => i.group !== t('palette.settings'))
     return list.slice(0, 60)
   })
   $effect(() => {

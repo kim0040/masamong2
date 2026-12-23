@@ -23,7 +23,7 @@ func TestScenarioUpdateNewsCommands(t *testing.T) {
 	if !res.OK || res.Output["version"] != "v1.5.1" || !strings.Contains(embedText(r), "v1.5.1 새 소식") || !strings.Contains(embedText(r), "• 사람별 기억") {
 		t.Fatalf("now: %+v %s", res.Output, embedText(r))
 	}
-	if r.Embed.Footer == nil || !strings.Contains(r.Embed.Footer.Text, "/업데이트 이전") || !strings.Contains(r.Embed.Footer.Text, "v1.4.0") {
+	if r.Embed.Footer == nil || !strings.Contains(r.Embed.Footer.Text, "!업데이트 이전") || !strings.Contains(r.Embed.Footer.Text, "v1.4.0") {
 		t.Fatalf("the card says how to see the previous version: %+v", r.Embed.Footer)
 	}
 	if strings.Contains(embedText(r), "운영자용") {
