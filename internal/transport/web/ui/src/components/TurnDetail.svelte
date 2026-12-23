@@ -7,7 +7,7 @@
   import Button from './Button.svelte'
   import JsonView from './JsonView.svelte'
   import TimingBars from './TimingBars.svelte'
-  import { timingOf, timingLabel } from '../lib/timing'
+  import { timingOf, timingLine } from '../lib/timing'
   import TurnMark from './TurnMark.svelte'
   import MemoryReview from './MemoryReview.svelte'
   import { basisOf } from '../lib/basis'
@@ -49,14 +49,6 @@
   }
   // where the time went, from the person's last message on
   const time = $derived(timingOf(b, turn.latency_ms))
-  const timeLine = $derived.by(() => {
-    if (!time) return ''
-    // the list and the header count from when the turn began; this line counts from the person's last message
-    const parts = time.first ? [time.hold >= 500 ? t('timing.first_held', { ms: ms(time.first), hold: ms(time.hold) }) : t('timing.first', { ms: ms(time.first) })] : []
-    if (time.longest) parts.push(t('timing.longest', { step: timingLabel(time.longest.name, t, has, toolName), ms: ms(time.longest.end - time.longest.start) }))
-    if (time.waitedOn) parts.push(t(`timing.waited.${time.waitedOn}`))
-    return parts.join(' ')
-  })
   const tokens = (c: any) => {
     const cached = Number(c.cached_tokens ?? 0)
     const line = t('turns.calls.tokens', { in: num(c.prompt_tokens), out: num(c.completion_tokens) })
@@ -83,7 +75,7 @@
 
   {#if time}
     <details class="time">
-      <summary><span class="small">{timeLine}</span></summary>
+      <summary><span class="small">{timingLine(time, t, has, toolName, ms)}</span></summary>
       <TimingBars {time} />
     </details>
   {/if}

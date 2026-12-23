@@ -8,9 +8,11 @@ export type Basis = {
 }
 type Turn = { outcome: string; body?: Record<string, any> }
 
-const memoryStates: Record<string, Basis['memory']> = {
-  search: 'none_found', candidates: 'none_found', insufficient_authorized_candidates: 'none_found', empty_in_allowed_scope: 'none_found',
-  memory_unavailable: 'unavailable', blocked_disabled: 'off',
+// memory_state is what was decided about the memory, rag_state what became of the search
+function memoryOf(b: Record<string, any>): Basis['memory'] {
+  if (b.memory_state === 'blocked_disabled') return 'off'
+  if (b.memory_state !== 'search') return 'not_searched'
+  return b.rag_state === 'memory_unavailable' ? 'unavailable' : 'none_found'
 }
 const stops = ['answered', 'no_tools', 'error', 'prefilter']
 
@@ -22,8 +24,9 @@ export function basisOf(turn: Turn): Basis | null {
   const room = m && (m.episodes?.length || m.topics || m.cards) ? { episodes: m.episodes?.length ?? 0, topics: m.topics ?? 0, people: m.cards ?? 0 } : null
   const seen = !!b.vision && b.vision.mode !== 'skipped'
   return {
-    bare: !b.hits?.length && !b.tools?.length && !seen,
-    memory: memoryStates[b.memory_state] ?? 'not_searched',
+    // what the search found and the room's own memory already said is not listed again: it was found all the same
+    bare: !b.hits?.length && !b.tools?.length && !seen && b.rag_state !== 'room_memory',
+    memory: memoryOf(b),
     tools: stops.includes(b.tool_loop?.stop) ? b.tool_loop.stop : 'none',
     room,
   }

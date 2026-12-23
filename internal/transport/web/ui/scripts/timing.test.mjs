@@ -6,7 +6,7 @@ import ts from 'typescript'
 
 const source = readFileSync(new URL('../src/lib/timing.ts', import.meta.url), 'utf8')
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
-const { timingOf, timingLabel } = await import(`data:text/javascript,${encodeURIComponent(js)}`)
+const { timingOf, timingLabel, timingLine } = await import(`data:text/javascript,${encodeURIComponent(js)}`)
 
 test('the bars begin at the last message: the wait for more of them comes first', () => {
   const time = timingOf({
@@ -20,6 +20,15 @@ test('the bars begin at the last message: the wait for more of them comes first'
   assert.deepEqual(time.bars.map((b) => b.waiting), [true, false, false, false])
   assert.equal(time.first - time.hold, 8700, 'the wait before the turn is told apart: the list counts without it')
   assert.equal(time.waitedOn, 'loop')
+})
+
+test('the bars in words: the first message, the longest step, what was waited for', () => {
+  const say = (k, a = {}) => [k, ...Object.values(a)].join(' ')
+  const line = (body) => timingLine(timingOf(body, 9000), say, () => true, (id) => id, (v) => `${v}ms`)
+  const spans = [{ name: 'planner', start_ms: 100, end_ms: 2300 }, { name: 'answer', start_ms: 2300, end_ms: 8600 }]
+  assert.equal(line({ spans, timing_ms: { hold: 1500, first_send: 8700 }, waited_on: 'planner' }), 'timing.first_held 10200ms 1500ms timing.longest timing.answer 6300ms timing.waited.planner')
+  assert.equal(line({ spans, timing_ms: { first_send: 8700 } }), 'timing.first 8700ms timing.longest timing.answer 6300ms')
+  assert.equal(line({ spans }), 'timing.longest timing.answer 6300ms', 'a trial reply is not sent to anybody')
 })
 
 test('an older record knows how long a step took and not when it ran', () => {

@@ -12,9 +12,10 @@ const answered = (body) => basisOf({ outcome: 'answered', body: { answer: 'It is
 test('an answer for which nothing was looked up says so, and why', () => {
   const b = answered({ memory_state: 'skip', tool_loop: { stop: 'answered' } })
   assert.deepEqual(b, { bare: true, memory: 'not_searched', tools: 'answered', room: null })
-  assert.equal(answered({ memory_state: 'insufficient_authorized_candidates' }).memory, 'none_found')
-  assert.equal(answered({ memory_state: 'memory_unavailable' }).memory, 'unavailable')
-  assert.equal(answered({ memory_state: 'blocked_disabled' }).memory, 'off')
+  assert.equal(answered({ memory_state: 'search', rag_state: 'insufficient_authorized_candidates' }).memory, 'none_found')
+  assert.equal(answered({ memory_state: 'search', rag_state: 'memory_unavailable' }).memory, 'unavailable')
+  assert.equal(answered({ memory_state: 'optional_unplanned', rag_state: 'not_attempted' }).memory, 'not_searched')
+  assert.equal(answered({ memory_state: 'blocked_disabled', rag_state: 'memory_search_disabled' }).memory, 'off')
   assert.equal(answered({ tool_loop: { stop: 'max_rounds' } }).tools, 'none', 'a reason this page has no words for')
 })
 
@@ -23,6 +24,7 @@ test('memory, a tool or a picture that was read is something', () => {
   assert.equal(answered({ tools: [{ tool: 'web.search', ok: true }] }).bare, false)
   assert.equal(answered({ vision: { mode: 'native', images: 1 } }).bare, false)
   assert.equal(answered({ vision: { mode: 'skipped' } }).bare, true, 'a picture nobody looked at')
+  assert.equal(answered({ memory_state: 'search', rag_state: 'room_memory' }).bare, false, "found, and in the room's own memory already")
 })
 
 test("the room's own memory is told apart from the search", () => {

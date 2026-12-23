@@ -26,9 +26,11 @@ func filteredTurns(t *testing.T) *Service {
 	turn("long", "answered", 0, 2000, "", map[string]any{"answer": strings.Repeat("가", 200)})
 	turn("chat", "answered", 0, 2000, "", map[string]any{"answer": strings.Repeat("가", 199)})
 	turn("picture", "answered", 0, 2000, "", map[string]any{"answer": "I see 4 cats.", "vision": map[string]any{"mode": "native"}})
+	turn("not-looked", "answered", 0, 2000, "", map[string]any{"answer": "There are 5 cats.", "vision": map[string]any{"mode": "skipped", "skipped": []any{"off"}}})
+	turn("known", "answered", 0, 2000, "", map[string]any{"answer": "At 6, as ever.", "memory_state": "search", "rag_state": "room_memory"}) // found, and in the room's own memory already
 	turn("no-words", "answered", 0, 2000, "", map[string]any{"body_free": "metadata", "answer": ""})
-	turn("other-tool", "answered", 0, 2000, "research.notes", map[string]any{"answer": "9 notes"}) // not a web search
-	turn("failed", "error", 0, 30000, "", map[string]any{"answer": "", "error": "timeout"})
+	turn("other-tool", "answered", 0, 2000, "research.notes", map[string]any{"answer": "9 notes"})    // not a web search
+	turn("failed", "error", 2, 30000, "search.web", map[string]any{"answer": "", "error": "timeout"}) // it searched, and never answered
 	turn("late", "limited", 0, 10, "", map[string]any{"answer": ""})
 	return s
 }
@@ -83,9 +85,9 @@ func TestTurnsAreFoundByWhatWentWrong(t *testing.T) {
 		{map[string]any{"mark": "none", "kind": "search"}, "searched"},
 		{map[string]any{"kind": "search"}, "both searched"},
 		{map[string]any{"kind": "memory"}, "both remembered"},
-		{map[string]any{"kind": "unchecked"}, "long nothing-found number"},
+		{map[string]any{"kind": "unchecked"}, "long not-looked nothing-found number"},
 		{map[string]any{"kind": "unchecked", "memory_state": "search"}, "nothing-found"},
-		{map[string]any{"memory_state": "search"}, "both nothing-found remembered"},
+		{map[string]any{"memory_state": "search"}, "both known nothing-found remembered"},
 		{map[string]any{"min_ms": 9000}, "both failed searched"},
 		{map[string]any{"preset": "needs_look"}, "failed number searched"}, // 'long' was tagged again, and judged since
 		{map[string]any{"preset": "needs_look", "outcome": "answered", "channel_id": "c"}, "number searched"},
@@ -116,7 +118,7 @@ func TestAFilteredListSaysHowFarBackItGoes(t *testing.T) {
 	if got := listedTurns(t, s, map[string]any{"kind": "memory", "since": "2019-01-01T00:00:00Z"}); len(got) != 2 {
 		t.Fatalf("a start that was asked for: %v", got)
 	}
-	if r := markCall(s, "turns.list", map[string]any{"outcome": "answered"}); r.Output["since"] != nil || len(r.Output["turns"].([]TurnRecord)) != 10 {
+	if r := markCall(s, "turns.list", map[string]any{"outcome": "answered"}); r.Output["since"] != nil || len(r.Output["turns"].([]TurnRecord)) != 12 {
 		t.Fatalf("a plain list has no start: %v", r.Output["since"])
 	}
 }
@@ -126,8 +128,8 @@ func TestAFilteredListSaysHowFarBackItGoes(t *testing.T) {
 func TestMarksAreCountedByTheKindOfAnswer(t *testing.T) {
 	t.Parallel()
 	s := filteredTurns(t)
-	for kind, want := range map[string]string{"": "both searched", "search": "both searched", "memory": "both remembered", "unchecked": "long nothing-found number",
-		"any": "both chat long nothing-found number other-tool picture remembered searched"} {
+	for kind, want := range map[string]string{"": "both searched", "search": "both searched", "memory": "both remembered", "unchecked": "long not-looked nothing-found number",
+		"any": "both chat known long not-looked nothing-found number other-tool picture remembered searched"} {
 		in := map[string]any{"n": 50}
 		if kind != "" {
 			in["kind"] = kind

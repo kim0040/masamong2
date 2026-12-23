@@ -33,7 +33,7 @@
   import { useRooms } from '../lib/rooms.svelte'
   import PlanSimulator from '../components/PlanSimulator.svelte'
   import TimingBars from '../components/TimingBars.svelte'
-  import { timingOf, type Timing } from '../lib/timing'
+  import { timingOf, timingLine, type Timing } from '../lib/timing'
   import { pressCost, batchCost, type LabPrices, type LabCost } from '../lib/labcost'
   import { personaOptionsFor } from '../lib/persona'
   import * as I from '../lib/icons'
@@ -338,7 +338,7 @@
             {#key selected.id}
               <div class="stack" in:fade={{ duration: 160 * d }}>
                 <div class="row xs"><span class="chip">{selected.kind === 'chat' ? t('lab.kind.chat') : t('lab.kind.search')}</span><span class="chip">{t(`lab.rank.${selected.ranking}`)}</span>{#if selected.rag}<span class="chip">{stateLabel(selected.rag)}</span>{/if}</div>
-                {#if selected.time}<div><TimingBars time={selected.time} /></div>{/if}
+                {#if selected.time}<div><p class="small">{timingLine(selected.time, t, has, toolName, ms)}</p><TimingBars time={selected.time} /></div>{/if}
                 {#if selected.plan}
                   <div>
                     <div class="section-title">{t('lab.diag.plan')}</div>

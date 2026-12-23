@@ -36,8 +36,19 @@ export function timingOf(b: Record_, whole = 0): Timing | null {
   return { bars, total, first, hold, longest, placed, waitedOn: b.waited_on ?? '' }
 }
 
+type Say = (k: string, a?: Record<string, unknown>) => string
+
+/** The bars in words: until the first message, the longest step, and what the answer waited for. */
+export function timingLine(time: Timing, t: Say, has: (k: string) => boolean, toolName: (id: string) => string, ms: (v: number) => string): string {
+  // the list and the header count from when the turn began; this line counts from the person's last message
+  const parts = time.first ? [time.hold >= 500 ? t('timing.first_held', { ms: ms(time.first), hold: ms(time.hold) }) : t('timing.first', { ms: ms(time.first) })] : []
+  if (time.longest) parts.push(t('timing.longest', { step: timingLabel(time.longest.name, t, has, toolName), ms: ms(time.longest.end - time.longest.start) }))
+  if (time.waitedOn) parts.push(t(`timing.waited.${time.waitedOn}`))
+  return parts.join(' ')
+}
+
 /** A step's name for the page; a step this console does not know yet shows its own word. */
-export function timingLabel(name: string, t: (k: string, a?: Record<string, unknown>) => string, has: (k: string) => boolean, toolName: (id: string) => string): string {
+export function timingLabel(name: string, t: Say, has: (k: string) => boolean, toolName: (id: string) => string): string {
   if (name.startsWith('tool:')) return t('timing.tool', { tool: toolName(name.slice(5)) })
   return has(`timing.${name}`) ? t(`timing.${name}`) : name.replace(/_/g, ' ')
 }
