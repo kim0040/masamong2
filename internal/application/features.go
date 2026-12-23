@@ -524,7 +524,7 @@ func (s *Service) recordSpend(kind string, usd float64) {
 func (s *Service) searchOrder() []string {
 	doc, reg := s.Doc(), s.Registry()
 	ids := doc.WebSearch.Order
-	if len(ids) == 0 {
+	if doc.WebSearch.AnyService() {
 		for _, kind := range websearch.Kinds {
 			var same []string
 			for id, p := range doc.Providers {

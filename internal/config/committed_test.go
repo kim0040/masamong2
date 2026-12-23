@@ -219,3 +219,103 @@ func TestParseCommittedLeavesOutTheRolesAndToolsOfANewerVersion(t *testing.T) {
 	}
 	check(all...)
 }
+
+// A service of a kind that only a newer version has is left out with everything that refers to it: the search asks the
+// next one, and a role's first fallback answers. A role without one is as if it was never set. Only the embeddings keep
+// their model and width without a service, because the stored vectors are found by those.
+func TestParseCommittedLeavesOutTheServicesOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	const kind, secret = "new_kind", "a private value"
+	service := map[string]any{"kind": kind, "base_url": "http://plain.example/v1", "credential_ref": secret, "new_auth": secret}
+	settings := func(change func(tree)) []byte {
+		t.Helper()
+		raw, err := Marshal(Default("i", "/data"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := Tree(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(saved)
+		if raw, err = yaml.Marshal(saved); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	fallback := func(provider, model string, more tree) map[string]any {
+		f := map[string]any{"provider": provider, "model": model}
+		maps.Copy(f, more)
+		return f
+	}
+	newer := settings(func(t tree) {
+		set(t, service, "providers", "ours")
+		set(t, []any{"exa", "ours", "tavily"}, "web_search", "order")
+		set(t, map[string]any{"provider": "ours", "model": "a", "effort": "high", "timeout_seconds": 500, "price_in_per_mtok": 9, "fallbacks": []any{
+			fallback("ours", "b", nil), fallback("openrouter", "c", tree{"timeout_seconds": 20, "price_out_per_mtok": 2}), fallback("openrouter", "d", nil)}}, "models", "response")
+		set(t, map[string]any{"provider": "openrouter", "model": "e", "fallbacks": []any{fallback("ours", "f", nil)}}, "models", "planner")
+		set(t, "ours", "models", "summary", "provider")
+		set(t, "ours", "models", "rerank", "provider")
+		set(t, "ours", "models", "embed", "provider")
+	})
+	want, err := Parse(settings(func(t tree) {
+		set(t, []any{"exa", "tavily"}, "web_search", "order")
+		set(t, map[string]any{"provider": "openrouter", "model": "c", "effort": "high", "timeout_seconds": 20, "price_out_per_mtok": 2,
+			"fallbacks": []any{fallback("openrouter", "d", nil)}}, "models", "response")
+		set(t, map[string]any{"provider": "openrouter", "model": "e"}, "models", "planner")
+		models := t["models"].(map[string]any)
+		delete(models, "summary")
+		delete(models, "rerank")
+		set(t, "", "models", "embed", "provider")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(newer); err == nil {
+		t.Error("somebody who writes this now must be told")
+	}
+	got, problems, err := ParseCommitted(newer)
+	if err != nil {
+		t.Fatalf("the service of a newer version stops the load: %v", err)
+	}
+	// by its name and kind, and never with what else is saved for it
+	var paths []string
+	for _, p := range problems {
+		paths = append(paths, p.Path)
+		if !p.Unknown || p.Reason == "" || strings.Contains(fmt.Sprint(p), secret) {
+			t.Errorf("%+v", p)
+		}
+	}
+	if want := []string{"providers.*.new_auth", "providers.ours (kind new_kind)"}; !slices.Equal(paths, want) {
+		t.Errorf("problems %v, want %v", paths, want)
+	}
+	// what is left can be saved, so that the next change does not stumble over it
+	raw, err := Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := Parse(raw); err != nil || !reflect.DeepEqual(saved, want) {
+		t.Errorf("read and saved again: %v\n %+v\nwant\n %+v", err, saved, want)
+	}
+
+	// an order of nothing but such services is no search, as when they are switched off, and not every other service
+	for name, tc := range map[string]struct {
+		order []any
+		every bool
+	}{"only new ones": {[]any{"ours"}, false}, "a known one is left": {[]any{"ours", "tavily"}, false}, "none was named": {[]any{}, true}} {
+		got, _, err := ParseCommitted(settings(func(t tree) {
+			set(t, service, "providers", "ours")
+			set(t, tc.order, "web_search", "order")
+		}))
+		if err != nil || got.WebSearch.AnyService() != tc.every {
+			t.Errorf("%s: any service %v, want %v (%v)", name, got.WebSearch.AnyService(), tc.every, err)
+		}
+	}
+
+	// a service without a kind is no newer version's: that mistake stops the load as before
+	none := settings(func(t tree) { set(t, map[string]any{"credential_ref": "env:X"}, "providers", "ours") })
+	_, strict := Parse(none)
+	if _, _, err := ParseCommitted(none); err == nil || strict == nil || err.Error() != strict.Error() {
+		t.Errorf("no kind: %v, want %v", err, strict)
+	}
+}

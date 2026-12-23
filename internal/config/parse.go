@@ -222,10 +222,22 @@ type parser struct {
 }
 
 // leaveOutUnknownNames does for names what decodeDocument does for fields, in a committed document only. A model
-// role, a built-in tool and a tool in a room's list are keys of maps, so the decoder takes any of them, and the
-// sections refuse one that this version does not have. In a committed document a newer version saved it.
+// role, a built-in tool and a tool in a room's list are keys of maps, and the kind of a service is a word, so the
+// decoder takes any of them, and the sections refuse one that this version does not have. In a committed document a
+// newer version saved it.
 func (p *parser) leaveOutUnknownNames() {
 	found := map[string]bool{}
+	services := map[string]bool{}
+	for name, pr := range p.d.Providers {
+		if pr.Kind != "" && !slices.Contains(ProviderKinds, pr.Kind) { // without a kind it is a mistake, not a new one
+			delete(p.d.Providers, name)
+			services[name] = true
+			found["providers."+name+" (kind "+pr.Kind+")"] = true
+		}
+	}
+	if len(services) > 0 {
+		p.leaveOutServices(services)
+	}
 	for role := range p.d.Models {
 		if !ValidModelRole(role) {
 			delete(p.d.Models, role)
@@ -249,6 +261,33 @@ func (p *parser) leaveOutUnknownNames() {
 		}
 	}
 	*p.problems = append(*p.problems, unknownSettings(found)...)
+}
+
+// leaveOutServices takes the services named in gone out of everything that refers to them, so that the rest works as it
+// does beside a service that is switched off: the search asks the next one, and a role's first fallback answers. A role
+// without a fallback is as if it was never set. Only the embeddings keep their model and width, without a service: the
+// stored vectors are found by those, and must not look like ones that have to be made again.
+func (p *parser) leaveOutServices(gone map[string]bool) {
+	d := p.d
+	if order := slices.DeleteFunc(slices.Clone(d.WebSearch.Order), func(id string) bool { return gone[id] }); len(order) < len(d.WebSearch.Order) {
+		d.WebSearch.Order, d.WebSearch.none = order, len(order) == 0
+	}
+	for role, m := range d.Models {
+		m.Fallbacks = slices.DeleteFunc(m.Fallbacks, func(f ModelFallback) bool { return gone[f.Provider] })
+		switch {
+		case !gone[m.Provider]:
+		case len(m.Fallbacks) > 0:
+			f := m.Fallbacks[0]
+			m = Model{Provider: f.Provider, Model: f.Model, PriceInPerMTok: f.PriceInPerMTok, PriceOutPerMTok: f.PriceOutPerMTok,
+				PriceCachedInPerMTok: f.PriceCachedInPerMTok, TimeoutSeconds: f.TimeoutSeconds, Effort: cmp.Or(f.Effort, m.Effort), Fallbacks: m.Fallbacks[1:]}
+		case role == "embed":
+			m.Provider = ""
+		default:
+			delete(d.Models, role)
+			continue
+		}
+		d.Models[role] = m
+	}
 }
 
 // hasTool reports whether id is a built-in tool or one the operator defined in this document.

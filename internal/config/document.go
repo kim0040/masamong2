@@ -144,7 +144,14 @@ type WebSearch struct {
 	Fetch string `yaml:"fetch,omitempty" json:"fetch,omitempty"`
 	// FetchDailyLimit caps the pages read a day (unset or 0 = 800; TinyFish Fetch is free to 1,000 a day).
 	FetchDailyLimit int `yaml:"fetch_daily_limit,omitempty" json:"fetch_daily_limit,omitempty"`
+
+	// none says that the order named only services this version does not know (ParseCommitted): an empty Order is then
+	// no search, as when they are switched off, and not every other service. It is never written.
+	none bool
 }
+
+// AnyService reports whether a search may ask every service with a key, because the operator named none.
+func (w WebSearch) AnyService() bool { return len(w.Order) == 0 && !w.none }
 
 // FetchKinds are the values web_search.fetch accepts besides empty (auto).
 var FetchKinds = []string{"tinyfish", "jina", "off"}
@@ -1454,7 +1461,7 @@ func Parse(raw []byte) (Document, error) { return parse(raw, nil) }
 // switched off or brought back inside its limit, not the whole bot: an upgrade must not stop a daemon
 // over an address it used to run with or a number it stored.
 type Problem struct {
-	Path   string `json:"path"`   // providers.<id>.base_url, tools.<id>.http.url, backup.keep
+	Path   string `json:"path"`   // providers.<id>.base_url, tools.<id>.http.url, backup.keep, providers.<id> (kind <new kind>)
 	Reason string `json:"reason"` // what is wrong with it, in words an operator can act on
 	Off    string `json:"off"`    // what the stored value became: providers.<id>, tools.<id>, or the clamped path
 	// Unknown is a setting this release does not know. A newer one saved it: it is left out here, and is still in the
@@ -1464,9 +1471,9 @@ type Problem struct {
 
 // ParseCommitted reads a configuration that was accepted earlier (the committed revision at start,
 // a backup being verified). A web address the policy now refuses disables its provider or tool and is
-// reported in the problems, and so is a setting, a built-in tool or a model role only a newer release knows,
-// which is left out (going back a release must not stop the bot); everything else is validated exactly as Parse
-// does. Writing such a document back (config.apply) skips the address check of a disabled entry, and enabling it
+// reported in the problems, and so is a setting, a built-in tool, a model role or a kind of service only a newer
+// release knows, which is left out (going back a release must not stop the bot); everything else is validated exactly
+// as Parse does. Writing such a document back (config.apply) skips the address check of a disabled entry, and enabling it
 // again fails with the reason, so the operator fixes the address at the moment it matters.
 func ParseCommitted(raw []byte) (Document, []Problem, error) {
 	var problems []Problem
