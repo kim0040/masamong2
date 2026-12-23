@@ -643,9 +643,17 @@ func verifyStaged(ctx context.Context, staged map[string]string, version string)
 				Version string `json:"version"`
 			} `json:"output"`
 		}
-		if err != nil || json.Unmarshal(lastLine(raw), &v) != nil || strings.TrimPrefix(v.Output.Version, "v") != strings.TrimPrefix(version, "v") {
+		switch {
+		case err != nil:
+			err = fmt.Errorf("the new %s does not run: %w", base, err)
+		case json.Unmarshal(lastLine(raw), &v) != nil || v.Output.Version == "":
+			err = fmt.Errorf("the new %s does not say its version (expected %s)", base, version)
+		case strings.TrimPrefix(v.Output.Version, "v") != strings.TrimPrefix(version, "v"):
+			err = fmt.Errorf("the new %s reports version %q (expected %s)", base, v.Output.Version, version)
+		}
+		if err != nil {
 			removeStaged(staged)
-			return fmt.Errorf("the new %s does not run or reports an unexpected version (expected %s): %v", base, version, err)
+			return err
 		}
 	}
 	return nil

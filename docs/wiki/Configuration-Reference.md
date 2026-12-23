@@ -86,6 +86,8 @@ Default providers: `openrouter` (models), `kma` (Korea Meteorological Administra
 
 After an upgrade, a committed provider or HTTP tool address that the stricter URL policy rejects does not stop the daemon. Masamong disables that provider or tool, logs the rejected setting and shows an attention item in `doctor`. Correct the address before enabling it again. New settings remain subject to the strict URL check and are rejected until valid.
 
+Going back to an older version does not stop the daemon either. A setting, a built-in tool or a model role that only the newer version knows is left out, and the log and `doctor` name it. It is used again after the next update, unless you save settings with the older version before that. A new choice for a setting that both versions know is not left out, such as a provider `kind` that came with the newer version: the older version does not start with it, so change it before you go back. A file or a change with a setting the running version does not know is still rejected.
+
 The adapter handles what differs between host kinds:
 
 | | OpenRouter | OpenAI | Gemini | CometAPI | NanoGPT |

@@ -1090,6 +1090,7 @@ add("maint", {
     "last_restore_fail": ("'{name}' 복원 실패: {error}. 안전 백업 '{safety}'이(가) 유지되었습니다.", "Restoring {name} failed: {error}. Safety backup {safety} is kept."),
     "delete_title": ("백업을 삭제할까요?", "Delete this backup?"), "delete_body": ("'{name}' 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다.", "Deletes {name}. This cannot be undone."),
     "delete_named": ("'{name}' 삭제", "Delete {name}"), "deleted": ("'{name}' 백업을 삭제했습니다", "Deleted {name}"),
+    "copy_folder": ("'{name}' 백업 폴더의 경로 복사", "Copy the folder path of {name}"),
 })
 add("jobs", {
     "sched.next": ("다음 실행 예정", "Next run"), "sched.last": ("최근 실행 결과", "Last result"), "sched.run_now": ("지금 실행", "Run now"), "sched.ran": ("실행 완료", "Done"),
@@ -3065,6 +3066,7 @@ add("", {
     "logs.changes_retry_failed": ("다시 시도하지 못했어요", "Could not try again"),
     "turns.held_back": ("일부 대화는 목록에서 뺐어요. 메시지 수정이나 삭제를 아직 데이터베이스에 반영하지 못한 방의 대화예요.", "Some conversations are left out. They are from a room with an edit or a deletion that is not in the database yet."),
     "feature.tool_keys": ("도구 키", "Tool keys"),
+    "feature.unknown_settings": ("이 버전이 모르는 설정", "Settings this version does not know"),
     "turns.fbs.title": ("답변 평가", "Reply ratings"),
     "turns.fbs.period": ("집계 기간", "Period"),
     "turns.fbs.days": ("{n}일", "{n} days"),

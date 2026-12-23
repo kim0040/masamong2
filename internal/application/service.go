@@ -219,8 +219,9 @@ type Service struct {
 	privacyMu      sync.Mutex
 	withdrawnAsked map[string]time.Time // when Discord says people last withdrew what (decideConsentAsked; guarded by privacyMu)
 	logsOnce       sync.Once            // ring allocates on first use
-	// cfgProblems are settings of the committed configuration that were switched off at load because
-	// this release refuses them (config.ParseCommitted); doctor lists them until the operator fixes them.
+	// cfgProblems are settings of the committed configuration that were switched off or left out at load
+	// because this release refuses or does not know them (config.ParseCommitted); doctor lists them until
+	// settings are saved again.
 	cfgProblems atomic.Pointer[[]config.Problem]
 	commandMenu atomic.Pointer[[]CommandHint] // the Discord connector's commands (command_menu.go)
 	credit      creditCache                   // OpenRouter keys' own spending limits (credit.go)
@@ -535,6 +536,11 @@ func (s *Service) reloadConfig() error {
 		s.setDoc(doc, st.Current.Revision)
 		s.cfgProblems.Store(&problems)
 		for _, p := range problems {
+			if p.Unknown {
+				s.Log.Warn("config: a newer version saved a setting this one does not know, so it is left out; the rest keeps running",
+					"setting", p.Path, "fix", "update again to use it; saving settings with this version drops it")
+				continue
+			}
 			s.Log.Error("config: a setting is no longer accepted, so it is switched off; the rest keeps running",
 				"setting", p.Path, "switched_off", p.Off, "reason", p.Reason, "fix", "change the address in the console (Settings) or config.yaml, then enable it again")
 		}

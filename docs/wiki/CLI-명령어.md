@@ -12,8 +12,20 @@
 |---|---|
 | `--data-root DIR` | 사용할 데이터 폴더 (인스턴스 선택) |
 | `--output json` | 자동화용 JSON 출력. 파이프·`CI`·`NO_COLOR` 환경에서는 자동으로 JSON |
-| `--name value` | 명령 입력. 이름 자리에는 입력 이름을, 값 자리에는 그 값을 씀: `--dry_run true`, `--guild_id 123` |
+| `--name value` | 명령 입력. 이름 자리에는 입력 이름을, 값 자리에는 그 값을 씀: `--dry_run true`, `--guild_id 123`. `--name=value`로 써도 되고, 이름 속 `-`와 `_`는 같은 뜻(`--dry-run`). 예/아니요 입력은 값을 빼면 `true` |
 | `--input-file FILE` | `masamong tools test` 전용: JSON 객체를 파일에서 읽음. `--input-file -`는 표준 입력에서 읽음 |
+
+`masamong <명령> --help`는 그 명령의 옵션을 보여 줍니다.
+
+### 명령을 잘못 썼을 때
+
+- 무언가를 바꾸거나 비용이 들 수 있는 명령은 줄 전체를 이해했을 때만 실행합니다. 그 명령에 없는 옵션, 맞지 않는 값, 두 번 쓴 옵션이 있으면 아무것도 열지 않고 종료 코드 2로 끝납니다. 오류 출력에 무엇이 잘못됐는지, 가장 비슷한 옵션은 무엇인지, 그 명령이 받는 옵션은 무엇인지 나옵니다. 그래서 `masamong memory reindex --dry_rum true`가 실제 실행으로 바뀌는 일은 없습니다.
+- 읽기만 하는 명령은 어떤 옵션을 무시하는지 알려 주고 그대로 진행합니다.
+- 남는 말이 있거나(`masamong admin token rotat`), 공통 옵션을 잘못 쳤거나(`--dataroot`), `--data-root`나 `--output` 뒤에 값이 없으면 모든 명령이 종료 코드 2로 끝납니다.
+
+### 목록과 객체
+
+목록 입력에는 쉼표로 나눈 값이나 JSON 목록을 씁니다: `--rooms kakao:friends,kakao:family` 또는 `--operators '["ID"]'`. 객체 입력에는 JSON을 씁니다: `masamong channels configure --guild_id G --id C --watch_level '{"목포시":3}'`. Windows PowerShell 5.1은 안쪽 따옴표를 지우므로 거기서는 따옴표마다 `\"`로 쓰세요.
 
 모든 명령은 같은 JSON 구조를 돌려줍니다.
 
@@ -92,6 +104,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | 색인 |
 | `memory search --guild_id G --channel_id C --query "..."` | 기억 검색 (근거·점수) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | 꺼져 있던 동안의 Discord 메시지 채우기 (최근 `memory.backfill_days`일) |
+| `memory changes retry` | 데이터베이스가 받지 않은 수정·삭제·새 메시지를 지금 다시 시도 (아래 설명 참고) |
 | `summaries --guild_id G --channel_id C [--refresh true] [--saved true]` | 채널 요약 (새 메시지만 이어서 반영, `--saved`는 모델 호출 없이 마지막 요약만) |
 | `events --guild_id G --channel_id C [--query "..."]` | 사건 연표 (날짜별, 질문하면 관련된 것만) |
 | `messages search --rooms R --query "..."` | 원문 검색 (무료) |
@@ -100,6 +113,8 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `turns list` · `turns get --id T` | 대화 기록 |
 | `trace show --id T` | 턴 진단 기록 |
 | `eval run` · `eval runs` | 검색 품질 평가 |
+
+**`memory changes retry`**: 데이터베이스가 받지 않은 메시지 수정·삭제와 저장하지 못한 새 메시지는 파일로 기다립니다. 1분, 5분, 30분 뒤, 그다음부터는 1시간마다 저절로 다시 시도하고, 마사몽을 시작할 때는 모두 한 번에 시도합니다. 수정이나 삭제가 기다리는 동안 봇은 그 메시지가 있는 방에서 답하지 않습니다. 이미 지워진 말을 다시 꺼내지 않기 위해서입니다. 기다리는 변경이 있으면 `masamong doctor`(`waiting_changes`), 콘솔 홈, 운영자에게 가는 메시지로 알려 줍니다. 먼저 원인(가득 찬 디스크, 손상된 색인 등. 로그에 나옵니다)을 고친 다음, 다음 시도를 기다리지 않고 바로 반영하고 싶을 때 이 명령을 쓰세요. 20초 안에 반영한 수(`applied`)와 아직 기다리는 수(`waiting`)를 알려 줍니다. 콘솔 **로그·진단 → 상태 점검**의 **지금 다시 시도**와 같은 일을 합니다.
 
 ## 도구
 
@@ -161,7 +176,8 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 
 | 명령 | 하는 일 |
 |---|---|
-| `masamongd --version` | 버전을 JSON으로 출력. 데이터 폴더를 열지 않음 |
+| `masamongd --version` (또는 `version`) | 버전을 JSON으로 출력. 데이터 폴더를 열지 않음 |
+| `masamongd --help` (또는 `help`) | 옵션 목록을 보여 줌. 데이터 폴더를 열지 않음. 모르는 단어나 옵션을 쓰면 아무것도 시작하지 않고 종료 코드 2로 끝남 |
 | `masamongd --data-root DIR --maintenance status` (또는 `doctor`) | DB를 열지 않고 걸려 있는 작업을 보여 줌: `maintenance`, `case`, `operation`(`restore`·`reset`·`update`), `phase`, `completed_targets`, 현재 상태에서 쓸 수 있는 `recovery_commands`, `recovery_requires_stopped_daemon`, `bot_running`·`schedulers_running`(둘 다 false) |
 | `masamongd --data-root DIR --maintenance retry` | 끊긴 작업을 멈춘 자리에서 이어서 진행 |
 | `masamongd --data-root DIR --maintenance rollback` | 이전 상태로 되돌림: 복원이면 DB·WAL·설정, 프로그램 업데이트면 이전 프로그램 한 쌍 |

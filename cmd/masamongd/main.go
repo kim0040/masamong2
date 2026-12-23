@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,22 +36,61 @@ import (
 	"masamong/internal/transport/web"
 )
 
-func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"output": map[string]string{"version": application.Version}})
-		return
+// options are what the command line says.
+type options struct {
+	dataRoot, dbBackend, dsnRef, logFile, maintenance string
+	forceWeb, supervise, yes                          bool
+}
+
+// readArgs reads the command line. done means that nothing is to start: a question was answered (code 0), or the
+// line has a mistake (code 2). Everything that is no option is one, so `masamongd help` or `masamongd status` never
+// starts the service, and no folder is made before the whole line was understood.
+func readArgs(args []string, stdout, stderr io.Writer) (opt options, code int, done bool) {
+	var version bool
+	fs := flag.NewFlagSet("masamongd", flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // what is wrong is said below, once
+	fs.StringVar(&opt.dataRoot, "data-root", "", "instance data directory (default: the launcher's data folder)")
+	fs.StringVar(&opt.dbBackend, "db-backend", "", "sqlite (the only backend; tidb is disabled, see storage.TiDBEnabled)")
+	fs.StringVar(&opt.dsnRef, "dsn-ref", "", "TiDB DSN reference (unused while the TiDB backend is disabled)")
+	fs.BoolVar(&opt.forceWeb, "web", false, "serve the admin console even if admin.web.enabled is false")
+	fs.StringVar(&opt.logFile, "log-file", "", `log file, rotated at 10 MiB with 5 kept (default: <data-root>/logs/daemon.log; "-" = stderr only)`)
+	fs.BoolVar(&opt.supervise, "supervise", false, "run the daemon as a child and start it again if it ends abnormally")
+	fs.StringVar(&opt.maintenance, "maintenance", "", "offline maintenance: status, doctor, retry, rollback, cancel, abandon-update")
+	fs.BoolVar(&opt.yes, "yes", false, "with --maintenance abandon-update: confirm without asking")
+	fs.BoolVar(&version, "version", false, "print the version as JSON")
+	if len(args) > 0 && (args[0] == "help" || args[0] == "version") {
+		args = append([]string{"--" + args[0]}, args[1:]...)
 	}
-	var dataRoot, dbBackend, dsnRef, logFile, maintenance string
-	var forceWeb, supervise, yes bool
-	flag.StringVar(&dataRoot, "data-root", "", "instance data directory (default: the launcher's data folder)")
-	flag.StringVar(&dbBackend, "db-backend", "", "sqlite (the only backend; tidb is disabled, see storage.TiDBEnabled)")
-	flag.StringVar(&dsnRef, "dsn-ref", "", "TiDB DSN reference (unused while the TiDB backend is disabled)")
-	flag.BoolVar(&forceWeb, "web", false, "serve the admin console even if admin.web.enabled is false")
-	flag.StringVar(&logFile, "log-file", "", `log file, rotated at 10 MiB with 5 kept (default: <data-root>/logs/daemon.log; "-" = stderr only)`)
-	flag.BoolVar(&supervise, "supervise", false, "run the daemon as a child and start it again if it ends abnormally")
-	flag.StringVar(&maintenance, "maintenance", "", "offline maintenance: status, doctor, retry, rollback, cancel, abandon-update")
-	flag.BoolVar(&yes, "yes", false, "with --maintenance abandon-update: confirm without asking")
-	flag.Parse()
+	err := fs.Parse(args)
+	switch {
+	case err != nil:
+	case fs.NArg() > 0:
+		err = fmt.Errorf("%q is not an option. To start, stop or check the service, use `masamong start`, `masamong stop` or `masamong status`", fs.Arg(0))
+	case strings.HasPrefix(opt.dataRoot, "-"): // --data-root --web
+		err = fmt.Errorf("--data-root needs a folder, not %s", opt.dataRoot)
+	}
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(stdout, "masamongd runs the Masamong service. `masamong start` and `masamong stop` start and stop it.\n\nOptions:\n")
+		fs.SetOutput(stdout)
+		fs.PrintDefaults()
+		return opt, 0, true
+	case err != nil:
+		fmt.Fprintf(stderr, "masamongd: %v\n  all options: masamongd --help\n", err)
+		return opt, 2, true
+	case version:
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"output": map[string]string{"version": application.Version}})
+		return opt, 0, true
+	}
+	return opt, 0, false
+}
+
+func main() {
+	opt, code, done := readArgs(os.Args[1:], os.Stdout, os.Stderr)
+	if done {
+		os.Exit(code)
+	}
+	dataRoot := opt.dataRoot
 	if dataRoot == "" {
 		dataRoot = launcher.DefaultDataRoot()
 	}
@@ -58,11 +98,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "masamongd: protect data folder %s: %v\n", dataRoot, err)
 		os.Exit(1)
 	}
-	if maintenance != "" {
-		maintenanceCLI(dataRoot, maintenance, yes)
+	if opt.maintenance != "" {
+		maintenanceCLI(dataRoot, opt.maintenance, opt.yes)
 		return
 	}
-	if supervise {
+	if opt.supervise {
 		var args []string
 		for _, a := range os.Args[1:] {
 			if a != "--supervise" && a != "-supervise" && a != "--supervise=true" && a != "-supervise=true" {
@@ -74,7 +114,7 @@ func main() {
 	supervisor, _ := strconv.Atoi(os.Getenv(supervisedEnv))
 	supervised := supervisor > 0
 	_ = os.Unsetenv(supervisedEnv)
-	log, closeLog := openLog(dataRoot, logFile)
+	log, closeLog := openLog(dataRoot, opt.logFile)
 	defer closeLog()
 	memlimit.ApplyAutomatic(log)
 	// WHY before the store opens: the read pool and the page cache are chosen
@@ -89,17 +129,17 @@ func main() {
 	log.Info("host profile", "tier", profile.Tier, "cpus", profile.CPUs, "memory_mib", memoryMiB, "source", profile.Source)
 	restartBind := os.Getenv("_MASAMONG_RESTART_BIND")
 	_ = os.Unsetenv("_MASAMONG_RESTART_BIND")
-	if dbBackend != "" || dsnRef != "" {
+	if opt.dbBackend != "" || opt.dsnRef != "" {
 		st, err := storage.LoadSettings(dataRoot)
 		if err != nil {
 			log.Error("storage.yaml", "err", err)
 			os.Exit(1)
 		}
-		if dbBackend != "" {
-			st.Backend = dbBackend
+		if opt.dbBackend != "" {
+			st.Backend = opt.dbBackend
 		}
-		if dsnRef != "" {
-			st.DSNRef = dsnRef
+		if opt.dsnRef != "" {
+			st.DSNRef = opt.dsnRef
 		}
 		if err := storage.SaveSettings(dataRoot, st); err != nil {
 			log.Error("storage.yaml", "err", err)
@@ -111,7 +151,7 @@ func main() {
 		log.Error("lock", "err", err)
 		os.Exit(launcher.ExitLocked)
 	}
-	restart, bind, err := run(dataRoot, forceWeb, restartBind, supervisor, log)
+	restart, bind, err := run(dataRoot, opt.forceWeb, restartBind, supervisor, log)
 	lock.Release()
 	if err != nil {
 		os.Exit(1) // run logged why; its deferred shutdown has already stopped the work and closed the database

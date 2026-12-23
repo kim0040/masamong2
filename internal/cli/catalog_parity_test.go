@@ -20,7 +20,7 @@ func TestEveryCatalogCLIRoutesToItsAction(t *testing.T) {
 				pos = append(pos, w)
 			}
 		}
-		if got := mapAction(pos); got != d.ID {
+		if got, _ := route(pos); got != d.ID {
 			t.Fatalf("cli %q routes to %s, catalog says %s", d.CLI, got, d.ID)
 		}
 	}
@@ -39,7 +39,7 @@ func TestBareGroupDefaults(t *testing.T) {
 		if in != "" {
 			pos = strings.Fields(in)
 		}
-		if got := mapAction(pos); got != want {
+		if got, _ := route(pos); got != want {
 			t.Fatalf("%q -> %s want %s", in, got, want)
 		}
 	}

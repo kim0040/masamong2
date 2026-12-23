@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { t } from '../lib/i18n.svelte'
   import { scrollable } from '../lib/scrollable'
-  import { tp } from '../lib/platform'
+  import { tp, joinPath } from '../lib/platform'
   import { call, session, can, practice } from '../lib/api.svelte'
   import { resource } from '../lib/resource.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -472,7 +472,8 @@
       <thead><tr><th>{t('maint.b.name')}</th><th>{t('maint.b.kind')}</th><th>{t('maint.b.created')}</th><th>{t('maint.b.backend')}</th><th class="r">{t('maint.size')}</th><th><span class="sr-only">{t('common.actions')}</span></th></tr></thead>
       <tbody>
         {#each backups.data.backups as b (b.name)}
-          <tr><td><span class="mono small">{b.name}</span>{#if b.check}<div class="check"><Status tone={checkTone[b.check.state as keyof typeof checkTone]} label={t(`maint.check.${b.check.state}`, { when: relative(b.check.at) })} size="sm" /></div>{/if}</td><td><Status tone={kindTone(b.kind)} label={t(`maint.kind.${b.kind}`)} size="sm" /></td>
+          {@const folder = joinPath(backups.data.dir, b.name)}
+          <tr><td class="bk-name"><div class="folder"><code class="mono break"><span class="xs muted break">{folder.slice(0, -b.name.length)}</span>{b.name}</code><CopyButton text={folder} label={t('maint.copy_folder', { name: b.name })} /></div>{#if b.check}<div class="check"><Status tone={checkTone[b.check.state as keyof typeof checkTone]} label={t(`maint.check.${b.check.state}`, { when: relative(b.check.at) })} size="sm" /></div>{/if}</td><td><Status tone={kindTone(b.kind)} label={t(`maint.kind.${b.kind}`)} size="sm" /></td>
             <td class="muted" title={datetime(b.created_at, true)}>{relative(b.created_at)}</td><td>{b.backend}</td><td class="r num">{bytes(b.size_bytes)}</td>
             <td class="r nowrap">
               <Button size="sm" variant="ghost" icon={I.ShieldCheck} loading={b.check?.state === 'checking'} onclick={() => verify(b.name)}>{t('maint.verify')}</Button>
@@ -598,6 +599,25 @@
   .foot,
   .in {
     padding: var(--s-3) var(--pad-card);
+  }
+  .bk-name {
+    padding-block: var(--s-2);
+  }
+  /* the whole path, with the part that tells the backups apart on a line of its own. It may break anywhere, so without
+     a width of its own the column would shrink to one letter a line where the table does not fit */
+  .folder {
+    display: flex;
+    align-items: end;
+    gap: var(--s-1);
+    min-width: 160px;
+  }
+  .folder .xs {
+    display: block;
+  }
+  @media (max-width: 640px) {
+    .folder {
+      min-width: 240px; /* the table scrolls sideways here in any case: shorter rows */
+    }
   }
   .check {
     margin-top: 4px;

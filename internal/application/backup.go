@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -677,7 +678,7 @@ func snapshotConfigContext(ctx context.Context, path, dbFile string, checkIntegr
 // snapshotSecretsContext reports whether any stored config revision in the snapshot holds a key
 // typed directly into an HTTP tool: the backup keeps the whole history, so a key the current
 // settings no longer carry still marks the manifest. A revision that no longer parses cannot be
-// inspected and is counted as holding a secret.
+// inspected and is counted as holding a secret, and so is one with a setting this release does not know.
 func snapshotSecretsContext(ctx context.Context, path, dbFile string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -712,8 +713,8 @@ func snapshotSecretsContext(ctx context.Context, path, dbFile string) (bool, err
 		if err := rows.Scan(&content); err != nil {
 			return false, err
 		}
-		doc, _, err := config.ParseCommitted([]byte(content))
-		if err != nil || hasDirectSecrets(doc) {
+		doc, problems, err := config.ParseCommitted([]byte(content))
+		if err != nil || hasDirectSecrets(doc) || slices.ContainsFunc(problems, func(p config.Problem) bool { return p.Unknown }) {
 			return true, nil
 		}
 	}

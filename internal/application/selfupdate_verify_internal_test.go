@@ -35,3 +35,25 @@ echo "{\"output\":{\"version\":\"$v\"}}"
 		}
 	}
 }
+
+// An update that stops here says what the new program answered: the log is all an operator has to go by.
+func TestARefusedStagedProgramIsNamedWithItsVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the staged programs are shell scripts")
+	}
+	const daemon = "#!/bin/sh\necho '{\"output\":{\"version\":\"0.3.0\"}}'\n"
+	for cli, want := range map[string]string{
+		`echo '{"output":{"version":"v0.2.9"}}'`: `the new masamong reports version "v0.2.9" (expected 0.3.0)`,
+		"echo hello":                             "the new masamong does not say its version (expected 0.3.0)",
+		"exit 3":                                 "the new masamong does not run: exit status 3",
+	} {
+		dir := t.TempDir()
+		_, err := stageBinaries(context.Background(), dir, map[string][]byte{"masamong": []byte("#!/bin/sh\n" + cli + "\n"), "masamongd": []byte(daemon)}, "0.3.0")
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: got %v, want %s", cli, err, want)
+		}
+		if left, _ := os.ReadDir(dir); len(left) != 0 {
+			t.Errorf("%s: the refused programs stay: %v", cli, left)
+		}
+	}
+}

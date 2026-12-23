@@ -1037,6 +1037,8 @@
   "disaster.warnings_hint": "按各房间设置的区域和等级通知特报的发布、升级和解除。",
   "disaster.last_ok.earthquake": "地震：上次成功检查",
   "disaster.last_ok.warning": "预警：上次成功检查",
+  "disaster.rooms_hint": "分区通知等级按房间设置：服务器与房间 → 房间 → “回复与人格”标签页中的“回复模式与人格”卡片。",
+  "disaster.rooms_link": "打开服务器与房间",
   "display.comfortable": "舒适",
   "display.compact": "紧凑",
   "display.dark": "深色",
@@ -4168,6 +4170,7 @@
   "maint.check.failed": "已损坏 · {when}检查",
   "maint.check.note": "正在检查备份。备份较大且磁盘较慢时可能需要好几分钟。离开此页面后仍会继续，结果会显示在列表中。",
   "maint.restore_checking": "正在先检查备份。备份较大且磁盘较慢时可能需要好几分钟。",
+  "maint.copy_folder": "复制 {name} 的文件夹路径",
   "room.update_news": "在此发布新版本通知",
   "room.update_news_hint": "机器人以新版本启动且有这里的人能感受到的变化时，会在此房间发布一张卡片。默认关闭。",
   "room.update_news_off_respond": "机器人不回复的房间也不会收到更新通知。",
@@ -4184,5 +4187,7 @@
   "token_rotate.done": "已签发新令牌，旧令牌已不能使用。",
   "token_rotate.failed": "未能重新签发令牌",
   "feature.tool_keys": "工具密钥",
-  "feature.waiting_changes": "等待写入的编辑和删除"
+  "feature.waiting_changes": "等待写入的编辑和删除",
+  "feature.unknown_settings": "此版本不认识的设置",
+  "pb.open_connections": "打开连接"
 }

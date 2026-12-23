@@ -23,13 +23,14 @@ import (
 	"masamong/internal/hostprofile"
 	"masamong/internal/i18n"
 	"masamong/internal/launcher"
+	"masamong/internal/tools"
 	"masamong/internal/transport/web"
 	"masamong/internal/tui"
 )
 
 type Options struct {
 	DataRoot      string
-	Output        string // json|table
+	Output        string // json|rich
 	NoColor       bool
 	NoInteractive bool
 	Interactive   bool // -i: live TUI for doctor / jobs watch when stdout is a TTY
@@ -37,104 +38,11 @@ type Options struct {
 	WebBuild      bool
 	Usage         bool   // no command, `help` or --help: the usage text, or help.version with --output json
 	File          string // stats export --file: where the weekly statistics file is written
-}
 
-func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
-	opt := Options{} // empty: DecideOutput picks rich on TTY+color, JSON on pipe/CI/NO_COLOR
-	var positional []string
-	kv := map[string]any{}
-	inputFileUsed := false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--data-root" && i+1 < len(args):
-			i++
-			opt.DataRoot = args[i]
-		case strings.HasPrefix(a, "--data-root="):
-			opt.DataRoot = strings.TrimPrefix(a, "--data-root=")
-		case a == "--db-backend" && i+1 < len(args):
-			i++
-			kv["backend"] = args[i]
-		case strings.HasPrefix(a, "--db-backend="):
-			kv["backend"] = strings.TrimPrefix(a, "--db-backend=")
-		case a == "--dsn-ref" && i+1 < len(args):
-			i++
-			kv["dsn_ref"] = args[i]
-		case strings.HasPrefix(a, "--dsn-ref="):
-			kv["dsn_ref"] = strings.TrimPrefix(a, "--dsn-ref=")
-		case a == "--output" && i+1 < len(args):
-			i++
-			opt.Output = args[i]
-		case strings.HasPrefix(a, "--output="):
-			opt.Output = strings.TrimPrefix(a, "--output=")
-		case a == "--input-file":
-			if i+1 >= len(args) {
-				return Options{}, "", nil, fmt.Errorf("--input-file requires a path or - for standard input")
-			}
-			i++
-			input, err := readJSONInput(args[i], os.Stdin)
-			if err != nil {
-				return Options{}, "", nil, err
-			}
-			kv["input"], inputFileUsed = input, true
-		case strings.HasPrefix(a, "--input-file="):
-			input, err := readJSONInput(strings.TrimPrefix(a, "--input-file="), os.Stdin)
-			if err != nil {
-				return Options{}, "", nil, err
-			}
-			kv["input"], inputFileUsed = input, true
-		case a == "--locale" && i+1 < len(args):
-			i++
-			opt.Locale = args[i]
-		case a == "--no-color":
-			opt.NoColor = true
-		case a == "--no-interactive":
-			opt.NoInteractive = true
-		case a == "-i" || a == "--interactive":
-			opt.NoInteractive = false
-			opt.Interactive = true
-		case a == "--help" || a == "-h":
-			positional = []string{"help"}
-		case strings.HasPrefix(a, "--") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--"):
-			key := strings.TrimPrefix(a, "--")
-			i++
-			kv[key] = coerce(args[i])
-		case !strings.HasPrefix(a, "-"):
-			positional = append(positional, a)
-		case strings.HasPrefix(a, "--") && len(a) > 2:
-			kv[strings.ReplaceAll(strings.TrimPrefix(a, "--"), "-", "_")] = true // bare switch: --no-browser
-		}
-	}
-	if len(positional) > 1 && positional[0] == "connect" {
-		kv["host"] = positional[1]
-	}
-	// on its own `--version` asks for this program's version; after a command it is that command's input
-	// (updates notes --version 1.2.3)
-	if len(positional) == 0 && kv["version"] == true {
-		delete(kv, "version")
-		positional = []string{"version"}
-	}
-	// `masamong autostart on|off` is the short form of `autostart set --enabled true|false`
-	if len(positional) == 2 && positional[0] == "autostart" && (positional[1] == "on" || positional[1] == "off") {
-		kv["enabled"] = positional[1] == "on"
-		positional = []string{"autostart", "set"}
-	}
-	// ADR-15: NO_COLOR and CI force the JSON Action schema, same as a pipe.
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("CI") != "" {
-		opt.NoColor = true
-	}
-	opt.Usage = len(positional) == 0 || positional[0] == "help"
-	act := mapAction(positional)
-	if act == "stats.export" {
-		if err := takeStatsFile(kv, &opt); err != nil {
-			return Options{}, "", nil, err
-		}
-	}
-	if inputFileUsed && act != "tools.test" {
-		return Options{}, "", nil, fmt.Errorf("--input-file is read only by `masamong tools test`")
-	}
-	raw, _ := json.Marshal(kv)
-	return opt, act, raw, nil
+	about string        // the command --help was asked for
+	notes []string      // what a command that only reads ignored
+	words []string      // of a name that is in no catalog: the words after it, and
+	typed []typedOption // its options
 }
 
 func readJSONInput(path string, stdin io.Reader) (string, error) {
@@ -230,76 +138,61 @@ func catalogRoutes() map[string]string {
 	return out
 }
 
-func mapAction(pos []string) string {
+// route finds the Action, or the program's own command, that the words of a command line name, and how many of
+// the words are that name.
+func route(pos []string) (act string, used int) {
 	if len(pos) == 0 {
-		return "help.version"
+		return "help.version", 0
 	}
 	if pos[0] == "admin" {
 		// local helpers, not Actions: resolved in run()
 		if len(pos) > 2 && pos[1] == "token" && pos[2] == "rotate" {
-			return "admin.token.rotate"
+			return "admin.token.rotate", 3
 		}
 		if len(pos) > 1 {
-			return "admin." + pos[1]
+			return "admin." + pos[1], 2
 		}
-		return "admin.open"
+		return "admin.open", 1
 	}
 	if pos[0] == "version" {
-		return "help.version"
+		return "help.version", 1
 	}
 	switch pos[0] {
 	case "open", "connect", "start", "stop", "restart", "status", "tray":
-		return "launcher." + pos[0]
+		return "launcher." + pos[0], 1
 	}
 	// Longest catalog match first: "channels attachments add" before "channels".
 	routes := catalogRoutes()
 	for n := min(len(pos), 3); n >= 1; n-- {
 		if id, ok := routes[strings.Join(pos[:n], " ")]; ok {
-			return id
+			return id, n
 		}
 	}
 	// Bare group verbs default to their list/show Action.
 	switch pos[0] {
 	case "autostart":
-		return "runtime.autostart"
-	case "admins", "schedules", "people":
-		if len(pos) == 1 {
-			return pos[0] + ".list"
-		}
-	case "eval":
-		if len(pos) == 1 {
-			return "eval.runs"
-		}
+		return "runtime.autostart", 1
 	case "finance":
-		return "finance.quote"
+		return "finance.quote", 1
+	}
+	if len(pos) > 1 {
+		return pos[0] + "." + pos[1], 2
+	}
+	switch pos[0] {
+	case "eval":
+		return "eval.runs", 1
 	case "config":
-		if len(pos) > 1 {
-			return "config." + pos[1]
-		}
-		return "config.show"
-	case "jobs":
-		if len(pos) > 1 {
-			return "jobs." + pos[1]
-		}
-		return "jobs.list"
-	case "channels", "personas", "tools", "stats", "runtime", "providers", "models", "polls", "notices", "backup":
-		if len(pos) > 1 {
-			return pos[0] + "." + pos[1]
-		}
-		switch pos[0] {
-		case "polls":
-			return "polls.result"
-		case "notices":
-			return "notices.status"
-		case "backup":
-			return "backup.create"
-		}
-		return pos[0] + ".list"
+		return "config.show", 1
+	case "polls":
+		return "polls.result", 1
+	case "notices":
+		return "notices.status", 1
+	case "backup":
+		return "backup.create", 1
+	case "admins", "schedules", "people", "jobs", "channels", "personas", "tools", "stats", "runtime", "providers", "models":
+		return pos[0] + ".list", 1
 	}
-	if len(pos) == 1 {
-		return pos[0]
-	}
-	return pos[0] + "." + pos[1]
+	return pos[0], 1
 }
 
 func stdoutIsTTY(w io.Writer) bool {
@@ -339,6 +232,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	for _, note := range opt.notes {
+		fmt.Fprintln(stderr, note)
+	}
 	if strings.HasPrefix(act, "launcher.") {
 		return launchCommand(ctx, act, opt, input, stdout, stderr, stdoutTTY)
 	}
@@ -353,6 +249,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	}
 	if strings.HasPrefix(act, "admin.") {
 		return adminCommand(ctx, act, opt, stdout, stderr, webBuild)
+	}
+	if !knownAction(act) { // selfAnswer let it pass: a tool the operator defined
+		tool, _ := operatorTool(opt.DataRoot, act)
+		if input, err = operatorInput(act, tool, &opt); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		for _, note := range opt.notes {
+			fmt.Fprintln(stderr, note)
+		}
 	}
 	input, err = configFileInput(act, input)
 	if err != nil {
@@ -470,6 +376,9 @@ func selfAnswer(act string, opt Options, askedJSON, webBuild bool, stdout, stder
 	req := action.Request{Action: act, RequestID: "cli"}
 	if opt.Usage && !askedJSON {
 		fmt.Fprint(stdout, usageText())
+		if inputs, ok := commandInputs(opt.about); ok {
+			fmt.Fprintf(stdout, "\n%s\n", optionsOf(commandWords(opt.about), inputs, opt.Locale))
+		}
 		return 0, true
 	}
 	if act == "help.version" {
@@ -482,22 +391,22 @@ func selfAnswer(act string, opt Options, askedJSON, webBuild bool, stdout, stder
 		unknownCommand(stderr, act)
 		return 2, true
 	}
-	if operatorTool(opt.DataRoot, act) {
+	if _, ok := operatorTool(opt.DataRoot, act); ok {
 		return 0, false
 	}
 	return WriteResult(stdout, opt, action.Fail(req, errcode.ActionUnknown, "action.unknown",
 		i18n.New().T(opt.Locale, "action.unknown"), map[string]any{"action": act})), true
 }
 
-// operatorTool reports whether act is a tool the operator defined (tools.<id>.http): an Action without a
-// catalog entry, which scripts call by its name. Only the configuration file is read.
-func operatorTool(dataRoot, act string) bool {
+// operatorTool finds act among the tools the operator defined (tools.<id>.http): Actions without a catalog
+// entry, which scripts call by their name. Only the configuration file is read.
+func operatorTool(dataRoot, act string) (tools.Settings, bool) {
 	raw, err := os.ReadFile(filepath.Join(dataRoot, "config.yaml"))
 	if err != nil {
-		return false
+		return tools.Settings{}, false
 	}
 	doc, _, err := config.ParseCommitted(raw)
-	return err == nil && doc.Tools[act].HTTP != nil
+	return doc.Tools[act], err == nil && doc.Tools[act].HTTP != nil
 }
 
 // configFileInput reads `config diff|validate|apply --file` here, in the invoking shell, and sends the

@@ -1037,6 +1037,8 @@
   "disaster.warnings_hint": "各ルームで設定した地域とレベルに応じて、特報の発表・引き上げ・解除を通知します。",
   "disaster.last_ok.earthquake": "地震：最後に成功した確認",
   "disaster.last_ok.warning": "気象警報：最後に成功した確認",
+  "disaster.rooms_hint": "地域別の通知レベルはルームごとに決めます。サーバーとルーム → ルーム → 「応答とペルソナ」タブの「応答モードとペルソナ」カードで設定してください。",
+  "disaster.rooms_link": "「サーバーとルーム」を開く",
   "display.comfortable": "ゆったり",
   "display.compact": "コンパクト",
   "display.dark": "ダーク",
@@ -4168,6 +4170,7 @@
   "maint.check.failed": "破損・{when}に確認",
   "maint.check.note": "バックアップを確認しています。サイズが大きくディスクが遅いと何分もかかります。この画面を離れても続き、結果は一覧に表示されます。",
   "maint.restore_checking": "先にバックアップを確認しています。サイズが大きくディスクが遅いと何分もかかります。",
+  "maint.copy_folder": "{name} のフォルダーのパスをコピー",
   "room.update_news": "新バージョンのお知らせをここに投稿",
   "room.update_news_hint": "ボットが新しいバージョンで起動し、ここの人が気づく変更があるとき、このルームにカードを1枚投稿します。初期設定はオフです。",
   "room.update_news_off_respond": "ボットが返信しないルームにはお知らせも投稿しません。",
@@ -4184,5 +4187,7 @@
   "token_rotate.done": "新しいトークンを発行しました。古いトークンはもう使えません。",
   "token_rotate.failed": "トークンを再発行できませんでした",
   "feature.tool_keys": "ツールのキー",
-  "feature.waiting_changes": "反映待ちの編集・削除"
+  "feature.waiting_changes": "反映待ちの編集・削除",
+  "feature.unknown_settings": "このバージョンが知らない設定",
+  "pb.open_connections": "「接続」を開く"
 }

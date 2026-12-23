@@ -12,8 +12,20 @@ One program, `masamong`, manages the service and every feature. Everything the c
 |---|---|
 | `--data-root DIR` | The data folder to use (picks the instance) |
 | `--output json` | JSON output for scripts; automatic in pipes and with `CI` or `NO_COLOR` set |
-| `--name value` | Command input: the input's name, then its value, e.g. `--dry_run true`, `--guild_id 123` |
+| `--name value` | Command input: the input's name, then its value, e.g. `--dry_run true`, `--guild_id 123`. `--name=value` is the same, and so are `-` and `_` in a name (`--dry-run`). A yes/no input without a value means `true` |
 | `--input-file FILE` | For `masamong tools test` only: read its JSON object from a file; `--input-file -` reads it from standard input |
+
+`masamong <command> --help` lists the options of that command.
+
+### When a command line has a mistake
+
+- A command that changes something or can cost money runs only when its whole line is understood. An option it does not have, a value that does not fit or an option given twice ends with exit code 2 before anything is opened. The error output names the mistake, the nearest option and the options the command takes. So `masamong memory reindex --dry_rum true` never becomes a real run.
+- A command that only reads says which option it ignores and goes on.
+- Every command ends with exit code 2 when there is a word too many (`masamong admin token rotat`), a typing mistake in a common option (`--dataroot`), or no value after `--data-root` or `--output`.
+
+### Lists and objects
+
+An input that is a list takes values with commas between them, or a JSON list: `--rooms kakao:friends,kakao:family` or `--operators '["ID"]'`. An input that is an object takes JSON: `masamong channels configure --guild_id G --id C --watch_level '{"목포시":3}'`. Windows PowerShell 5.1 removes the quotation marks inside; write each of them as `\"` there.
 
 Every command returns the same JSON shape:
 
@@ -92,6 +104,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | Indexing |
 | `memory search --guild_id G --channel_id C --query "..."` | Memory search (evidence and scores) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | Fill in Discord messages missed while off (last `memory.backfill_days` days) |
+| `memory changes retry` | Try again now what the database refused: edits, deletions and new messages (see below) |
 | `summaries --guild_id G --channel_id C [--refresh true] [--saved true]` | Channel summary (folds in only new messages; `--saved` shows the last one without a model call) |
 | `events --guild_id G --channel_id C [--query "..."]` | Timeline of events (by date; with a question, only related ones) |
 | `messages search --rooms R --query "..."` | Original-text search (free) |
@@ -100,6 +113,8 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `turns list` · `turns get --id T` | Conversation records |
 | `trace show --id T` | A turn's diagnostic trace |
 | `eval run` · `eval runs` | Search quality evaluation |
+
+**`memory changes retry`**: an edit or a deletion of a message that the database refused, and a new message it could not store, wait as files. They are tried again by themselves after 1, 5 and 30 minutes and then every hour, and all at once when Masamong starts. While an edit or a deletion waits, the bot stays silent in the rooms of that message, so that it does not repeat words that are gone. `masamong doctor` (`waiting_changes`), the console's Home and a message to the operators tell you about it. Fix the cause first (a full disk or a damaged index, for example; the log says which), then use this command instead of waiting for the next try. It answers within 20 seconds how many were applied (`applied`) and how many still wait (`waiting`). **Try again now** under **Logs & diagnostics → Health check** does the same.
 
 ## Tools
 
@@ -161,7 +176,8 @@ You normally never run `masamongd` yourself. If a restore, a reset or a program 
 
 | Command | What it does |
 |---|---|
-| `masamongd --version` | Print the version as JSON; opens no data folder |
+| `masamongd --version` (or `version`) | Print the version as JSON; opens no data folder |
+| `masamongd --help` (or `help`) | List the options; opens no data folder. A word or an option it does not know starts nothing and ends with exit code 2 |
 | `masamongd --data-root DIR --maintenance status` (or `doctor`) | Show what is pending without opening the database: `maintenance`, `case`, `operation` (`restore`, `reset` or `update`), `phase`, `completed_targets`, `recovery_commands` (only commands valid for this state), `recovery_requires_stopped_daemon`, and `bot_running` / `schedulers_running` (both false) |
 | `masamongd --data-root DIR --maintenance retry` | Resume the interrupted operation where it stopped |
 | `masamongd --data-root DIR --maintenance rollback` | Put the previous state back: a restore's database, WAL and settings, or a program update's old pair of programs |

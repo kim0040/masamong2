@@ -49,11 +49,11 @@ const (
 	alertDeliveryPerm = "delivery_permission" // a reply could not be posted: the bot lacks a right in a channel
 )
 
-// Attention items not worth a message: the operator did them on purpose, or Discord itself is the
-// problem (no message could arrive).
+// Attention items not worth a message: the operator did them on purpose, Discord itself is the
+// problem (no message could arrive), or nothing is wrong (the backup of a new version is being made).
 var alertSkip = map[string]bool{
 	"paused": true, "restart_pending": true, "restore_pending": true, "restore_done": true,
-	"discord_down": true, "discord_disabled": true,
+	"discord_down": true, "discord_disabled": true, "upgrade_backup_running": true,
 }
 
 var severityRank = map[string]int{"info": 0, "warn": 1, "danger": 2}

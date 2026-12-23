@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"masamong/internal/action"
@@ -39,6 +41,20 @@ func notReady(act, key, dataRoot, locale string) action.Result {
 		i18n.New().T(locale, key, "command", launcher.CommandFor(dataRoot, "stop")), args)
 	res.Error.Retryable = args != nil
 	return res
+}
+
+// lockedOut reports that this account may not read the data folder, or the record of the service in it. Whether a
+// service runs there is not known then: "not running" would make somebody start a second one.
+func lockedOut(dataRoot string) bool {
+	for _, path := range []string{dataRoot, filepath.Join(dataRoot, "daemon.json")} {
+		f, err := os.Open(path)
+		if err == nil {
+			_ = f.Close()
+		} else if errors.Is(err, fs.ErrPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 // onceLink makes a link that signs in to the console at bind once, within two minutes.
@@ -135,27 +151,40 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		}
 	}
 
+	if (act == "launcher.stop" || act == "launcher.status") && lockedOut(root) {
+		text := fill(opt.Locale, complaint{"daemon.no_access", []string{"folder", root}})
+		return emit(action.Fail(action.Request{Action: act, RequestID: "cli"}, errcode.PermissionDenied, "daemon.no_access", text,
+			map[string]any{"data_root": root}), "")
+	}
+
 	switch act {
 	case "launcher.stop":
+		if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) { // often a mistyped name: it must not become a folder
+			text := fill(opt.Locale, complaint{"daemon.no_folder", []string{"folder", root}})
+			return emit(action.Result{OK: true, Action: act, Output: map[string]any{"stopped": false, "data_root": root, "message": text}}, text)
+		}
 		notStopped := func(err error) action.Result {
 			res := fail(err)
 			res.Output = map[string]any{"stopped": false, "starting": starting(res.Error), "data_root": root}
 			return res
 		}
-		if _, ok := launcher.ReadInfo(root); !ok && launcher.MayBeStarting(root) { // the icon stays as well
+		_, recorded := launcher.ReadInfo(root)
+		if !recorded && launcher.MayBeStarting(root) { // the icon stays as well
 			return emit(notStopped(launcher.ErrStarting), "")
 		}
 		// the icon is a courtesy: the service is stopped even when the icon cannot be closed
 		if err := stopTray(root); err != nil {
 			fmt.Fprintf(stderr, "masamong stop: the notification-area icon could not be closed (%v); stopping the service anyway\n", err)
 		}
-		tok, err := token()
-		if err != nil {
-			return emit(notStopped(err), "")
-		}
-		stopped, err := launcher.Stop(ctx, root, tok, "cli")
-		if err != nil {
-			return emit(notStopped(err), "")
+		stopped := false
+		if recorded || launcher.Running(root, "daemon.lock") { // else there is nobody to show a token to, and none is made
+			tok, err := token()
+			if err != nil {
+				return emit(notStopped(err), "")
+			}
+			if stopped, err = launcher.Stop(ctx, root, tok, "cli"); err != nil {
+				return emit(notStopped(err), "")
+			}
 		}
 		msg := "masamong was not running"
 		if stopped {

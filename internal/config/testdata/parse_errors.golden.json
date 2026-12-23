@@ -108,7 +108,10 @@
   },
   "channel unknown tool": {
     "strict": "guilds.g1.channels.c1.tools: unknown tool \"nope.tool\"",
-    "lenient": "guilds.g1.channels.c1.tools: unknown tool \"nope.tool\""
+    "lenient": "",
+    "problems": [
+      "guilds.*.channels.*.tools.nope.tool | this version does not know this setting | guilds.*.channels.*.tools.nope.tool"
+    ]
   },
   "channel update_news": {
     "strict": "guilds.g1.channels.c1.update_news must be on or off",
@@ -147,7 +150,10 @@
   },
   "decode unknown key": {
     "strict": "config parse: yaml: unmarshal errors:\n  line 12: field bogus not found in type config.Document",
-    "lenient": "config parse: yaml: unmarshal errors:\n  line 12: field bogus not found in type config.Document"
+    "lenient": "",
+    "problems": [
+      "bogus | this version does not know this setting | bogus"
+    ]
   },
   "disaster_alerts magnitude": {
     "strict": "disaster_alerts earthquake magnitudes must be between 0 and 10",
@@ -323,7 +329,10 @@
   },
   "model role": {
     "strict": "models.bogus is not a known role (use one of [response planner summary embed rerank image vision])",
-    "lenient": "models.bogus is not a known role (use one of [response planner summary embed rerank image vision])"
+    "lenient": "",
+    "problems": [
+      "models.bogus | this version does not know this setting | models.bogus"
+    ]
   },
   "model timeout": {
     "strict": "models.response.timeout_seconds must be 5–600 (or 0 for the default)",
@@ -381,7 +390,10 @@
   },
   "raw: raw json bad field": {
     "strict": "config parse: yaml: unmarshal errors:\n  line 1: field bogus not found in type config.Document",
-    "lenient": "config parse: yaml: unmarshal errors:\n  line 1: field bogus not found in type config.Document"
+    "lenient": "",
+    "problems": [
+      "bogus | this version does not know this setting | bogus"
+    ]
   },
   "raw: raw not yaml": {
     "strict": "config parse: yaml: line 1: did not find expected ',' or ']'",
@@ -401,7 +413,10 @@
   },
   "tool not built in": {
     "strict": "tools.nope: not a built-in tool (an operator tool needs an http: block)",
-    "lenient": "tools.nope: not a built-in tool (an operator tool needs an http: block)"
+    "lenient": "",
+    "problems": [
+      "tools.nope | this version does not know this setting | tools.nope"
+    ]
   },
   "tool url policy": {
     "strict": "tools.ops.demo.http.url: plain http is only allowed for localhost, 127.x.x.x and [::1], not for \"example.test\"; use https",

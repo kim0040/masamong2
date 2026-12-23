@@ -57,7 +57,7 @@ masamong backup list
 masamong memory search --rooms kakao:friends --query 텐트
 ```
 
-flag는 Action 입력 이름을 사용하고, 쉼표로 구분한 문자열 입력은 Action에서 목록으로 읽습니다. 결과 스키마를 보존하려면 `--output json`을 사용하세요. 객체 편집, 비용, 외부 발송, 삭제, 복원 작업은 GUI에서 영향과 확인 단계를 보는 흐름을 권장합니다.
+flag는 Action 입력 이름을 사용하고, 쉼표로 구분한 문자열 입력은 Action에서 목록으로 읽습니다. 각 Action이 읽는 입력은 `internal/catalog/inputs.go`에 선언하며, 바꾸거나 비용이 드는 명령은 선언에 없는 flag를 거절합니다(종료 코드 2). 새 입력을 읽게 하면 여기에도 추가하세요. `tools/codemap`의 테스트가 둘을 비교합니다. 결과 스키마를 보존하려면 `--output json`을 사용하세요. 객체 편집, 비용, 외부 발송, 삭제, 복원 작업은 GUI에서 영향과 확인 단계를 보는 흐름을 권장합니다.
 
 ## 원격 관리
 

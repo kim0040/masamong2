@@ -1,6 +1,9 @@
 package catalog
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDeferredActionsHaveNoExecutePath(t *testing.T) {
 	// memory.search / imports.start / memory.reindex were promoted on 2026-09-23 (docs/rag/README §3).
@@ -66,6 +69,41 @@ func TestPromotedMemoryActionsExecutable(t *testing.T) {
 	for _, id := range []string{"memory.blocks.prepare", "messages.search", "memory.search", "imports.start", "memory.reindex", "chat.respond", "memory.review", "people.merge", "eval.run"} {
 		if !IsExecutable(id) {
 			t.Fatalf("%s should be executable after the 2026-09-23 promotion", id)
+		}
+	}
+}
+
+// The inputs belong to an Action of the registry, each name stands there once, and the lists come as copies.
+func TestInputsAreDeclaredForRealActions(t *testing.T) {
+	for id := range actionInputs {
+		if _, ok := Lookup(id); !ok {
+			t.Errorf("inputs are declared for %s, which is no Action", id)
+		}
+		seen := map[string]bool{}
+		for _, in := range Inputs(id) {
+			if in.Name == "" || in.Name != strings.ToLower(in.Name) || strings.Contains(in.Name, "-") {
+				t.Errorf("%s: input %q is not spelled like the others (lower case, _ between words)", id, in.Name)
+			}
+			if seen[in.Name] {
+				t.Errorf("%s declares %s twice", id, in.Name)
+			}
+			seen[in.Name] = true
+		}
+	}
+	Inputs("memory.reindex")[0].Name = "changed"
+	if Inputs("memory.reindex")[0].Name == "changed" {
+		t.Error("a caller changed the registry")
+	}
+}
+
+// The command line only warns about a mistake in the options of a command that reads. A command with a budget or a
+// dry run can do more than that, so its mark must say so.
+func TestACommandThatCanSpendIsNotMarkedAsReading(t *testing.T) {
+	for _, d := range All() {
+		for _, in := range Inputs(d.ID) {
+			if d.Effects == "read" && (in.Name == "dry_run" || in.Name == "budget_usd") {
+				t.Errorf("%s has the input %s and the mark %q", d.ID, in.Name, d.Effects)
+			}
 		}
 	}
 }

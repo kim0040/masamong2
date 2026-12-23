@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,15 +28,21 @@ import (
 // the first failure is the error: TestParseErrorOrder and TestParseErrorsPinned pin both the order and
 // the text.
 func parse(raw []byte, problems *[]Problem) (Document, error) {
-	d, raw, err := decodeDocument(raw)
+	d, raw, err := decodeDocument(raw, problems)
 	if err != nil {
 		return Document{}, err
 	}
-	p := &parser{d: &d, problems: problems}
+	p := &parser{d: &d, problems: problems, builtin: map[string]bool{}}
+	for _, b := range tools.Builtins() {
+		p.builtin[b.ID] = true
+	}
 	// keys records which keys the file sets explicitly: memory is on by default, so a switch the
 	// file does not name gets its default while a value it sets is never changed.
 	_ = yaml.Unmarshal(raw, &p.keys)
 	p.defaultMemorySwitches()
+	if problems != nil {
+		p.leaveOutUnknownNames()
+	}
 	for _, section := range []func() error{
 		p.dm, p.identity, p.adminWeb, p.discordPrefix, p.providers, p.webSearchOrder, p.models,
 		p.chat, p.webSearchLimits, p.memoryLanguages, p.tools, p.instance, p.backup, p.limits,
@@ -48,8 +57,10 @@ func parse(raw []byte, problems *[]Problem) (Document, error) {
 }
 
 // decodeDocument strictly decodes the file. It returns the text that was decoded (JSON input is
-// re-encoded as YAML first) so the caller can read which keys the file names.
-func decodeDocument(raw []byte) (Document, []byte, error) {
+// re-encoded as YAML first) so the caller can read which keys the file names. Fields this version does
+// not know are an error, and in a committed document (problems is not nil) a Problem: the newer version
+// that saved them was taken back, and the bot has to start without them.
+func decodeDocument(raw []byte, problems *[]Problem) (Document, []byte, error) {
 	// JSON input is a subset of YAML, but the YAML decoder refuses JSON's \uXXXX surrogate-pair
 	// escapes. Re-encode real JSON as YAML first; something that only looks like JSON flows on to
 	// the YAML decoder for its own error.
@@ -70,9 +81,76 @@ func decodeDocument(raw []byte) (Document, []byte, error) {
 	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&d); err != nil {
-		return Document{}, nil, fmt.Errorf("config parse: %w", err)
+		var unknown []Problem
+		if problems != nil && onlyUnknownFields(err) {
+			unknown = unknownFields(raw)
+		}
+		if len(unknown) == 0 {
+			return Document{}, nil, fmt.Errorf("config parse: %w", err)
+		}
+		*problems = append(*problems, unknown...)
 	}
 	return d, raw, nil
+}
+
+// unknownField is the decoder's line for a field the document has no place for. It skips such a field and
+// goes on, so what it decoded is complete when it has nothing worse to say.
+var unknownField = regexp.MustCompile(`^line \d+: field .+ not found in type `)
+
+func onlyUnknownFields(err error) bool {
+	var lines *yaml.TypeError
+	return errors.As(err, &lines) && !slices.ContainsFunc(lines.Errors, func(line string) bool { return !unknownField.MatchString(line) })
+}
+
+// unknownFields names the fields this version does not know, by path, never with their values. The key of a
+// map (a server, a room, a provider) reads as *: it can be an ID, which has no place in a log, and a new
+// setting is one problem in however many rooms it was saved.
+func unknownFields(raw []byte) []Problem {
+	tree, err := Tree(raw)
+	if err != nil {
+		return nil
+	}
+	found := map[string]bool{}
+	var walk func(v any, s *SchemaNode, at string)
+	walk = func(v any, s *SchemaNode, at string) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				if s.Elem != nil {
+					walk(e, s.Elem, at)
+				}
+			}
+		case map[any]any: // IDs written without quotes
+			named := make(map[string]any, len(v))
+			for key, e := range v {
+				named[fmt.Sprint(key)] = e
+			}
+			walk(named, s, at)
+		case map[string]any:
+			for key, e := range v {
+				switch i := slices.IndexFunc(s.Fields, func(f SchemaField) bool { return f.Key == key }); {
+				case s.Elem != nil:
+					walk(e, s.Elem, at+"*.")
+				case i >= 0:
+					walk(e, s.Fields[i].Node, at+key+".")
+				case s.Type == "object":
+					found[at+key] = true
+				}
+			}
+		}
+	}
+	walk(tree, Schema(), "")
+	return unknownSettings(found)
+}
+
+// unknownSettings are the problems for these paths. They are sorted: doctor joins them to one line, which must
+// not change from one start to the next.
+func unknownSettings(paths map[string]bool) []Problem {
+	var out []Problem
+	for _, path := range slices.Sorted(maps.Keys(paths)) {
+		out = append(out, Problem{Path: path, Reason: "this version does not know this setting", Off: path, Unknown: true})
+	}
+	return out
 }
 
 // rejectDuplicateJSONKeys walks real JSON as tokens, since decoding into a map silently keeps only
@@ -134,12 +212,47 @@ type parseKeys struct {
 }
 
 // parser carries what every section needs: the document being completed, the repair list of a
-// committed document, and the keys the file set.
+// committed document, the keys the file set, and the IDs of the built-in tools (tools.Lookup makes the
+// whole list for every ID it is asked, and a backup reads every stored revision with all its rooms).
 type parser struct {
 	d        *Document
 	problems *[]Problem
 	keys     parseKeys
+	builtin  map[string]bool
 }
+
+// leaveOutUnknownNames does for names what decodeDocument does for fields, in a committed document only. A model
+// role, a built-in tool and a tool in a room's list are keys of maps, so the decoder takes any of them, and the
+// sections refuse one that this version does not have. In a committed document a newer version saved it.
+func (p *parser) leaveOutUnknownNames() {
+	found := map[string]bool{}
+	for role := range p.d.Models {
+		if !ValidModelRole(role) {
+			delete(p.d.Models, role)
+			found["models."+role] = true
+		}
+	}
+	for id := range p.d.Tools {
+		if !p.hasTool(id) {
+			delete(p.d.Tools, id)
+			found["tools."+id] = true
+		}
+	}
+	for _, g := range p.d.Guilds {
+		for _, ch := range g.Channels {
+			for id := range ch.Tools {
+				if !p.hasTool(id) {
+					delete(ch.Tools, id)
+					found["guilds.*.channels.*.tools."+id] = true
+				}
+			}
+		}
+	}
+	*p.problems = append(*p.problems, unknownSettings(found)...)
+}
+
+// hasTool reports whether id is a built-in tool or one the operator defined in this document.
+func (p *parser) hasTool(id string) bool { return p.builtin[id] || p.d.Tools[id].Custom() }
 
 func (p *parser) defaultMemorySwitches() {
 	d := p.d
@@ -647,7 +760,7 @@ func (p *parser) channelRanges(at string, ch ChannelPolicy) error {
 		return fmt.Errorf("%s.logging.retain_days out of range", at)
 	}
 	for id := range ch.Tools {
-		if _, builtin := tools.Lookup(id); !builtin && !p.d.Tools[id].Custom() {
+		if !p.hasTool(id) {
 			return fmt.Errorf("%s.tools: unknown tool %q", at, id)
 		}
 	}

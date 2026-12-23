@@ -43,3 +43,21 @@ test('icon-only controls are not left unlabeled', () => {
     }
   }
 })
+
+test('a copy button in a table row says which row it copies from', () => {
+  for (const file of readdirSync(pages).filter((f) => f.endsWith('.svelte'))) {
+    const src = readFileSync(new URL(file, pages), 'utf8')
+    for (const row of src.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)) {
+      for (const m of row[1].matchAll(/<CopyButton\b[^>]*>/g)) assert.ok(/label=\{t\([^)]*\{ name/.test(m[0]), `${file}: every row's button is called the same: ${m[0]}`)
+    }
+  }
+})
+
+test('every backup shows its folder, and the button copies exactly what is shown', () => {
+  const src = readFileSync(new URL('Maintenance.svelte', pages), 'utf8')
+  const list = src.match(/\{#each backups\.data\.backups as b[\s\S]*?\{\/each\}/)[0]
+  const copied = list.match(/<CopyButton text=\{(\w+)\}/)?.[1]
+  assert.ok(copied, 'a row has no copy button')
+  assert.match(list, new RegExp(`\\{@const ${copied} = joinPath\\(backups\\.data\\.dir, b\\.name\\)\\}`))
+  assert.match(list, new RegExp(`<code[^>]*><span[^>]*>\\{${copied}\\.slice\\(0, -b\\.name\\.length\\)\\}</span>\\{b\\.name\\}</code>`))
+})

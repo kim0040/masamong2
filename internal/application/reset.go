@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -103,12 +104,23 @@ var dataRootEntries = map[string]string{
 	"masamong.db": "erase", "config.yaml": "erase", storage.SettingsName: "erase", "imports": "erase",
 	"rag_staging": "erase", "rag": "erase", "memory": "erase", "images": "erase", "notices": "erase",
 	"practice": "erase", restorePending: "erase", restoreResult: "erase",
+	pendingEvents: "erase", discordQueue: "erase", discordQueueFile: "erase",
 	// erased only with delete_keys
 	"secrets": "erase-with-keys",
 	// kept: backups are how a reset is undone; logs and the console sign-in are not instance data
 	"backups": "keep", "logs": "keep", "admin": "keep", "sessions.json": "keep", "daemon.json": "keep",
 	"tray.lock": "keep", "daemon.lock": "keep", "maintenance.lock": "keep", maintenancePending: "keep",
+	"maintenance-refused-*.json": "keep", // a record moved aside for the operator to look at (moveJournalAside)
+	".maintenance-id-*":          "keep", // empty, and removed as soon as it has given its name (newMaintenance)
 }
+
+// What the database has not taken yet: messages, edits and deletions, with their words. The next database would take
+// them as its own, so they go with the one they waited for.
+const (
+	pendingEvents    = "pending-events"                      // beside the database (storage.EnqueueEvent)
+	discordQueue     = "discord-message-reconciliation"      // the Discord connection's
+	discordQueueFile = "discord-message-reconciliation.json" // the first format of that one
+)
 
 func resetTargets(root, dbPath string, deleteKeys bool) []string {
 	targets := []string{dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal"}
@@ -123,7 +135,27 @@ func resetTargets(root, dbPath string, deleteKeys bool) []string {
 	for _, name := range []string{"rag", "notices"} {
 		targets = append(targets, filepath.Join(root, name))
 	}
-	return targets
+	return append(targets, filepath.Join(filepath.Dir(dbPath), pendingEvents), filepath.Join(root, discordQueue), filepath.Join(root, discordQueueFile))
+}
+
+// eraseTarget removes one entry of the plan. RemoveAll does not follow a directory symlink; linked source files outside
+// these owned folders are never traversed or added from the DB's references.
+func eraseTarget(target string) error {
+	dir, name := filepath.Split(target)
+	if name == discordQueueFile {
+		// one that could not be read was set aside as <name>.<...>.corrupt: it holds messages too, and while it may
+		// hide a deletion the edits of the next instance would wait for it
+		entries, err := os.ReadDir(dir)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), name+".") {
+				err = errors.Join(err, os.RemoveAll(filepath.Join(dir, e.Name())))
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return os.RemoveAll(target)
 }
 
 func applyReset(path string, j *maintenanceJournal) error {
@@ -152,9 +184,7 @@ func applyReset(path string, j *maintenanceJournal) error {
 			if err := ownedPath(j.Root, target); err != nil {
 				return err
 			}
-			// RemoveAll does not follow a directory symlink; linked source files outside
-			// these owned folders are never traversed or added from the DB's references.
-			if err := os.RemoveAll(target); err != nil {
+			if err := eraseTarget(target); err != nil {
 				return err
 			}
 			if err := fsutil.SyncDir(filepath.Dir(target)); err != nil && !os.IsNotExist(err) {

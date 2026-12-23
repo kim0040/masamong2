@@ -1037,6 +1037,8 @@
   "disaster.warnings_hint": "Cada sala recibe avisos de emisión, subida de nivel y cese según las zonas y niveles que sigue.",
   "disaster.last_ok.earthquake": "Terremotos: última consulta correcta",
   "disaster.last_ok.warning": "Avisos: última consulta correcta",
+  "disaster.rooms_hint": "El nivel de alertas por zona se fija en cada sala: Servidores y salas → sala → pestaña «Respuestas y persona», tarjeta «Modo de respuesta y persona».",
+  "disaster.rooms_link": "Abrir Servidores y salas",
   "display.comfortable": "Cómoda",
   "display.compact": "Compacta",
   "display.dark": "Oscuro",
@@ -4168,6 +4170,7 @@
   "maint.check.failed": "Dañada · comprobada {when}",
   "maint.check.note": "Se está comprobando una copia de seguridad. Una grande en un disco lento puede tardar varios minutos. Sigue aunque salgas de esta página, y la lista muestra el resultado.",
   "maint.restore_checking": "Primero se comprueba la copia de seguridad. Una grande en un disco lento puede tardar varios minutos.",
+  "maint.copy_folder": "Copiar la ruta de la carpeta de {name}",
   "room.update_news": "Publicar novedades de versión aquí",
   "room.update_news_hint": "Cuando el bot arranca con una versión nueva con cambios que se notan aquí, publica una tarjeta en esta sala. Desactivado por defecto.",
   "room.update_news_off_respond": "Una sala donde el bot no responde tampoco recibe novedades.",
@@ -4184,5 +4187,7 @@
   "token_rotate.done": "Token nuevo emitido. El anterior ya no funciona.",
   "token_rotate.failed": "No se pudo emitir un token nuevo",
   "feature.tool_keys": "Claves de herramientas",
-  "feature.waiting_changes": "Ediciones y borrados pendientes"
+  "feature.waiting_changes": "Ediciones y borrados pendientes",
+  "feature.unknown_settings": "Ajustes que esta versión no conoce",
+  "pb.open_connections": "Abrir Conexiones"
 }
