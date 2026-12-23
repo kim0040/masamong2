@@ -28,12 +28,14 @@ type flakyEmbedder struct {
 	calls     atomic.Int32
 	expensive atomic.Bool
 	writes    atomic.Bool            // it writes summaries as well
+	wrote     atomic.Int32           // summaries written
 	asked     atomic.Pointer[func()] // runs before an answer
 }
 
 func (f *flakyEmbedder) server(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/chat/completions" && f.writes.Load() {
+			f.wrote.Add(1)
 			_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"캠핑 이야기를 했다"},"finish_reason":"stop"}],"usage":{"cost":0.000001}}`))
 			return
 		}

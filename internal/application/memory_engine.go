@@ -106,6 +106,20 @@ func quickEffort(role, effort string) string {
 	return "low"
 }
 
+// setShortNotes makes an adapter and its fallbacks ask for the level of the short notes
+// (config.MemoryFlags.ShortNotesEffort; the level never enters a cache key, or a change would write every note again).
+func setShortNotes(a *openai.Adapter, doc config.Document) {
+	a.RoleEffort = doc.Memory.ShortNotesEffort
+	if a.Failover == nil {
+		return
+	}
+	for _, fb := range a.Failover.Fallbacks {
+		if fb.A != nil {
+			fb.A.RoleEffort = doc.Memory.ShortNotesEffort
+		}
+	}
+}
+
 func (s *Service) llmAdapterFor(doc config.Document, role string) (*openai.Adapter, error) {
 	m, ok := modelOf(doc, role)
 	if !ok {
@@ -302,9 +316,8 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 	var llm *openai.Adapter
 	if a, err := s.llmAdapterFor(doc, "embed"); err == nil {
 		llm = a
-		// the embed adapter also writes the memory summaries when the summary model shares its provider:
-		// the one-line summary is a Quick call, thinking only when models.summary.effort is set
-		llm.RoleEffort = doc.Models["summary"].Effort
+		// the embed adapter also writes the memory summaries when the summary model shares its provider
+		llm.RoleEffort = doc.Memory.ShortNotesEffort
 	}
 	models := engine.Models{}
 	if m, ok := modelOf(doc, "embed"); ok {
@@ -372,18 +385,9 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 		}
 	}
 	if st.eng.SummaryLLM != nil {
-		// the job decides, not the model it falls back to: the response model writing summaries keeps them
-		// thinking-free unless models.summary.effort is set, and so do its fallbacks. A fallback with an
-		// effort of its own uses it, as featureText does. Only a borrowed fallback (models.summary unset,
-		// the response model's chain) is capped at low like any Quick call of that role (quickEffort); a
-		// fallback of models.summary itself is not capped, so a summary fallback set to max thinks at max
-		// on every summary
-		st.eng.SummaryLLM.RoleEffort = doc.Models["summary"].Effort
-		if st.eng.SummaryLLM.Failover != nil {
-			for _, fb := range st.eng.SummaryLLM.Failover.Fallbacks {
-				fb.A.RoleEffort = cmp.Or(quickEffort(summaryRole, fb.Effort), doc.Models["summary"].Effort)
-			}
-		}
+		// the job decides, not the model that does it: a sentence for each piece of conversation is written at the
+		// level of the short notes, on the response model and on every fallback as well
+		setShortNotes(st.eng.SummaryLLM, doc)
 	}
 	callProviders := engine.CallProviders{Embed: embedProvider, Rerank: embedProvider, Summary: embedProvider}
 	if m, ok := modelOf(doc, "rerank"); ok {

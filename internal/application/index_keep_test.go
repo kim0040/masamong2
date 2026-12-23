@@ -50,6 +50,62 @@ func TestMostChangesKeepTheLoadedIndex(t *testing.T) {
 	})
 }
 
+// How much a model thinks is no part of what is stored. Another level, for the short notes or for the whole summary
+// role, writes no sentence and makes no vector again: on a live bot that would be its whole history.
+func TestAnotherEffortWritesNothingAgain(t *testing.T) {
+	t.Parallel()
+	f := &flakyEmbedder{}
+	f.writes.Store(true)
+	svc := embedSvc(t, t.TempDir(), f.server(t).URL)
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Models["summary"] = config.Model{Provider: "openrouter", Model: "fake/summary"}
+		d.Memory.Summaries, d.Memory.DerivedBudgetUSD = true, "0" // room memory would ask the same model
+	})
+	capture(t, svc, "kept", 24)
+	svc.MemoryPassForTest(context.Background())
+	embeds, summaries, loaded := f.calls.Load(), f.wrote.Load(), engineOf(t, svc).Index()
+	if embeds == 0 || summaries != 3 || loaded == nil || len(loaded.Leaves) != 3 {
+		t.Fatalf("nothing to keep: %d embedding calls, %d summaries", embeds, summaries)
+	}
+	left := func() engine.Estimate {
+		t.Helper()
+		rep, err := engineOf(t, svc).IndexRooms(context.Background(), engine.IndexOptions{DryRun: true}, nil)
+		if err != nil || rep.Estimate == nil {
+			t.Fatalf("%+v %v", rep, err)
+		}
+		return *rep.Estimate
+	}
+	summaryLevel := func(level string) func(d *config.Document) {
+		return func(d *config.Document) {
+			m := d.Models["summary"]
+			m.Effort = level
+			d.Models["summary"] = m
+		}
+	}
+	for name, change := range map[string]func(d *config.Document){
+		"short notes at low":      func(d *config.Document) { d.Memory.ShortNotesEffort = "low" },
+		"short notes at high":     func(d *config.Document) { d.Memory.ShortNotesEffort = "high" },
+		"summary model at medium": summaryLevel("medium"),
+		"summary model at none":   summaryLevel("none"),
+	} {
+		applyDoc(t, svc, change)
+		if w := left(); w.LeafEmbeds != 0 || w.Summaries != 0 || w.SummaryVectors != 0 || w.MessageEmbeds != 0 {
+			t.Errorf("%s: %+v would be made again", name, w)
+		}
+		svc.MemoryPassForTest(context.Background())
+		if f.calls.Load() != embeds || f.wrote.Load() != summaries || engineOf(t, svc).Index() != loaded {
+			t.Errorf("%s: %d embedding calls and %d summaries more, the same index: %v", name, f.calls.Load()-embeds, f.wrote.Load()-summaries, engineOf(t, svc).Index() == loaded)
+		}
+	}
+	// the same questions do notice a change that costs
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Models["embed"] = config.Model{Provider: "openrouter", Model: "fake/other"}
+	})
+	if w := left(); w.LeafEmbeds != 3 {
+		t.Fatalf("another embedding model: %+v", w)
+	}
+}
+
 func engineOf(t *testing.T, svc *application.Service) *engine.Engine {
 	t.Helper()
 	eng, err := svc.MemoryEngine()

@@ -193,6 +193,17 @@ test('a role\'s reasoning level alone: set, cleared to the default, or not offer
   assert.deepEqual(c.effortOps('rerank', 'low'), [])
 })
 
+test('the short notes have a level of their own, on the model that writes them', () => {
+  assert.deepEqual(c.notesEffortOps('low'), [{ path: ['memory', 'short_notes_effort'], value: 'low' }])
+  assert.deepEqual(c.notesEffortOps(''), [{ path: ['memory', 'short_notes_effort'], op: 'unset' }])
+  const reply = { provider: 'a', model: 'big' }
+  const summary = { provider: 'b', model: 'small' }
+  assert.equal(c.notesModel({ response: reply, summary }), summary)
+  assert.equal(c.notesModel({ response: reply, summary: { provider: 'b', model: '' } }), reply, 'an empty summary role is served by the reply model')
+  assert.equal(c.notesModel({}), undefined)
+  assert.equal(c.notesModel(undefined), undefined)
+})
+
 test('a saved level fits a model when the list does not rule it out', () => {
   assert.equal(c.effortFits({ reasoning: true, efforts: ['low', 'high'] }, 'high'), true)
   assert.equal(c.effortFits({ reasoning: true, efforts: ['low', 'high'] }, 'max'), false)

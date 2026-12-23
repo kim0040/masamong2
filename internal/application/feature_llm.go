@@ -71,7 +71,11 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	// reading off mid-sentence (ops 2026-10-14: 3 of 5 ended at finish_reason=length), so it is one too.
 	effort := cmp.Or(m.Effort, "low")
 	quick := role == "summary" || kind == "fortune"
-	if quick {
+	switch {
+	case kind == spendState:
+		effort = "none"
+		setShortNotes(a, doc) // like the one-sentence summaries, it runs all day and only writes a few lines
+	case quick:
 		effort = "none"
 		// the job decides, not the model it falls back to: a summary on the response model thinks only
 		// when the summary role's own effort is set, and so do that model's fallbacks unless one has an

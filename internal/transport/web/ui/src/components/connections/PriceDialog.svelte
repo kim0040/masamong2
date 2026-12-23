@@ -62,7 +62,7 @@
     {#if effortRole(priceFor)}
       {@const pm = cfg.doc?.models?.[priceFor]}
       {@const pr = conn.reasoningOf(pm?.provider ?? '', pm?.model ?? '')}
-      <Field id="peffort" label={t('conn.effort')} hint={`${t(effortHintKey(priceFor))} ${t(`${reasonKey(pr)}_hint`)}`}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={effort} options={conn.effortOptions(pr, effort)} />{/snippet}</Field>
+      <Field id="peffort" label={t('conn.effort')} hint={`${t(effortHintKey(priceFor))} ${t(`${reasonKey(pr)}_hint`)}`}>{#snippet children({ id, describedby })}<Select {id} aria-describedby={describedby} bind:value={effort} options={conn.effortOptions(pr, effort, priceFor)} />{/snippet}</Field>
     {/if}
   </div>
   {#snippet footer()}
