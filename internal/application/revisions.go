@@ -5,11 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"masamong/internal/memory/engine"
 	"masamong/internal/memory/store"
 	"masamong/internal/storage"
 )
@@ -23,27 +26,77 @@ import (
 // caller keeps it (the Discord gateway writes it to its reconciliation queue, applied on the next start).
 var ErrServiceClosing = errors.New("application: service is closing; the change was not applied")
 
-// resyncDelay gathers a burst of edits or deletions (a bulk delete, a user tidying up) into one resync.
-const resyncDelay = 2 * time.Second
+// resyncWaits are the waits before each try of a room's resync. The first gathers a burst of edits or deletions (a bulk
+// delete, a user tidying up) into one; the others give what stands in the way time to pass. After the last the room is
+// left to the index pass, which tries it every time.
+var resyncWaits = []time.Duration{2 * time.Second, 10 * time.Second, time.Minute, 5 * time.Minute, 5 * time.Minute}
 
-// resyncQueue gathers the rooms waiting for a resync (Service.resync); Close stops its timer.
+// resyncQueue holds the rooms waiting for a resync (Service.resync); Close stops its timer.
 type resyncQueue struct {
-	mu    sync.Mutex
-	rooms map[string]bool
-	timer *time.Timer
+	mu      sync.Mutex
+	rooms   map[string]resyncRoom
+	timer   *time.Timer
+	stopped bool
+	waits   []time.Duration // nil = resyncWaits; a test shortens them
 }
 
-// stop cancels a pending resync.
+// resyncRoom is one of them: when it is due, and how many tries failed since its last change.
+type resyncRoom struct {
+	due    time.Time
+	failed int
+}
+
+func (q *resyncQueue) wait(failed int) (time.Duration, bool) {
+	waits := q.waits
+	if waits == nil {
+		waits = resyncWaits
+	}
+	if failed >= len(waits) {
+		return 0, false
+	}
+	return waits[failed], true
+}
+
+// arm sets the timer for the room that is due first; the caller holds q.mu.
+func (q *resyncQueue) arm(run func()) {
+	if q.timer != nil {
+		q.timer.Stop()
+		q.timer = nil
+	}
+	if q.stopped || len(q.rooms) == 0 {
+		return
+	}
+	var first time.Time
+	for _, r := range q.rooms {
+		if first.IsZero() || r.due.Before(first) {
+			first = r.due
+		}
+	}
+	q.timer = time.AfterFunc(time.Until(first), run)
+}
+
+// stop cancels the pending resyncs.
 func (q *resyncQueue) stop() {
 	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.stopped = true
 	if q.timer != nil {
 		q.timer.Stop()
 	}
-	q.mu.Unlock()
 }
 
-// scheduleResync resyncs the rooms after resyncDelay (engine.OnRevised).
+// scheduleResync resyncs the rooms a moment from now (engine.OnRevised).
 func (s *Service) scheduleResync(rooms []string) {
+	again := map[string]int{}
+	for _, r := range rooms {
+		again[r] = 0
+	}
+	s.queueResync(again)
+}
+
+// queueResync plans the next try of each room, by how many tries failed. A room that waits already keeps the earlier
+// time: a change made while its last try ran, or a burst that began before.
+func (s *Service) queueResync(rooms map[string]int) {
 	s.lifeMu.Lock()
 	defer s.lifeMu.Unlock()
 	if s.closing {
@@ -53,32 +106,58 @@ func (s *Service) scheduleResync(rooms []string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.rooms == nil {
-		q.rooms = map[string]bool{}
+		q.rooms = map[string]resyncRoom{}
 	}
-	for _, r := range rooms {
-		q.rooms[r] = true
+	for room, failed := range rooms {
+		wait, _ := q.wait(failed)
+		next := resyncRoom{due: time.Now().Add(wait), failed: failed}
+		if waits, ok := q.rooms[room]; !ok || next.due.Before(waits.due) {
+			q.rooms[room] = next
+		}
 	}
-	if q.timer != nil {
+	q.arm(s.runResync)
+}
+
+// runResync resyncs the rooms that are due.
+func (s *Service) runResync() {
+	q := &s.resync
+	due := map[string]int{}
+	q.mu.Lock()
+	for room, r := range q.rooms {
+		if !r.due.After(time.Now()) {
+			due[room] = r.failed
+			delete(q.rooms, room)
+		}
+	}
+	q.arm(s.runResync)
+	q.mu.Unlock()
+	if len(due) == 0 {
 		return
 	}
-	q.timer = time.AfterFunc(resyncDelay, func() {
-		q.mu.Lock()
-		rooms := make([]string, 0, len(q.rooms))
-		for r := range q.rooms {
-			rooms = append(rooms, r)
+	s.ownedGo("memory resync", func(context.Context) {
+		eng, err := s.MemoryEngine()
+		if err != nil {
+			return
 		}
-		q.rooms, q.timer = map[string]bool{}, nil
-		q.mu.Unlock()
-		s.ownedGo("memory resync", func(_ context.Context) {
-			eng, err := s.MemoryEngine()
-			if err != nil {
-				return
+		var failed *engine.ResyncError
+		if err := eng.Resync(slices.Sorted(maps.Keys(due))); !errors.As(err, &failed) {
+			return
+		}
+		again, left := map[string]int{}, 0
+		for _, room := range failed.Rooms {
+			if _, more := q.wait(due[room] + 1); more {
+				again[room] = due[room] + 1
+			} else {
+				left++
 			}
-			if err := eng.Resync(rooms); err != nil {
-				s.Log.Warn("memory: resync after an edit failed", "rooms", len(rooms), "err", err)
-				s.scheduleResync(rooms)
-			}
-		})
+		}
+		if left > 0 {
+			s.Log.Warn("memory: rooms could not be resynced after an edit; the index pass goes on trying", "rooms", left, "err", failed.Err)
+		}
+		if len(again) > 0 {
+			s.Log.Info("memory: resync after an edit is tried again", "rooms", len(again), "err", failed.Err)
+			s.queueResync(again)
+		}
 	})
 }
 

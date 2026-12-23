@@ -575,7 +575,7 @@ func (s *Service) memoryPass(ctx context.Context) {
 			st.Error = indexPassProblem(rep)
 		}
 	}
-	_ = s.kvSet("schedule:index", st)
+	s.keepIndexState(st)
 	if err != nil {
 		s.Log.Warn("memory: index pass failed", "err", err)
 		return

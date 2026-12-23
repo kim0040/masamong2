@@ -24,6 +24,21 @@ type scheduleState struct {
 	Error      string         `json:"error,omitempty"`
 	DurationMS int64          `json:"duration_ms,omitempty"`
 	Detail     map[string]any `json:"detail,omitempty"`
+	// FailingSince is the first of the failures in a row that LastRun is the latest of (the index pass keeps it).
+	FailingSince string `json:"failing_since,omitempty"`
+}
+
+// failingFor is how long every run has failed; 0 when the last one was fine.
+func (s scheduleState) failingFor() time.Duration {
+	from, err := time.Parse(time.RFC3339, s.FailingSince)
+	if err != nil {
+		return 0
+	}
+	last, err := time.Parse(time.RFC3339, s.LastRun)
+	if err != nil {
+		return 0
+	}
+	return last.Sub(from)
 }
 
 // RunScheduler blocks until ctx ends. The daemon starts it once per process.

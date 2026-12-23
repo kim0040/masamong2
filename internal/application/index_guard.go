@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"math"
@@ -226,8 +227,23 @@ func (s *Service) historyWaits() (pieces, rooms int, usd float64) {
 	return pieces, rooms, usd
 }
 
-// indexAttention tells the operator when the background pass left work: older work that waits for a person, and an
-// amount that is used up. history is false when another item already asks for the same run.
+// indexFailingAlert is how long the background pass may fail before the operator is told. What fails for a moment (a
+// provider that is overloaded) is made up for by the next passes.
+const indexFailingAlert = time.Hour
+
+// keepIndexState records how a background pass went, and since when they fail.
+func (s *Service) keepIndexState(st scheduleState) {
+	if !st.OK && st.Detail["stopped_by"] != "provider_not_configured" { // memory without a key is not set up, not broken
+		var was scheduleState
+		_, _ = s.kvGet("schedule:index", &was)
+		st.FailingSince = cmp.Or(was.FailingSince, st.LastRun)
+	}
+	_ = s.kvSet("schedule:index", st)
+}
+
+// indexAttention tells the operator when new conversation does not get into memory search or not all of the old one:
+// older work that waits for a person, passes that keep failing, and an amount that is used up. history is false when
+// another item already asks for the same run.
 func (s *Service) indexAttention(history bool) []attention {
 	m := s.Doc().Memory
 	if s.practice || !m.Embed {
@@ -243,6 +259,9 @@ func (s *Service) indexAttention(history bool) []attention {
 		}
 		att = append(att, attention{"warn", key,
 			map[string]any{"n": n, "rooms": rooms, "usd": fmtUSD(math.Ceil(usd*100) / 100)}, "/blocks?filter=todo"})
+	}
+	if h := last.failingFor(); h >= indexFailingAlert {
+		att = append(att, attention{"warn", "memory_index_failing", map[string]any{"hours": int(h.Hours())}, "/jobs"})
 	}
 	if last.Detail["stopped_by"] == "budget" {
 		att = append(att, attention{"warn", "memory_day_budget", map[string]any{"budget": fmtUSD(parseUSD(m.IndexBudgetUSD, 1.0))}, "/usage"})

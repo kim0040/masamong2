@@ -483,7 +483,7 @@ func (e *Engine) syncRooms(rooms []string, rep *IndexReport, progress Progress) 
 		if tz == nil {
 			tz = e.Settings.NaiveTZ
 		}
-		st, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+		st, err := e.syncLeaves(room, tz)
 		if err != nil {
 			// one room's failure (a dropped connection, a damaged row) must not hold every other room back
 			if rep.FailedRooms == nil {
@@ -497,6 +497,22 @@ func (e *Engine) syncRooms(rooms []string, rep *IndexReport, progress Progress) 
 		progress("sync", i+1, len(rooms))
 	}
 	return readyRooms, nil
+}
+
+// syncRetries are the waits before a room is cut again whose messages changed meanwhile.
+var syncRetries = []time.Duration{50 * time.Millisecond, 150 * time.Millisecond, 400 * time.Millisecond}
+
+// syncLeaves cuts one room, again when somebody spoke there at that moment.
+func (e *Engine) syncLeaves(room string, tz *time.Location) (store.SyncStats, error) {
+	st, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+	for _, wait := range syncRetries {
+		if !errors.Is(err, store.ErrSourceChanged) {
+			break
+		}
+		time.Sleep(wait)
+		st, err = e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), tz)
+	}
+	return st, err
 }
 
 // reuseLeaves is the free reuse pass: a pending leaf whose text is already embedded in this space on

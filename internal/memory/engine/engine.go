@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1377,31 +1379,53 @@ func (e *Engine) revisedChanged(revs []store.Revision) {
 	}
 }
 
-// Resync re-cuts the rooms' leaves from their stored messages and rebuilds the loaded index, without
+// ResyncError names the rooms a Resync could not bring up to date. The others are.
+type ResyncError struct {
+	Rooms []string
+	Err   error
+}
+
+func (e *ResyncError) Error() string {
+	return fmt.Sprintf("%d room(s) could not be resynced: %v", len(e.Rooms), e.Err)
+}
+func (e *ResyncError) Unwrap() error { return e.Err }
+
+// Resync re-cuts the rooms' leaves from their stored messages and brings the loaded index up to date, without
 // any model call: a leaf whose text changed loses its vectors (the next index pass embeds it again) and
-// leaves the index until then. It is how an edit or deletion reaches search.
+// leaves the index until then. It is how an edit or deletion reaches search. A room that cannot be re-cut holds back
+// no other, and search shows it again as well: the edit itself took the text and the vector of the leaf it touched, so
+// only that leaf is missing until the room is cut.
 func (e *Engine) Resync(rooms []string) error {
+	var rep IndexReport
 	e.indexMu.Lock()
 	if e.retired.Load() {
 		e.indexMu.Unlock()
 		return nil
 	}
-	for _, room := range rooms {
-		if _, err := e.Store.SyncLeaves(room, e.Settings.Recipe, e.nowT(), e.Settings.NaiveTZ); err != nil {
-			e.MarkDirty(rooms...)
-			e.indexMu.Unlock()
-			return err
-		}
-	}
+	_, err := e.syncRooms(rooms, &rep, func(string, int, int) {})
 	e.indexMu.Unlock()
-	if e.Index() == nil {
-		return nil
-	}
-	_, err := e.Reload()
 	if errors.Is(err, errRetired) {
 		return nil
 	}
-	return err
+	if e.Index() != nil {
+		stale, err := e.indexStale(rooms, rep)
+		if err == nil && stale {
+			_, err = e.Reload()
+		}
+		if errors.Is(err, errRetired) {
+			return nil
+		}
+		if err != nil {
+			e.MarkDirty(rooms...)
+			return &ResyncError{Rooms: rooms, Err: err}
+		}
+	}
+	if len(rep.FailedRooms) > 0 {
+		failed := slices.Sorted(maps.Keys(rep.FailedRooms))
+		e.MarkDirty(failed...)
+		return &ResyncError{Rooms: failed, Err: errors.New(rep.FailedRooms[failed[0]])}
+	}
+	return nil
 }
 
 // MarkDirty queues rooms for the next resync again (a pass that failed or stopped early, or rooms a

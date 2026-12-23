@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -271,7 +272,7 @@ func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, p
 		return err
 	}
 	if revision != snapshot.revision || recipe != snapshot.recipe {
-		return errors.New("memory source changed during leaf sync; retry")
+		return ErrSourceChanged
 	}
 	if !s.leafSyncEnabled {
 		return nil
@@ -284,7 +285,7 @@ func (s *Store) beginLeafSync(tx *sql.Tx, room string, snapshot leafRoomState, p
 		if n, err := res.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return errors.New("memory leaf checkpoint changed during sync; retry")
+			return fmt.Errorf("checkpoint: %w", ErrSourceChanged)
 		}
 		return nil
 	}
@@ -320,6 +321,10 @@ func LeafID(recipe, room, firstObservation string) string {
 	sum := sha256.Sum256([]byte(recipe + "\x1f" + room + "\x1f" + firstObservation))
 	return "lf_" + hex.EncodeToString(sum[:])[:32]
 }
+
+// ErrSourceChanged is a sync that found the room's messages changed while it cut them: somebody is speaking there.
+// Nothing is wrong; the sync starts again.
+var ErrSourceChanged = errors.New("memory source changed during leaf sync; retry")
 
 // SyncStats reports one room's leaf synchronization.
 type SyncStats struct {
@@ -438,7 +443,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 						return err
 					}
 					if deleted != "" || strings.TrimSpace(text) != m.Content || label != m.ActorLabel || at != m.ParsedTime {
-						return errors.New("memory source changed during leaf sync; retry")
+						return ErrSourceChanged
 					}
 				}
 				id := LeafID(r.Version(), room, l.ObservationIDs[0])
@@ -528,7 +533,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 			return err
 		}
 		if revision != expected[0].revision || active != expected[0].recipe {
-			return errors.New("memory source changed during leaf sync; retry")
+			return ErrSourceChanged
 		}
 		if _, err := tx.Exec(`UPDATE memory_rooms SET pending_sync=0 WHERE room=?`, room); err != nil {
 			return err
@@ -544,7 +549,7 @@ func (s *Store) syncLeavesFrom(room string, r leaves.Recipe, nowT time.Time, nai
 		if n, err := res.RowsAffected(); err != nil {
 			return err
 		} else if n != 1 {
-			return errors.New("memory source changed during leaf sync; retry")
+			return ErrSourceChanged
 		}
 		// WHY publish the checkpoint last: the recipe guard must see valid=0
 		// throughout our own activation, just as it does throughout leaf writes.
