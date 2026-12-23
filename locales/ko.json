@@ -507,7 +507,7 @@
   "access.bad_mode": "설정 값을 알아듣지 못했어요. 응답은 항상·호출·명령·끄기, 기억은 켜기·끄기, 먼저 말 걸기는 끄기·기록만·말하기, 업데이트 소식은 켜기·끄기예요.",
   "access.need_user": "누구를 차단하거나 풀지 알려 주세요. 예: `{/admin} 차단 @이름`",
   "access.cannot_block": "봇 자신, 본인, 봇 운영자는 차단할 수 없어요.",
-  "access.server_pending": "이 서버는 아직 봇 운영자의 승인을 기다리고 있어요. 승인되기 전에는 대화를 저장하지도 답하지도 않아요.",
+  "access.server_pending": "이 서버는 아직 봇 운영자의 승인을 기다리고 있어요. 승인되기 전에는 대화를 저장하지도 답하지도 않아요. 서버 관리자라면 봇 운영자에게 승인을 요청해 주세요.",
   "access.help": "`{/admin} 정지`·`재개` · `{/admin} 응답 호출` · `{/admin} 기억 끄기` · `{/admin} 먼저말걸기 기록만` · `{/admin} 차단 @이름` · `{/admin} 소식 켜기`",
   "discord.command.admin.name": "관리",
   "discord.command.admin.description": "이 채널의 봇 운영: 정지·응답·대화 저장·먼저 말 걸기·차단 (서버 관리자)",

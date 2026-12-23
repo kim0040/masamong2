@@ -505,7 +505,7 @@
   "access.bad_mode": "未知设置。回复：always、mention、command、off。记忆：on、off。主动参与：off、shadow、conservative。更新通知：on、off。",
   "access.need_user": "请说明要屏蔽或解除屏蔽谁，例如 `{/admin} block @name`。",
   "access.cannot_block": "机器人、你自己和机器人的运维人员不能被屏蔽。",
-  "access.server_pending": "本服务器正在等待机器人运维人员批准。在此之前机器人不会在此存储任何内容，也不会回答。",
+  "access.server_pending": "本服务器正在等待机器人运维人员批准。在此之前机器人不会在此存储任何内容，也不会回答。如果你是本服务器的管理员，请联系机器人运维人员批准。",
   "access.help": "`{/admin} pause`/`resume` · `{/admin} respond mention` · `{/admin} memory off` · `{/admin} chime shadow` · `{/admin} block @name` · `{/admin} 通知 on`",
   "discord.command.admin.name": "管理",
   "discord.command.admin.description": "在本频道运行机器人：暂停、回复、记忆、主动参与、屏蔽（服务器管理员）",

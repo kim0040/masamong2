@@ -505,7 +505,7 @@
   "access.bad_mode": "Ajuste desconocido. Respuestas: siempre, mencion, comando, desactivado. Memoria: activado, desactivado. Intervención: desactivado, registrar, hablar. Novedades: activado, desactivado.",
   "access.need_user": "Di a quién bloquear o desbloquear, p. ej. `{/admin} bloquear @nombre`.",
   "access.cannot_block": "No se pueden bloquear el bot, tú mismo ni los operadores del bot.",
-  "access.server_pending": "Este servidor está esperando la aprobación del operador del bot. Hasta entonces el bot no guarda nada aquí y no responde.",
+  "access.server_pending": "Este servidor está esperando la aprobación del operador del bot. Hasta entonces el bot no guarda nada aquí y no responde. Si administras este servidor, pide al operador del bot que lo apruebe.",
   "access.help": "`{/admin} pausar`/`reanudar` · `{/admin} responder mencion` · `{/admin} memoria desactivado` · `{/admin} participacion registrar` · `{/admin} bloquear @nombre` · `{/admin} novedades activado`",
   "discord.command.admin.name": "admin",
   "discord.command.admin.description": "Controla el bot aquí: pausa, respuestas, memoria, intervención y bloqueo (gestores del servidor)",

@@ -506,7 +506,7 @@
   "access.bad_mode": "不明な設定です。返信: always、mention、command、off。記憶: on、off。割り込み: off、shadow、conservative。更新のお知らせ: on、off。",
   "access.need_user": "ブロックまたは解除する相手を指定してください。例: `{/admin} ブロック @名前`。",
   "access.cannot_block": "ボット自身、あなた自身、ボットの運用者はブロックできません。",
-  "access.server_pending": "このサーバーはボット運用者の承認待ちです。それまでボットはここに何も保存せず、答えません。",
+  "access.server_pending": "このサーバーはボット運用者の承認待ちです。それまでボットはここに何も保存せず、答えません。サーバーの管理者の方は、ボット運用者に承認を依頼してください。",
   "access.help": "`{/admin} 停止`/`再開` · `{/admin} 返信 呼ばれたとき` · `{/admin} 記憶 オフ` · `{/admin} 割り込み 記録のみ` · `{/admin} ブロック @名前` · `{/admin} お知らせ オン`",
   "discord.command.admin.name": "管理",
   "discord.command.admin.description": "このチャンネルでのボット運用: 停止・返信・記憶・割り込み・ブロック（サーバー管理者）",

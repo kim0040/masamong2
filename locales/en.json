@@ -505,7 +505,7 @@
   "access.bad_mode": "Unknown setting. Replies: always, mention, command, off. Memory: on, off. Chiming in: off, shadow, conservative. Update news: on, off.",
   "access.need_user": "Say who to block or unblock, e.g. `{/admin} block @name`.",
   "access.cannot_block": "The bot, yourself and the bot's operators cannot be blocked.",
-  "access.server_pending": "This server is waiting for the bot operator's approval. Until then the bot stores nothing here and does not answer.",
+  "access.server_pending": "This server is waiting for the bot operator's approval. Until then the bot stores nothing here and does not answer. If you manage this server, ask the bot operator to approve it.",
   "access.help": "`{/admin} pause`/`resume` · `{/admin} respond mention` · `{/admin} memory off` · `{/admin} chime shadow` · `{/admin} block @name` · `{/admin} news on`",
   "discord.command.admin.name": "admin",
   "discord.command.admin.description": "Run the bot in this channel: pause, replies, memory, chiming in, blocking (server managers)",
