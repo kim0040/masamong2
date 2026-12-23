@@ -64,17 +64,12 @@ func (a *applyAccount) spend(kind string, cost *float64, fallback float64) {
 	sp.Calls++
 }
 
-func (a *applyAccount) call(e *Engine, role, model, provider string, cost *float64, fallback float64,
-	latency time.Duration, promptTokens, completionTokens, cachedTokens int, err error) {
+func (a *applyAccount) call(e *Engine, c CallInfo, cost *float64, fallback float64, err error) {
 	if e.OnCall == nil {
 		return
 	}
-	v := fallback
-	if cost != nil {
-		v = *cost
-	}
-	a.calls = append(a.calls, CallInfo{Role: role, Model: model, Provider: provider, CostUSD: v, Latency: latency,
-		Class: errclass.Of(err), PromptTokens: promptTokens, CompletionTokens: completionTokens, CachedTokens: cachedTokens})
+	c.CostUSD, c.Class = costOf(cost, fallback), errclass.Of(err)
+	a.calls = append(a.calls, c)
 }
 
 func (a *applyAccount) list() []store.BatchSpend {
@@ -308,7 +303,7 @@ func (e *Engine) embedOutcome(model string, g *BatchGroup, it BatchPlanItem, o o
 		if err == nil {
 			err = errors.New("batch item without an embedding")
 		}
-		acct.call(e, "embed", model, g.Provider.ID, nil, 0, 0, 0, 0, 0, err)
+		acct.call(e, CallInfo{Role: "embed", Model: model, Provider: g.Provider.ID}, nil, 0, err)
 		return nil, false
 	}
 	res := o.Embed
@@ -326,7 +321,7 @@ func (e *Engine) embedOutcome(model string, g *BatchGroup, it BatchPlanItem, o o
 		discount = client.BatchDiscount(openai.BatchEmbed, model)
 	}
 	fallback := 0.00002 * float64(inputs) * discount
-	acct.call(e, "embed", model, g.Provider.ID, cost, fallback, res.Elapsed, res.PromptTokens, 0, 0, nil)
+	acct.call(e, CallInfo{Role: "embed", Model: model, Provider: g.Provider.ID, Latency: res.Elapsed, PromptTokens: res.PromptTokens}, cost, fallback, nil)
 	acct.spend("embed", cost, fallback)
 	out.SpentUSD += costOf(cost, fallback)
 	if len(res.Vectors) != inputs {
@@ -429,12 +424,11 @@ func (e *Engine) applySummaries(_ context.Context, plan *BatchPlan, g *BatchGrou
 			}
 			if res := o.Chat; res != nil {
 				// an answer that is still an error (the model declined: stop_reason refusal) was billed
-				acct.call(e, "summary", plan.SummaryModel, g.Provider.ID, res.CostUSD, 0, res.Elapsed,
-					res.PromptTokens, res.CompletionTokens, res.CachedTokens, err)
+				acct.call(e, summaryCall(plan.SummaryModel, g.Provider.ID, *res, res.Elapsed), res.CostUSD, 0, err)
 				acct.spend("summary", res.CostUSD, 0)
 				out.SpentUSD += costOf(res.CostUSD, 0)
 			} else {
-				acct.call(e, "summary", plan.SummaryModel, g.Provider.ID, nil, 0, 0, 0, 0, 0, err)
+				acct.call(e, CallInfo{Role: "summary", Model: plan.SummaryModel, Provider: g.Provider.ID}, nil, 0, err)
 			}
 			out.Failed++
 			continue
@@ -445,8 +439,7 @@ func (e *Engine) applySummaries(_ context.Context, plan *BatchPlan, g *BatchGrou
 		if strings.TrimSpace(res.Content) == "" {
 			logged = emptyReply{res.FinishReason}
 		}
-		acct.call(e, "summary", plan.SummaryModel, g.Provider.ID, res.CostUSD, fallback, res.Elapsed,
-			res.PromptTokens, res.CompletionTokens, res.CachedTokens, logged)
+		acct.call(e, summaryCall(plan.SummaryModel, g.Provider.ID, *res, res.Elapsed), res.CostUSD, fallback, logged)
 		acct.spend("summary", res.CostUSD, fallback)
 		out.SpentUSD += costOf(res.CostUSD, fallback)
 		if logged != nil {

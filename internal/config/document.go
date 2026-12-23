@@ -712,7 +712,9 @@ func NormalizeChannelPolicy(p ChannelPolicy) ChannelPolicy {
 	p.Conversation.ThreadFollow = firstOr(p.Conversation.ThreadFollow, ThreadFollowModes)
 	p.Conversation.ThreadRecap = firstOr(p.Conversation.ThreadRecap, ThreadRecapModes)
 	p.Conversation.ReplyShape = firstOr(p.Conversation.ReplyShape, ReplyShapes)
-	p.Conversation.ReplyLength = firstOr(p.Conversation.ReplyLength, ReplyLengths)
+	if p.Conversation.ReplyLength == ReplyLengths[0] {
+		p.Conversation.ReplyLength = "" // not written out: a version before 1.12 cannot open a configuration that has it
+	}
 	p.Conversation.Banter = firstOr(p.Conversation.Banter, BanterModes)
 	p.Conversation.RoomStyle = firstOr(p.Conversation.RoomStyle, RoomStyleModes)
 	if p.RAGAttachments == nil {

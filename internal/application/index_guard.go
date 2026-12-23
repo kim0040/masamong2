@@ -5,9 +5,12 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"masamong/internal/memory/engine"
+	"masamong/internal/observability"
 )
 
 // The background index pass pays for embeddings and summaries with nobody watching. Two rules keep it small:
@@ -28,6 +31,8 @@ const (
 	autoIndexMargin = 7 * 24 * time.Hour
 	// indexHeldKey keeps, by room, the older work that waits for a person.
 	indexHeldKey = "index:held"
+	// indexSpentKey keeps, by job id, what the background passes of the last autoIndexPeriod paid.
+	indexSpentKey = "index:auto_spent"
 )
 
 // autoIndexSince parts older work from new for a background pass.
@@ -35,18 +40,104 @@ func (s *Service) autoIndexSince() time.Time {
 	return s.Clock.Now().Add(-max(autoIndexFresh, s.Doc().Memory.Backfill()+autoIndexMargin))
 }
 
-// autoIndexOptions are the bounds of one background pass. The amount already spent comes from the call ledger, so a
-// restart does not start a new amount (a kill in the middle of a pass loses at most memoryLedgerCheckpointAge of it).
+// autoIndexOptions are the bounds of one background pass.
 func (s *Service) autoIndexOptions(rooms []string) (engine.IndexOptions, error) {
 	opts := engine.IndexOptions{Rooms: rooms, BudgetUSD: parseUSD(s.Doc().Memory.IndexBudgetUSD, 1.0),
 		Auto: &engine.AutoLimits{Since: s.autoIndexSince()}}
 	if opts.BudgetUSD <= 0 {
 		return opts, nil
 	}
-	since := s.Clock.Now().Add(-autoIndexPeriod).UTC().Format(time.RFC3339)
-	err := s.Store.Reader().QueryRow(`SELECT COALESCE(SUM(cost_usd),0) FROM llm_calls WHERE created_at>=? AND substr(job_id,1,?)=?`,
-		since, len(autoIndexJob), autoIndexJob).Scan(&opts.Auto.SpentUSD)
+	var err error
+	opts.Auto.SpentUSD, err = s.autoIndexSpent()
 	return opts, err
+}
+
+// autoSpend is what one background pass paid.
+type autoSpend struct {
+	At  time.Time `json:"at"` // its last paid call
+	USD float64   `json:"usd"`
+}
+
+// autoSpends are the amounts of the passes, by job id. Each call is added at once (noteAutoSpend) and the amounts are
+// written when a pass ends. The call ledger holds them too, but it is written a moment later and loses a row rather than
+// hold up an answer; it covers a process that was killed in the middle of a pass. So for each pass the larger one counts.
+type autoSpends struct {
+	mu     sync.Mutex
+	byJob  map[string]autoSpend // nil = not read yet
+	unsent bool                 // something was added since the last write
+}
+
+func (a *autoSpends) read(s *Service) map[string]autoSpend {
+	if a.byJob == nil {
+		_, _ = s.kvGet(indexSpentKey, &a.byJob)
+		if a.byJob == nil {
+			a.byJob = map[string]autoSpend{}
+		}
+	}
+	return a.byJob
+}
+
+// noteAutoSpend counts a paid call of a background pass; other calls are none of its business.
+func (s *Service) noteAutoSpend(ctx context.Context, usd float64) {
+	job := observability.JobID(ctx)
+	if usd <= 0 || !strings.HasPrefix(job, autoIndexJob) {
+		return
+	}
+	a := &s.autoSpent
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.read(s)[job] = autoSpend{At: s.Clock.Now(), USD: a.byJob[job].USD + usd}
+	a.unsent = true
+}
+
+// keepAutoSpent writes the amounts for the process after this one.
+func (s *Service) keepAutoSpent() {
+	a := &s.autoSpent
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.unsent {
+		return
+	}
+	if err := s.kvSet(indexSpentKey, a.byJob); err != nil {
+		s.Log.Warn("memory: could not record what the index pass cost", "err", err)
+		return
+	}
+	a.unsent = false
+}
+
+// autoIndexSpent is what the background passes of the last autoIndexPeriod paid together.
+func (s *Service) autoIndexSpent() (float64, error) {
+	since := s.Clock.Now().Add(-autoIndexPeriod)
+	rows, err := s.Store.Reader().Query(`SELECT job_id,SUM(cost_usd) FROM llm_calls WHERE created_at>=? AND substr(job_id,1,?)=? GROUP BY job_id`,
+		since.UTC().Format(time.RFC3339), len(autoIndexJob), autoIndexJob)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	spent := map[string]float64{}
+	for rows.Next() {
+		var job string
+		var usd float64
+		if err := rows.Scan(&job, &usd); err != nil {
+			return 0, err
+		}
+		spent[job] = usd
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	a := &s.autoSpent
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	maps.DeleteFunc(a.read(s), func(_ string, p autoSpend) bool { return p.At.Before(since) })
+	for job, p := range a.byJob {
+		spent[job] = max(spent[job], p.USD)
+	}
+	var total float64
+	for _, usd := range spent {
+		total += usd
+	}
+	return total, nil
 }
 
 func (s *Service) heldWork() map[string]engine.HeldWork {
@@ -110,6 +201,13 @@ func (s *Service) recountHeldWork(ctx context.Context, rooms ...string) {
 		return
 	}
 	s.noteHeldWork(again, rep)
+	// a person may have prepared only a part: what is left of it and no longer waits for them is the background pass's
+	for _, room := range again {
+		if _, waits := rep.Held[room]; !waits {
+			eng.MarkDirty(room)
+		}
+	}
+	s.saveIndexQueue(eng)
 }
 
 // historyWaits is the older work that waits for a person now, over how many rooms, and what it costs at most.
@@ -136,12 +234,17 @@ func (s *Service) indexAttention(history bool) []attention {
 		return nil
 	}
 	var att []attention
+	var last scheduleState
+	_, _ = s.kvGet("schedule:index", &last)
 	if n, rooms, usd := s.historyWaits(); history && rooms > 0 {
-		att = append(att, attention{"warn", "memory_history_waits",
+		key := "memory_history_waits"
+		if last.Detail["width_mixed"] == true {
+			key = "memory_width_waits" // the old vectors are searched until they are made again, so new conversation is not found
+		}
+		att = append(att, attention{"warn", key,
 			map[string]any{"n": n, "rooms": rooms, "usd": fmtUSD(math.Ceil(usd*100) / 100)}, "/blocks?filter=todo"})
 	}
-	var last scheduleState
-	if ok, _ := s.kvGet("schedule:index", &last); ok && last.Detail["stopped_by"] == "budget" {
+	if last.Detail["stopped_by"] == "budget" {
 		att = append(att, attention{"warn", "memory_day_budget", map[string]any{"budget": fmtUSD(parseUSD(m.IndexBudgetUSD, 1.0))}, "/usage"})
 	}
 	return att

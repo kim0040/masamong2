@@ -105,6 +105,9 @@ type IndexReport struct {
 	BatchWaiting []string `json:"batch_waiting_rooms,omitempty"`
 	// Held is the older work an automatic pass left for a person to start, by room (auto.go).
 	Held map[string]HeldWork `json:"held,omitempty"`
+	// WidthMixed says that stored leaf vectors have two sizes: only the more common one is searched until the others are
+	// made again.
+	WidthMixed bool `json:"width_mixed,omitempty"`
 }
 
 // Estimate previews a pass before it spends anything. Costs use the models' prices (config or the
@@ -351,6 +354,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			if err != nil {
 				return rep, err
 			}
+			olderLeaves = olderLeaves.afresh()
 			pending, err = e.pendingFor(opts, rooms, space, true, leafDims, olderLeaves)
 			if err != nil {
 				return rep, err
@@ -377,6 +381,7 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			e.messageWidthMu.Unlock()
 			if current := e.messageSpaceAt(dims); current != msgSpace {
 				msgSpace = current
+				olderMessages = olderMessages.afresh()
 				if msgSpace != "" {
 					msgNeed, err = e.pendingMessagesFor(opts, rooms, msgSpace, olderMessages)
 					if err != nil {
@@ -393,13 +398,14 @@ func (e *Engine) IndexRooms(ctx context.Context, opts IndexOptions, progress Pro
 			}
 		}
 		rep.SpentUSD = b.spent - paid
+		rep.Held = e.heldWork(olderLeaves, olderMessages)
 	}
-	if !e.Models.EmbedTruncatable && rep.StoppedBy == "" {
+	if !e.Models.EmbedTruncatable {
 		lo, hi, err := e.Store.LeafVectorWidths(space, e.Settings.Recipe.Version())
 		if err != nil {
 			return rep, err
 		}
-		if lo != hi {
+		if rep.WidthMixed = lo != hi; rep.WidthMixed && rep.StoppedBy == "" {
 			rep.StoppedBy = "leaf_width_mixed"
 		}
 	}
@@ -675,6 +681,7 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
 	for _, bt := range batches {
+		sem <- struct{}{} // first the slot: while the loop waits for it, an earlier batch may fail or use up the amount
 		if failed.Load() {
 			break
 		}
@@ -686,7 +693,6 @@ func (e *Engine) embedLeaves(ctx context.Context, items []store.PendingLeaf, spa
 			stop = "cancelled"
 			break
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func(bt []store.PendingLeaf) {
 			defer wg.Done()
@@ -760,7 +766,8 @@ func (e *Engine) embedDocs(ctx context.Context, texts []string, fallback float64
 			latency = time.Since(began)
 		}
 		if e.LLM.Configured() && e.Models.Embed != "" && len(texts) > 0 {
-			e.recordCall(ctx, "embed", e.Models.Embed, e.CallProviders.Embed, res.CostUSD, fallback, latency, res.PromptTokens, 0, 0, err)
+			e.recordCall(ctx, CallInfo{Role: "embed", Model: e.Models.Embed, Provider: e.CallProviders.Embed, Latency: latency, PromptTokens: res.PromptTokens},
+				res.CostUSD, fallback, err)
 		}
 		if err == nil {
 			return res, nil
@@ -824,6 +831,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 	sem := make(chan struct{}, e.Settings.Workers)
 	var wg sync.WaitGroup
 	for i, p := range todo {
+		sem <- struct{}{} // first the slot, as in embedLeaves
 		if !b.ok() {
 			stop = "budget"
 			break
@@ -832,7 +840,6 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 			stop = "cancelled"
 			break
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func(i int, p store.PendingLeaf) {
 			defer wg.Done()
@@ -866,8 +873,7 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 						if err == nil && strings.TrimSpace(res.Content) == "" {
 							logged = emptyReply{res.FinishReason}
 						}
-						e.recordCall(ctx, "summary", e.Models.Summary, e.CallProviders.Summary, res.CostUSD, fallbackSummaryCall, latency,
-							res.PromptTokens, res.CompletionTokens, res.CachedTokens, logged)
+						e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
 					}
 					if err != nil {
 						failed.Store(true)

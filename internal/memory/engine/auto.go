@@ -60,6 +60,17 @@ func newOlderWork(since time.Time, limit, perChange int) *olderWork {
 	return &olderWork{since: since, limit: limit, perChange: perChange, rooms: map[string]*olderRoom{}}
 }
 
+// afresh forgets what was counted. A provider that returns another vector width in the middle of a pass makes a whole
+// history pending at once, and a room that had little to finish before must not bring it along.
+func (o *olderWork) afresh() *olderWork {
+	if o == nil {
+		return nil
+	}
+	return newOlderWork(o.since, o.limit, o.perChange)
+}
+
+// older compares the times as they are written. Their zones can differ (an export's times are local), but a boundary of
+// weeks does not need the hours.
 func (o *olderWork) older(end string) bool { return end < isoAware(o.since) }
 
 // keep says whether a listing keeps a piece. Older pieces of an undecided room are counted, and only as many are kept

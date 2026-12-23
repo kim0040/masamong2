@@ -878,7 +878,8 @@ func (e *Engine) hedgedEmbed(ctx context.Context, input string) ([]float32, erro
 			latency = time.Since(began)
 		}
 		if called {
-			e.recordCall(ctx, "embed", e.Models.Embed, e.CallProviders.Embed, r.CostUSD, 0.00001, latency, r.PromptTokens, 0, 0, err)
+			e.recordCall(ctx, CallInfo{Role: "embed", Model: e.Models.Embed, Provider: e.CallProviders.Embed, Latency: latency, PromptTokens: r.PromptTokens},
+				r.CostUSD, 0.00001, err)
 		}
 		if err == nil {
 			e.spend("embed", r.CostUSD, 0.00001)
@@ -988,9 +989,8 @@ func (r reranker) Rerank(ctx context.Context, q string, docs []string, topN int)
 		if latency <= 0 {
 			latency = time.Since(began)
 		}
-		eCost := res.CostUSD
-		tokens := res.TotalTokens
-		r.e.recordCall(ctx, "rerank", r.e.Models.Rerank, r.e.CallProviders.Rerank, eCost, 0.0005, latency, tokens, 0, 0, err)
+		r.e.recordCall(ctx, CallInfo{Role: "rerank", Model: r.e.Models.Rerank, Provider: r.e.CallProviders.Rerank, Latency: latency, PromptTokens: res.TotalTokens},
+			res.CostUSD, 0.0005, err)
 	}
 	if err != nil {
 		if res.CostUSD != nil {
