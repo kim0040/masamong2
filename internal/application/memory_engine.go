@@ -410,13 +410,15 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 			g.Spend(c.CostUSD)
 			g.Paid(c.CostUSD)
 		}
+		s.noteAutoSpend(ctx, c.CostUSD)
 		role := c.Role
 		if role == "summary" {
 			// "summary" is already used by chat and channel summaries; keep the memory-index role distinct.
 			role = "memory_summary"
 		}
 		s.noteMemoryLLMCall(ctx, llmCall{Role: role, Model: c.Model, Provider: c.Provider, PromptTokens: c.PromptTokens,
-			CompletionTokens: c.CompletionTokens, CachedTokens: c.CachedTokens, Latency: c.Latency, CostUSD: c.CostUSD, Class: c.Class})
+			CompletionTokens: c.CompletionTokens, CachedTokens: c.CachedTokens, ReasoningTokens: c.ReasoningTokens, Upstream: c.Upstream,
+			Latency: c.Latency, CostUSD: c.CostUSD, Class: c.Class})
 	}
 	st.eng.OnDirty = s.queueIndexRoom
 	st.eng.OnRevised = func(rooms []string) {
@@ -497,6 +499,7 @@ func (s *Service) memoryPass(ctx context.Context) {
 	roomMemoryCtx := ctx
 	ctx = memoryJobContext(ctx, autoIndexJob)
 	defer s.flushMemoryLLMCalls(ctx)
+	defer s.keepAutoSpent()
 	defer s.roomMemoryPass(roomMemoryCtx) // room memory (episodes.go) runs after indexing, with or without embeddings
 	if !s.Doc().Memory.Embed {
 		return
@@ -562,6 +565,9 @@ func (s *Service) memoryPass(ctx context.Context) {
 		}
 		if len(rep.Held) > 0 {
 			st.Detail["held_rooms"] = len(rep.Held)
+		}
+		if rep.WidthMixed {
+			st.Detail["width_mixed"] = true
 		}
 		// a budget stop is the limit working (indexAttention tells the operator); anything else means memory is falling behind
 		if (rep.StoppedBy != "" && rep.StoppedBy != "budget") || len(rep.FailedRooms) > 0 {

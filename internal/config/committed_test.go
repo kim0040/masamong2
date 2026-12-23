@@ -38,3 +38,32 @@ func TestParseCommittedSwitchesOffWhatThePolicyNowRefuses(t *testing.T) {
 		t.Fatal("an unsupported schema must still fail")
 	}
 }
+
+// A version refuses a configuration with a setting it does not know. The settings that came with 1.12 are written only
+// when somebody uses them, so that going back to the version before it is possible until then.
+func TestAnUnusedNewSettingIsNotWritten(t *testing.T) {
+	t.Parallel()
+	for value, written := range map[string]bool{"": false, "persona": false, "short": true} {
+		doc := Default("i", t.TempDir())
+		ch := DefaultChannelPolicy()
+		ch.Conversation.ReplyLength = value
+		doc.Guilds = map[string]GuildSettings{"1": {Channels: map[string]ChannelPolicy{"2": ch}}}
+		raw, err := Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// as it is saved: parsed, filled in and written again, twice
+		for range 2 {
+			got, problems, err := ParseCommitted(raw)
+			if err != nil || len(problems) > 0 {
+				t.Fatalf("%q: %v %v", value, err, problems)
+			}
+			if raw, err = Marshal(got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if strings.Contains(string(raw), "reply_length") != written {
+			t.Errorf("%q: written %v, want %v", value, !written, written)
+		}
+	}
+}
