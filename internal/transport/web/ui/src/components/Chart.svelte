@@ -104,8 +104,10 @@
                 {@const below = stacked ? series.slice(0, si).reduce((a, x) => a + (x.data[i] ?? 0), 0) : 0}
                 {@const v = s.data[i] ?? 0}
                 {#if v > 0}
+                  <!-- a 1px gap between stacked parts, so neighbours are told apart without their hue -->
+                  {@const h = y(below) - y(below + v)}
                   <rect x={padL + bw * i + gap / 2 + (stacked ? 0 : ((bw - gap) / series.length) * si)} width={stacked ? bw - gap : (bw - gap) / series.length}
-                    y={y(below + v)} height={Math.max(0, y(below) - y(below + v))} rx="3" fill={s.color} />
+                    y={y(below + v)} height={Math.max(Math.min(1, h), h - (stacked && below > 0 ? 1 : 0))} rx="3" fill={s.color} />
                 {/if}
               {/each}
             </g>

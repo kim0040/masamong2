@@ -88,6 +88,7 @@
     margin: 0;
     padding: var(--s-3);
     border: 0;
+    box-shadow: 0 0 0 1px var(--control-border);
     border-radius: var(--r);
     background: var(--surface-2);
     color: var(--text);

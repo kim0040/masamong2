@@ -350,6 +350,7 @@
     height: 32px;
     padding: 0 8px;
     border: 0;
+    box-shadow: 0 0 0 1px var(--control-border);
     border-radius: var(--r-sm);
     background: var(--surface-2);
     text-align: end;

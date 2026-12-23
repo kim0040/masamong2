@@ -19,7 +19,7 @@
     position: absolute;
     inset: 0 auto 0 0;
     border-radius: inherit;
-    background: var(--accent);
+    background: var(--accent-line);
     transition: width 500ms var(--ease);
   }
   .ok .fill {

@@ -39,7 +39,7 @@
     width: calc((100% - 6px) / var(--n));
     border-radius: calc(var(--r) - 3px);
     background: var(--surface);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
     translate: calc(100% * var(--i)) 0;
     transition: translate var(--dur) var(--ease);
   }

@@ -703,6 +703,7 @@
     field-sizing: content;
     padding: 10px 12px;
     border: 0;
+    box-shadow: 0 0 0 1px var(--control-border);
     border-radius: var(--r-lg);
     background: var(--surface-2);
     resize: none;

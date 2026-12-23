@@ -13,7 +13,7 @@
     border: 0;
     border-radius: var(--r);
     background: var(--surface);
-    box-shadow: var(--shadow-border);
+    box-shadow: 0 0 0 1px var(--control-border);
     color: var(--text);
     line-height: 1.5;
     resize: vertical;
