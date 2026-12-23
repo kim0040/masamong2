@@ -3578,6 +3578,7 @@
   "tray.stop": "Masamong を停止",
   "tray.tooltip": "Masamong",
   "tray.busy": "Masamong · 起動中または終了処理中…",
+  "tray.no_console": "Masamong · 稼働中、管理コンソールはオフ",
   "turns.all_outcomes": "すべての結果",
   "turns.body_free.errors": "このルームはエラー時のみ本文を保存します。この会話はエラーではないため、メッセージと回答は保存していません。",
   "turns.body_free.off": "このルームの会話記録がオフのため、メッセージと回答は保存していません。時刻・ツール・コスト・結果のみ残っています。",

@@ -186,7 +186,7 @@ func (s *Service) makeUpgradeBackup(ctx context.Context, detail map[string]any) 
 		return err
 	}
 	detail["name"], detail["copy_ms"], detail["check_ms"] = name, manifest["copy_ms"], manifest["check_ms"]
-	if removed := s.pruneKindLocked(backupUpgrade, updateBackupsKept); len(removed) > 0 {
+	if removed := s.pruneKindLocked(backupUpgrade, updateBackupsKept, name); len(removed) > 0 {
 		detail["pruned"] = removed
 	}
 	return nil

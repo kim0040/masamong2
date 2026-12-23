@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -243,6 +244,52 @@ func TestAResetOrUpdateGivenUpWhileABackupRunsDoesNotHappenLater(t *testing.T) {
 	}
 }
 
+// The reset's own backup can take many minutes as well. Whoever gives up in the meantime, or stops the service, keeps
+// the instance, and the backup besides.
+func TestAResetGivenUpDuringItsBackupErasesNothing(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	for _, point := range []string{"backup:snapshot", "backup:check"} {
+		s, _ := deliveryService(t)
+		s.Daemon = true
+		stop := stopBackupsAt(t, s, point)
+		ctx, giveUp := context.WithCancel(context.Background())
+		reset := ask(ctx, s, t, "instance.reset", map[string]any{"confirm": "reset"})
+		stop.wait(t, point)
+		var closed chan error
+		if point == "backup:snapshot" {
+			giveUp()
+			stop.goOn(t, nil)
+		} else { // the request is still there, and the service ends
+			closed = make(chan error, 1)
+			go func() { closed <- s.Close() }()
+		}
+		if r := answer(t, "instance.reset", reset, 30*time.Second); r.OK || r.Error.MessageKey != "reset.failed" {
+			t.Errorf("given up at %s: %+v %+v", point, r.Output, r.Error)
+		}
+		giveUp()
+		if closed != nil {
+			if err := <-closed; err != nil {
+				t.Error(err)
+			}
+		}
+		select {
+		case l := <-s.LifecycleRequests():
+			t.Errorf("given up at %s: the service is asked to %s", point, l)
+		default:
+		}
+		if maintenanceNeeded(s.DataRoot) {
+			t.Errorf("given up at %s: the next start would erase the instance", point)
+		}
+		kept, err := filepath.Glob(filepath.Join(s.backupDir(), "backup-*-"+backupPreReset))
+		if err != nil || len(kept) != 1 {
+			t.Fatalf("given up at %s: the backups are %v %v", point, kept, err)
+		}
+		if _, err := verifyBackupDir(kept[0]); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 // The check of a large backup takes minutes. A console that was closed, or a proxy that gave up, used to end
 // it, and a good backup was then reported as one that failed its check.
 func TestACheckGoesOnWhenItsRequestEnds(t *testing.T) {
@@ -389,6 +436,121 @@ func TestABackupBeingCheckedIsNotDeleted(t *testing.T) {
 	}
 	if r := answer(t, "backup.delete", ask(context.Background(), s, t, "backup.delete", map[string]any{"name": names[1]}), 10*time.Second); !r.OK {
 		t.Fatalf("%+v", r.Error)
+	}
+}
+
+// A file system that ignores capitals (Windows, macOS) opens a backup by other names than its own. A check that ran
+// under one of those was not seen by a deletion or by the pruning, which took the files it read. Where capitals count,
+// the other name stands for nothing: the answer is a refusal on every system.
+func TestABackupAnswersOnlyToItsOwnName(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	s, _ := deliveryService(t)
+	r := answer(t, "backup.create", ask(context.Background(), s, t, "backup.create", nil), 30*time.Second)
+	if !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	name, _ := r.Output["name"].(string)
+	other := strings.Replace(name, "T", "t", 1)
+	if other == name {
+		t.Fatalf("%s has no capital to change", name)
+	}
+	stop := stopBackupsAt(t, s, "backup:check") // a check that is accepted all the same goes on until the end of the test
+	for _, act := range []string{"backup.verify", "backup.restoreDryRun", "backup.restore", "backup.delete"} {
+		in := map[string]any{"name": other, "confirm": other, "wait": false}
+		if r := answer(t, act, ask(context.Background(), s, t, act, in), 30*time.Second); r.OK || r.Error.Retryable {
+			t.Errorf("%s of %s: %+v %+v", act, other, r.Output, r.Error)
+		}
+	}
+	if len(stop.reached) != 0 {
+		t.Errorf("%s is checked under the name %s", name, other)
+	}
+	if left, _ := listedBackups(t, s); len(left) != 1 || left[0] != name {
+		t.Errorf("listed %v, want %s", left, name)
+	}
+	if maintenanceNeeded(s.DataRoot) {
+		t.Error("a restore was staged")
+	}
+}
+
+// The clock of a small computer goes back when it starts without the network. The pruning went by the dates in the
+// names, so it removed the backup that was just made and kept the older ones.
+func TestAClockThatWentBackCostsNoNewBackup(t *testing.T) {
+	t.Parallel()
+	const keep = 3
+	clk := &steppedClock{t: time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)}
+	s := openVersion(t, instanceOf(t, "0.2.0"), clk, "0.2.0")
+	doc := s.Doc()
+	doc.Backup.Keep = keep
+	s.SetDocForTest(doc)
+	ctx := context.Background()
+	for kind, backUp := range map[string]func() string{
+		backupAuto: func() string { return anyString(s.runScheduledBackup(ctx).Detail["name"]) },
+		backupUpgrade: func() string {
+			detail := map[string]any{}
+			if err := s.makeUpgradeBackup(ctx, detail); err != nil {
+				t.Error(err)
+			}
+			return anyString(detail["name"])
+		},
+	} {
+		var made []string
+		for i := range 8 {
+			switch i {
+			case 3:
+				clk.add(-24 * time.Hour) // the three there are from tomorrow now
+			case 6:
+				clk.add(30 * 24 * time.Hour) // the network is back
+			}
+			clk.add(time.Minute)
+			made = append(made, backUp())
+			left, _ := listedBackups(t, s)
+			left = slices.DeleteFunc(left, func(name string) bool { return backupKindOf(name, nil) != kind })
+			want := slices.Clone(made[max(0, len(made)-keep):])
+			slices.Sort(left)
+			slices.Sort(want)
+			if !slices.Equal(left, want) {
+				t.Fatalf("%s: after number %d the backups are\n%v, want the newest\n%v", kind, i+1, left, want)
+			}
+		}
+	}
+}
+
+// Names of earlier releases have no number, only the date. A folder a person renamed is nobody's to remove.
+func TestTheOrderOfBackupNames(t *testing.T) {
+	t.Parallel()
+	s, _ := deliveryService(t)
+	folders := []string{ // as they were made
+		"backup-20261010T020000Z-auto",
+		"backup-20261011T020000Z-01791684000000000000-1-auto",
+		"backup-20261012T020000Z-auto",
+		"backup-20261009T020000Z-01791770400000000001-2-auto", // the clock went back
+		"backup-20261010T020000Z-01791770400000000002-3-auto",
+	}
+	others := []string{"backup-before-the-move-auto", "backup-20261001T020000Z-01790820000000000000-4", "backup-20261001T020000Z-01790820000000000000-5-upgrade"}
+	for _, name := range append(slices.Clone(others), folders...) {
+		if err := os.MkdirAll(filepath.Join(s.backupDir(), name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for keep := len(folders) - 1; keep > 0; keep-- {
+		if got, want := s.pruneKind(backupAuto, keep), folders[len(folders)-keep-1]; !slices.Equal(got, []string{want}) {
+			t.Fatalf("keep %d: removed %v, want %s", keep, got, want)
+		}
+	}
+	left, _ := listedBackups(t, s)
+	want := append(slices.Clone(others), folders[len(folders)-1])
+	slices.Sort(left)
+	slices.Sort(want)
+	if !slices.Equal(left, want) {
+		t.Fatalf("left %v, want %v", left, want)
+	}
+	// the next one is the newest, whatever the clock says
+	clock := time.Date(2026, 10, 9, 3, 0, 0, 0, time.UTC)
+	if got := newBackupName(s.backupDir(), clock); got != "backup-20261009T030000Z-01791770400000000003" {
+		t.Errorf("the clock is behind: %s", got)
+	}
+	if got := newBackupName(s.backupDir(), clock.AddDate(0, 0, 7)); got != "backup-20261016T030000Z-01792119600000000000" {
+		t.Errorf("the clock is right: %s", got)
 	}
 }
 

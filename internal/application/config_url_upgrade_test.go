@@ -183,6 +183,68 @@ func TestAnOlderVersionStartsWithTheSettingsOfANewerOne(t *testing.T) {
 	}
 }
 
+// A service that came with a newer version, in a kind this one does not know, stops nothing after going back: a role
+// goes on with its fallback, and a search that may only ask that service asks none, as when it is switched off. The log
+// and doctor name the service and its kind.
+func TestAnOlderVersionWorksWithoutTheServicesOfANewerOne(t *testing.T) {
+	t.Parallel()
+	const secret = "synthetic new value"
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte("made-up-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := committedByAnotherVersion(t, func(tree map[string]any) {
+		providers := tree["providers"].(map[string]any)
+		providers["newsearch"] = map[string]any{"kind": "new_search", "base_url": secret}
+		providers["newmodels"] = map[string]any{"kind": "new_models", "credential_ref": secret}
+		providers["tavily"] = map[string]any{"kind": config.KindTavily, "base_url": "https://api.tavily.com", "credential_ref": "file:" + key}
+		tree["web_search"] = map[string]any{"order": []string{"newsearch"}}
+		tree["models"].(map[string]any)["response"] = map[string]any{"provider": "newmodels", "model": "a",
+			"fallbacks": []any{map[string]any{"provider": "openrouter", "model": "the/fallback"}}}
+	})
+	var log bytes.Buffer
+	var logMu sync.Mutex
+	s, err := openService(root, nil, false, false, slog.New(slog.NewTextHandler(&lockedBuffer{b: &log, mu: &logMu}, nil)), nil)
+	if err != nil {
+		t.Fatalf("a service of a newer version must not stop the bot: %v", err)
+	}
+	defer s.Close()
+	routes, err := s.chatRoutes(s.Doc())
+	if err != nil || routes["response"].model != "the/fallback" || routes["response"].provider != "openrouter" {
+		t.Errorf("the answers come from %+v (%v)", routes["response"], err)
+	}
+	if order := s.searchOrder(); len(order) > 0 {
+		t.Errorf("a search asks %v, which nobody named", order)
+	}
+	doctor, err := json.Marshal(s.Execute(t.Context(), action.Request{Action: "runtime.doctor", Locale: "en"}).Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logMu.Lock()
+	logged := log.String()
+	logMu.Unlock()
+	for _, service := range []string{"providers.newmodels (kind new_models)", "providers.newsearch (kind new_search)"} {
+		if !strings.Contains(string(doctor), service) || !strings.Contains(logged, `setting="`+service+`"`) {
+			t.Errorf("%s is not named by doctor or in the log:\n%s\n%s", service, doctor, logged)
+		}
+	}
+	if strings.Contains(string(doctor)+logged, secret) || strings.Contains(logged, "level=ERROR") {
+		t.Errorf("doctor: %s\nlog: %s", doctor, logged)
+	}
+	if !strings.Contains(committedConfig(t, s), "new_search") {
+		t.Error("starting changed the stored configuration")
+	}
+
+	r := s.Execute(t.Context(), action.Request{Action: "config.patch", Input: testutil.MustJSON(t, map[string]any{"ops": []any{
+		map[string]any{"path": []string{"i18n", "timezone"}, "value": "Asia/Tokyo"}}})})
+	if !r.OK || s.Doc().I18n.Timezone != "Asia/Tokyo" || s.Doc().Models["response"].Model != "the/fallback" {
+		t.Errorf("the next change: %+v", r.Error)
+	}
+	if order := s.searchOrder(); len(order) > 0 {
+		t.Errorf("after the next change a search asks %v, which nobody named", order)
+	}
+}
+
 // New changes are validated strictly, and the message names the rule that failed.
 func TestNewConfigChangesStillRefuseThoseAddresses(t *testing.T) {
 	t.Parallel()

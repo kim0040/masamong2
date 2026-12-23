@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -223,10 +224,10 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 	if err != nil {
 		return s.failErr(req, errcode.NotSetup, "memory.not_ready", err, nil)
 	}
-	if eng.Index() == nil {
-		if _, err := eng.Reload(); err != nil {
-			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
-		}
+	if err := s.ensureIndex(eng); errors.Is(err, engine.ErrNotReady) {
+		return s.failErr(req, errcode.NotSetup, "memory.not_ready", err, nil)
+	} else if err != nil {
+		return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
 	}
 	started := s.Clock.Now()
 	items := make([]evalItem, len(cases))

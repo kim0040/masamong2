@@ -106,13 +106,15 @@ type channelSummaryState struct {
 	Messages                                          int
 }
 
+// loadChannelSummary leaves out a summary from before the evidence index: what it was made of nobody knows, so it is
+// removed (classifyCopies), and no new one may be built on it until then.
 func (s *Service) loadChannelSummary(guildID, channelID string) (channelSummaryState, bool) {
 	db, err := s.adminDB()
 	if err != nil {
 		return channelSummaryState{}, false
 	}
 	var st channelSummaryState
-	err = db.DB.QueryRow(`SELECT anchor_observation, anchor_time, summary, messages, updated_at FROM channel_summary WHERE guild_id=? AND channel_id=?`,
+	err = db.DB.QueryRow(`SELECT anchor_observation, anchor_time, summary, messages, updated_at FROM channel_summary WHERE guild_id=? AND channel_id=? AND evidence_state<>0`,
 		guildID, channelID).Scan(&st.AnchorObservation, &st.AnchorTime, &st.Summary, &st.Messages, &st.UpdatedAt)
 	return st, err == nil && st.Summary != ""
 }

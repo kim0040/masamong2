@@ -172,6 +172,9 @@ func TestAServiceWithoutItsConsoleIsNotCalledStarting(t *testing.T) {
 	if res.Output["starting"] != false {
 		t.Errorf("status calls it starting for good: %+v", res.Output)
 	}
+	if code, res := command("status"); code != 0 || res.Output["running"] != true || res.Output["console"] != false || res.Output["bind"] != nil || res.Output["pid"] != float64(os.Getpid()) {
+		t.Errorf("status of a service that runs: exit %d, %+v", code, res.Output)
+	}
 	select {
 	case err := <-done:
 		t.Fatalf("the daemon ended by itself: %v", err)

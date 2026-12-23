@@ -45,6 +45,13 @@ func TestMaintenanceConsoleUsesConfiguredBindWhenTheJournalBlocksStartup(t *test
 	if got := maintenanceConsoleBind(root, "127.0.0.1:8795"); got != "127.0.0.1:8795" {
 		t.Fatalf("restart bind should win = %q", got)
 	}
+	// a newer version saved a setting this one does not know, and this one was put back
+	if err := os.WriteFile(filepath.Join(root, "config.yaml"), append(raw, "new_section:\n  key: value\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := maintenanceConsoleBind(root, ""); got != "127.0.0.1:8801" {
+		t.Fatalf("configured bind beside a setting of a newer version = %q", got)
+	}
 	if err := os.WriteFile(filepath.Join(root, "config.yaml"), []byte("broken: ["), 0o600); err != nil {
 		t.Fatal(err)
 	}

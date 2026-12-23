@@ -382,7 +382,10 @@
   },
   "provider kind": {
     "strict": "providers.brave.kind \"nope\" is not one of [fake kma exchangerate finnhub kakao_search tavily linkup exa serper brave tinyfish jina_reader openai_compat practice open_meteo]",
-    "lenient": "providers.brave.kind \"nope\" is not one of [fake kma exchangerate finnhub kakao_search tavily linkup exa serper brave tinyfish jina_reader openai_compat practice open_meteo]"
+    "lenient": "",
+    "problems": [
+      "providers.brave (kind nope) | this version does not know this setting | providers.brave (kind nope)"
+    ]
   },
   "raw: raw empty": {
     "strict": "config parse: EOF",

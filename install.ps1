@@ -217,8 +217,27 @@ function Get-InstalledProcesses([string]$CliPath, [string]$DaemonPath) {
     $exe = Normalize-PathEntry ([string]$_.ExecutablePath)
     ($exe -and [string]::Equals($exe, $daemonFull, [StringComparison]::OrdinalIgnoreCase)) -or
     ($exe -and [string]::Equals($exe, $cliFull, [StringComparison]::OrdinalIgnoreCase) -and
-      ([string]$_.CommandLine) -match '(?i)(?:^|\s)tray(?:\s|$)')
+      ([string]$_.CommandLine) -match '(?i)(?:^|[\s"])tray(?:["\s]|$)')
   }
+}
+
+# The data folder named on the command line of a daemon or tray, or nothing. A command that runs at login has
+# every argument in quotes.
+function Get-ProcessRoot($Process) {
+  $m = [regex]::Match([string]$Process.CommandLine, '--data-root"?(?:=|\s+)(?:"([^"]+)"|(\S+))')
+  if (-not $m.Success) { return '' }
+  if ($m.Groups[1].Success) { return (Normalize-PathEntry $m.Groups[1].Value) }
+  return (Normalize-PathEntry $m.Groups[2].Value)
+}
+
+# The data folder that a process of this installation runs the service for: the default one when its command line
+# names none, and nothing for a tray, or for the supervisor, whose work is to start the service again when it ends.
+function Get-ServedRoot($Process, [string]$DaemonPath) {
+  if (-not [string]::Equals((Normalize-PathEntry ([string]$Process.ExecutablePath)), (Normalize-PathEntry $DaemonPath), [StringComparison]::OrdinalIgnoreCase)) { return '' }
+  if (([string]$Process.CommandLine) -match '(?:^|[\s"])--?supervise(?:["\s]|$)') { return '' }
+  $root = Get-ProcessRoot $Process
+  if ($root) { return $root }
+  return [string](@(Get-InstanceRoots @())[0])
 }
 
 # The data folders of every instance that is (or may be) running: the default one, plus each folder named
@@ -229,29 +248,34 @@ function Get-InstanceRoots($Processes) {
   if ([string]::IsNullOrWhiteSpace($default) -and -not [string]::IsNullOrWhiteSpace($env:APPDATA)) { $default = Join-Path $env:APPDATA 'Masamong' }
   if (-not [string]::IsNullOrWhiteSpace($default)) { $roots.Add((Normalize-PathEntry $default)) }
   foreach ($process in $Processes) {
-    $m = [regex]::Match([string]$process.CommandLine, '--data-root(?:=|\s+)(?:"([^"]+)"|(\S+))')
-    if ($m.Success) {
-      $root = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
-      $full = Normalize-PathEntry $root
-      if ($full -and -not ($roots | Where-Object { [string]::Equals($_, $full, [StringComparison]::OrdinalIgnoreCase) })) { $roots.Add($full) }
-    }
+    $full = Get-ProcessRoot $process
+    if ($full -and -not ($roots | Where-Object { [string]::Equals($_, $full, [StringComparison]::OrdinalIgnoreCase) })) { $roots.Add($full) }
   }
   return @($roots)
 }
 
 # The status of an instance once it runs or is stopped. A service that is still starting (a migration, an
 # unfinished restore) cannot take a stop request, and ending it by force would cut that work off, so it is
-# waited for. Versions that do not report this state are taken as they are.
+# waited for. A version that does not report this state calls such a service "not running", and one without its
+# console too: there a running service process of this data folder counts as starting.
 function Get-SettledStatus([string]$Cli, [string]$Root, [int]$WaitSeconds = 600) {
+  $daemon = Join-Path (Split-Path -Parent $Cli) 'masamongd.exe'
+  $folder = Normalize-PathEntry $Root
   $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
   $told = $false
   while ($true) {
     $statusText = (Invoke-Masamong $Cli @('--output', 'json', '--data-root', $Root, 'status') | Out-String).Trim()
     $status = $statusText | ConvertFrom-Json -ErrorAction Stop
-    if ($status.output.starting -ne $true) { return $status }
-    if ([DateTime]::UtcNow -ge $deadline) { throw "Masamong is still starting for data root '$Root'. Wait until it is up, then run this again." }
+    $starting = $status.output.starting -eq $true
+    $hint = ''
+    if (($null -eq $status.output.starting) -and ($status.output.running -ne $true)) {
+      $starting = @(Get-InstalledProcesses $Cli $daemon | Where-Object { [string]::Equals((Get-ServedRoot $_ $daemon), $folder, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+      $hint = ' If it runs with its console turned off, stop it where it was started (its service manager, or Ctrl+C in its terminal).'
+    }
+    if (-not $starting) { return $status }
+    if ([DateTime]::UtcNow -ge $deadline) { throw "Masamong is still starting for data root '$Root'. Wait until it is up, then run this again.$hint" }
     if (-not $told) {
-      Write-Host "Masamong is still starting for data root '$Root'. Waiting until it is up..."
+      Write-Host "Masamong is still starting for data root '$Root'. Waiting until it is up...$hint"
       $told = $true
     }
     Start-Sleep -Milliseconds 500
@@ -259,34 +283,58 @@ function Get-SettledStatus([string]$Cli, [string]$Root, [int]$WaitSeconds = 600)
 }
 
 # Stops every Masamong instance that runs from InstallDir. RunningRoots is filled from a complete status
-# snapshot before the first stop, so a failure partway through still leaves an exact restart list.
-function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic.List[string]]$RunningRoots, [switch]$RemoveAutostart) {
+# snapshot before the first stop, so a failure partway through still leaves an exact restart list. By force ends
+# only what was asked to stop and does not within GraceSeconds, and what serves nothing: a tray, or a supervisor
+# between two starts of a service that crashes.
+function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic.List[string]]$RunningRoots, [switch]$RemoveAutostart, [int]$GraceSeconds = 20) {
   $cli = Join-Path $InstallDir 'masamong.exe'
   $daemon = Join-Path $InstallDir 'masamongd.exe'
   $cliExists = Test-Path -LiteralPath $cli -PathType Leaf
-  $roots = @()
-  if ($cliExists) { $roots = Get-InstanceRoots @(Get-InstalledProcesses $cli $daemon) }
 
   $RunningRoots.Clear()
-  foreach ($root in $roots) {
-    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-    $status = Get-SettledStatus $cli $root
-    if ($status.output.running -eq $true) { $RunningRoots.Add($root) }
-  }
+  $patience = [DateTime]::UtcNow.AddSeconds(600)
+  while ($true) {
+    $roots = @()
+    if ($cliExists) { $roots = Get-InstanceRoots @(Get-InstalledProcesses $cli $daemon) }
+    $asked = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($root in $roots) {
+      if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+      $status = Get-SettledStatus $cli $root
+      if ($status.output.running -ne $true) { continue }
+      if ($status.output.console -eq $false) {
+        # it takes no stop request, and Windows does not let go of the program file of a running service
+        throw "Masamong runs with its console turned off for data root '$root', so this script cannot stop it. Stop it where it was started (its service manager, or Ctrl+C in its terminal), then run this again."
+      }
+      $asked.Add($root)
+      if (-not $RunningRoots.Contains($root)) { $RunningRoots.Add($root) }
+    }
 
-  foreach ($root in $roots) {
-    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-    if ($RemoveAutostart) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'autostart', 'off') }
-    if ($RunningRoots.Contains($root)) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'stop') }
-  }
+    foreach ($root in $roots) {
+      if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+      if ($RemoveAutostart) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'autostart', 'off') }
+      if ($asked.Contains($root)) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'stop') }
+    }
 
-  # `stop` also closes the tray; wait for a clean exit before ending anything.
-  $graceful = [DateTime]::UtcNow.AddSeconds(20)
-  do {
-    $remaining = @(Get-InstalledProcesses $cli $daemon)
-    if ($remaining.Count -eq 0) { return }
-    Start-Sleep -Milliseconds 250
-  } while ([DateTime]::UtcNow -lt $graceful)
+    # `stop` also closes the tray; wait for a clean exit before ending anything.
+    $graceful = [DateTime]::UtcNow.AddSeconds($GraceSeconds)
+    do {
+      $remaining = @(Get-InstalledProcesses $cli $daemon)
+      if ($remaining.Count -eq 0) { return }
+      Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $graceful)
+
+    # A service that was not asked started since then: it is waited for and asked like the others. Without
+    # masamong.exe none can be asked: there the record that a service writes once it is up tells.
+    $late = ''
+    foreach ($process in $remaining) {
+      $root = Get-ServedRoot $process $daemon
+      if (-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+      if ($asked | Where-Object { [string]::Equals($_, $root, [StringComparison]::OrdinalIgnoreCase) }) { continue }
+      if ($cliExists -or -not (Test-Path -LiteralPath (Join-Path $root 'daemon.json') -PathType Leaf)) { $late = $root }
+    }
+    if (-not $late) { break }
+    if (-not $cliExists -or [DateTime]::UtcNow -ge $patience) { throw "Masamong is still starting for data root '$late'. Wait until it is up, then run this again." }
+  }
   foreach ($process in $remaining) {
     if ([int]$process.ProcessId -eq $PID) { continue }
     Write-Warning "Process $($process.ProcessId) did not exit after 'masamong stop'; ending it."

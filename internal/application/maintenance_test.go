@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +17,9 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/clock"
+	"masamong/internal/config"
 	"masamong/internal/fsutil"
+	"masamong/internal/secrets"
 	"masamong/internal/storage"
 )
 
@@ -383,6 +387,71 @@ func TestResetCustomDatabaseAndOwnedSourcesResumes(t *testing.T) {
 				t.Fatal("custom DB survived reset")
 			}
 		})
+	}
+}
+
+// After going back a version the settings in use leave out a service that only the newer one knows. A reset that deletes
+// the keys finds its key in the settings as they were saved: once those are erased, nothing says that the key is there.
+func TestResetDeletesTheKeysOfServicesOnlyANewerVersionKnows(t *testing.T) {
+	// sequential: it swaps the package's keychain
+	var id string
+	root := committedByAnotherVersion(t, func(tree map[string]any) {
+		id = tree["instance"].(map[string]any)["id"].(string)
+		providers := tree["providers"].(map[string]any)
+		providers["tavily"] = map[string]any{"kind": config.KindTavily, "credential_ref": "keychain:" + id + "/tavily"}
+		providers["newsearch"] = map[string]any{"kind": "new_search", "credential_ref": "keychain:" + id + "/newsearch"}
+		providers["newother"] = map[string]any{"kind": "new_search", "credential_ref": "keychain:another-instance/newother"}
+		providers["newodd"] = map[string]any{"kind": "new_search", "credential_ref": "keychain:" + id + "/no entry has this name"}
+		tree["new_section"] = map[string]any{"list": []any{map[string]any{"key": "keychain:" + id + "/new-section"}}}
+	})
+	keys := map[string]string{"another-instance/newother": "made up"}
+	left := maps.Clone(keys)
+	for _, name := range []string{"tavily", "newsearch", "new-section"} {
+		keys[id+"/"+name] = "made up"
+	}
+	t.Cleanup(secrets.UseFakeKeychain(keys))
+	s, err := Open(root, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Daemon = true
+	maintenanceAction(t, s, "instance.reset", map[string]any{"confirm": "reset", "backup": false, "delete_keys": true})
+	_ = s.Close()
+	if err := RecoverMaintenance(root, slog.Default()); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(keys, left) {
+		t.Errorf("the keys that are left: %v, want %v", keys, left)
+	}
+}
+
+// Settings that came from a Mac or a Windows computer can name entries of its keychain. On a system without one there is
+// nothing to delete, and a reset that stopped there would never finish.
+func TestResetFinishesWhereThereIsNoKeychain(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("this system has a keychain")
+	}
+	for name, service := range map[string]map[string]any{
+		"tavily":    {"kind": config.KindTavily},
+		"newsearch": {"kind": "new_search"},
+	} {
+		root := committedByAnotherVersion(t, func(tree map[string]any) {
+			service["credential_ref"] = "keychain:" + tree["instance"].(map[string]any)["id"].(string) + "/" + name
+			tree["providers"].(map[string]any)[name] = service
+		})
+		s, err := Open(root, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		s.Daemon = true
+		maintenanceAction(t, s, "instance.reset", map[string]any{"confirm": "reset", "backup": false, "delete_keys": true})
+		_ = s.Close()
+		if err := RecoverMaintenance(root, slog.Default()); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

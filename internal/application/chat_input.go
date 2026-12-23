@@ -406,6 +406,9 @@ func (g gatedMemory) Search(ctx context.Context, req engine.SearchRequest) (sear
 			return search.Result{}, errors.New("memory.search limit reached")
 		}
 	}
+	if g.s.upgradeCopyPending() {
+		req.Limits.Index = 0 // the index loads after the copy (loadIndex), which takes minutes: no reply waits for it
+	}
 	res, _, err := g.s.reviewedSearch(ctx, g.eng, req)
 	return res, err
 }

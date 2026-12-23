@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,6 +162,11 @@ func (s *Service) enqueueRedactionTx(tx *sql.Tx, j redactionJob) error {
 	}
 	if err := store.Tombstone(tx, "account", j.User, j.At); err != nil {
 		return err
+	}
+	if !s.redaction.classified.Load() { // the caller takes the turns out of the conversation before the queue comes to this
+		if err := indexOldTurns(tx, j.Messages, []string{j.User}); err != nil {
+			return err
+		}
 	}
 	raw, err := json.Marshal(j)
 	if err != nil {
@@ -323,9 +329,72 @@ func (s *Service) processWithdrawal(ctx context.Context, db *storage.Store, j re
 	return n, ctx.Err()
 }
 
+// indexForJobs puts the rows of these jobs' messages and people into the index that classifyCopies has not come to yet,
+// and leaves the rows as they are. It runs before the jobs remove them: a later reply is found through the turn it read.
+// The other old rows are looked into one by one (redactTurnsOutsideIndex, redactSmallTables).
+func (s *Service) indexForJobs(ctx context.Context, db *storage.Store, jobs []redactionJob) error {
+	if !db.IsSQLite() {
+		return nil
+	}
+	messages, people, accounts := []string{}, []string{}, []string{}
+	for _, j := range jobs {
+		messages, people, accounts = append(messages, j.Messages...), append(people, j.Ref), append(accounts, j.User)
+	}
+	rawMessages, _ := json.Marshal(messages)
+	rawPeople, _ := json.Marshal(uniqueStrings(people))
+	return db.WithWriterContext(ctx, func(tx *sql.Tx) error {
+		if err := indexOldTurns(tx, messages, accounts); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT OR IGNORE INTO evidence_refs
+			SELECT message_id,'participation',id FROM participation_log WHERE evidence_state=0 AND message_id IN (SELECT value FROM json_each(?))
+			UNION ALL SELECT author_ref,'participation',id FROM participation_log WHERE evidence_state=0 AND author_ref IN (SELECT value FROM json_each(?))`,
+			string(rawMessages), string(rawPeople))
+		return err
+	})
+}
+
+// indexOldTurns is indexForJobs for the conversation. A turn is indexed by its message and by its person, as
+// classifyCopies does it: one that goes with its message has no other row that says whose it was in a channel without
+// capture, and a withdrawal after that still has to find the replies built on it.
+func indexOldTurns(tx *sql.Tx, messages, accounts []string) error {
+	var columns int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('chat_turns') WHERE name IN ('native_id','speaker_id','evidence_state')`).Scan(&columns); err != nil || columns < 3 {
+		return err // the memory of this version is not open yet, and a deletion does not wait for it
+	}
+	rawMessages, _ := json.Marshal(uniqueStrings(messages))
+	rawAccounts, _ := json.Marshal(uniqueStrings(accounts))
+	rows, err := tx.Query(`SELECT 'chat:'||id,native_id,speaker_id FROM chat_turns WHERE evidence_state=0
+		AND (native_id IN (SELECT value FROM json_each(?)) OR speaker_id IN (SELECT value FROM json_each(?)))`, string(rawMessages), string(rawAccounts))
+	if err != nil {
+		return err
+	}
+	turns := map[string][]string{}
+	for rows.Next() {
+		var id, message, account string
+		if err := rows.Scan(&id, &message, &account); err != nil {
+			rows.Close()
+			return err
+		}
+		turns[id] = uniqueStrings([]string{message, personRef(account)})
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for id, keys := range turns {
+		if err := indexCopy(tx, "chat", id, keys, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // classifyCopies commits the index and per-row checkpoint together, at most 300 rows per transaction.
 // Lab rows precede eval rows so review references can expand even when an eval only names a review ID.
-func (s *Service) classifyCopies(ctx context.Context, db *storage.Store) (int, error) {
+// With kinds it does no others.
+func (s *Service) classifyCopies(ctx context.Context, db *storage.Store, kinds ...string) (int, error) {
 	for _, spec := range []struct{ table, id, raw, kind string }{
 		{"lab_reviews", "id", "meta", holderLab}, {"memory_reviews", "leaf_id", "leaf_id", holderReview}, {"eval_runs", "id", "items", holderEval},
 		{"chat_turns", "'chat:'||id", `json_object('message_id',native_id,'account_id',speaker_id)`, "chat"},
@@ -333,6 +402,9 @@ func (s *Service) classifyCopies(ctx context.Context, db *storage.Store) (int, e
 		{"traces", "id", "body", "trace"},
 		{"channel_summary", "'summary:'||guild_id||':'||channel_id", "anchor_observation", "channel_summary"},
 	} {
+		if len(kinds) > 0 && !slices.Contains(kinds, spec.kind) {
+			continue
+		}
 		rows, err := db.Reader().QueryContext(ctx, `SELECT `+spec.id+`,`+spec.raw+` FROM `+spec.table+` WHERE evidence_state=0 ORDER BY `+spec.id+` LIMIT 300`)
 		if err != nil {
 			return 0, err

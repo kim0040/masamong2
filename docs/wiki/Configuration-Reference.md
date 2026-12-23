@@ -86,7 +86,7 @@ Default providers: `openrouter` (models), `kma` (Korea Meteorological Administra
 
 After an upgrade, a committed provider or HTTP tool address that the stricter URL policy rejects does not stop the daemon. Masamong disables that provider or tool, logs the rejected setting and shows an attention item in `doctor`. Correct the address before enabling it again. New settings remain subject to the strict URL check and are rejected until valid.
 
-Going back to an older version does not stop the daemon either. A setting, a built-in tool or a model role that only the newer version knows is left out, and the log and `doctor` name it. It is used again after the next update, unless you save settings with the older version before that. A new choice for a setting that both versions know is not left out, such as a provider `kind` that came with the newer version: the older version does not start with it, so change it before you go back. A file or a change with a setting the running version does not know is still rejected.
+Going back to an older version does not stop the daemon either. A setting, a built-in tool, a model role or a provider of a `kind` that only the newer version knows is left out, and the log and `doctor` name it. It is used again after the next update, unless you save settings with the older version before that. Without such a provider, a web search asks the next one in `web_search.order`, or none if the order names no other, and a model role goes on with its first fallback; one without a fallback counts as not set. Any other new choice for a setting that both versions know is not left out, such as a new value of `web_search.fetch`: the older version does not start with it, so change it before you go back. A file or a change with a setting the running version does not know is still rejected.
 
 The adapter handles what differs between host kinds:
 
@@ -476,7 +476,7 @@ A new version shows under **Maintenance** and in the notifications (info).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `order` | (none) | The order the web search tool uses search services in (provider names). Empty uses the services with keys in the order Tavily → Linkup → Exa → Serper → Brave → TinyFish → Kakao |
+| `order` | (none) | The order the web search tool uses search services in (provider names). Empty uses the services with keys in the order Tavily → Linkup → Exa → Serper → Brave → TinyFish → Kakao. `off` alone: no service is asked. An older version you went back to saves this when it knows none of the services in the list |
 | `read_pages` | `3` (0–10) | Result pages a chat search at standard depth reads for passages. `0`: snippets only. Quick reads none. `/search`, scheduled tasks and the quote's search fallback never read pages |
 | `deep_pages` | `6` (0–10) | The same for a deep search |
 | `fetch` | (auto) | The page reader: `tinyfish`, `jina` or `off`. Empty: TinyFish when it has a key, otherwise Jina Reader. Results that already carry the service's own text need no fetch |

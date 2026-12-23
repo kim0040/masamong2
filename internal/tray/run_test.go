@@ -42,6 +42,13 @@ func TestASilentServiceThatHoldsItsFolderIsNotStopped(t *testing.T) {
 	if got := app.silent(); got != stateBusy {
 		t.Fatalf("a held folder: state %d, want busy", got)
 	}
+	// with its console turned off it has no address, and it neither starts nor stops
+	if err := launcher.WriteInfo(app.o.DataRoot, launcher.DaemonInfo{PID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.silent(); got == stateDown || got == stateBusy {
+		t.Fatalf("a service without its console: state %d, want one that runs", got)
+	}
 	lock.Release()
 	if got := app.silent(); got != stateDown {
 		t.Fatalf("after it ended: state %d, want down", got)

@@ -53,6 +53,10 @@ var slots = map[string]string{
 	"participation quiet": "quiet", "admin.web.hosts": "hosts", "web_search.order": "order", "channel attachment": "attachments",
 }
 
+// leftOutWithTheService are the faults on, or in what refers to, the service that "provider kind" gives a kind this
+// version does not know. A committed document leaves the service out with them, so they are nobody's error there.
+var leftOutWithTheService = []string{"provider api", "provider byok_only", "provider credential_ref", "provider base_url", "web_search.order twice", "fallback provider kind"}
+
 // lineNo hides the line number of a decode error: it depends on the other faults in the document.
 var lineNo = regexp.MustCompile(`line \d+`)
 
@@ -344,6 +348,9 @@ func TestParseErrorOrder(t *testing.T) {
 			wantLenient := single[i].Lenient
 			if wantLenient == "" {
 				wantLenient = single[j].Lenient
+			}
+			if a.name == "provider kind" && slices.Contains(leftOutWithTheService, b.name) {
+				wantLenient = ""
 			}
 			okLenient := noLines(o.Lenient) == noLines(wantLenient) || sameMapDifferentEntry && (noLines(o.Lenient) == noLines(single[i].Lenient) || noLines(o.Lenient) == noLines(single[j].Lenient))
 			if !okLenient {

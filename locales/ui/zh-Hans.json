@@ -3578,6 +3578,7 @@
   "tray.stop": "停止 Masamong",
   "tray.tooltip": "Masamong",
   "tray.busy": "Masamong · 正在启动或停止…",
+  "tray.no_console": "Masamong · 运行中，控制台已关闭",
   "turns.all_outcomes": "全部结果",
   "turns.body_free.errors": "此房间仅在出错时保存正文，这次对话没有出错，因此未保存消息和回答。",
   "turns.body_free.off": "此房间的对话记录已关闭，因此未保存消息和回答。只保留时间、工具、费用和结果。",

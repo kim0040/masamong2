@@ -250,8 +250,12 @@ func (s *Service) turnTools(in ChatInput, t *turnRun) {
 
 // loadIndex loads an engine's first index in the background, one load at a time. Turns do not wait for it
 // here, since most of them search no memory: a turn that does waits in its search, for a few seconds at
-// most (engine.Limits). The next turn tries again when a load failed.
+// most (engine.Limits). The next turn tries again when a load failed. Until the backup of a new version has
+// its copy no load starts: it reads the whole database, as the copy does. RunMemoryWorker begins with it then.
 func (s *Service) loadIndex(eng *engine.Engine) {
+	if s.upgradeCopyPending() {
+		return
+	}
 	s.ownedSingleFlight(context.Background(), &s.runs.indexLoad, "memory load", func(ctx context.Context) {
 		if err := eng.EnsureLoaded(); err != nil {
 			s.Log.WarnContext(ctx, "memory reload failed", "err", err)

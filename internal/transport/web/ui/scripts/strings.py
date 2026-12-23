@@ -1710,6 +1710,7 @@ add("tour", {
 add("tray", {
     "tooltip": ("Masamong", "Masamong"), "starting": ("Masamong · 시작하는 중…", "Masamong · starting…"), "busy": ("Masamong · 시작하거나 종료하는 중…", "Masamong · starting or stopping…"), "running": ("Masamong · 정상 실행 중", "Masamong · running"),
     "paused": ("Masamong · 응답 일시 중지됨", "Masamong · replies paused"), "down": ("Masamong · 중지됨", "Masamong · stopped"),
+    "no_console": ("Masamong · 실행 중, 관리 콘솔 꺼짐", "Masamong · running, console turned off"),
     
     "setup": ("Masamong · 초기 설정이 필요합니다", "Masamong · setup needed"),
     "restarting": ("Masamong · 재시작하는 중…", "Masamong · restarting…"), "open": ("관리 콘솔 열기", "Open console"), "start": ("Masamong 시작 및 관리 콘솔 열기", "Start and open console"),

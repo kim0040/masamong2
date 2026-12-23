@@ -273,6 +273,13 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				}
 				human += addressNotes(root, opt.Locale, false)
 			}
+		} else if info, off := launcher.WithoutConsole(root); off {
+			// nothing answers for it, but it runs: "not running" would make somebody start a second one
+			human = i18n.New().T(opt.Locale, "daemon.no_console")
+			out["running"], out["console"], out["pid"], out["version"], out["started"], out["message"] = true, false, info.PID, info.Version, info.Started, human
+			if info.Supervisor > 0 {
+				out["supervisor_pid"] = info.Supervisor
+			}
 		} else if web.Embedded() && launcher.MayBeStarting(root) {
 			// "not running" would make somebody start it again, or end it in the middle of a migration
 			human = i18n.New().T(opt.Locale, "daemon.starting")

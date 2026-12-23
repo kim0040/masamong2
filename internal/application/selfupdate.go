@@ -233,12 +233,15 @@ func (s *Service) updateApply(ctx context.Context, req action.Request) action.Re
 		return failKey(errcode.IO, "update.prepare_failed", err, nil)
 	}
 	_ = os.Remove(arcPath)
+	// The backup and what follows do not end with the request, unlike a reset: a browser or a proxy gives up after a
+	// few minutes, and an instance whose backup takes longer could never be updated from the console. An update that
+	// goes on without its request erases nothing.
 	backup, _, err := s.createBackupLocked(backupPreUpdate)
 	if err != nil {
 		removeStaged(staged)
 		return failKey(errcode.IO, "update.backup_failed", err, nil)
 	}
-	s.pruneKindLocked(backupPreUpdate, updateBackupsKept)
+	s.pruneKindLocked(backupPreUpdate, updateBackupsKept, backup)
 	if err := swapBinariesLocked(dir, staged); err != nil {
 		if _, pending := os.Lstat(filepath.Join(dir, updatePending)); os.IsNotExist(pending) {
 			removeStaged(staged)
