@@ -197,6 +197,52 @@ func TestABackupAskedForWhileOneRunsIsMadeAfterIt(t *testing.T) {
 	}
 }
 
+// A reset or an update asked for while a backup runs waits for it. Whoever gives up waiting, or stops the service,
+// must not get it afterwards: a reset would erase the instance minutes after the page was closed.
+func TestAResetOrUpdateGivenUpWhileABackupRunsDoesNotHappenLater(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	s, _ := deliveryService(t)
+	s.Daemon = true
+	stop := stopBackupsAt(t, s, "backup:snapshot")
+	making := ask(context.Background(), s, t, "backup.create", nil)
+	stop.wait(t, "backup:snapshot")
+	for name, in := range map[string]map[string]any{
+		"instance.reset": {"confirm": "reset", "backup": false},
+		"updates.apply":  {"confirm": "9.9.9"},
+	} {
+		ctx, giveUp := context.WithCancel(context.Background())
+		asked := ask(ctx, s, t, name, in)
+		select {
+		case r := <-asked:
+			t.Errorf("%s did not wait for the backup: %+v %+v", name, r.Output, r.Error)
+		case <-time.After(150 * time.Millisecond):
+			giveUp()
+			select {
+			case r := <-asked:
+				if r.OK {
+					t.Errorf("%s went through after it was given up", name)
+				}
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s still waits after it was given up", name)
+			}
+		}
+		giveUp()
+	}
+	stop.goOn(t, nil)
+	if r := answer(t, "backup.create", making, 30*time.Second); !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	time.Sleep(200 * time.Millisecond) // long enough for a request that is still in the queue
+	select {
+	case l := <-s.LifecycleRequests():
+		t.Fatalf("the service is asked to %s", l)
+	default:
+	}
+	if maintenanceNeeded(s.DataRoot) {
+		t.Fatal("the next start would erase the instance")
+	}
+}
+
 // The check of a large backup takes minutes. A console that was closed, or a proxy that gave up, used to end
 // it, and a good backup was then reported as one that failed its check.
 func TestACheckGoesOnWhenItsRequestEnds(t *testing.T) {

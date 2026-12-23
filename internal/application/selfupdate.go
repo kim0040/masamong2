@@ -192,7 +192,7 @@ func (s *Service) updateApply(ctx context.Context, req action.Request) action.Re
 	if !s.Daemon {
 		return fail(errcode.InvalidInput, "the service does not run in this process: update from the console or with install.sh", nil)
 	}
-	unlock, err := lockMaintenance(s.DataRoot, false)
+	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false) // a request given up while a backup runs installs nothing later
 	if err != nil {
 		return failKey(errcode.IO, "update.failed", err, nil)
 	}

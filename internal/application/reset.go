@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -31,11 +32,13 @@ const (
 	resetConfirm   = "reset" // the word the request must carry, whatever the console's language
 )
 
-func (s *Service) instanceReset(req action.Request) action.Result {
+func (s *Service) instanceReset(ctx context.Context, req action.Request) action.Result {
 	if !s.Daemon {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "the service does not run in this process: reset from the console", nil)
 	}
-	unlock, err := lockMaintenance(s.DataRoot, false)
+	// a running backup can hold the lock for many minutes: whoever gives up waiting must not find the instance
+	// erased later
+	unlock, err := lockMaintenanceContext(ctx, s.DataRoot, false)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "reset.failed", err, nil)
 	}
