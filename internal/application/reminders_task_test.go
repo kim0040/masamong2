@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,83 @@ func TestTaskSetFromChatAndCancelledByWords(t *testing.T) {
 	// someone else's words never reach it
 	if other := as(svc, "reminders.update", map[string]any{"op": "cancel", "match": "약"}, viaChat("u2")); other.Output["status"] != "not_found" {
 		t.Fatalf("another person: %+v", other.Output)
+	}
+}
+
+// Discord refuses the post of a task that runs once: the next try posts the answer the run already gave. A
+// run costs model and tool calls, so it is not made again for a post; a run that failed is.
+func TestARefusedTaskPostDoesNotRunTheTaskAgain(t *testing.T) {
+	t.Parallel()
+	seoul, _ := time.LoadLocation("Asia/Seoul")
+	at := func(h, m, s int) clock.Fixed { return clock.Fixed{T: time.Date(2026, 10, 15, h, m, s, 0, seoul)} }
+	svc, f := chatSvc(t, `{"memory_requirement":"none","question_kind":"other","tool_plan":[]}`)
+	serveAnyServer(t, svc)
+	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
+	gw := &postGateway{failCh: fmt.Errorf("%w: missing access", application.ErrNotDelivered)}
+	svc.SetDiscord(gw)
+	svc.Clock = at(20, 0, 0)
+	if r := as(svc, "reminders.propose", map[string]any{"kind": "task", "when": "오후 9시", "what": "국제 정세 뉴스",
+		"task": "오늘 국제 정세 주요 뉴스를 찾아 정리해 줘"}, viaChat("u1")); r.Output["status"] != "scheduled" {
+		t.Fatalf("set: %+v", r)
+	}
+	svc.Clock = at(21, 0, 20)
+	application.DeliverRemindersForTest(svc, context.Background())
+	if n := f.calls("fake/response"); n != 1 || gw.postCount() != 0 {
+		t.Fatalf("the refused try: %d runs, %d posts", n, gw.postCount())
+	}
+	svc.Clock = at(21, 1, 30) // still refused
+	application.DeliverRemindersForTest(svc, context.Background())
+	gw.failCh = nil
+	svc.Clock = at(21, 5, 40)
+	application.DeliverRemindersForTest(svc, context.Background())
+	if gw.postCount() != 1 || !strings.Contains(gw.posts[0], "캠핑") {
+		t.Fatalf("posted: %+v", gw.posts)
+	}
+	if n := f.calls("fake/response"); n != 1 {
+		t.Fatalf("the task ran %d times for one answer", n)
+	}
+	if n := application.HeldTaskAnswersForTest(svc); n != 0 {
+		t.Fatalf("%d answers are still kept", n)
+	}
+}
+
+// A kept answer does not outlive its tries: not when the task is cancelled in between, and not for another
+// day's run.
+func TestAKeptTaskAnswerDoesNotStay(t *testing.T) {
+	t.Parallel()
+	seoul, _ := time.LoadLocation("Asia/Seoul")
+	at := func(d, h, m, s int) clock.Fixed { return clock.Fixed{T: time.Date(2026, 10, d, h, m, s, 0, seoul)} }
+	svc, f := chatSvc(t, `{"memory_requirement":"none","question_kind":"other","tool_plan":[]}`)
+	serveAnyServer(t, svc)
+	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
+	gw := &postGateway{failCh: fmt.Errorf("%w: missing access", application.ErrNotDelivered)}
+	svc.SetDiscord(gw)
+	svc.Clock = at(15, 20, 0, 0)
+	if r := as(svc, "reminders.propose", map[string]any{"kind": "task", "when": "오후 9시", "repeat": "daily", "what": "국제 정세 뉴스",
+		"task": "오늘 국제 정세 주요 뉴스를 찾아 정리해 줘"}, viaChat("u1")); r.Output["status"] != "scheduled" {
+		t.Fatalf("set: %+v", r)
+	}
+	svc.Clock = at(15, 21, 0, 20)
+	application.DeliverRemindersForTest(svc, context.Background())
+	gw.failCh = nil
+	svc.Clock = at(16, 21, 0, 20)
+	application.DeliverRemindersForTest(svc, context.Background())
+	if n := f.calls("fake/response"); n != 2 || gw.postCount() != 1 {
+		t.Fatalf("the next day's run: %d runs, %d posts", n, gw.postCount())
+	}
+	if n := application.HeldTaskAnswersForTest(svc); n != 0 {
+		t.Fatalf("%d answers are still kept", n)
+	}
+	gw.failCh = fmt.Errorf("%w: missing access", application.ErrNotDelivered)
+	svc.Clock = at(17, 21, 0, 20)
+	application.DeliverRemindersForTest(svc, context.Background())
+	if r := as(svc, "reminders.update", map[string]any{"op": "cancel", "match": "뉴스"}, viaChat("u1")); r.Output["status"] != "cancelled" {
+		t.Fatalf("cancel: %+v", r)
+	}
+	svc.Clock = at(17, 21, 20, 0)
+	application.DeliverRemindersForTest(svc, context.Background())
+	if n := application.HeldTaskAnswersForTest(svc); n != 0 {
+		t.Fatalf("%d answers of a cancelled task are still kept", n)
 	}
 }
 

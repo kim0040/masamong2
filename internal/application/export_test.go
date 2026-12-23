@@ -753,3 +753,10 @@ func (s *Service) WaitPriceListForTest(t testing.TB, provider string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// HeldTaskAnswersForTest counts the answers of scheduled tasks kept for another try at their post.
+func HeldTaskAnswersForTest(s *Service) int {
+	n := 0
+	s.taskAnswers.Range(func(_, _ any) bool { n++; return true })
+	return n
+}

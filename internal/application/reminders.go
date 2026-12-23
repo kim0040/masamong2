@@ -817,6 +817,7 @@ func (s *Service) deliverReminders(ctx context.Context) {
 		return
 	}
 	now := s.Clock.Now()
+	s.dropOldAnswers(now)
 	due, err := s.listReminders(`status='scheduled' AND due_at<=?`, []any{now.UTC().Format(time.RFC3339)}, reminderDeliverBatch)
 	if err != nil {
 		return

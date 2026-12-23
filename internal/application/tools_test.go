@@ -345,6 +345,19 @@ func (f *fakeLLM) server(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// calls counts the requests a model got.
+func (f *fakeLLM) calls(model string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, r := range f.reqs {
+		if r["model"] == model {
+			n++
+		}
+	}
+	return n
+}
+
 func (f *fakeLLM) prompt(model string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
