@@ -1443,6 +1443,7 @@ func (s *Service) dashboardOverview(ctx context.Context, req action.Request) act
 	lap.mark("discord_attention")
 	att = append(att, s.reconciliationAttention()...) // quarantined Discord edits/deletes (gateway_health.go)
 	att = append(att, s.disasterAttention()...)
+	att = append(att, s.stepAttention()...)
 	if jobsFailed > 0 {
 		att = append(att, attention{"warn", "jobs_failed", map[string]any{"n": jobsFailed}, "/jobs"})
 	}

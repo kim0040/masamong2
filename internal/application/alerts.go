@@ -99,7 +99,8 @@ var (
 )
 
 // alertTicks holds the stores whose alert tick is running: two ticks of one instance at once would send
-// the same new items twice. The scheduler never overlaps them; an entry lives only while its tick runs.
+// the same new items twice. The scheduler starts none beside a running one (runs.alertTick); an entry
+// lives only while its tick runs.
 var alertTicks sync.Map // *storage.Store → struct{}
 
 // queueAlert keeps a one-time event for the next message.
@@ -165,7 +166,8 @@ func (s *Service) alertLocale() string {
 	return "ko"
 }
 
-// alertText is an attention item's sentence, with tool and provider IDs named as the console names them.
+// alertText is an attention item's sentence, with tool, provider and step IDs named as the console names
+// them.
 func alertText(locale, key string, args map[string]any) string {
 	c := uiCatalog()
 	if key == "crash_restarted" {
@@ -191,6 +193,10 @@ func alertText(locale, key string, args map[string]any) string {
 					parts[i] = p
 				}
 				v = strings.Join(parts, " / ")
+			case "step":
+				if name, ok := c.Lookup(locale, "attention.step."+str); ok {
+					v = name
+				}
 			}
 		}
 		kv = append(kv, k, v)
@@ -201,7 +207,7 @@ func alertText(locale, key string, args map[string]any) string {
 func alertFingerprint(a attention) string {
 	var id []string
 	if m, ok := a.Args.(map[string]any); ok {
-		for _, k := range []string{"channel_id", "guild_id", "name", "provider", "safety", "tool"} {
+		for _, k := range []string{"channel_id", "guild_id", "name", "provider", "safety", "step", "tool"} {
 			if v, ok := m[k]; ok {
 				id = append(id, k+"="+strings.TrimSpace(anyString(v)))
 			}

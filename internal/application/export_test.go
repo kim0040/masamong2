@@ -297,6 +297,14 @@ func SaveOfferForTest(s *Service, guildID, channelID, text string) (string, erro
 func (s *Service) AlertTickForTest(ctx context.Context) { s.alertTick(ctx) }
 func (s *Service) NoteStartForTest()                    { s.noteUptime("start", "") }
 
+// SchedulerMinutesForTest returns a function that runs one minute of the scheduler of a daemon that has
+// been up for that long. onStep runs at the start of each step, inside the step's guard.
+func SchedulerMinutesForTest(s *Service, up time.Duration, onStep func(step string)) func() {
+	s.hooks.schedulerStep = onStep
+	m := &minuteState{started: s.Clock.Now().Add(-up)}
+	return func() { s.minuteTick(context.Background(), m) }
+}
+
 // UseUpdateAPIForTest points s's release check at url (with %s for the repository).
 func UseUpdateAPIForTest(s *Service, url string) {
 	s.hooks.updateAPI.Store(&url)

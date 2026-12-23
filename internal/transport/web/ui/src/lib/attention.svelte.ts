@@ -14,7 +14,7 @@ export type Attention = {
 // are pruned, so the same condition is unread again if it later returns.
 const readTTL = 7 * 24 * 60 * 60 * 1000
 const maxRead = 200
-const identityArgKeys = new Set(['channel_id', 'guild_id', 'name', 'provider', 'safety', 'tool'])
+const identityArgKeys = new Set(['channel_id', 'guild_id', 'name', 'provider', 'safety', 'step', 'tool'])
 
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
@@ -78,7 +78,8 @@ export function syncAttentionReads(items: Attention[]) {
 }
 
 // attentionText is an item's sentence with IDs made readable: tool IDs become tool names, provider IDs
-// ("openmeteo / kma") the services' names from the Connections page, and model roles their names.
+// ("openmeteo / kma") the services' names from the Connections page, and model roles and background steps
+// their names.
 export function attentionText(a: Attention): string {
   const args: Record<string, unknown> = { ...(a.args ?? {}) }
   if (typeof args.tool === 'string') args.tool = toolName(args.tool)
@@ -94,5 +95,6 @@ export function attentionText(a: Attention): string {
       .map((r) => r.trim())
       .map((r) => (has(`role.${r}`) ? t(`role.${r}`) : r))
       .join(', ')
+  if (typeof args.step === 'string' && has(`attention.step.${args.step}`)) args.step = t(`attention.step.${args.step}`)
   return t(`attention.${a.key}`, args)
 }

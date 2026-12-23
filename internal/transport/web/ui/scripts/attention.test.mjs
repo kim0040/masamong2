@@ -16,7 +16,7 @@ function load(file, replacements) {
 }
 
 globalThis.__i18n = {
-  has: (k) => k in { 'conn.provider.fake': 1, 'role.chat': 1 },
+  has: (k) => k in { 'conn.provider.fake': 1, 'role.chat': 1, 'attention.step.reminders': 1 },
   t: (k, args) => (args ? `${k}(${JSON.stringify(args)})` : k),
   toolName: (id) => `tool:${id}`,
 }
@@ -92,6 +92,15 @@ test('the read store is capped at the newest 200 entries', async () => {
   reset(Object.fromEntries(Array.from({ length: 220 }, (_, i) => [`a-old${i}`, old])))
   markAttentionRead(item())
   assert.equal(Object.keys(globalThis.__prefs.prefs.attention_read).length, 200)
+})
+
+test('background steps are separate issues, each with its name', async () => {
+  const { attentionFingerprint, attentionText } = await mod()
+  const failing = (step, n) => ({ severity: 'warn', key: 'step_failing', route: '/logs', args: { step, n } })
+  assert.equal(attentionFingerprint(failing('reminders', 3)), attentionFingerprint(failing('reminders', 9)))
+  assert.notEqual(attentionFingerprint(failing('reminders', 3)), attentionFingerprint(failing('notices', 3)))
+  assert.equal(attentionText(failing('reminders', 3)), 'attention.step_failing({"step":"attention.step.reminders","n":3})')
+  assert.equal(attentionText(failing('new_step', 3)), 'attention.step_failing({"step":"new_step","n":3})')
 })
 
 test('attentionText localizes tool ids, provider ids and roles, leaving unknown ids as-is', async () => {

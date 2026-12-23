@@ -24,6 +24,9 @@ type serviceHooks struct {
 	pendingStep func()
 	// pendingCount replaces the console's count of messages waiting for a vector (pending_count.go).
 	pendingCount func(ctx context.Context, eng *engine.Engine, space string) (int, error)
+	// schedulerStep runs at the start of each step of a scheduler minute, inside that step's guard
+	// (schedule.go).
+	schedulerStep func(step string)
 	// statsDay runs after each finished day of the statistics rollup (a test stops a backfill midway);
 	// a test may set and clear it while the service runs.
 	statsDay atomic.Pointer[func(s *Service, ctx context.Context, group, day string)]

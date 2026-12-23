@@ -2229,6 +2229,28 @@ add("attention", {
     "crash_gave_up": ("서비스가 짧은 시간에 여러 번 비정상 종료되어({reason}) 자동 재시작을 멈췄었습니다. 지금은 다시 켜져 있습니다. 로그를 확인하세요.",
                       "The service kept stopping unexpectedly ({reason}), so automatic restarts were stopped. It is running again now; check the logs."),
 })
+# work the bot does on its own every minute that keeps crashing: one item for each kind of work
+add("attention", {
+    "step_failing": ("‘{step}’ 작업이 연속으로 {n}번 실패했어요. 계속 다시 시도하지만, 원인이 고쳐질 때까지 이 기능은 동작하지 않을 수 있어요. 로그에서 오류를 확인해 주세요.",
+                     "‘{step}’ failed {n} times in a row. It is tried again, but may not work until the cause is fixed. The log shows the error."),
+})
+add("attention.fix", {"step_failing": ("로그 보기", "Open the log")})
+add("attention.step", {
+    "reminders": ("예약 알림", "Reminders"),
+    "disaster_alerts": ("지진·특보 알림", "Earthquake & warning alerts"),
+    "scheduled_backup": ("정기 백업", "Scheduled backup"),
+    "action_statistics": ("사용 통계 저장", "Saving usage statistics"),
+    "fortune_briefings": ("매일 운세 브리핑", "Daily fortune briefings"),
+    "room_styles": ("방 말투 맞추기", "Room style"),
+    "participation": ("먼저 말 걸기", "Chiming in"),
+    "idle_threads": ("조용한 스레드 닫기", "Closing quiet threads"),
+    "notices": ("학교 공지", "School notices"),
+    "usage_gc": ("오래된 기록 정리", "Cleaning old records"),
+    "update_check": ("새 버전 확인", "Update check"),
+    "update_news": ("새 버전 소식", "Update news"),
+    "maintenance_leftovers": ("남은 파일 정리", "Removing leftover files"),
+    "operator_alerts": ("운영자 알림", "Operator alerts"),
+})
 add("alerts", {
     "title": ("마사몽 운영 알림", "Masamong needs attention"),
     "test_title": ("마사몽 알림 테스트", "Masamong alert test"),

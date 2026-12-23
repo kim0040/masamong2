@@ -180,14 +180,17 @@ The daemon starts two goroutines. A failed pass is logged and the next one runs 
 
 **Scheduler, every minute** ([`internal/application/schedule.go`](../../internal/application/schedule.go) `RunScheduler`)
 
-- Automatic backups and pruning old ones
 - Sending reminders and scheduled tasks
+- Checking earthquakes and weather warnings
+- Automatic backups and pruning old ones
 - Morning fortune briefings
-- Checking earthquakes and weather warnings, school and transfer notices
+- Checking school and transfer notices
 - Closing bot threads that went quiet, refreshing room style notes
 - Pruning records past their retention (after statistics are finished)
 - The update check, sending update news
 - Operator alerts
+
+Each step has its own guard (`minuteTick`, [`background_steps.go`](../../internal/application/background_steps.go)). When one ends in a panic, the other steps of that minute still run; three panics in a row of the same step show on the console home and in the operator alerts. Reminders and disaster alerts, which people wait for, start first.
 
 **Memory worker, every `memory.index_interval_min`** ([`internal/application/memory_engine.go`](../../internal/application/memory_engine.go) `RunMemoryWorker`, `memoryPass`)
 
