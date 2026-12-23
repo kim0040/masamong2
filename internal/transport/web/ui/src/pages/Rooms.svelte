@@ -16,6 +16,7 @@
   import Field from '../components/Field.svelte'
   import Dialog from '../components/Dialog.svelte'
   import EmptyState from '../components/EmptyState.svelte'
+  import ResultCount from '../components/ResultCount.svelte'
   import Skeleton from '../components/Skeleton.svelte'
   import LoadState from '../components/LoadState.svelte'
   import Switch from '../components/Switch.svelte'
@@ -277,6 +278,8 @@
   {#if list.data}<Status tone={list.data.live ? 'ok' : list.data.discord_enabled ? 'warn' : 'neutral'} label={list.data.live ? t('rooms.gateway_live') : list.data.discord_enabled ? t('rooms.gateway_down') : t('rooms.gateway_off')} />{/if}
   {#if !selected.size}<span class="hint xs muted">{t('rooms.select_hint')}</span>{/if}
 </div>
+
+<ResultCount filter={q} count={guilds.reduce((n, g) => n + g.channels.length, 0)} loading={!list.data} />
 
 {#if list.data}
   <Card class="servers" title={t('rooms.server.title')} description={t('rooms.server.desc')} data-tour="rooms-servers">

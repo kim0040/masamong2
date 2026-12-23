@@ -168,6 +168,7 @@
   "banner.offline": "Se perdió la conexión con el servicio. Reconectando; los valores en pantalla pueden estar desactualizados.",
   "banner.paused": "Todas las respuestas están en pausa",
   "banner.restart_pending": "El cambio de almacenamiento se aplica tras reiniciar el servicio.",
+  "banner.region": "Avisos",
   "block.auto_update": "Añadir mensajes nuevos automáticamente",
   "block.auto_update_hint": "Añade mensajes nuevos a la búsqueda cada {min} minutos, dentro del presupuesto.",
   "block.batch_discarded": "Lote descartado",
@@ -4176,5 +4177,7 @@
   "token_rotate.done": "Token nuevo emitido. El anterior ya no funciona.",
   "token_rotate.failed": "No se pudo emitir un token nuevo",
   "feature.tool_keys": "Claves de herramientas",
-  "feature.waiting_changes": "Ediciones y borrados pendientes"
+  "feature.waiting_changes": "Ediciones y borrados pendientes",
+  "result.shown": "{n} en pantalla",
+  "result.none": "Sin resultados"
 }

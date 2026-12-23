@@ -23,6 +23,7 @@
   import FeedbackSummary from '../components/FeedbackSummary.svelte'
   import OperatorMarks from '../components/OperatorMarks.svelte'
   import Switch from '../components/Switch.svelte'
+  import ResultCount from '../components/ResultCount.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -190,6 +191,7 @@
 <FeedbackSummary />
 <OperatorMarks />
 
+<ResultCount filter={JSON.stringify([outcome, tool, channel, lab, toolsOnly])} count={turns.length} {loading} />
 <div class="filters">
   <Segmented label={t('turns.source')} bind:value={lab} options={[{ value: 'false', label: t('turns.live') }, { value: 'only', label: t('turns.lab') }]} />
   <div class="f"><Select aria-label={t('turns.outcome')} bind:value={outcome} options={[{ value: '', label: t('turns.all_outcomes') }, ...['answered', 'silent', 'not_addressed', 'reacted', 'no_vision', 'limited', 'budget', 'paused', 'disabled', 'canceled', 'error'].map((v) => ({ value: v, label: t(`outcome.${v}`) }))]} /></div>

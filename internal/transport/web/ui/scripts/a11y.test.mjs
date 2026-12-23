@@ -43,3 +43,15 @@ test('icon-only controls are not left unlabeled', () => {
     }
   }
 })
+
+const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
+
+test('the main area carries the page name, and banners are not inside it', () => {
+  const shell = file('components/Shell.svelte')
+  assert.match(shell, /<main id="main"[^>]*aria-label=\{pageName\.value/)
+  assert.doesNotMatch(shell.slice(shell.indexOf('<main'), shell.indexOf('</main>')), /<Banners/)
+})
+
+test('a filtered list says how many results are left', () => {
+  for (const page of ['Turns', 'Tools', 'Rooms']) assert.match(file(`pages/${page}.svelte`), /<ResultCount /, page)
+})

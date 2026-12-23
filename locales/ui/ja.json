@@ -168,6 +168,7 @@
   "banner.offline": "サービスへの接続が切れました。再接続中です。画面の値が古い可能性があります。",
   "banner.paused": "すべての応答が一時停止中です",
   "banner.restart_pending": "ストレージの変更はサービス再起動後に反映されます。",
+  "banner.region": "お知らせ",
   "block.auto_update": "新しいメッセージを自動で追加",
   "block.auto_update_hint": "{min} 分ごとに新しいメッセージを検索に追加します（予算の範囲内）。",
   "block.batch_discarded": "バッチを破棄しました",
@@ -4176,5 +4177,7 @@
   "token_rotate.done": "新しいトークンを発行しました。古いトークンはもう使えません。",
   "token_rotate.failed": "トークンを再発行できませんでした",
   "feature.tool_keys": "ツールのキー",
-  "feature.waiting_changes": "反映待ちの編集・削除"
+  "feature.waiting_changes": "反映待ちの編集・削除",
+  "result.shown": "{n}件を表示",
+  "result.none": "結果がありません"
 }

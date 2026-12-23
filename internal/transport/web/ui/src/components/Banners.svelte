@@ -33,6 +33,8 @@
     await refreshStale()
     refreshing = false
   }
+  // a named region only while there is something in it
+  const shown = $derived(practice.on || live.lifecycle === 'restart' || session.offline || live.status === 'offline' || staleShown || !!pause?.all || restart)
   let resetOpen = $state(false)
   async function resetPractice() {
     await setPractice(true, true)
@@ -45,6 +47,7 @@
   }
 </script>
 
+<div role={shown ? 'region' : undefined} aria-label={shown ? t('banner.region') : undefined}>
 {#if practice.on}
   <div class="bn practice" role="note">
     <FlaskConical size={16} aria-hidden="true" />
@@ -79,6 +82,7 @@
     <Button size="sm" variant="secondary" onclick={restartNow} loading={busy}>{t('maint.restart_now')}</Button>
   </div>
 {/if}
+</div>
 
 <Confirm bind:open={resetOpen} title={t('practice.reset_title')} body={t('practice.reset_body')} confirmLabel={t('practice.reset')} onconfirm={resetPractice} />
 

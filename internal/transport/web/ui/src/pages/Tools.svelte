@@ -15,6 +15,7 @@
   import Skeleton from '../components/Skeleton.svelte'
   import LoadState from '../components/LoadState.svelte'
   import EmptyState from '../components/EmptyState.svelte'
+  import ResultCount from '../components/ResultCount.svelte'
   import Input from '../components/Input.svelte'
   import Select from '../components/Select.svelte'
   import Confirm from '../components/Confirm.svelte'
@@ -190,6 +191,8 @@
     </div>
   </Card>
 {/if}
+
+<ResultCount filter={JSON.stringify([filter, q])} count={visible.length} loading={!tools.data} />
 
 {#if !tools.data}
   <LoadState res={tools}><div class="grid" style:--min="340px">{#each Array(6) as _}<Card><Skeleton lines={4} /></Card>{/each}</div></LoadState>

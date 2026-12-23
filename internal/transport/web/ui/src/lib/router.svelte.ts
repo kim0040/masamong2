@@ -1,6 +1,7 @@
 // History router. Links stay real <a href> (Cmd/Ctrl/middle-click work); plain left clicks are
 // intercepted and swapped with a View Transition when motion is allowed.
 import { motionAllowed } from './prefs.svelte'
+import { focusPage } from './title.svelte'
 
 export const route = $state<{ path: string; query: URLSearchParams; seq: number }>({
   path: location.pathname,
@@ -63,6 +64,7 @@ export function navigate(href: string, opts: { replace?: boolean } = {}) {
     return
   }
   const go = () => {
+    const samePage = url.pathname === route.path
     if (opts.replace) {
       history.replaceState(stateAt(historyIndex), '', url)
     } else {
@@ -72,7 +74,8 @@ export function navigate(href: string, opts: { replace?: boolean } = {}) {
     currentHref = url.href
     apply(url)
     if (!opts.replace) window.scrollTo({ top: 0 })
-    document.getElementById('main')?.focus({ preventScroll: true })
+    if (samePage) document.getElementById('main')?.focus({ preventScroll: true })
+    else focusPage()
   }
   const allowed = beforeNavigate?.() ?? true
   if (allowed instanceof Promise) void allowed.then((ok) => ok && go()).catch(() => {})

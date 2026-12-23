@@ -134,10 +134,12 @@ add("pause", {
     "undo": ("되돌리기", "Undo"), "failed": ("일시 중지 설정을 변경하지 못했습니다", "Unable to change the pause"),
 })
 add("banner", {
+    "region": ("알림", "Notices"),
     "offline": ("서버와의 연결이 끊겨 다시 연결하는 중입니다. 화면에 표시된 내용은 최신 상태가 아닐 수 있습니다.", "Connection to the service was lost. Reconnecting; values on screen may be stale."),
     "paused": ("모든 응답이 일시 중지된 상태입니다", "All replies are paused"),
     "restart_pending": ("저장소 설정이 변경되어 서비스를 다시 시작해야 적용됩니다.", "The storage change applies after the service restarts."),
 })
+add("result", {"shown": ("{n}개 표시", "{n} shown"), "none": ("결과 없음", "No results")})
 add("attention", {
     "paused": ("모든 응답이 일시 중지되어 있습니다.", "All replies are paused."), "db_error": ("데이터베이스에 연결할 수 없습니다.", "The database is unreachable."),
     "llm_unconfigured": ("대화 모델 API 키가 등록되지 않아 봇이 응답할 수 없습니다.", "No model key: the bot cannot answer."),

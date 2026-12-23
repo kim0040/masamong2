@@ -255,7 +255,7 @@ test('navigation can wait for an answer: a refused leave stays, an allowed one g
   globalThis.window = { scrollTo() {}, addEventListener() {}, removeEventListener() {} }
   globalThis.document = { getElementById: () => ({ focus() {} }), addEventListener() {}, startViewTransition: undefined }
   globalThis.$state = (v) => v
-  const router = await load('router.svelte.ts', [["import { motionAllowed } from './prefs.svelte'", 'const motionAllowed = () => false']])
+  const router = await load('router.svelte.ts', [["import { motionAllowed } from './prefs.svelte'", 'const motionAllowed = () => false'], ["import { focusPage } from './title.svelte'", 'const focusPage = () => {}']])
   router.setNavigationGuard(() => Promise.resolve(false))
   router.navigate('/tools')
   await new Promise((r) => setTimeout(r, 5))
@@ -322,7 +322,7 @@ test('Back and Forward use the unsaved guard and restore the URL when leaving is
     startViewTransition: undefined,
   }
   globalThis.$state = (v) => v
-  const router = await load('router.svelte.ts', [["import { motionAllowed } from './prefs.svelte'", 'const motionAllowed = () => false']])
+  const router = await load('router.svelte.ts', [["import { motionAllowed } from './prefs.svelte'", 'const motionAllowed = () => false'], ["import { focusPage } from './title.svelte'", 'const focusPage = () => {}']])
   router.startRouter()
 
   const waitFor = async (predicate) => {

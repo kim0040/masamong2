@@ -168,6 +168,7 @@
   "banner.offline": "与服务端的连接已断开。正在重新连接；屏幕上的数据可能已过时。",
   "banner.paused": "所有回复已暂停",
   "banner.restart_pending": "存储更改将在服务重启后生效。",
+  "banner.region": "通知",
   "block.auto_update": "自动添加新消息",
   "block.auto_update_hint": "每 {min} 分钟在预算范围内将新消息加入搜索。",
   "block.batch_discarded": "已丢弃批处理",
@@ -4176,5 +4177,7 @@
   "token_rotate.done": "已签发新令牌，旧令牌已不能使用。",
   "token_rotate.failed": "未能重新签发令牌",
   "feature.tool_keys": "工具密钥",
-  "feature.waiting_changes": "等待写入的编辑和删除"
+  "feature.waiting_changes": "等待写入的编辑和删除",
+  "result.shown": "显示 {n} 项",
+  "result.none": "没有结果"
 }
