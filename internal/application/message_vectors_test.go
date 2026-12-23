@@ -16,6 +16,7 @@ import (
 	"masamong/internal/memory/search"
 	"masamong/internal/providers"
 	"masamong/internal/providers/openai"
+	"masamong/internal/testutil"
 )
 
 func TestMessageVectorDoctorShowsMixedAndShortProviderWidthWaits(t *testing.T) {
@@ -345,6 +346,8 @@ func TestMessageVectorsPendingCountIsCachedAndRefreshedInTheBackground(t *testin
 		status, _ := memorySection(t, svc, exec(svc, "memory.blocks.list", nil).Output)["message_vectors"].(map[string]any)
 		return status["pending"]
 	}
+	// the first list waits only a moment for the first count (a busy machine can take longer)
+	testutil.WaitFor(t, 10*time.Second, "the first count", func() bool { return pending() != nil })
 	if got := pending(); got != float64(2) {
 		t.Fatalf("first count = %v, want 2", got)
 	}

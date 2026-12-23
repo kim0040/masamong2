@@ -610,7 +610,7 @@ add("index", {
     "message_vectors_partial": ("{started}개 기억 블록의 준비를 시작했고 {failed}개는 시작하지 못했습니다", "Started preparing {started|# memory block|# memory blocks}; {failed} could not be started"),
     "message_vectors_running": ("{n}개 블록은 이미 준비 중입니다.", "{n|# block was|# blocks were} already preparing."),
     "message_vectors_estimate_failed": ("예상 비용을 불러오지 못했습니다", "Could not load the estimate"),
-    "mv.stored": ("메시지 벡터", "Message vectors"), "mv.pending": ("임베딩 대기 메시지", "Messages waiting"),
+    "mv.stored": ("메시지 벡터", "Message vectors"), "mv.pending": ("임베딩 대기 메시지", "Messages waiting"), "mv.counting": ("세는 중…", "Counting…"),
 })
 add("index.retrieve", {"auto": ("자동 (권장)", "Auto (recommended)"), "hybrid": ("단어·의미 검색", "Lexical + vector"), "rerank": ("재정렬", "Rerank"), "off": ("기억 검색 끄기", "Memory off")})
 add("index.retrieve_hint", {

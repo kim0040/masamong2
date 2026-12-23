@@ -1319,6 +1319,7 @@
   "index.mv.width": "Ancho de los vectores de mensajes",
   "index.mv.dims": "dimensiones",
   "index.mv.full_width": "Ancho completo del modelo",
+  "index.mv.counting": "Contando…",
   "feature.message_vectors": "Búsqueda por mensaje",
   "jobs.attempt": "intento {n}",
   "jobs.cancel": "Cancelar",

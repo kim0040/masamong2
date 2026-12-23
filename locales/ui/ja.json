@@ -1319,6 +1319,7 @@
   "index.mv.width": "メッセージベクトル幅",
   "index.mv.dims": "次元",
   "index.mv.full_width": "モデル全幅",
+  "index.mv.counting": "集計中…",
   "feature.message_vectors": "メッセージ単位の検索",
   "jobs.attempt": "試行 {n}",
   "jobs.cancel": "キャンセル",

@@ -1517,6 +1517,7 @@
   "index.message_vectors_title": "Turn on message-level search?",
   "index.message_vectors_unknown": "The estimate could not be worked out. Turning it on starts preparing every memory block, and every message costs an embedding.",
   "index.message_vectors_unprepared": "Up to {n|# more message is|# more messages are} not in a prepared memory piece yet and {n|is|are} not counted above; {n|it is|they are} handled while preparing and {n|adds|add} to the cost.",
+  "index.mv.counting": "Counting…",
   "index.mv.dims": "dimensions",
   "index.mv.full_width": "Full model width",
   "index.mv.pending": "Messages waiting",

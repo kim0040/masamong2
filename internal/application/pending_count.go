@@ -29,8 +29,8 @@ var errPendingUncounted = errors.New("pending messages not counted for this spac
 // message of every closed leaf and reads its text (short messages never get a vector, so they always come
 // back and must be checked again): about 5 s at 100,000 messages on one core, more under load. The console
 // and the doctor share it: one count runs at a time, always in the background under the service's
-// lifetime, and whether to start one is decided in one critical section (admit). The first console
-// request for a space and the doctor wait for a count with their own request context; later console
+// lifetime, and whether to start one is decided in one critical section (admit). The first request for a
+// space waits for its count a moment (the console pendingListWait, the doctor pendingFirstWait); later
 // requests get the last count at once while a stale one is redone.
 type pendingMessageCount struct {
 	mu      sync.Mutex
@@ -203,8 +203,13 @@ func (s *Service) pendingFor(ctx context.Context, ident string, run *pendingRun)
 	return c.n, nil
 }
 
+// pendingListWait is how long a console list waits for a space's first count. Nearly every page reads the block
+// list and one shows this number, so after a start none waits for the count of a large memory: it goes on in the
+// background, and its end (pending_counted) makes an open page list again.
+const pendingListWait = 300 * time.Millisecond
+
 // pendingMessages returns the console's count of messages waiting for a vector; ok is false when there is
-// none to show for this space yet (never counted, the count failed, or the request ended). live is the
+// none to show for this space yet (still counting, the count failed, or the request ended). live is the
 // live message count the caller already read, or -1.
 func (s *Service) pendingMessages(ctx context.Context, eng *engine.Engine, space string, stored, live int) (int, bool) {
 	ident := pendingIdent(eng, space)
@@ -215,6 +220,11 @@ func (s *Service) pendingMessages(ctx context.Context, eng *engine.Engine, space
 		if s.pendingKnown(ident) {
 			run = nil // a recount: show the last count meanwhile
 		}
+	}
+	if run != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, pendingListWait)
+		defer cancel()
 	}
 	n, err := s.pendingFor(ctx, ident, run)
 	return n, err == nil

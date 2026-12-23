@@ -115,9 +115,8 @@ func TestPictureOfATurnThatFailedIsPostedWhenTheTurnEnds(t *testing.T) {
 	_, _ = svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: "m1", Message: "고양이 그려줘",
 		Speaker: "철수", SpeakerID: "u1", Deliver: func(context.Context, chat.Result) string { return "" }})
 	ended := time.Now()
-	if img.calls.Load() != 1 {
-		t.Fatalf("the picture was not queued by the turn: %d provider calls", img.calls.Load())
-	}
+	// the turn queued it; its worker may begin a moment later
+	testutil.WaitFor(t, 5*time.Second, "the picture the turn queued", func() bool { return img.calls.Load() == 1 })
 	if n := picturesBeforeEnd.Load(); n > 0 {
 		t.Fatalf("the picture was posted while the turn was still running (%d)", n)
 	}

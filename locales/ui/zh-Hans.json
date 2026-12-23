@@ -1319,6 +1319,7 @@
   "index.mv.width": "消息向量宽度",
   "index.mv.dims": "维",
   "index.mv.full_width": "模型完整宽度",
+  "index.mv.counting": "正在统计…",
   "feature.message_vectors": "按消息检索",
   "jobs.attempt": "第 {n} 次尝试",
   "jobs.cancel": "取消",

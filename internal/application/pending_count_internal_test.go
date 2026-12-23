@@ -176,3 +176,49 @@ func TestPendingCountAdmission(t *testing.T) {
 		t.Fatal("a count was admitted after close")
 	}
 }
+
+// Nearly every console page reads the block list, and a large memory takes seconds to count: the list answers without
+// the number of its first count, and the event that ends the count makes the page list again.
+func TestTheBlockListDoesNotWaitForTheFirstCount(t *testing.T) {
+	t.Parallel()
+	s := privacyServiceEnv(t, map[string]string{"MASAMONG_OPENROUTER_KEY": "fixture-only"})
+	release, calls := countHook(t, s)
+	events, stop := s.Subscribe()
+	defer stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	section := func() map[string]any {
+		mv, _ := s.memoryStatusFor(ctx, true, false)["message_vectors"].(map[string]any)
+		if mv == nil {
+			t.Fatal("no message vector section")
+		}
+		return mv
+	}
+	asked := time.Now()
+	for range 2 { // a second page joins the count that runs
+		if n, ok := section()["pending"]; ok {
+			t.Fatalf("a number (%v) before the count ended", n)
+		}
+	}
+	if took := time.Since(asked); took > 10*time.Second {
+		t.Fatalf("the pages waited %v for the count", took)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("%d counts, want one", calls.Load())
+	}
+	release <- 7
+	for timeout := time.After(10 * time.Second); ; {
+		select {
+		case ev := <-events:
+			if ev.Kind != "memory" || ev.Ref != "pending_counted" {
+				continue
+			}
+		case <-timeout:
+			t.Fatal("the end of the count was not announced")
+		}
+		break
+	}
+	if n := section()["pending"]; n != 7 {
+		t.Fatalf("after the count: %v, want 7", n)
+	}
+}

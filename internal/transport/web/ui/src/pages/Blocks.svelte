@@ -354,7 +354,7 @@
             ...(mem.message_vectors?.enabled ? [
               { k: t('index.mv.width'), v: mem.message_vectors.dimensions ? `${num(mem.message_vectors.dimensions)} ${t('index.mv.dims')}` : t('index.mv.full_width') },
               { k: t('index.mv.stored'), v: num(mem.message_vectors.stored ?? 0) },
-              { k: t('index.mv.pending'), v: num(mem.message_vectors.pending ?? 0) },
+              { k: t('index.mv.pending'), v: mem.message_vectors.pending == null ? t('index.mv.counting') : num(mem.message_vectors.pending) },
             ] : []),
             { k: t('index.loaded'), v: mem.loaded ? t('index.loaded_at', { n: num(mem.loaded.leaves), at: relative(mem.loaded.at) }) : t('index.not_loaded') },
           ]} />

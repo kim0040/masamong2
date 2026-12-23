@@ -1517,6 +1517,7 @@
   "index.message_vectors_title": "메시지 단위 검색을 켤까요?",
   "index.message_vectors_unknown": "예상치를 계산하지 못했습니다. 켜면 모든 기억 블록의 준비를 시작하며, 메시지마다 임베딩 비용이 듭니다.",
   "index.message_vectors_unprepared": "아직 기억 조각으로 나뉘지 않은 메시지가 최대 {n}개 더 있어 위 수치에 들어 있지 않습니다. 준비하는 동안 함께 처리되며 그만큼 비용이 더 듭니다.",
+  "index.mv.counting": "세는 중…",
   "index.mv.dims": "차원",
   "index.mv.full_width": "모델 전체 폭",
   "index.mv.pending": "임베딩 대기 메시지",
