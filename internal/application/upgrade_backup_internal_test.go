@@ -426,6 +426,9 @@ func TestAnUpgradeBackupStoppedHalfwayIsOwedToTheNextStart(t *testing.T) {
 		s.ownedGo("a test's work", func(ctx context.Context) { waited <- s.afterUpgradeCopy(ctx) })
 		s.schedulerTickContext(context.Background())
 		stop.wait(t, point)
+		if point == "backup:check" && !<-waited {
+			t.Fatal("the copy is there, and the work that waited for it did not begin")
+		}
 		closed := make(chan error, 1)
 		go func() { closed <- s.Close() }()
 		select {
@@ -436,8 +439,8 @@ func TestAnUpgradeBackupStoppedHalfwayIsOwedToTheNextStart(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatal("Close waited for the backup")
 		}
-		if started := <-waited; started != (point == "backup:check") {
-			t.Fatalf("stopped at %s: the waiting work was told %v", point, started)
+		if point == "backup:snapshot" && <-waited {
+			t.Fatal("the backup was stopped, and the work that waited for the copy began")
 		}
 		if left, made := stagingFolders(t, s), upgradeBackups(t, s); len(left) != 0 || len(made) != 0 {
 			t.Fatalf("stopped at %s: left %v, listed %v", point, left, made)
@@ -460,6 +463,35 @@ func TestAnUpgradeBackupStoppedHalfwayIsOwedToTheNextStart(t *testing.T) {
 	testutil.WaitFor(t, 30*time.Second, "the version on record", func() bool { return ranVersion(t, s) == "0.3.0" })
 	if left, made := stagingFolders(t, s), upgradeBackups(t, s); len(left) != 0 || len(made) != 1 {
 		t.Fatalf("the next start: left %v, made %v", left, made)
+	}
+}
+
+// The work's own context ends a moment after the service's. A backup that fell in between was written down as a failed
+// one: the operator was told so, and the work that waited for the copy began in the middle of the shutdown.
+func TestABackupStoppedByTheCloseIsNotAFailedOne(t *testing.T) {
+	// sequential: it sets the package's maintenance hook
+	s := openVersion(t, instanceOf(t, "0.2.0"), nil, "0.3.0")
+	s.ownedGo("a test's work", func(context.Context) {}) // the service's lifetime begins with its first work
+	old := maintenanceHook
+	t.Cleanup(func() { maintenanceHook = old })
+	maintenanceHook = func(point string) error {
+		if point == "backup:snapshot" {
+			s.lifeMu.Lock()
+			s.lifeCancel()
+			s.lifeMu.Unlock()
+		}
+		return nil
+	}
+	s.runUpgradeBackup(context.Background(), "0.2.0") // the context that has not heard of it yet
+	if _, tried := s.upgradeBackupState(); tried || !s.upgradeCopyPending() {
+		t.Fatalf("written down as a try: %v; the waiting work may begin: %v", tried, !s.upgradeCopyPending())
+	}
+	if st := s.runScheduledBackup(context.Background()); st.OK {
+		t.Fatal("the automatic backup went on")
+	}
+	var kept scheduleState
+	if ok, _ := s.kvGet("schedule:backup", &kept); ok {
+		t.Fatalf("a stopped automatic backup was written down: %+v", kept)
 	}
 }
 

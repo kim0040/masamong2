@@ -152,7 +152,7 @@ func (s *Service) runUpgradeBackup(ctx context.Context, from string) {
 	if crashed := crash.Run(s.Log, "upgrade backup", func() { err = s.makeUpgradeBackup(ctx, st.Detail) }); crashed != nil {
 		err = crashed
 	}
-	if err != nil && ctx.Err() != nil {
+	if err != nil && s.closedOn(ctx) {
 		return
 	}
 	st.OK, st.DurationMS = err == nil, s.Clock.Now().Sub(started).Milliseconds()

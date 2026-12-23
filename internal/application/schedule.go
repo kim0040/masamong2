@@ -193,7 +193,7 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 	st.DurationMS = s.Clock.Now().Sub(started).Milliseconds()
 	if err != nil {
 		st.Error = err.Error()
-		if ctx.Err() != nil {
+		if s.closedOn(ctx) {
 			return st
 		}
 		s.Log.Warn("scheduled backup failed", "err", err)
