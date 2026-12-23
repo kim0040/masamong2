@@ -205,20 +205,22 @@ func TestDisasterAreaNotSeenYetIsOnlyOnTheConsole(t *testing.T) {
 // right as the new one, so the operators hear of an unknown code although nothing can be suggested for it.
 func TestAnUnknownAreaCodeIsTold(t *testing.T) {
 	t.Parallel()
-	svc, gw, _ := alertSvc(t)
-	if r := exec(svc, "channels.configure", map[string]any{"guild_id": "g1", "id": "c1", "respond": "mention",
-		"watch_level": map[string]int{"L1030790": 4, "가나다": 4}}); !r.OK {
-		t.Fatal(r.Error)
-	}
-	svc.SetDiscord(&areaGateway{dmGateway: gw})
-	learnAreas(t, svc, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC), areaRow("L1030000", "대전·세종·충청남도", "L1030700", "보령시"))
-	items := areaItems(t, svc)
-	if len(items) != 1 || items[0]["severity"] != "warn" || items[0]["key"] != "disaster_area_unseen" || items[0]["args"].(map[string]any)["area"] != "L1030790" {
-		t.Fatalf("items: %v", items)
-	}
-	svc.AlertTickForTest(context.Background())
-	if texts, _ := gw.take(); !strings.Contains(strings.Join(texts, "\n"), "L1030790") {
-		t.Fatalf("the operators were not told: %q", texts)
+	for _, code := range []string{"L1030790", "l1030790"} {
+		svc, gw, _ := alertSvc(t)
+		if r := exec(svc, "channels.configure", map[string]any{"guild_id": "g1", "id": "c1", "respond": "mention",
+			"watch_level": map[string]int{code: 4, "가나다": 4}}); !r.OK {
+			t.Fatal(r.Error)
+		}
+		svc.SetDiscord(&areaGateway{dmGateway: gw})
+		learnAreas(t, svc, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC), areaRow("L1030000", "대전·세종·충청남도", "L1030700", "보령시"))
+		items := areaItems(t, svc)
+		if len(items) != 1 || items[0]["severity"] != "warn" || items[0]["key"] != "disaster_area_unseen" || items[0]["args"].(map[string]any)["area"] != code {
+			t.Fatalf("%s: items: %v", code, items)
+		}
+		svc.AlertTickForTest(context.Background())
+		if texts, _ := gw.take(); !strings.Contains(strings.Join(texts, "\n"), code) {
+			t.Fatalf("%s: the operators were not told: %q", code, texts)
+		}
 	}
 }
 

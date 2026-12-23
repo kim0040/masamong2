@@ -156,7 +156,7 @@ func looksLikeCode(key string, areas []knownArea) bool {
 			return r
 		}, s)
 	}
-	key = shape(strings.TrimSpace(key))
+	key = shape(strings.ToUpper(strings.TrimSpace(key))) // typed in small letters it is a code all the same
 	return slices.ContainsFunc(areas, func(a knownArea) bool { return a.Code != "" && shape(a.Code) == key })
 }
 
