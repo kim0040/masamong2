@@ -30,6 +30,7 @@ import (
 //   - turns written before the index existed are classified once, in the background
 //     (turn_log.evidence_state: 0 not looked at yet, 1 indexed, 2 text only). Rows that kept only text
 //     (an older release) are the only ones found by matching text, in batches, and only they cost more.
+//     Until this is through, a job looks into the rows that are left itself.
 //
 // Source text needed for legacy matching is stored only in the pending job, which is deleted after
 // source erasure and every derivative cleanup have completed.
@@ -172,8 +173,8 @@ type redactionJob struct {
 	Ref       string   `json:"ref,omitempty"` // personRef of that person
 }
 
-// redactionState tells whether the worker goroutine exists.
-type redactionState struct{ running atomic.Bool }
+// redactionState tells whether the worker goroutine exists, and whether every row from before the index is in it.
+type redactionState struct{ running, classified atomic.Bool }
 
 // kickRedaction starts the worker if it is not running. It drains the queue and ends: no idle goroutine.
 func (s *Service) kickRedaction() {
@@ -203,17 +204,22 @@ func (s *Service) kickRedaction() {
 	})
 }
 
-// redactionPending reports whether there is a job, an unclassified turn or a person to reopen (reopenAgreed).
+// redactionPending reports whether there is a job, an unclassified turn or a person to reopen (reopenAgreed). The
+// turns count when their time has come (drainRedactions).
 func (s *Service) redactionPending() (bool, error) {
 	db, err := s.adminDB()
 	if err != nil {
 		return false, err
 	}
-	for _, query := range []string{
+	queries := []string{
 		`SELECT 1 FROM redaction_jobs LIMIT 1`,
 		`SELECT 1 FROM turn_log WHERE evidence_state=0 LIMIT 1`,
 		`SELECT 1 FROM lab_reviews WHERE evidence_state=0 UNION ALL SELECT 1 FROM memory_reviews WHERE evidence_state=0 UNION ALL SELECT 1 FROM eval_runs WHERE evidence_state=0 UNION ALL SELECT 1 FROM chat_turns WHERE evidence_state=0 UNION ALL SELECT 1 FROM participation_log WHERE evidence_state=0 UNION ALL SELECT 1 FROM traces WHERE evidence_state=0 UNION ALL SELECT 1 FROM channel_summary WHERE evidence_state=0 LIMIT 1`,
-	} {
+	}
+	if s.upgradeCopyPending() {
+		queries = queries[:1]
+	}
+	for _, query := range queries {
 		var one int
 		err := db.Reader().QueryRow(query).Scan(&one)
 		if err == nil {
@@ -259,18 +265,23 @@ func (s *Service) drainRedactions(ctx context.Context) bool {
 		return false
 	}
 	for ctx.Err() == nil {
-		// turns written before the index are classified first, so no job can miss one
-		if n, err := s.classifyTurns(ctx, db); err != nil {
-			s.Log.Warn("evidence index: classification stopped", "err", err)
-			return false
-		} else if n > 0 {
-			continue
-		}
-		if n, err := s.classifyCopies(ctx, db); err != nil {
-			s.Log.Warn("evidence copy classification stopped", "err", err)
-			return false
-		} else if n > 0 {
-			continue
+		// Turns written before the index are classified first, so no job can miss one. That rewrites all of them, and the
+		// backup of a new version is to hold them as they were: it waits for the copy. What people erase does not wait,
+		// and the jobs then look into those turns themselves (processRedactions).
+		if !s.upgradeCopyPending() {
+			if n, err := s.classifyTurns(ctx, db); err != nil {
+				s.Log.Warn("evidence index: classification stopped", "err", err)
+				return false
+			} else if n > 0 {
+				continue
+			}
+			if n, err := s.classifyCopies(ctx, db); err != nil {
+				s.Log.Warn("evidence copy classification stopped", "err", err)
+				return false
+			} else if n > 0 {
+				continue
+			}
+			s.redaction.classified.Store(true)
 		}
 		if err := s.reopenAgreed(ctx, db); err != nil {
 			s.Log.Warn("privacy: what is about a person who agreed again is not kept yet; it is retried", "err", err)
@@ -306,6 +317,16 @@ func (s *Service) drainRedactions(ctx context.Context) bool {
 		rows.Close()
 		if len(ids) == 0 {
 			return true
+		}
+		if !s.redaction.classified.Load() {
+			// whose words an old trace or channel summary holds nobody can tell: with something to erase all of them go,
+			// as they do when they are classified
+			if n, err := s.classifyCopies(ctx, db, "trace", "channel_summary"); err != nil {
+				s.Log.Warn("evidence copy classification stopped", "err", err)
+				return false
+			} else if n > 0 {
+				continue
+			}
 		}
 		if err := s.processRedactions(ctx, db, jobs); err != nil {
 			// the jobs stay queued and are tried again at the next event or start
@@ -442,6 +463,12 @@ func (s *Service) processRedactions(ctx context.Context, db *storage.Store, queu
 	jobs, err := s.unfinishedJobs(db, queued)
 	if err != nil {
 		return err
+	}
+	classified := s.redaction.classified.Load()
+	if !classified {
+		if err := s.indexForJobs(ctx, db, jobs); err != nil {
+			return err
+		}
 	}
 	keys := map[string]bool{}
 	// what a withdrawal names (or a job of an earlier release): every reply built on it goes, not only those that read it
@@ -594,11 +621,17 @@ func (s *Service) processRedactions(ctx context.Context, db *storage.Store, queu
 		}
 		return words.in(raw)
 	}
+	// The unclassified ones come first: what is classified in the meantime is found by what follows.
+	if !classified {
+		if err := s.redactTurnsOutsideIndex(ctx, db, evidenceUnclassified, keys, match); err != nil {
+			return err
+		}
+	}
 	if err := s.redactIndexedTurns(ctx, db, keys, match); err != nil {
 		return err
 	}
 	if len(texts) > 0 {
-		if err := s.redactLegacyTurns(ctx, db, match); err != nil {
+		if err := s.redactTurnsOutsideIndex(ctx, db, evidenceLegacyText, keys, match); err != nil {
 			return err
 		}
 	}
@@ -1030,52 +1063,104 @@ func (s *Service) redactIndexedTurns(ctx context.Context, db *storage.Store, key
 	})
 }
 
-// redactLegacyTurns matches text in the turns that kept only text (an older release), in batches.
-func (s *Service) redactLegacyTurns(ctx context.Context, db *storage.Store, match func(string) bool) error {
-	after := ""
-	for ctx.Err() == nil {
-		rows, err := db.Reader().Query(`SELECT id, body FROM turn_log WHERE evidence_state=? AND id>? ORDER BY id LIMIT 200`, evidenceLegacyText, after)
+// redactTurnsOutsideIndex goes through the turns of one state that the index does not answer for, in batches: those
+// that kept only text (an older release) by that text, and the unclassified ones by all they hold, as the index would
+// have found them. These stay unclassified.
+func (s *Service) redactTurnsOutsideIndex(ctx context.Context, db *storage.Store, state int, keys map[string]bool, match func(string) bool) error {
+	// the condition of idx_turn_log_evidence as it is there: without such turns this reads a small index and nothing else
+	rows, err := db.Reader().QueryContext(ctx, `SELECT id FROM turn_log WHERE evidence_state<>1 AND evidence_state=?`, state)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	redact := func(raw string) (string, bool) {
+		out, ok := redactTurnBody(raw, match)
+		if state != evidenceUnclassified {
+			return out, ok
+		}
+		if ok { // all of its evidence goes, as in redactIndexedTurns
+			raw, _ = redactTurnBody(raw, func(string) bool { return true })
+		}
+		var body map[string]any
+		if json.Unmarshal([]byte(raw), &body) != nil {
+			return "", false
+		}
+		if message, _ := body["message_id"].(string); !keys[message] {
+			return raw, ok
+		}
+		body["message"], body["message_deleted"] = "", true
+		without, _ := json.Marshal(body)
+		return string(without), true
+	}
+	const batch = 200
+	for lo := 0; lo < len(ids) && ctx.Err() == nil; lo += batch {
+		chunk := ids[lo:min(len(ids), lo+batch)]
+		rows, err := db.Reader().QueryContext(ctx, `SELECT id, body FROM turn_log WHERE id IN (`+inList(len(chunk))+`)`, anyOf(chunk)...)
 		if err != nil {
 			return err
 		}
-		type change struct{ id, body string }
-		var changes []change
-		n := 0
+		var found []string
 		for rows.Next() {
 			var id, raw string
 			if err := rows.Scan(&id, &raw); err != nil {
 				rows.Close()
 				return err
 			}
-			n++
-			after = id
-			if out, ok := redactTurnBody(raw, match); ok {
-				changes = append(changes, change{id, out})
+			if _, ok := redact(raw); ok {
+				found = append(found, id)
 			}
 		}
+		err = rows.Err()
 		rows.Close()
-		if n == 0 {
-			return nil
+		if err != nil {
+			return err
 		}
-		if len(changes) > 0 {
-			err := db.WithWriter(func(tx *sql.Tx) error {
-				for _, c := range changes {
+		if len(found) == 0 {
+			continue
+		}
+		if err := db.WithWriterContext(ctx, func(tx *sql.Tx) error {
+			for _, id := range found {
+				// read again: a withdrawal works beside the queue, and may have taken something out of this turn
+				var raw string
+				var now int
+				err := tx.QueryRow(`SELECT body, evidence_state FROM turn_log WHERE id=?`, id).Scan(&raw, &now)
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				out, ok := redact(raw)
+				if !ok {
+					continue
+				}
+				if now == evidenceLegacyText {
 					var body map[string]any
-					state := evidenceIndexed
-					if json.Unmarshal([]byte(c.body), &body) == nil {
-						if _, copied := evidenceOf(body); copied {
-							state = evidenceLegacyText
-						}
-					}
-					if _, err := tx.Exec(`UPDATE turn_log SET body=?, evidence_state=? WHERE id=?`, c.body, state, c.id); err != nil {
-						return err
+					_ = json.Unmarshal([]byte(out), &body)
+					if _, copied := evidenceOf(body); !copied {
+						now = evidenceIndexed
 					}
 				}
-				return nil
-			})
-			if err != nil {
-				return err
+				if _, err := tx.Exec(`UPDATE turn_log SET body=?, evidence_state=? WHERE id=?`, out, now, id); err != nil {
+					return err
+				}
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return ctx.Err()

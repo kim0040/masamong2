@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -323,9 +324,31 @@ func (s *Service) processWithdrawal(ctx context.Context, db *storage.Store, j re
 	return n, ctx.Err()
 }
 
+// indexForJobs puts the rows of these jobs' messages and people into the index that classifyCopies has not come to yet,
+// and leaves the rows as they are. It runs before the jobs remove them: a later reply is found through the turn it read.
+// The other old rows are looked into one by one (redactTurnsOutsideIndex, redactSmallTables).
+func (s *Service) indexForJobs(ctx context.Context, db *storage.Store, jobs []redactionJob) error {
+	if !db.IsSQLite() {
+		return nil
+	}
+	messages, people := []string{}, []string{}
+	for _, j := range jobs {
+		messages, people = append(messages, j.Messages...), append(people, j.Ref)
+	}
+	rawMessages, _ := json.Marshal(messages)
+	rawPeople, _ := json.Marshal(uniqueStrings(people))
+	_, err := db.DB.ExecContext(ctx, `INSERT OR IGNORE INTO evidence_refs
+		SELECT native_id,'chat','chat:'||id FROM chat_turns WHERE evidence_state=0 AND native_id IN (SELECT value FROM json_each(?))
+		UNION ALL SELECT message_id,'participation',id FROM participation_log WHERE evidence_state=0 AND message_id IN (SELECT value FROM json_each(?))
+		UNION ALL SELECT author_ref,'participation',id FROM participation_log WHERE evidence_state=0 AND author_ref IN (SELECT value FROM json_each(?))`,
+		string(rawMessages), string(rawMessages), string(rawPeople))
+	return err
+}
+
 // classifyCopies commits the index and per-row checkpoint together, at most 300 rows per transaction.
 // Lab rows precede eval rows so review references can expand even when an eval only names a review ID.
-func (s *Service) classifyCopies(ctx context.Context, db *storage.Store) (int, error) {
+// With kinds it does no others.
+func (s *Service) classifyCopies(ctx context.Context, db *storage.Store, kinds ...string) (int, error) {
 	for _, spec := range []struct{ table, id, raw, kind string }{
 		{"lab_reviews", "id", "meta", holderLab}, {"memory_reviews", "leaf_id", "leaf_id", holderReview}, {"eval_runs", "id", "items", holderEval},
 		{"chat_turns", "'chat:'||id", `json_object('message_id',native_id,'account_id',speaker_id)`, "chat"},
@@ -333,6 +356,9 @@ func (s *Service) classifyCopies(ctx context.Context, db *storage.Store) (int, e
 		{"traces", "id", "body", "trace"},
 		{"channel_summary", "'summary:'||guild_id||':'||channel_id", "anchor_observation", "channel_summary"},
 	} {
+		if len(kinds) > 0 && !slices.Contains(kinds, spec.kind) {
+			continue
+		}
 		rows, err := db.Reader().QueryContext(ctx, `SELECT `+spec.id+`,`+spec.raw+` FROM `+spec.table+` WHERE evidence_state=0 ORDER BY `+spec.id+` LIMIT 300`)
 		if err != nil {
 			return 0, err
