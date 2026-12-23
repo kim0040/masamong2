@@ -201,7 +201,7 @@ func (s *Service) runScheduledBackup(ctx context.Context) scheduleState {
 		st.OK = true
 		st.Detail = map[string]any{"name": name, "copy_ms": manifest["copy_ms"], "check_ms": manifest["check_ms"]}
 		if ctx.Err() == nil {
-			if removed := s.pruneKindLocked(backupAuto, s.Doc().Backup.Keep); len(removed) > 0 {
+			if removed := s.pruneKindLocked(backupAuto, s.Doc().Backup.Keep, name); len(removed) > 0 {
 				st.Detail["pruned"] = removed
 			}
 		}

@@ -98,7 +98,7 @@ func (s *Service) pruneKind(kind string, keep int) []string {
 		return nil
 	}
 	defer unlock()
-	return s.pruneKindLocked(kind, keep)
+	return s.pruneKindLocked(kind, keep, "")
 }
 
 // SetDocForTest swaps the live configuration without the apply flow (no revision, no audit), for

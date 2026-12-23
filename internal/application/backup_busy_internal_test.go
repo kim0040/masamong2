@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -422,6 +423,88 @@ func TestABackupAnswersOnlyToItsOwnName(t *testing.T) {
 	}
 	if maintenanceNeeded(s.DataRoot) {
 		t.Error("a restore was staged")
+	}
+}
+
+// The clock of a small computer goes back when it starts without the network. The pruning went by the dates in the
+// names, so it removed the backup that was just made and kept the older ones.
+func TestAClockThatWentBackCostsNoNewBackup(t *testing.T) {
+	t.Parallel()
+	const keep = 3
+	clk := &steppedClock{t: time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)}
+	s := openVersion(t, instanceOf(t, "0.2.0"), clk, "0.2.0")
+	doc := s.Doc()
+	doc.Backup.Keep = keep
+	s.SetDocForTest(doc)
+	ctx := context.Background()
+	for kind, backUp := range map[string]func() string{
+		backupAuto: func() string { return anyString(s.runScheduledBackup(ctx).Detail["name"]) },
+		backupUpgrade: func() string {
+			detail := map[string]any{}
+			if err := s.makeUpgradeBackup(ctx, detail); err != nil {
+				t.Error(err)
+			}
+			return anyString(detail["name"])
+		},
+	} {
+		var made []string
+		for i := range 8 {
+			switch i {
+			case 3:
+				clk.add(-24 * time.Hour) // the three there are from tomorrow now
+			case 6:
+				clk.add(30 * 24 * time.Hour) // the network is back
+			}
+			clk.add(time.Minute)
+			made = append(made, backUp())
+			left, _ := listedBackups(t, s)
+			left = slices.DeleteFunc(left, func(name string) bool { return backupKindOf(name, nil) != kind })
+			want := slices.Clone(made[max(0, len(made)-keep):])
+			slices.Sort(left)
+			slices.Sort(want)
+			if !slices.Equal(left, want) {
+				t.Fatalf("%s: after number %d the backups are\n%v, want the newest\n%v", kind, i+1, left, want)
+			}
+		}
+	}
+}
+
+// Names of earlier releases have no number, only the date. A folder a person renamed is nobody's to remove.
+func TestTheOrderOfBackupNames(t *testing.T) {
+	t.Parallel()
+	s, _ := deliveryService(t)
+	folders := []string{ // as they were made
+		"backup-20261010T020000Z-auto",
+		"backup-20261011T020000Z-01791684000000000000-1-auto",
+		"backup-20261012T020000Z-auto",
+		"backup-20261009T020000Z-01791770400000000001-2-auto", // the clock went back
+		"backup-20261010T020000Z-01791770400000000002-3-auto",
+	}
+	others := []string{"backup-before-the-move-auto", "backup-20261001T020000Z-01790820000000000000-4", "backup-20261001T020000Z-01790820000000000000-5-upgrade"}
+	for _, name := range append(slices.Clone(others), folders...) {
+		if err := os.MkdirAll(filepath.Join(s.backupDir(), name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for keep := len(folders) - 1; keep > 0; keep-- {
+		if got, want := s.pruneKind(backupAuto, keep), folders[len(folders)-keep-1]; !slices.Equal(got, []string{want}) {
+			t.Fatalf("keep %d: removed %v, want %s", keep, got, want)
+		}
+	}
+	left, _ := listedBackups(t, s)
+	want := append(slices.Clone(others), folders[len(folders)-1])
+	slices.Sort(left)
+	slices.Sort(want)
+	if !slices.Equal(left, want) {
+		t.Fatalf("left %v, want %v", left, want)
+	}
+	// the next one is the newest, whatever the clock says
+	clock := time.Date(2026, 10, 9, 3, 0, 0, 0, time.UTC)
+	if got := newBackupName(s.backupDir(), clock); got != "backup-20261009T030000Z-01791770400000000003" {
+		t.Errorf("the clock is behind: %s", got)
+	}
+	if got := newBackupName(s.backupDir(), clock.AddDate(0, 0, 7)); got != "backup-20261016T030000Z-01792119600000000000" {
+		t.Errorf("the clock is right: %s", got)
 	}
 }
 

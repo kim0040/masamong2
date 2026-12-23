@@ -238,7 +238,7 @@ func (s *Service) updateApply(ctx context.Context, req action.Request) action.Re
 		removeStaged(staged)
 		return failKey(errcode.IO, "update.backup_failed", err, nil)
 	}
-	s.pruneKindLocked(backupPreUpdate, updateBackupsKept)
+	s.pruneKindLocked(backupPreUpdate, updateBackupsKept, backup)
 	if err := swapBinariesLocked(dir, staged); err != nil {
 		if _, pending := os.Lstat(filepath.Join(dir, updatePending)); os.IsNotExist(pending) {
 			removeStaged(staged)

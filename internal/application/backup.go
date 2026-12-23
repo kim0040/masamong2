@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -14,7 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -354,7 +355,7 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
-	name := "backup-" + s.Clock.Now().UTC().Format("20060102T150405Z")
+	name := newBackupName(dir, s.Clock.Now())
 	if err := s.backupSpace(ctx, dir); err != nil {
 		return "", nil, err
 	}
@@ -362,7 +363,7 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	if err != nil {
 		return "", nil, err
 	}
-	name += fmt.Sprintf("-%020d-", time.Now().UnixNano()) + strings.TrimPrefix(filepath.Base(target), ".backup-staging-")
+	name += "-" + strings.TrimPrefix(filepath.Base(target), ".backup-staging-")
 	if kind != backupManual {
 		name += "-" + kind
 	}
@@ -485,28 +486,76 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	return name, manifest, nil
 }
 
+// backupNameTime is the date in a backup's name. The number behind it, nanoseconds of the same clock, is the order.
+const backupNameTime = "20060102T150405Z"
+
+// newBackupName begins the name of a backup that is made at now. A clock can go back (a small computer without a
+// battery starts with an old date), so the number goes on from the highest one there: the date says what the clock
+// said, the number which backup came first.
+func newBackupName(dir string, now time.Time) string {
+	number := now.UnixNano()
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if last, ok := backupNumber(e.Name()); ok && last >= number {
+			number = last + 1
+		}
+	}
+	return fmt.Sprintf("backup-%s-%020d", now.UTC().Format(backupNameTime), number)
+}
+
+// backupNumber is the place of a backup in the order they were made in. A name without the number has its date. False:
+// it has neither, so a person gave the folder this name.
+func backupNumber(name string) (int64, bool) {
+	rest, ok := strings.CutPrefix(name, "backup-")
+	if !ok {
+		return 0, false
+	}
+	date, rest, _ := strings.Cut(rest, "-")
+	at, err := time.Parse(backupNameTime, date)
+	if err != nil {
+		return 0, false
+	}
+	if digits, _, _ := strings.Cut(rest, "-"); len(digits) == 20 {
+		if n, err := strconv.ParseInt(digits, 10, 64); err == nil {
+			return n, true
+		}
+	}
+	return at.UnixNano(), true
+}
+
 // updateBackupsKept is how many preupdate and upgrade backups stay (each kind).
 const updateBackupsKept = 3
 
-func (s *Service) pruneKindLocked(kind string, keep int) []string {
+// pruneKindLocked removes the oldest backups of a kind until keep are left, and returns their names. made is the one
+// this pass follows ("" = none): it is among those that stay, whatever its name says about its age. A folder that a
+// person renamed is neither counted nor removed.
+func (s *Service) pruneKindLocked(kind string, keep int, made string) []string {
 	entries, _ := os.ReadDir(s.backupDir())
-	var auto []string
+	var old []string
 	for _, e := range entries {
-		if e.IsDir() && strings.HasPrefix(e.Name(), "backup-") && backupKindOf(e.Name(), nil) == kind {
-			auto = append(auto, e.Name())
+		switch _, dated := backupNumber(e.Name()); {
+		case !e.IsDir() || !dated || backupKindOf(e.Name(), nil) != kind:
+		case e.Name() == made:
+			keep--
+		default:
+			old = append(old, e.Name())
 		}
 	}
-	sort.Strings(auto) // names start with a UTC timestamp
+	slices.SortStableFunc(old, func(a, b string) int {
+		first, _ := backupNumber(a)
+		second, _ := backupNumber(b)
+		return cmp.Compare(first, second)
+	})
 	var removed []string
-	for len(auto) > keep {
+	for len(old) > max(keep, 0) {
 		// one that somebody checks right now stays until the next time
-		if end, free := s.checks.beginDelete(auto[0]); free {
-			if p, err := s.backupPath(auto[0]); err == nil && os.RemoveAll(p) == nil {
-				removed = append(removed, auto[0])
+		if end, free := s.checks.beginDelete(old[0]); free {
+			if p, err := s.backupPath(old[0]); err == nil && os.RemoveAll(p) == nil {
+				removed = append(removed, old[0])
 			}
 			end()
 		}
-		auto = auto[1:]
+		old = old[1:]
 	}
 	return removed
 }
