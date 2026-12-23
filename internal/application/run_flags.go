@@ -16,6 +16,7 @@ type runFlags struct {
 	noticesTick  atomic.Bool // the scheduler's notice tick is running (schedule.go)
 	disasterTick atomic.Bool // the scheduler's disaster tick is running (schedule.go)
 	indexLoad    atomic.Bool // the memory index's first load for a chat turn is running (chat_turn_read.go)
+	alertTick    atomic.Bool // the scheduler's operator alerts are being compared and sent (schedule.go)
 	updateNews   atomic.Bool // the release notes announcement is running (updatenews_announce.go)
 	updateCheck  atomic.Bool // the update check is running (updates.go)
 	updateApply  atomic.Bool // a program update is being installed (selfupdate.go)

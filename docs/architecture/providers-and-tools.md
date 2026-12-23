@@ -193,7 +193,7 @@ flowchart TB
 
 | 어댑터 | 서비스 | 도구 | 주의 |
 |---|---|---|---|
-| [`providers/kma`](../../internal/providers/kma) | 기상청 | 날씨, 특보, 지진, 재난 알림 | 한국 날씨는 기상청, 키가 없거나 실패하면 Open-Meteo |
+| [`providers/kma`](../../internal/providers/kma) | 기상청 | 날씨, 특보, 지진, 재난 알림 | 한국 날씨는 기상청, 키가 없거나 실패하거나 몇 초 안에 답하지 않으면 Open-Meteo |
 | [`providers/openmeteo`](../../internal/providers/openmeteo) | Open-Meteo | 날씨 | 키 없이 동작 |
 | [`providers/finnhub`](../../internal/providers/finnhub) | Finnhub | 시세 | 요금제에 없는 종목은 웹 검색으로 답하고 출처를 표시 |
 | [`providers/fx`](../../internal/providers/fx) | ExchangeRate-API | 환율 | 집 통화는 요청 언어의 지역에서 정한다 |

@@ -183,18 +183,11 @@ func (s *Service) weatherFor(ctx context.Context, req action.Request) action.Res
 					"message": s.msg(req, "provider.unconfigured", "provider", "kma"),
 				})
 			}
+		} else if source == "kma" || s.Registry().OpenMeteo == nil {
+			res, _ := s.weatherKMA(ctx, req, g, s.Registry().KMA) // only KMA can answer: it gets its full time
+			return res
 		} else {
-			res := s.weatherKMA(ctx, req, g)
-			// KMA outages fall through to the worldwide source rather than leaving the room without weather
-			if res.OK || source == "kma" || s.Registry().OpenMeteo == nil {
-				return res
-			}
-			out := s.weatherGlobal(ctx, req, region, &g, day)
-			if !out.OK {
-				return res // both failed: report the primary source's error
-			}
-			out.Output["fallback_from"] = "kma"
-			return out
+			return s.weatherKMAFirst(ctx, req, region, g)
 		}
 	}
 	if s.Registry().OpenMeteo == nil {
@@ -207,19 +200,72 @@ func (s *Service) weatherFor(ctx context.Context, req action.Request) action.Res
 	return s.weatherGlobal(ctx, req, region, nil, day)
 }
 
-func (s *Service) weatherKMA(ctx context.Context, req action.Request, g kma.Grid) action.Result {
-	if err := s.Registry().reserve(s.Registry().kmaID); err != nil {
-		return s.providerFail(req, s.Registry().kmaID, err)
+// weatherKMAFirst answers from KMA, and from the worldwide source when KMA does not answer soon: somebody is
+// waiting (kmaLimits). Right after KMA left a request unanswered it is passed over, and asked only if the
+// other source fails as well.
+func (s *Service) weatherKMAFirst(ctx context.Context, req action.Request, region string, g kma.Grid) action.Result {
+	from := s.Registry().kmaForQuestions()
+	var res action.Result
+	asked := false
+	if !s.kma.silent(s.Clock.Now()) {
+		var err error
+		if res, err = s.weatherKMA(ctx, req, g, from); err == nil {
+			return res
+		}
+		asked = !errors.Is(err, providers.ErrBusy)
 	}
-	obs, err := s.Registry().KMA.Current(ctx, g)
+	out := s.weatherGlobal(ctx, req, region, &g, 0)
+	if out.OK {
+		out.Output["fallback_from"] = "kma"
+		return out
+	}
+	if !asked {
+		var err error
+		if res, err = s.weatherKMA(ctx, req, g, from); err == nil {
+			return res
+		}
+	}
+	if ctx.Err() == nil { // the answer names the first source's error only
+		s.Log.Warn("weather: no source answered", "kma", failureKind(res), "worldwide", failureKind(out))
+	}
+	return res
+}
+
+// failureKind is a failed provider call as a log names it: the code, and the transport's error and status.
+func failureKind(res action.Result) string {
+	if res.Error == nil {
+		return ""
+	}
+	kind := res.Error.Code
+	if k, _ := res.Error.Args["kind"].(string); k != "" {
+		kind += " " + k
+	}
+	if status, _ := res.Error.Args["status"].(int); status != 0 {
+		kind += fmt.Sprintf(" %d", status)
+	}
+	return kind
+}
+
+// weatherKMA is KMA's observation for g, asked for through from. The error is why there is none.
+func (s *Service) weatherKMA(ctx context.Context, req action.Request, g kma.Grid, from *kma.Adapter) (action.Result, error) {
+	id := s.Registry().kmaID
+	if err := s.Registry().reserve(id); err != nil {
+		return s.providerFail(req, id, err), err
+	}
+	asked := time.Now()
+	obs, err := from.Current(ctx, g)
+	s.noteKMA(ctx, kmaWeather, time.Since(asked), err)
 	if errors.Is(err, decode.ErrKMANoData) {
 		return action.OK(req, map[string]any{
 			"region": g.Name, "status": "empty", "live": true, "source": "kma",
 			"note": "no_observation_for_slot_not_safety", "base_date": obs.BaseDate, "base_time": obs.BaseTime,
-		})
+		}), nil
+	}
+	if errors.Is(err, providers.ErrBusy) {
+		return s.providerResult(req, id, err), err // our own queue, not KMA's health
 	}
 	if err != nil {
-		return s.providerFail(req, s.Registry().kmaID, err)
+		return s.providerFail(req, id, err), err
 	}
 	return action.OK(req, map[string]any{
 		"region": g.Name, "nx": g.NX, "ny": g.NY, "status": "ok", "live": true, "source": "kma", "day_offset": 0,
@@ -228,7 +274,7 @@ func (s *Service) weatherKMA(ctx context.Context, req action.Request, g kma.Grid
 		"wind_deg": fptr(obs.WindDeg), "rain_1h_mm": fptr(obs.Rain1h), "precip": obs.Precip,
 		"missing_categories": obs.MissingCodes, "envelope": obs.Variant,
 		"message": s.msg(req, "weather.ok"),
-	})
+	}), nil
 }
 
 // geocodeCache keeps place lookups for a day: city names do not move, and each lookup is a call. People type

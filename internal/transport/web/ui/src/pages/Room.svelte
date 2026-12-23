@@ -40,6 +40,7 @@
   import RemindersList from '../components/RemindersList.svelte'
   import { personaOptionsFor } from '../lib/persona'
   import { watchApplyTargets } from '../lib/watchapply'
+  import { areaIndex, areaNames, areaState } from '../lib/watchareas'
   import * as I from '../lib/icons'
 
   let { params }: { params: { guild: string; channel: string } } = $props()
@@ -215,6 +216,15 @@
     void summary.refresh()
   }
 
+  // the KMA areas the bot has seen: offered while an area is typed, and what an unsaved area is checked with
+  const alertAreas = resource<any>('disasters.alerts', () => ({ areas: true }))
+  const seenAreas = $derived(areaIndex(alertAreas.data?.areas))
+  let typingArea = $state(-1) // the row whose area field has the focus
+  function useArea(i: number, name: string) {
+    form.watch_level[i].region = name
+    document.getElementById(`watch-region-${i}`)?.focus() // the button that was pressed is gone now
+  }
+
   // "per server" in the owner's words: one room's saved alert switch and area levels copied to the
   // other rooms of this server (channels.configure on each — no new Action needed)
   const watchCount = $derived(Object.keys(ch?.watch_level ?? {}).length)
@@ -343,19 +353,26 @@
             <legend>{t('room.watch_levels')}</legend>
             {#if watchShown}<p class="small muted">{t('room.watch_hint')}</p>
             {:else}<p class="small muted">{form.respond === 'off' ? t('room.watch_off_respond') : t('room.watch_off_alerts')}</p>{/if}
+            <datalist id="watch-areas">{#each areaNames(alertAreas.data?.areas) as area (area)}<option value={area}></option>{/each}</datalist>
             {#each form.watch_level as row, i}
-                <!-- a saved key shows the KMA area it matched, or a flag when KMA has reported no such area yet -->
+                <!-- an area shows the KMA area it matches, or that it brings no warnings, with what it may mean -->
                 {@const key = row.region.trim()}
-                {@const checked = !!ch.watch_areas?.checked && Object.hasOwn(ch.watch_level ?? {}, key)}
-                {@const area = checked ? ch.watch_areas.matched?.[key] : undefined}
+                {@const st = areaState(row.region, ch.watch_areas, ch.watch_level, seenAreas, typingArea === i)}
                 {@const name = key || t('room.watch_row', { n: i + 1 })}
                 <div class="watch-row">
-                  <Input aria-label={t('room.watch_region')} placeholder={t('room.watch_region')} bind:value={row.region} aria-describedby={checked ? `watch-area-${i}` : undefined} />
+                  <Input id="watch-region-{i}" list="watch-areas" autocomplete="off" aria-label={t('room.watch_region')} placeholder={t('room.watch_region')} bind:value={row.region} aria-describedby={st.area || st.unknown ? `watch-area-${i}` : undefined} onfocus={() => (typingArea = i)} onblur={() => (typingArea = -1)} />
                   <Select aria-label={t('room.watch_level_of', { area: name })} bind:value={row.level} options={['1','2','3','4','5'].map(value => ({ value, label: value }))} />
                   <Button size="sm" aria-label={t('room.watch_remove_of', { area: name })} onclick={() => form.watch_level.splice(i, 1)}>{t('room.watch_remove')}</Button>
-                  {#if checked}
-                    {#if area}<p id="watch-area-{i}" class="watch-area xs muted">{t('room.watch_matched', { area })}</p>
-                    {:else}<p id="watch-area-{i}" class="watch-area xs warn-text"><I.TriangleAlert size={12} aria-hidden="true" />{t('room.watch_unknown')}</p>{/if}
+                  <!-- always there, so that a screen reader hears the answer when the field is left -->
+                  <div id="watch-area-{i}" class="watch-area xs" aria-live="polite">
+                    {#if st.area}<span class="muted">{t('room.watch_matched', { area: st.area })}</span>
+                    {:else if st.unknown}<span class="warn-text"><I.TriangleAlert size={12} aria-hidden="true" />{t('room.watch_unknown')}</span>{/if}
+                  </div>
+                  {#if st.meant.length}
+                    <div class="watch-area meant" role="group" aria-labelledby="watch-meant-{i}">
+                      <span id="watch-meant-{i}" class="xs">{t('room.watch_suggest')}</span>
+                      {#each st.meant as area (area)}<Button size="sm" aria-label={t('room.watch_use', { area: key, suggestion: area })} onclick={() => useArea(i, area)}>{area}</Button>{/each}
+                    </div>
                   {/if}
                 </div>
               {/each}
@@ -629,11 +646,12 @@
     margin: 0;
     padding: var(--s-3);
     min-width: 0;
+    gap: var(--s-4); /* wider than inside a row: a row's message and suggestions belong to its field */
   }
   .watch-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--s-2);
+    gap: 6px var(--s-2);
     align-items: center;
   }
   .watch-levels ol {
@@ -642,12 +660,24 @@
   .watch-area {
     grid-column: 1 / -1;
     margin: 0;
+  }
+  .watch-area:empty {
+    margin-top: -6px; /* nothing to say: no gap either */
+  }
+  .meant {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .warn-text {
     display: flex;
     gap: 4px;
     align-items: baseline;
-  }
-  .warn-text {
     color: var(--warn);
+  }
+  .warn-text > :global(svg) {
+    flex: none;
   }
   .panel {
     margin-top: var(--s-4);

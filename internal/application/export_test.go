@@ -192,6 +192,12 @@ type ChatResultForTest = chat.Result
 // five minutes have passed since the last warning check).
 func DisasterTickForTest(s *Service, ctx context.Context) { s.disasterTick(ctx) }
 
+// SetKMALimitsForTest shortens how long KMA is waited for: an attempt of the bot's own checks, one for a
+// question that another source can answer, and that question's wait for the request under way.
+func SetKMALimitsForTest(s *Service, check, ask, gate time.Duration) {
+	s.hooks.kma.Store(&kmaLimits{check: check, ask: ask, gate: gate})
+}
+
 // SetReferencePricesForTest points the reference price list at a local server.
 func SetReferencePricesForTest(s *Service, url string) { s.referenceURL = url }
 
@@ -315,6 +321,14 @@ func SaveOfferForTest(s *Service, guildID, channelID, text string) (string, erro
 // AlertTickForTest runs one pass of the operator alerts; NoteStartForTest records a daemon start.
 func (s *Service) AlertTickForTest(ctx context.Context) { s.alertTick(ctx) }
 func (s *Service) NoteStartForTest()                    { s.noteUptime("start", "") }
+
+// SchedulerMinutesForTest returns a function that runs one minute of the scheduler of a daemon that has
+// been up for that long. onStep runs at the start of each step, inside the step's guard.
+func SchedulerMinutesForTest(s *Service, up time.Duration, onStep func(step string)) func() {
+	s.hooks.schedulerStep = onStep
+	m := &minuteState{started: s.Clock.Now().Add(-up)}
+	return func() { s.minuteTick(context.Background(), m) }
+}
 
 // UseUpdateAPIForTest points s's release check at url (with %s for the repository).
 func UseUpdateAPIForTest(s *Service, url string) {

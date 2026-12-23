@@ -793,8 +793,16 @@ func (s *Service) authorCounted(m ObservedMessage) bool {
 // minute, so a quiet channel's rows get their answer too.
 func (s *Service) sweepCollectNext() {
 	now := s.Clock.Now()
-	var out []nextResult
+	ended := s.endedWatches(now)
+	s.sweepLive(now) // same minute tick: the other per-channel memory that has no owner of its own
+	s.writeNext(ended)
+}
+
+// endedWatches takes off the watches whose window has passed. The lock is given back even if this crashes: the
+// scheduler goes on after a crash, and every message takes the same lock.
+func (s *Service) endedWatches(now time.Time) (ended []nextResult) {
 	s.part.mu.Lock()
+	defer s.part.mu.Unlock()
 	for key, c := range s.part.chans {
 		kept := c.watches[:0]
 		guild, channel, _ := strings.Cut(key, ":")
@@ -803,14 +811,12 @@ func (s *Service) sweepCollectNext() {
 				kept = append(kept, w)
 				continue
 			}
-			out = append(out, nextResult{row: w.row, guild: guild, channel: channel, next: "silent"})
+			ended = append(ended, nextResult{row: w.row, guild: guild, channel: channel, next: "silent"})
 		}
 		c.watches = kept
 	}
 	s.sweepPartChannels(now)
-	s.part.mu.Unlock()
-	s.sweepLive(now) // same minute tick: the other per-channel memory that has no owner of its own
-	s.writeNext(out)
+	return ended
 }
 
 // sweepPartChannels drops the idle channel entries (the caller holds s.part.mu). An entry that still holds

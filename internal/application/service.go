@@ -21,7 +21,6 @@ import (
 	"masamong/internal/catalog"
 	"masamong/internal/clock"
 	"masamong/internal/config"
-	"masamong/internal/crash"
 	"masamong/internal/errcode"
 	"masamong/internal/fsutil"
 	"masamong/internal/i18n"
@@ -208,6 +207,8 @@ type Service struct {
 	backupRunning  atomic.Bool
 	uptimeMu       sync.Mutex
 	disaster       disasterMem
+	kma            kmaMem    // how KMA answered lately (kma_requests.go)
+	steps          stepGuard // the scheduler's steps that crashed (background_steps.go)
 	uptimeWritten  time.Time
 	privacyMu      sync.Mutex
 	logsOnce       sync.Once // ring allocates on first use
@@ -457,7 +458,7 @@ func (s *Service) ownedGo(name string, fn func(context.Context)) {
 	// the logger for a crash report is read here, before the goroutine starts; the worker's own logging
 	// still reads s.Log, so set it before starting workers (the daemon: OpenLogged; tests: setupSvcLog)
 	log := s.Log
-	go func() { defer done(); defer crash.Recover(log, name); fn(ctx) }()
+	go func() { defer done(); defer s.steps.ended(log, name); fn(ctx) }()
 }
 
 func (s *Service) ownedGoContext(name string, parent context.Context, fn func(context.Context)) bool {
@@ -466,7 +467,7 @@ func (s *Service) ownedGoContext(name string, parent context.Context, fn func(co
 		return false
 	}
 	log := s.Log
-	go func() { defer done(); defer crash.Recover(log, name); fn(ctx) }()
+	go func() { defer done(); defer s.steps.ended(log, name); fn(ctx) }()
 	return true
 }
 

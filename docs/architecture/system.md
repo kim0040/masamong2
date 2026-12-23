@@ -180,14 +180,17 @@
 
 **스케줄러, 1분마다** ([`internal/application/schedule.go`](../../internal/application/schedule.go) `RunScheduler`)
 
-- 자동 백업과 오래된 백업 정리
 - 리마인더와 예약 작업 전송
+- 지진·기상특보 확인
+- 자동 백업과 오래된 백업 정리
 - 아침 운세 브리핑
-- 지진·기상특보 확인, 학교·편입 공지 확인
+- 학교·편입 공지 확인
 - 조용해진 봇 스레드 닫기, 방 말투 갱신
 - 보관 기간이 지난 기록 정리(통계를 먼저 마친 뒤)
 - 업데이트 확인, 업데이트 소식 전송
 - 운영자 알림
+
+단계마다 따로 보호된다(`minuteTick`, [`background_steps.go`](../../internal/application/background_steps.go)). 한 단계가 패닉으로 끝나도 같은 분의 나머지 단계는 돌고, 같은 단계가 세 번 연속으로 패닉하면 콘솔 홈과 운영자 알림에 나온다. 사람이 기다리는 리마인더와 재난 알림을 먼저 시작한다.
 
 **기억 워커, `memory.index_interval_min`마다** ([`internal/application/memory_engine.go`](../../internal/application/memory_engine.go) `RunMemoryWorker`, `memoryPass`)
 

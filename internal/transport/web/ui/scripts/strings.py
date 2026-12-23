@@ -2250,8 +2250,44 @@ add("attention", {
     "crash_gave_up": ("서비스가 짧은 시간에 여러 번 비정상 종료되어({reason}) 자동 재시작을 멈췄었습니다. 지금은 다시 켜져 있습니다. 로그를 확인하세요.",
                       "The service kept stopping unexpectedly ({reason}), so automatic restarts were stopped. It is running again now; check the logs."),
 })
+# work the bot does on its own every minute that keeps crashing: one item for each kind of work
+add("attention", {
+    "step_failing": ("‘{step}’ 작업이 연속으로 {n}번 실패했어요. 계속 다시 시도하지만, 원인이 고쳐질 때까지 이 기능은 동작하지 않을 수 있어요. 로그에서 오류를 확인해 주세요.",
+                     "‘{step}’ failed {n} times in a row. It is tried again, but may not work until the cause is fixed. The log shows the error."),
+})
+add("attention.fix", {"step_failing": ("로그 보기", "Open the log")})
+# the disaster alerts' own checks do not reach KMA; {check} is one of attention.check.*
+add("attention", {
+    "disaster_checks_failing": ("기상청 {check} 확인이 {since}부터 실패하고 있어요. 그동안 새로 나온 {check} 소식은 방에 올리지 못해요. 봇이 계속 다시 시도하니 보통은 기다리면 돼요. 오래 이어지면 기상청 키와 인터넷 연결을 확인해 주세요.",
+                                "Checking KMA for {check} has been failing since {since}. New {check} are not announced until it works again. The bot keeps trying, so waiting is usually enough. If it lasts, check the KMA key and the internet connection."),
+    "disaster_checks_back": ("기상청 확인이 {at}부터 다시 되고 있어요. 그 사이에 난 지진이나 아직 발효 중인 특보가 있으면 이어서 알려요.",
+                             "Checking KMA works again since {at}. Any earthquake from the gap and any warning still in force is announced now."),
+})
+add("attention.fix", {"disaster_checks_failing": ("확인 상태 보기", "See the checks")})
+add("attention.check", {
+    "earthquake": ("지진", "earthquakes"),
+    "warning": ("특보", "weather warnings"),
+    "both": ("지진·특보", "earthquakes and weather warnings"),
+})
+add("attention.step", {
+    "reminders": ("예약 알림", "Reminders"),
+    "disaster_alerts": ("지진·특보 알림", "Earthquake & warning alerts"),
+    "scheduled_backup": ("정기 백업", "Scheduled backup"),
+    "action_statistics": ("사용 통계 저장", "Saving usage statistics"),
+    "fortune_briefings": ("매일 운세 브리핑", "Daily fortune briefings"),
+    "room_styles": ("방 말투 맞추기", "Room style"),
+    "participation": ("먼저 말 걸기", "Chiming in"),
+    "idle_threads": ("조용한 스레드 닫기", "Closing quiet threads"),
+    "notices": ("학교 공지", "School notices"),
+    "usage_gc": ("오래된 기록 정리", "Cleaning old records"),
+    "update_check": ("새 버전 확인", "Update check"),
+    "update_news": ("새 버전 소식", "Update news"),
+    "maintenance_leftovers": ("남은 파일 정리", "Removing leftover files"),
+    "operator_alerts": ("운영자 알림", "Operator alerts"),
+})
 add("alerts", {
     "title": ("마사몽 운영 알림", "Masamong needs attention"),
+    "ended_title": ("마사몽 운영 알림: 해결됐어요", "Masamong: back to normal"),
     "test_title": ("마사몽 알림 테스트", "Masamong alert test"),
     "test_line": ("운영자 알림이 이 DM으로 옵니다. 이 메시지가 보이면 설정이 끝난 것입니다.", "Operator alerts arrive in this DM. If you can read this, they work."),
     "footer": ("인스턴스 {instance} · 자세한 내용은 관리 콘솔의 알림 목록에서 확인하세요", "Instance {instance} · details in the console's notifications"),
@@ -2388,6 +2424,7 @@ add("disaster", {
     "marine": ("해상 특보 포함", "Include sea areas"), "marine_hint": ("먼바다·앞바다 풍랑 같은 해상 특보도 알립니다. 보통 끄는 게 조용합니다.", "Sea-area warnings (풍랑 on 먼바다 …) too. Usually quieter off."),
     "min_domestic": ("국내 지진 최소 규모", "Smallest domestic magnitude"), "min_overseas": ("국외 지진 최소 규모", "Smallest overseas magnitude"),
     "state.off": ("꺼짐", "Off"), "state.on": ("켜짐 · 채널 {n}개", "On · {n} channel(s)"),
+    "state.never": ("켜짐 · 아직 확인 전이에요", "On · not checked yet"), "state.failing": ("기상청 확인이 실패하고 있어요", "KMA checks are failing"),
     "waiting.no_kma_key": ("기상청 키가 없어 확인하지 못합니다", "No KMA key: nothing is checked"), "waiting.discord_offline": ("Discord가 연결되면 시작합니다", "Starts when Discord is connected"),
     "waiting.no_channels": ("알림을 받을 채널이 없습니다", "No channel takes the alerts"), "waiting.off": ("꺼짐", "Off"),
     "waiting.feature_off": ("알림은 켰지만 '재난·특보' 기능이 꺼져 있습니다", "On, but the disasters feature is off"),
@@ -2396,7 +2433,8 @@ add("disaster", {
     "feature_confirm_title": ("'재난·특보 (한국)' 기능을 켤까요?", "Turn on the disasters feature?"),
     "feature_confirm_body": ("켜면 기상청 확인이 시작되고 도구의 재난·특보 조회도 함께 켜집니다. 설정·기록 → 기능 스위치에서도 바꿀 수 있습니다.", "Turning it on resumes KMA checks and enables the disaster alerts tool as well. It can also be changed under Settings & history → Feature switches."),
     "feature_on": ("'재난·특보' 기능을 켰습니다", "Disasters feature turned on"),
-    "last_check": ("마지막 확인", "Last check"), "last_sent": ("마지막 알림", "Last announcement"), "last_error": ("마지막 오류", "Last error"), "never": ("아직 없음", "Not yet"),
+    "last_ok.earthquake": ("마지막으로 성공한 지진 확인", "Last successful earthquake check"), "last_ok.warning": ("마지막으로 성공한 특보 확인", "Last successful warning check"),
+    "last_sent": ("마지막 알림", "Last announcement"), "last_error": ("마지막 오류", "Last error"), "never": ("아직 없음", "Not yet"),
     "kind.earthquake": ("지진", "earthquake"), "kind.warning": ("특보", "warning"), "sent_channels": ("채널 {n}개", "{n} channel(s)"),
     "saved": ("지진·특보 알림 설정을 저장했습니다", "Alert settings saved"),
 })
@@ -2412,7 +2450,9 @@ add("room", {
     "watch_remove_of": ("{area} 삭제", "Remove {area}"),
     "watch_row": ("{n}번째 줄", "row {n}"),
     "watch_matched": ("기상청 구역: {area}", "KMA area: {area}"),
-    "watch_unknown": ("기상청 특보에서 아직 본 적 없는 이름입니다. 구역명이나 코드가 정확한지 확인하세요. 맞지 않으면 이 줄로는 특보가 오지 않습니다.", "Not seen in any KMA warning yet. Check the exact area name or code: a row that matches no area brings no warnings."),
+    "watch_unknown": ("지금은 이 구역으로 특보가 오지 않아요. 기상청이 지금까지 알린 구역 중에 이 이름이나 코드가 없어요. 정확한지 확인해 주세요.", "No weather warnings arrive for this area now: KMA has reported no area with exactly this name or code so far. Check that it is right."),
+    "watch_suggest": ("혹시 이 구역인가요?", "Did you mean:"),
+    "watch_use": ("{area} 대신 {suggestion} 쓰기", "Use {suggestion} instead of {area}"),
     "watch_unchecked": ("봇이 기상청 특보를 한 번 받으면 입력한 구역이 맞는지 여기에 표시합니다.", "Once the bot has received KMA warnings, this shows whether each area matches."),
     "watch_add": ("지역 추가", "Add area"),
     "watch_guide": ("레벨별 알림 종류", "Alerts included at each level"),
@@ -2435,6 +2475,14 @@ add("room", {
     "watch_apply_body": ("저장된 알림 스위치와 지역별 알림 레벨을 이 서버의 다른 방 {n}곳에 덮어씁니다.", "Overwrites the saved alerts switch and per-area levels on the {n} other rooms of this server."),
     "watch_apply_done": ("전체 {total}곳 중 {n}곳에 적용했습니다", "Applied to {n} of {total} rooms"),
     "watch_apply_unsaved": ("저장되지 않은 변경은 적용되지 않습니다.", "Unsaved changes are not applied."),
+})
+# a room's area that matches nothing gets no weather warnings: said on the home page and to the operators
+add("attention", {
+    "disaster_area_unmatched": ("특보가 오지 않는 알림 구역이 {n}개 있어요. 이름이나 코드가 기상청이 지금까지 알린 구역과 맞지 않아요. 예: {room}의 ‘{area}’. 혹시 ‘{suggestion}’인가요?", "{n} alert area(s) get no weather warnings: the name or code matches no area KMA has reported so far. Example: ‘{area}’ in {room}. Did you mean ‘{suggestion}’?"),
+    "disaster_area_unseen": ("특보를 받을 구역 {n}개가 기상청 특보에 아직 나온 적이 없어서, 지금은 그 구역으로 특보가 오지 않아요. 예: {room}의 ‘{area}’. 이름이나 코드가 정확한지 확인해 주세요. 맞게 적었어도 아직 특보가 없었던 구역이면 이렇게 보여요.", "{n} alert area(s) match no area KMA has reported so far, so no weather warning has come for them. Example: ‘{area}’ in {room}. Check the exact name or code. An area that has had no warning yet also shows here."),
+})
+add("attention.fix", {
+    "disaster_area_unmatched": ("구역 고치기", "Fix the area"), "disaster_area_unseen": ("구역 확인", "Check the area"),
 })
 add("disaster", {
     "rooms_hint": ("구역별 알림 레벨은 방마다 정합니다. 서버·방 → 방 → 응답·말투 탭의 '응답 조건과 말투' 카드에서 정하세요.", "Alert level by area is set per room: Servers & rooms → room → Replies & persona tab, 'Reply mode and persona' card."),

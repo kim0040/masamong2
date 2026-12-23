@@ -8,7 +8,6 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/config"
-	"masamong/internal/crash"
 	"masamong/internal/errcode"
 	"masamong/internal/launcher"
 )
@@ -41,52 +40,89 @@ func (s *Service) RunScheduler(ctx context.Context) {
 	s.kickRedaction() // jobs a crash left, and turns written before the evidence index
 	s.noteUptime("start", "")
 	s.recoverReminders()
-	started := s.Clock.Now()
-	lastClean := started
-	var lastAlert time.Time
+	m := &minuteState{started: s.Clock.Now()}
+	m.lastClean = m.started
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	// a failing tick (backup, retention) is logged and the next minute runs as usual
-	_ = crash.Run(s.Log, "scheduler", func() { s.schedulerTickContext(ctx) })
+	s.step("scheduled backup", func() { s.schedulerTickContext(ctx) })
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			_ = crash.Run(s.Log, "scheduler", func() {
-				s.schedulerTickContext(ctx)
-				s.statsFlushTick(ctx)
-				s.ownedGo("fortune briefings", func(ctx context.Context) { s.runFortuneMorning(ctx) })
-				s.ownedGo("reminders", func(ctx context.Context) { s.deliverReminders(ctx) })
-				if s.runs.styles.CompareAndSwap(false, true) {
-					s.ownedGo("room styles", func(ctx context.Context) { defer s.runs.styles.Store(false); s.refreshRoomStyles(ctx) })
-				}
-				s.sweepCollectNext() // collected moments whose follow-up window ended with nothing happening
-				if s.runs.idleThreads.CompareAndSwap(false, true) {
-					s.ownedGo("idle threads", func(ctx context.Context) { defer s.runs.idleThreads.Store(false); s.closeIdleThreads(ctx) })
-				}
-				s.startDisasterTick(ctx)
-				if s.runs.noticesTick.CompareAndSwap(false, true) {
-					s.ownedGo("notices", func(ctx context.Context) { defer s.runs.noticesTick.Store(false); s.noticesTick(ctx) })
-				}
-				if s.retentionDue(s.Clock.Now(), started) {
-					s.startRetentionPass(ctx)
-				}
-				if s.updateDue() && s.runs.updateCheck.CompareAndSwap(false, true) {
-					s.ownedGo("update check", func(ctx context.Context) { defer s.runs.updateCheck.Store(false); s.checkUpdate(ctx) })
-				}
-				s.ownedGo("update news", func(ctx context.Context) { s.updateNewsTick(ctx) })
-				if now := s.Clock.Now(); now.Sub(lastClean) >= time.Hour && len(s.leftoverList()) > 0 {
-					lastClean = now
-					s.ownedGo("maintenance leftovers", func(context.Context) { s.cleanDataLeftovers() })
-				}
-				if now := s.Clock.Now(); now.Sub(started) >= alertStartDelay && now.Sub(lastAlert) >= alertEvery {
-					lastAlert = now
-					s.alertTick(ctx)
-				}
-			})
+			s.minuteTick(ctx, m)
 		}
 	}
+}
+
+// minuteState is what the scheduler remembers between two minutes.
+type minuteState struct {
+	started   time.Time
+	lastClean time.Time // the last try to remove leftover files
+	lastAlert time.Time // the last time the operator alerts were compared
+}
+
+// minuteTick runs the steps of one minute. Each has its own guard (background_steps.go): one that fails
+// is logged, the others run, and the next minute tries again. What people wait for comes first, so
+// nothing that is slow or broken holds up a reminder or a warning.
+func (s *Service) minuteTick(ctx context.Context, m *minuteState) {
+	s.step("reminders", func() {
+		if !s.runs.reminders.Load() { // an earlier minute's pass may still be sending
+			s.ownedGo("reminders", func(ctx context.Context) { s.deliverReminders(ctx) })
+		}
+	})
+	s.step("disaster alerts", func() { s.startDisasterTick(ctx) })
+	s.step("scheduled backup", func() { s.schedulerTickContext(ctx) })
+	s.step("action statistics", func() { s.statsFlushTick(ctx) })
+	s.step("fortune briefings", func() {
+		if !s.runs.morning.Load() {
+			s.ownedGo("fortune briefings", func(ctx context.Context) { s.runFortuneMorning(ctx) })
+		}
+	})
+	s.step("room styles", func() {
+		if s.runs.styles.CompareAndSwap(false, true) {
+			s.ownedGo("room styles", func(ctx context.Context) { defer s.runs.styles.Store(false); s.refreshRoomStyles(ctx) })
+		}
+	})
+	s.step("participation", s.sweepCollectNext) // collected moments whose follow-up window ended with nothing happening
+	s.step("idle threads", func() {
+		if s.runs.idleThreads.CompareAndSwap(false, true) {
+			s.ownedGo("idle threads", func(ctx context.Context) { defer s.runs.idleThreads.Store(false); s.closeIdleThreads(ctx) })
+		}
+	})
+	s.step("notices", func() {
+		if s.runs.noticesTick.CompareAndSwap(false, true) {
+			s.ownedGo("notices", func(ctx context.Context) { defer s.runs.noticesTick.Store(false); s.noticesTick(ctx) })
+		}
+	})
+	s.step("usage_gc", func() {
+		if s.retentionDue(s.Clock.Now(), m.started) {
+			s.startRetentionPass(ctx)
+		}
+	})
+	s.step("update check", func() {
+		if s.updateDue() && s.runs.updateCheck.CompareAndSwap(false, true) {
+			s.ownedGo("update check", func(ctx context.Context) { defer s.runs.updateCheck.Store(false); s.checkUpdate(ctx) })
+		}
+	})
+	s.step("update news", func() {
+		if !s.runs.updateNews.Load() {
+			s.ownedGo("update news", func(ctx context.Context) { s.updateNewsTick(ctx) })
+		}
+	})
+	s.step("maintenance leftovers", func() {
+		if now := s.Clock.Now(); now.Sub(m.lastClean) >= time.Hour && len(s.leftoverList()) > 0 {
+			m.lastClean = now
+			s.ownedGo("maintenance leftovers", func(context.Context) { s.cleanDataLeftovers() })
+		}
+	})
+	s.step("operator alerts", func() {
+		// beside the minute: a message that Discord takes long to accept must not delay the next one
+		if now := s.Clock.Now(); now.Sub(m.started) >= alertStartDelay && now.Sub(m.lastAlert) >= alertEvery &&
+			s.ownedSingleFlight(ctx, &s.runs.alertTick, "operator alerts", s.alertTick) {
+			m.lastAlert = now
+		}
+	})
 }
 
 func (s *Service) schedulerTick() { s.schedulerTickContext(context.Background()) }

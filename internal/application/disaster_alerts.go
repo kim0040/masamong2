@@ -10,7 +10,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"masamong/internal/action"
@@ -20,7 +19,7 @@ import (
 
 // Disaster alerts: the bot watches the Korea Meteorological Administration on its own and announces
 // what it finds in the channels it answers in, as the previous bot did. Earthquakes are checked every
-// minute; weather warnings every five.
+// minute; weather warnings every five, and after a failure the next minute (disaster_checks.go).
 //
 //   - Earthquakes: notices KMA marks 국내영향없음 are skipped, then the magnitude floors
 //     (disaster_alerts.earthquake_min_domestic / _overseas, 4.0 and 7.0). Events within 72 hours and
@@ -44,39 +43,24 @@ const (
 	warningEvery   = 5 * time.Minute
 )
 
-// disasterMem keeps when the watcher last ran in memory. A check that changed nothing writes nothing
-// (each write is a commit and fsync, forever, on an SD card), so the console's "last checked" and the
-// five-minute warning throttle cannot live in the database. After a restart the first tick checks
-// warnings once more, which is harmless: the stored active set is what announcements compare with.
-type disasterMem struct {
-	mu                    sync.Mutex
-	checkedAt, warningsAt time.Time
-}
-
-// disasterState is what the console shows (disasters.alerts) and what the next check compares with.
-type disasterState struct {
-	CheckedAt     string `json:"checked_at,omitempty"`
-	WarningsAt    string `json:"warnings_checked_at,omitempty"`
-	LastError     string `json:"last_error,omitempty"`
-	LastErrorAt   string `json:"last_error_at,omitempty"`
-	LastSentAt    string `json:"last_sent_at,omitempty"`
-	LastSentKind  string `json:"last_sent_kind,omitempty"`
-	LastSentCount int    `json:"last_sent_channels,omitempty"`
-}
-
 // disasterChannel is one channel announcements go to, with its server's language.
 type disasterChannel struct {
 	Guild, Channel, Locale string
 	WatchLevel             map[string]int
 }
 
-// disasterChannels are the channels the bot answers in on approved servers, minus those that turned
-// announcements off. doc is the configuration snapshot the caller also reads its switches from.
+// disasterChannels are the channels announcements go to now: disasterRooms minus the paused ones.
 func (s *Service) disasterChannels(doc config.Document) []disasterChannel {
 	pause := s.pauseState()
 	if pause.All {
 		return nil
 	}
+	return slices.DeleteFunc(disasterRooms(doc), func(ch disasterChannel) bool { return pause.Channels[ch.Guild+":"+ch.Channel] })
+}
+
+// disasterRooms are the channels the bot answers in on approved servers, minus those that turned
+// announcements off. doc is the configuration snapshot the caller also reads its switches from.
+func disasterRooms(doc config.Document) []disasterChannel {
 	var out []disasterChannel
 	for gid, g := range doc.Guilds {
 		if !disasterGuildAllowed(doc, gid) {
@@ -87,7 +71,7 @@ func (s *Service) disasterChannels(doc config.Document) []disasterChannel {
 			loc = doc.I18n.DefaultLocale
 		}
 		for cid, c := range g.Channels {
-			if c.Respond == "off" || c.DisasterAlerts == "off" || pause.Channels[gid+":"+cid] {
+			if c.Respond == "off" || c.DisasterAlerts == "off" {
 				continue
 			}
 			out = append(out, disasterChannel{Guild: gid, Channel: cid, Locale: loc, WatchLevel: c.WatchLevel})
@@ -117,7 +101,7 @@ func disasterAlertsOn(doc config.Document) bool {
 	return !disasterFeatureOff(doc) && doc.DisasterAlerts.On()
 }
 
-// disasterTick is one scheduler minute: earthquakes, and warnings when five minutes have passed.
+// disasterTick is one scheduler minute: earthquakes, and the warnings when they are due.
 func (s *Service) disasterTick(ctx context.Context) {
 	// one configuration snapshot for the whole check: the rooms' levels and the instance switches
 	// (warnings, marine, magnitudes) always come from the same revision
@@ -138,43 +122,12 @@ func (s *Service) disasterTick(ctx context.Context) {
 	if len(channels) == 0 {
 		return
 	}
-	var st disasterState
-	_, _ = s.kvGet("disaster:state", &st)
 	now := s.Clock.Now()
-	checkedAt := now.UTC().Format(time.RFC3339)
-	dirty := false
-	fail := func(err error) {
-		if st.LastError != err.Error() {
-			st.LastError, st.LastErrorAt = err.Error(), checkedAt
-			dirty = true
-		}
-		s.Log.Warn("disaster alerts: check failed", "err", err)
-	}
-	if n, err := s.earthquakeTick(ctx, poster, channels, cfg); err != nil {
-		fail(err)
-	} else if n > 0 {
-		st.LastSentAt, st.LastSentKind, st.LastSentCount = checkedAt, "earthquake", n
-		dirty = true
-	}
-	s.disaster.mu.Lock()
-	s.disaster.checkedAt = now.UTC()
-	last := s.disaster.warningsAt
-	due := cfg.WarningsOn() && now.Sub(last) >= warningEvery-5*time.Second
-	if due {
-		s.disaster.warningsAt = now.UTC()
-	}
-	s.disaster.mu.Unlock()
-	if due {
-		if n, err := s.warningTick(ctx, poster, channels, doc); err != nil {
-			fail(err)
-		} else if n > 0 {
-			st.LastSentAt, st.LastSentKind, st.LastSentCount = checkedAt, "warning", n
-			dirty = true
-		}
-	}
-	if dirty {
-		st.CheckedAt = checkedAt
-		_ = s.kvSet("disaster:state", st)
+	s.runDisasterCheck(ctx, now, earthquakeCheck, func() (int, error) { return s.earthquakeTick(ctx, poster, channels, cfg) })
+	// after a restart the warnings are asked for at once, which is harmless: the stored active set is what
+	// announcements compare with
+	if cfg.WarningsOn() && s.disasterState().Warning.due(now) {
+		s.runDisasterCheck(ctx, now, warningCheck, func() (int, error) { return s.warningTick(ctx, poster, channels, doc) })
 	}
 }
 
@@ -188,7 +141,9 @@ func (s *Service) earthquakeTick(ctx context.Context, poster ChannelPoster, chan
 	if err := r.reserve(r.kmaID); err != nil {
 		return 0, err
 	}
-	all, err := r.KMA.Earthquakes(ctx, 3)
+	asked := time.Now()
+	all, err := r.kmaForChecks().Earthquakes(ctx, 3)
+	s.noteKMA(ctx, kmaEarthquakes, time.Since(asked), err)
 	s.noteProvider(r.kmaID, err)
 	if err != nil {
 		return 0, err
@@ -501,7 +456,9 @@ func (s *Service) readWarnings(ctx context.Context) ([]kma.Warning, error) {
 	if err := r.reserve(r.kmaID); err != nil {
 		return nil, err
 	}
-	all, err := r.KMA.ActiveWarnings(ctx)
+	asked := time.Now()
+	all, err := r.kmaForChecks().ActiveWarnings(ctx)
+	s.noteKMA(ctx, kmaWarnings, time.Since(asked), err)
 	s.noteProvider(r.kmaID, err)
 	if err != nil {
 		return nil, err
@@ -732,8 +689,7 @@ const warningAreasMax = 4000
 // to), each pointing at "name (code)". The bot ships no KMA area list, so this is what the console
 // checks a room's watch_level keys against. It writes only when a new name or code appears.
 func (s *Service) learnWarningAreas(all []kma.Warning) {
-	known := map[string]string{}
-	_, _ = s.kvGet("disaster:wrn_areas", &known)
+	known := s.warningAreas()
 	added := false
 	for _, w := range all {
 		for _, area := range [][2]string{{w.RegionCode, w.Region}, {w.ParentCode, w.Parent}} {
@@ -759,20 +715,28 @@ func (s *Service) learnWarningAreas(all []kma.Warning) {
 // watchLevelCheck is a room's watch_areas for the console: which of its watch_level keys match an
 // area KMA has reported so far ("matched": key → "name (code)"). A key that matches nothing yet is
 // saved as it is, and the console flags it: it may be misspelled, or its area has had no warning since
-// the bot began watching. "checked" is false until the watcher has seen any area at all.
+// the bot began watching. "suggestions" holds the names of the known areas such a key may mean, the
+// nearest first. "checked" is false until the watcher has seen any area at all.
 func (s *Service) watchLevelCheck(levels map[string]int) map[string]any {
 	if len(levels) == 0 {
 		return nil
 	}
-	known := map[string]string{}
-	_, _ = s.kvGet("disaster:wrn_areas", &known)
-	matched := map[string]string{}
+	known := s.warningAreas()
+	matched, suggestions := map[string]string{}, map[string][]string{}
+	var areas []knownArea
 	for key := range levels {
 		if label := known[key]; label != "" {
 			matched[key] = label
+			continue
+		}
+		if areas == nil {
+			areas = knownAreas(known)
+		}
+		for _, m := range suggestAreas(key, areas) {
+			suggestions[key] = append(suggestions[key], m.name)
 		}
 	}
-	return map[string]any{"checked": len(known) > 0, "matched": matched}
+	return map[string]any{"checked": len(known) > 0, "matched": matched, "suggestions": suggestions}
 }
 
 // warningTime is TM_EF (YYYYMMDDHHMM) as "MM-DD HH:MM".
@@ -788,46 +752,57 @@ func warningTime(raw string) string {
 // disasters.alerts (console status)
 // ---------------------------------------------------------------------------
 
+// disasterWaiting is why the bot checks nothing now ("" while it does).
+func (s *Service) disasterWaiting(doc config.Document) string {
+	r := s.Registry()
+	switch {
+	case !doc.DisasterAlerts.On():
+		return "off"
+	case disasterFeatureOff(doc):
+		return "feature_off"
+	case r == nil || r.KMA == nil || !r.KMA.Configured():
+		return "no_kma_key"
+	case s.Discord() == nil || !s.Discord().Connected():
+		return "discord_offline"
+	case len(s.disasterChannels(doc)) == 0:
+		return "no_channels"
+	}
+	return ""
+}
+
+// disasterAlertsStatus is what the watcher does, how its checks are doing and why it waits. With areas it
+// also lists the KMA areas the watcher knows, which the console offers while a room's area is typed.
 func (s *Service) disasterAlertsStatus(req action.Request) action.Result {
-	var st disasterState
-	_, _ = s.kvGet("disaster:state", &st)
-	// the stored check time only moves when something was sent or failed; the watcher's own clock is newer
-	s.disaster.mu.Lock()
-	if at := s.disaster.checkedAt; !at.IsZero() {
-		if stored, err := time.Parse(time.RFC3339, st.CheckedAt); err != nil || at.After(stored) {
-			st.CheckedAt = at.Format(time.RFC3339)
+	st, now := s.disasterState(), s.Clock.Now()
+	state := map[string]any{"earthquake": st.Earthquake.view(now), "warning": st.Warning.view(now)}
+	// the last checks, successful or not; each check's last_ok_at is the last one KMA answered
+	for key, at := range map[string]time.Time{"checked_at": st.Earthquake.triedAt, "warnings_checked_at": st.Warning.triedAt} {
+		if !at.IsZero() {
+			state[key] = at.UTC().Format(time.RFC3339)
 		}
 	}
-	if at := s.disaster.warningsAt; !at.IsZero() {
-		st.WarningsAt = at.Format(time.RFC3339)
+	if st.LastSentAt != "" {
+		state["last_sent_at"], state["last_sent_kind"], state["last_sent_channels"] = st.LastSentAt, st.LastSentKind, st.LastSentCount
 	}
-	s.disaster.mu.Unlock()
 	doc := s.Doc()
 	cfg := doc.DisasterAlerts
-	channels := len(s.disasterChannels(doc))
-	r := s.Registry()
-	reason := ""
-	// the console binds its switches to the stored settings (configured, warnings, marine) and shows
-	// the effective state (enabled) separately: configured-on with the master feature off is not "off"
-	configured := cfg.On()
-	on := disasterAlertsOn(doc)
-	switch {
-	case !configured:
-		reason = "off"
-	case disasterFeatureOff(doc):
-		reason = "feature_off"
-	case r == nil || r.KMA == nil || !r.KMA.Configured():
-		reason = "no_kma_key"
-	case s.Discord() == nil || !s.Discord().Connected():
-		reason = "discord_offline"
-	case channels == 0:
-		reason = "no_channels"
-	}
 	regions := cfg.WarningRegions
 	if regions == nil {
 		regions = []string{}
 	}
-	return action.OK(req, map[string]any{"enabled": on, "configured": configured, "warnings": cfg.WarningsOn(), "marine": cfg.Marine,
+	// the console binds its switches to the stored settings (configured, warnings, marine) and shows
+	// the effective state (enabled) separately: configured-on with the master feature off is not "off"
+	out := map[string]any{"enabled": disasterAlertsOn(doc), "configured": cfg.On(), "warnings": cfg.WarningsOn(), "marine": cfg.Marine,
 		"earthquake_min_domestic": cfg.MinMagnitude(true), "earthquake_min_overseas": cfg.MinMagnitude(false),
-		"warning_regions": regions, "channels": channels, "waiting": reason, "state": st})
+		"warning_regions": regions, "channels": len(s.disasterChannels(doc)), "waiting": s.disasterWaiting(doc), "state": state}
+	if boolVal(inputMap(req), "areas") {
+		out["areas"] = knownAreas(s.warningAreas())
+	}
+	return action.OK(req, out)
+}
+
+// disasterAttention is what the operators should know about the disaster alerts.
+func (s *Service) disasterAttention() []attention {
+	doc := s.Doc()
+	return append(s.checkAttention(doc), s.areaAttention(doc)...)
 }

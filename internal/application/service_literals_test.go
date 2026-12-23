@@ -41,6 +41,7 @@ var serviceLiterals = map[string]literalSites{
 	"internal/application/fail_actions_test.go":               {1, "provider refusals as catalog sentences: I18n only"},
 	"internal/application/fortune_flight_internal_test.go":    {1, "capacity of the zodiac slots: no fields"},
 	"internal/application/idle_state_internal_test.go":        {6, "idle sweeps of room state: Clock only"},
+	"internal/application/kma_requests_internal_test.go":      {2, "KMA's answer times and the mark of its silence: Clock and Log"},
 	"internal/application/logring_lifetime_test.go":           {1, "a captured logger keeps only the ring after Close: Log only"},
 	"internal/application/practice_registry_internal_test.go": {4, "practice registry lookups and slot clearing: DataRoot and practice only"},
 	"internal/application/ledger_tool_loop_internal_test.go":  {1, "tool-loop params in the ledger: no fields"},
