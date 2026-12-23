@@ -349,6 +349,8 @@
   }
   .q {
     flex: 1 1 320px;
+    /* a flex item is as wide as its input wants unless told otherwise: at large density that is wider than a phone */
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;

@@ -20,3 +20,8 @@ test('compact density states its small sizes in pixels of at least 12', () => {
     assert.ok(m && Number(m[1]) >= 12, `${name} in compact density`)
   }
 })
+
+test('the memory search box shrinks to a phone at large density', () => {
+  const memory = readFileSync(new URL('../src/pages/Memory.svelte', import.meta.url), 'utf8')
+  assert.match(memory, /\n  \.q \{[^}]*min-width: 0;/)
+})
