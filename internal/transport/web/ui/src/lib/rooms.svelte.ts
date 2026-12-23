@@ -1,4 +1,6 @@
-// The named rooms for a page that shows or picks rooms (see rooms.ts). Call it while a component is built.
+// The named rooms for a page that shows or picks rooms (see rooms.ts). Call it while a component is built: a part of the
+// page takes the names of the page around it, so that opening a conversation or a dialog does not load them again.
+import { getContext, setContext } from 'svelte'
 import { t } from './i18n.svelte'
 import { resource } from './resource.svelte'
 import { roomItems, roomName, channelByID, channelLabel, serverLabel, placeholderName, type RoomItem, type RoomWords } from './rooms'
@@ -10,7 +12,12 @@ export const roomWords = (): RoomWords => ({
   kakao: t('rp.kakao'),
 })
 
-export function useRooms() {
+type Rooms = ReturnType<typeof readRooms>
+const around = Symbol('rooms')
+
+export const useRooms = (): Rooms => getContext<Rooms | undefined>(around) ?? setContext(around, readRooms())
+
+function readRooms() {
   const blocks = resource<any>('memory.blocks.list', () => ({}), { live: ['memory', 'config'] })
   const channels = resource<any>('channels.list', () => ({}), { live: ['config', 'discord'] })
   const items = $derived<RoomItem[]>(roomItems(blocks.data?.blocks, channels.data, roomWords()))

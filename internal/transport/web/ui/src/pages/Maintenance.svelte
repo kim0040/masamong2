@@ -43,9 +43,9 @@
   }
   // making or checking a backup can take many minutes: the poll keeps "started … ago" right between events
   const backups = resource<any>('backup.list', () => ({}), { live: ['audit'], poll: 15_000 })
-  const autostart = resource<any>('runtime.autostart', () => ({}))
+  const autostart = practice.on ? undefined : resource<any>('runtime.autostart', () => ({})) // the practice service never starts by itself
   // registered with systemd: a server without a desktop, so there is no tray icon either
-  const onServer = $derived(autostart.data?.autostart?.method === 'systemd')
+  const onServer = $derived(autostart?.data?.autostart?.method === 'systemd')
   const updates = resource<any>('updates.status', () => ({}), { live: ['config'] })
   // what changed in the running version, for operators and for chat members (updates.notes); "earlier" steps back one version
   let newsVersion = $state('')
@@ -260,7 +260,7 @@
     autoBusy = false
     if (r.ok) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
     else toast('error', t('common.failed'), r.error?.message)
-    void autostart.refresh()
+    void autostart?.refresh()
   }
 
   let restartOpen = $state(false)
@@ -369,10 +369,10 @@
   <Card class="a-autostart" title={t('maint.autostart')} description={onServer ? t('maint.autostart_desc_server') : t('maint.autostart_desc', { tray: tp('platform.tray') })}>
     {#if practice.on}
       <p class="small muted">{t('maint.practice_real_only')}</p>
-    {:else if autostart.data?.autostart}
+    {:else if autostart?.data?.autostart}
       {@const a = autostart.data.autostart}
       <div class="stack">
-        <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set') || practice.on} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
+        <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set')} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
         {#if a.note}<p class="xs warn-t break">{a.note}</p>{/if}
         {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>{/if}
         <details><summary class="small muted">{t('maint.autostart_detail')}</summary>
@@ -380,7 +380,7 @@
         </details>
         {#if !onServer}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.tray_note', { tray: tp('platform.tray') })}</span></div>{/if}
       </div>
-    {:else if autostart.error}
+    {:else if autostart?.error}
       <p class="small err">{autostart.error.message}</p>
     {/if}
   </Card>
