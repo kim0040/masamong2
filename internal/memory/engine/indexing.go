@@ -578,6 +578,11 @@ func (e *Engine) LeafWidthRepairRooms() ([]string, error) {
 	return e.Store.LeafWidthRepairRooms(e.EmbedSpace(), e.Settings.Recipe.Version(), dims)
 }
 
+// EndedTails are the rooms where a conversation ended and nobody has spoken since (store.EndedTails).
+func (e *Engine) EndedTails() ([]string, error) {
+	return e.Store.EndedTails(e.Settings.Recipe, e.EmbedSpace(), e.Settings.Summaries, e.nowT(), e.Settings.NaiveTZ)
+}
+
 // indexStale reports whether the index has to be built again after a pass over the rooms.
 func (e *Engine) indexStale(rooms []string, rep IndexReport) (bool, error) {
 	ix := e.Index()

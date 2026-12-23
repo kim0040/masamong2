@@ -516,6 +516,12 @@ func (s *Service) memoryPass(ctx context.Context) {
 	}
 	held := s.heldWork() // a room whose repair waits for a person is looked at again when somebody speaks there
 	eng.MarkDirty(slices.DeleteFunc(repairRooms, func(room string) bool { _, waits := held[room]; return waits })...)
+	// the end of a conversation is indexed too, although no new message asks for it
+	ended, err := eng.EndedTails()
+	if err != nil {
+		s.Log.Warn("memory: could not look for ended conversations", "err", err)
+	}
+	eng.MarkDirty(slices.DeleteFunc(ended, func(room string) bool { return !s.capturesRoom(room) })...)
 	rooms := []string{}
 	for _, room := range eng.DirtyRooms() {
 		if s.blockMeta(room).autoUpdate() {
