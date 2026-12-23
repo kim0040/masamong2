@@ -55,8 +55,7 @@
   const perms = resource<any>('channels.permissions', () => ({ guild_id: g, channel_id: c }), { live: ['discord', 'config'] })
 
   let tab = $state(route.query.get('tab') ?? 'behavior')
-  // a ?tab= link that arrives while this page is already open (same component, new params or query)
-  // selects that tab
+  // a ?tab= link to this room that arrives while its page is already open selects that tab
   // (only the query is tracked: a click on another tab is not undone by the link that opened the page)
   $effect(() => {
     const qt = route.query.get('tab')
@@ -112,8 +111,8 @@
     saving = false
     if (r.ok) {
       toast('ok', t('rooms.saved'))
-      base = ''
       await Promise.all([list.refresh(), loadConfig(true)])
+      base = '' // only now: before the new values are here the form would jump back to the old ones
     } else if (r.error?.code === 'CONFIG_CONFLICT') {
       // the levels were saved elsewhere since this form read them: show the newest, then save again on purpose
       await Promise.all([list.refresh(), loadConfig(true)])
