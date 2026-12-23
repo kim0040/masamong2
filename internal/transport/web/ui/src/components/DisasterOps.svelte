@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { t, has } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
   import { patchConfig } from '../lib/config.svelte'
-  import { relative } from '../lib/format'
+  import { relative, datetime } from '../lib/format'
+  import { checksNow, checkNames, lastFailure } from '../lib/disasterchecks'
   import Card from './Card.svelte'
   import Button from './Button.svelte'
   import Status from './Status.svelte'
@@ -16,8 +17,8 @@
   import * as I from '../lib/icons'
 
   // Earthquakes and weather warnings the bot announces on its own (disaster_alerts): the switches,
-  // what is announced, and what the last check found. A room turns them off on its own page.
-  const st = resource<any>('disasters.alerts', () => ({}), { live: ['config'] })
+  // what is announced, and whether its checks reach KMA. A room turns them off on its own page.
+  const st = resource<any>('disasters.alerts', () => ({}), { live: ['config'], poll: 60_000 })
   let minDom = $state('')
   let minOver = $state('')
   let busy = $state(false)
@@ -59,12 +60,17 @@
     await patchConfig([{ path: ['features', 'disasters'], value: true }], { success: t('disaster.feature_on') })
     void st.refresh()
   }
+  const checks = $derived(st.data ? checksNow(st.data) : undefined)
+  const failure = $derived(st.data ? lastFailure(st.data) : undefined)
+  const why = (c: { error_class?: string; last_error?: string }) => (c.error_class !== 'unknown' && has(`turns.class.${c.error_class}`) ? t(`turns.class.${c.error_class}`) : c.last_error)
   const status = $derived.by(() => {
     const d = st.data
     if (!d) return { tone: 'neutral', label: '' }
     if (!d.configured) return { tone: 'neutral', label: t('disaster.state.off') }
     if (!d.enabled) return { tone: 'warn', label: t(`disaster.waiting.${d.waiting || 'off'}`) }
     if (d.waiting) return { tone: 'warn', label: t(`disaster.waiting.${d.waiting}`) }
+    if (checks?.state === 'failing') return { tone: 'danger', label: t('disaster.state.failing') }
+    if (checks?.state === 'never') return { tone: 'info', label: t('disaster.state.never') }
     return { tone: 'ok', label: t('disaster.state.on', { n: d.channels }) }
   })
 </script>
@@ -75,6 +81,9 @@
     {@const d = st.data}
     <div class="stack">
       <div class="row"><Status tone={status.tone as any} label={status.label} /></div>
+      {#if checks?.state === 'failing'}
+        <div class="callout danger"><span class="ic"><I.CircleAlert size={16} aria-hidden="true" /></span><span>{t('attention.disaster_checks_failing', { check: t(`attention.check.${checks.check}`), since: datetime(checks.since) })}</span><Button size="sm" variant="ghost" href="/connections">{t('setup.model.open_connections')}</Button></div>
+      {/if}
       <Switch checked={d.configured} disabled={busy} onchange={(v) => set(['enabled'], v)} label={t('disaster.enabled')} hint={t('disaster.enabled_hint')} />
       <Switch checked={d.warnings} disabled={busy || !d.configured} onchange={(v) => set(['warnings'], v)} label={t('disaster.warnings')} hint={t('disaster.warnings_hint')} />
       <Switch checked={d.marine} disabled={busy || !d.configured || !d.warnings} onchange={(v) => set(['marine'], v)} label={t('disaster.marine')} hint={t('disaster.marine_hint')} />
@@ -91,12 +100,22 @@
       </div>
       <div class="row"><Button size="sm" icon={I.Save} loading={busy} onclick={saveDetails}>{t('common.save')}</Button></div>
       <KeyValue items={[
-        { k: t('disaster.last_check'), v: d.state?.checked_at ? relative(d.state.checked_at) : t('disaster.never') },
+        ...checkNames(d).map((c) => ({ k: t(`disaster.last_ok.${c}`), v: d.state[c].last_ok_at ? relative(d.state[c].last_ok_at) : t('disaster.never') })),
         { k: t('disaster.last_sent'), v: d.state?.last_sent_at ? `${relative(d.state.last_sent_at)} · ${t(`disaster.kind.${d.state.last_sent_kind}`)} · ${t('disaster.sent_channels', { n: d.state.last_sent_channels ?? 0 })}` : t('disaster.never') },
-        ...(d.state?.last_error ? [{ k: t('disaster.last_error'), v: `${relative(d.state.last_error_at)} · ${d.state.last_error}` }] : []),
+        ...(failure ? [{ k: t('disaster.last_error'), v: `${relative(failure.last_error_at)} · ${why(failure)}` }] : []),
       ]} />
     </div>
   {/if}
 </Card>
 
 <Confirm bind:open={featureOpen} title={t('disaster.feature_confirm_title')} body={t('disaster.feature_confirm_body')} confirmLabel={t('disaster.feature_turn_on')} onconfirm={turnFeatureOn} />
+
+<style>
+  /* on a phone a button beside the text would leave the text a narrow column */
+  .callout {
+    flex-wrap: wrap;
+  }
+  .callout > span:not(.ic) {
+    flex: 1 1 220px;
+  }
+</style>

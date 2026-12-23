@@ -207,6 +207,7 @@ type Service struct {
 	backupRunning  atomic.Bool
 	uptimeMu       sync.Mutex
 	disaster       disasterMem
+	kma            kmaMem    // how KMA answered lately (kma_requests.go)
 	steps          stepGuard // the scheduler's steps that crashed (background_steps.go)
 	uptimeWritten  time.Time
 	privacyMu      sync.Mutex

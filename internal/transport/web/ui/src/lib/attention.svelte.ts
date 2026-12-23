@@ -78,8 +78,8 @@ export function syncAttentionReads(items: Attention[]) {
 }
 
 // attentionText is an item's sentence with IDs made readable: tool IDs become tool names, provider IDs
-// ("openmeteo / kma") the services' names from the Connections page, and model roles and background steps
-// their names.
+// ("openmeteo / kma") the services' names from the Connections page, and model roles, background steps and
+// checks their names.
 export function attentionText(a: Attention): string {
   const args: Record<string, unknown> = { ...(a.args ?? {}) }
   if (typeof args.tool === 'string') args.tool = toolName(args.tool)
@@ -95,6 +95,6 @@ export function attentionText(a: Attention): string {
       .map((r) => r.trim())
       .map((r) => (has(`role.${r}`) ? t(`role.${r}`) : r))
       .join(', ')
-  if (typeof args.step === 'string' && has(`attention.step.${args.step}`)) args.step = t(`attention.step.${args.step}`)
+  for (const k of ['step', 'check']) if (typeof args[k] === 'string' && has(`attention.${k}.${args[k]}`)) args[k] = t(`attention.${k}.${args[k]}`)
   return t(`attention.${a.key}`, args)
 }

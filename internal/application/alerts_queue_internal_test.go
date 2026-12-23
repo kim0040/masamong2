@@ -340,7 +340,7 @@ func TestAlertSendDoesNotWaitForTheStoreWriter(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), lockScopeWait)
 	defer cancel()
 	done := make(chan alertDelivery, 1)
-	go func() { done <- s.sendAlert(ctx, dm, "en", []string{"line"}, false, true) }()
+	go func() { done <- s.sendAlert(ctx, dm, "en", []string{"line"}, "warn", true) }()
 	select {
 	case err := <-dm.got:
 		if err != nil {
@@ -367,7 +367,7 @@ func TestAlertStatusTakesTheFirstAttemptAfterARestart(t *testing.T) {
 	if err := s.kvSet(alertLastKey, alertDelivery{At: "2026-11-01T00:00:00Z", Items: 1, Attempt: 1 << 40}); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.sendAlert(context.Background(), dm, "en", []string{"line"}, false, true); d.Sent != 1 {
+	if d := s.sendAlert(context.Background(), dm, "en", []string{"line"}, "warn", true); d.Sent != 1 {
 		t.Fatalf("delivery = %+v", d)
 	}
 	r := s.Execute(context.Background(), action.Request{Action: "alerts.status"})

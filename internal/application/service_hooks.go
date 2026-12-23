@@ -47,6 +47,8 @@ type serviceHooks struct {
 	chatDeadlines atomic.Pointer[map[string]time.Duration]
 	// search replaces defaultSearchLimits (features.go); a test may change it while the service runs.
 	search atomic.Pointer[searchLimits]
+	// kma replaces defaultKMALimits (kma_requests.go); a test may change it while the service runs.
+	kma atomic.Pointer[kmaLimits]
 	// fetchBase points TinyFish Fetch at a test server (registry.go); read when the fetcher is made.
 	fetchBase atomic.Pointer[string]
 	// probeTimeout shortens a connection check (Registry.Probe), in nanoseconds; 0 = probeTimeout.

@@ -173,6 +173,12 @@ type ChatResultForTest = chat.Result
 // five minutes have passed since the last warning check).
 func DisasterTickForTest(s *Service, ctx context.Context) { s.disasterTick(ctx) }
 
+// SetKMALimitsForTest shortens how long KMA is waited for: an attempt of the bot's own checks, one for a
+// question that another source can answer, and that question's wait for the request under way.
+func SetKMALimitsForTest(s *Service, check, ask, gate time.Duration) {
+	s.hooks.kma.Store(&kmaLimits{check: check, ask: ask, gate: gate})
+}
+
 // SetReferencePricesForTest points the reference price list at a local server.
 func SetReferencePricesForTest(s *Service, url string) { s.referenceURL = url }
 

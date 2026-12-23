@@ -23,9 +23,10 @@ import (
 //
 // Every alertEvery the scheduler compares the list with what was already sent (admin_state
 // alerts:sent) and sends only new items, in one message. An item that clears and returns within
-// alertFlap is not sent again; a danger item still open after alertRepeat is sent once more. Things that
-// happen once (the service restarting after a crash) are queued (alerts:queue) and go out with the next
-// message, after Discord connects. Nothing is sent in practice mode or while alerts.discord is off.
+// alertFlap is not sent again; a danger item still open after alertRepeat is sent once more. For an item the
+// operators can only wait out, its end is sent as well (alertEnd). Things that happen once (the service
+// restarting after a crash) are queued (alerts:queue) and go out with the next message, after Discord
+// connects. Nothing is sent in practice mode or while alerts.discord is off.
 //
 // No process lock is held while the store or Discord works: the queue is changed in write transactions
 // (kvUpdate), and a tick removes from it only the events its message carried, so an event queued while
@@ -166,8 +167,8 @@ func (s *Service) alertLocale() string {
 	return "ko"
 }
 
-// alertText is an attention item's sentence, with tool, provider and step IDs named as the console names
-// them.
+// alertText is an attention item's sentence, with the IDs of tools, providers, steps and checks named as the
+// console names them.
 func alertText(locale, key string, args map[string]any) string {
 	c := uiCatalog()
 	if key == "crash_restarted" {
@@ -193,8 +194,8 @@ func alertText(locale, key string, args map[string]any) string {
 					parts[i] = p
 				}
 				v = strings.Join(parts, " / ")
-			case "step":
-				if name, ok := c.Lookup(locale, "attention.step."+str); ok {
+			case "step", "check":
+				if name, ok := c.Lookup(locale, "attention."+k+"."+str); ok {
 					v = name
 				}
 			}
@@ -214,6 +215,18 @@ func alertFingerprint(a attention) string {
 		}
 	}
 	return a.Severity + "|" + a.Key + "|" + strings.Join(id, ",")
+}
+
+// alertEnd is the sentence (attention.<key>) and its arguments that tell the operators that the item with
+// this fingerprint, which they got at told, has ended. ok is false for an item without one, and while the
+// item is gone but nothing got better.
+func (s *Service) alertEnd(fingerprint string, told time.Time) (key string, args map[string]any, ok bool) {
+	_, item, _ := strings.Cut(fingerprint, "|")
+	switch item, _, _ = strings.Cut(item, "|"); item {
+	case "disaster_checks_failing":
+		return s.disasterChecksBack(told)
+	}
+	return "", nil, false
 }
 
 func anyString(v any) string {
@@ -309,8 +322,15 @@ func (s *Service) alertTick(ctx context.Context) {
 		lines = append(lines, alertText(locale, key, e.Args))
 		danger = true
 	}
+	good := len(lines) == 0 // only good news, if any
 	for fp, v := range sent {
 		if current[fp] {
+			continue
+		}
+		told, _ := time.Parse(time.RFC3339, v.At)
+		if key, args, ok := s.alertEnd(fp, told); ok {
+			lines = append(lines, alertText(locale, key, args))
+			delete(sent, fp) // they know it is over: if it returns, that is news
 			continue
 		}
 		if v.Gone == "" {
@@ -324,7 +344,13 @@ func (s *Service) alertTick(ctx context.Context) {
 		_ = s.kvSet("alerts:sent", sent)
 		return
 	}
-	d := s.sendAlert(ctx, dm, locale, lines, danger, false)
+	tone := "warn"
+	if danger {
+		tone = "error"
+	} else if good {
+		tone = "ok"
+	}
+	d := s.sendAlert(ctx, dm, locale, lines, tone, false)
 	if d.Sent == 0 && d.Reason != "dm_closed" {
 		return // nobody reached for a passing reason: the same items go out next time
 	}
@@ -334,8 +360,9 @@ func (s *Service) alertTick(ctx context.Context) {
 	}
 }
 
-// sendAlert sends one message with lines to every operator and records the attempt.
-func (s *Service) sendAlert(ctx context.Context, dm DiscordSender, locale string, lines []string, danger, test bool) alertDelivery {
+// sendAlert sends one message with lines to every operator and records the attempt. tone is how it looks:
+// "warn", "error" when something in it is serious, "ok" when it only says that something is over.
+func (s *Service) sendAlert(ctx context.Context, dm DiscordSender, locale string, lines []string, tone string, test bool) alertDelivery {
 	c := uiCatalog()
 	shown := lines
 	more := 0
@@ -349,10 +376,10 @@ func (s *Service) sendAlert(ctx context.Context, dm DiscordSender, locale string
 	if more > 0 {
 		b.WriteString(c.T(locale, "alerts.more", "n", more) + "\n")
 	}
-	card := action.Card{Title: c.T(locale, "alerts.title"), Text: strings.TrimSpace(b.String()), Tone: "warn",
+	card := action.Card{Title: c.T(locale, "alerts.title"), Text: strings.TrimSpace(b.String()), Tone: tone,
 		Footer: c.T(locale, "alerts.footer", "instance", s.Doc().Instance.ID)}
-	if danger {
-		card.Tone = "error"
+	if tone == "ok" {
+		card.Title = c.T(locale, "alerts.ended_title")
 	}
 	if test {
 		card.Title = c.T(locale, "alerts.test_title")
@@ -440,7 +467,7 @@ func (s *Service) alertsAction(ctx context.Context, req action.Request) action.R
 		return s.failErr(req, code, "alerts.cannot_send", errors.New("alerts cannot be sent: "+why), map[string]any{"reason": why})
 	}
 	locale := s.alertLocale()
-	d := s.sendAlert(ctx, dm, locale, []string{uiCatalog().T(locale, "alerts.test_line")}, false, true)
+	d := s.sendAlert(ctx, dm, locale, []string{uiCatalog().T(locale, "alerts.test_line")}, "warn", true)
 	status["last"] = d
 	if d.Sent == 0 {
 		return s.failErr(req, errcode.ProviderUnavailable, "alerts.unreachable", errors.New("no operator could be reached: "+d.Reason),

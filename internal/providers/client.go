@@ -43,6 +43,8 @@ type Client struct {
 	// one attempt and given back while a retry waits.
 	Gate     chan struct{}
 	governor *governor
+	// GateWait is the longest a request waits for its slot (WithLimits); 0 = as long as its context allows.
+	GateWait time.Duration
 }
 
 // governors outlive registries and services. Only the credential fingerprint is retained here.
@@ -123,7 +125,35 @@ func (c *Client) WithGate(n int) *Client {
 	return &g
 }
 
+// ErrBusy ends a request that got no slot within GateWait: the client's other requests held them all.
+// Nothing was sent, so it says nothing about the host.
+var ErrBusy = errors.New("no free slot: other requests to this host are under way")
+
+// WithLimits is a copy of c with its own limits: one attempt ends after timeout, a failed request is tried
+// again at most retries times, and one that gets no slot within gateWait (0: as long as its context allows)
+// ends with ErrBusy. The copy shares c's connections and slots.
+func (c *Client) WithLimits(timeout time.Duration, retries int, gateWait time.Duration) *Client {
+	g, h := *c, *c.HTTP
+	h.Timeout = timeout
+	g.HTTP, g.MaxRetries, g.GateWait = &h, retries, gateWait
+	return &g
+}
+
+// enter takes a slot, waiting for one if need be.
 func (c *Client) enter(ctx context.Context) error {
+	if c.GateWait <= 0 {
+		return c.enterWithin(ctx)
+	}
+	wait, cancel := context.WithTimeout(ctx, c.GateWait)
+	defer cancel()
+	err := c.enterWithin(wait)
+	if err != nil && ctx.Err() == nil {
+		return ErrBusy // it was the wait that ended, not the caller's own limit
+	}
+	return err
+}
+
+func (c *Client) enterWithin(ctx context.Context) error {
 	if g := c.governor; g != nil {
 		for {
 			g.mu.Lock()
@@ -185,7 +215,7 @@ type Response struct {
 
 // Error classifies transport failures so features can render 'unknown' vs 'failed' honestly (05장).
 type Error struct {
-	Kind     string // timeout | connection | status | too_large | cancelled
+	Kind     string // timeout | connection | status | too_large | cancelled | busy
 	Status   int
 	URL      string
 	Attempts int
@@ -208,7 +238,7 @@ func (e *Error) Unwrap() error { return e.Err }
 // not each re-derive it from Kind and Status. An empty class lets errclass.Of look at the wrapped error.
 func (e *Error) ErrClass() errclass.Class {
 	switch e.Kind {
-	case "timeout":
+	case "timeout", "busy":
 		return errclass.Timeout
 	case "connection", "offline":
 		return errclass.Network
@@ -220,10 +250,10 @@ func (e *Error) ErrClass() errclass.Class {
 	return ""
 }
 
-// Retryable reports whether the failure was transient (429/5xx/timeout/connection).
+// Retryable reports whether the failure was transient (429/5xx/timeout/connection/no free slot).
 func (e *Error) Retryable() bool {
 	switch e.Kind {
-	case "timeout", "connection":
+	case "timeout", "connection", "busy":
 		return true
 	case "status":
 		return e.Status == 429 || e.Status >= 500
@@ -405,7 +435,7 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			last = classify(err, redacted, attempt)
 			sent = sent || !last.NotSent
 			last.NotSent = !sent // an earlier attempt that may have been sent makes the request "sent"
-			if last.Kind == "cancelled" || last.Kind == "redirect" || attempt == attempts {
+			if last.Kind == "cancelled" || last.Kind == "redirect" || last.Kind == "busy" || attempt == attempts {
 				return nil, last
 			}
 			if err := c.wait(ctx, attempt); err != nil {
@@ -587,6 +617,9 @@ func classify(err error, redacted string, attempt int) *Error {
 			msg = msg[i:]
 		}
 		return &Error{Kind: "redirect", URL: redacted, Attempts: attempt, Err: errors.New(msg)}
+	}
+	if errors.Is(err, ErrBusy) {
+		return &Error{Kind: "busy", URL: redacted, Attempts: attempt, Err: ErrBusy, NotSent: true}
 	}
 	var ne net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {

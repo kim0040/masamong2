@@ -2235,6 +2235,19 @@ add("attention", {
                      "‘{step}’ failed {n} times in a row. It is tried again, but may not work until the cause is fixed. The log shows the error."),
 })
 add("attention.fix", {"step_failing": ("로그 보기", "Open the log")})
+# the disaster alerts' own checks do not reach KMA; {check} is one of attention.check.*
+add("attention", {
+    "disaster_checks_failing": ("기상청 {check} 확인이 {since}부터 실패하고 있어요. 그동안 새로 나온 {check} 소식은 방에 올리지 못해요. 봇이 계속 다시 시도하니 보통은 기다리면 돼요. 오래 이어지면 기상청 키와 인터넷 연결을 확인해 주세요.",
+                                "Checking KMA for {check} has been failing since {since}. New {check} are not announced until it works again. The bot keeps trying, so waiting is usually enough. If it lasts, check the KMA key and the internet connection."),
+    "disaster_checks_back": ("기상청 확인이 {at}부터 다시 되고 있어요. 그 사이에 난 지진이나 아직 발효 중인 특보가 있으면 이어서 알려요.",
+                             "Checking KMA works again since {at}. Any earthquake from the gap and any warning still in force is announced now."),
+})
+add("attention.fix", {"disaster_checks_failing": ("확인 상태 보기", "See the checks")})
+add("attention.check", {
+    "earthquake": ("지진", "earthquakes"),
+    "warning": ("특보", "weather warnings"),
+    "both": ("지진·특보", "earthquakes and weather warnings"),
+})
 add("attention.step", {
     "reminders": ("예약 알림", "Reminders"),
     "disaster_alerts": ("지진·특보 알림", "Earthquake & warning alerts"),
@@ -2253,6 +2266,7 @@ add("attention.step", {
 })
 add("alerts", {
     "title": ("마사몽 운영 알림", "Masamong needs attention"),
+    "ended_title": ("마사몽 운영 알림: 해결됐어요", "Masamong: back to normal"),
     "test_title": ("마사몽 알림 테스트", "Masamong alert test"),
     "test_line": ("운영자 알림이 이 DM으로 옵니다. 이 메시지가 보이면 설정이 끝난 것입니다.", "Operator alerts arrive in this DM. If you can read this, they work."),
     "footer": ("인스턴스 {instance} · 자세한 내용은 관리 콘솔의 알림 목록에서 확인하세요", "Instance {instance} · details in the console's notifications"),
@@ -2389,6 +2403,7 @@ add("disaster", {
     "marine": ("해상 특보 포함", "Include sea areas"), "marine_hint": ("먼바다·앞바다 풍랑 같은 해상 특보도 알립니다. 보통 끄는 게 조용합니다.", "Sea-area warnings (풍랑 on 먼바다 …) too. Usually quieter off."),
     "min_domestic": ("국내 지진 최소 규모", "Smallest domestic magnitude"), "min_overseas": ("국외 지진 최소 규모", "Smallest overseas magnitude"),
     "state.off": ("꺼짐", "Off"), "state.on": ("켜짐 · 채널 {n}개", "On · {n} channel(s)"),
+    "state.never": ("켜짐 · 아직 확인 전이에요", "On · not checked yet"), "state.failing": ("기상청 확인이 실패하고 있어요", "KMA checks are failing"),
     "waiting.no_kma_key": ("기상청 키가 없어 확인하지 못합니다", "No KMA key: nothing is checked"), "waiting.discord_offline": ("Discord가 연결되면 시작합니다", "Starts when Discord is connected"),
     "waiting.no_channels": ("알림을 받을 채널이 없습니다", "No channel takes the alerts"), "waiting.off": ("꺼짐", "Off"),
     "waiting.feature_off": ("알림은 켰지만 '재난·특보' 기능이 꺼져 있습니다", "On, but the disasters feature is off"),
@@ -2397,7 +2412,8 @@ add("disaster", {
     "feature_confirm_title": ("'재난·특보 (한국)' 기능을 켤까요?", "Turn on the disasters feature?"),
     "feature_confirm_body": ("켜면 기상청 확인이 시작되고 도구의 재난·특보 조회도 함께 켜집니다. 설정·기록 → 기능 스위치에서도 바꿀 수 있습니다.", "Turning it on resumes KMA checks and enables the disaster alerts tool as well. It can also be changed under Settings & history → Feature switches."),
     "feature_on": ("'재난·특보' 기능을 켰습니다", "Disasters feature turned on"),
-    "last_check": ("마지막 확인", "Last check"), "last_sent": ("마지막 알림", "Last announcement"), "last_error": ("마지막 오류", "Last error"), "never": ("아직 없음", "Not yet"),
+    "last_ok.earthquake": ("마지막으로 성공한 지진 확인", "Last successful earthquake check"), "last_ok.warning": ("마지막으로 성공한 특보 확인", "Last successful warning check"),
+    "last_sent": ("마지막 알림", "Last announcement"), "last_error": ("마지막 오류", "Last error"), "never": ("아직 없음", "Not yet"),
     "kind.earthquake": ("지진", "earthquake"), "kind.warning": ("특보", "warning"), "sent_channels": ("채널 {n}개", "{n} channel(s)"),
     "saved": ("지진·특보 알림 설정을 저장했습니다", "Alert settings saved"),
 })
