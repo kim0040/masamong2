@@ -262,7 +262,7 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 		c.s.noteProvider(served.provider, err)
 	}
 	c.s.noteLLMCall(ctx, llmCall{Role: ledgerRole(ctx, role), Model: served.model, Provider: served.provider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
-		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, Latency: time.Since(began), CostUSD: cost, Class: class, Fallback: fallback || res.Fallback})
+		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: time.Since(began), CostUSD: cost, Class: class, Fallback: fallback || res.Fallback})
 	return chat.Completion{Text: res.Content, CostUSD: cost, FinishReason: res.FinishReason}, err
 }
 

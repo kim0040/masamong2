@@ -126,6 +126,7 @@ func TestStatsRollupComputesEachGroupFromItsSources(t *testing.T) {
 	statsLLM(t, s, at, "chat", "gpt-x", 1, 0, 0, 200, 0, "rate_limited", "", "")
 	statsLLM(t, s, at, "embed", "emb-x", 1, 10, 0, 900, 0.0001, "", "", "")
 	statsLLM(t, s, at, "embed", "emb-x", 1, 0, 0, 90, 0.0001, "canceled", "", "") // the bot gave it up: the first request won
+	statsMust(t, s, `UPDATE llm_calls SET reasoning_tokens=12 WHERE role='chat' AND completion_tokens=20`)
 	statsMust(t, s, `INSERT INTO tool_calls(turn_id, tool, guard, status, latency_ms, cost_usd, result_chars, class, provider, created_at)
 		VALUES('', 'search.web', 'allowed', 'ok', 1200, 0.002, 500, '', '', ?), ('', 'search.web', 'skipped', 'skipped', 0, 0, 0, '', '', ?)`, stamp(at), stamp(at))
 	statsMust(t, s, `INSERT INTO delivery_ledger(turn_id, guild_id, channel_id, parts, sent, retries, class, reference_dropped, created_at)
@@ -179,6 +180,9 @@ func TestStatsRollupComputesEachGroupFromItsSources(t *testing.T) {
 		if got := statsN(t, s, day, "llm.errors", dims); got != want {
 			t.Errorf("llm.errors %s = %d", dims, got)
 		}
+	}
+	if _, vals, _ := statsRead(t, s, day, "llm.calls", "role=chat|model=gpt-x|provider=none"); vals["reasoning_tokens"] != 12 || vals["completion_tokens"] != 20 {
+		t.Fatalf("the thinking part of the output: %v", vals)
 	}
 	n, vals, hist = statsRead(t, s, day, "llm.calls", "role=embed|model=emb-x|provider=none")
 	if n != 2 || vals["errors"] != 0 || vals["canceled"] != 1 || histTotal(hist) != 1 {

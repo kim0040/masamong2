@@ -44,7 +44,9 @@ var ledgerSQLite = []string{
 		class TEXT NOT NULL DEFAULT '',
 		fallback INTEGER NOT NULL DEFAULT 0,
 		finish_reason TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL
+		created_at TEXT NOT NULL,
+		reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+		upstream TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_llm_calls_turn ON llm_calls(turn_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_llm_calls_created ON llm_calls(created_at)`,
@@ -85,6 +87,8 @@ var ledgerTiDB = []string{
 		fallback TINYINT NOT NULL DEFAULT 0,
 		finish_reason VARCHAR(64) NOT NULL DEFAULT '',
 		created_at VARCHAR(64) NOT NULL,
+		reasoning_tokens INT NOT NULL DEFAULT 0,
+		upstream VARCHAR(64) NOT NULL DEFAULT '',
 		KEY idx_llm_calls_turn (turn_id),
 		KEY idx_llm_calls_created (created_at)
 	)`,
@@ -118,6 +122,8 @@ type llmCall struct {
 	PromptTokens, CompletionTokens      int
 	CallCount                           int
 	CachedTokens                        int
+	ReasoningTokens                     int    // the part of CompletionTokens spent thinking, when the provider says
+	Upstream                            string // the host behind a reseller, when the answer names it
 	Latency                             time.Duration
 	CostUSD                             float64
 	Class                               errclass.Class
@@ -136,9 +142,9 @@ func (s *Service) noteLLMCall(ctx context.Context, c llmCall) {
 		fb = 1
 	}
 	callCount := max(1, c.CallCount)
-	s.ledger.add(s, `INSERT INTO llm_calls(turn_id, job_id, role, call_count, model, provider, prompt_tokens, completion_tokens, cached_tokens, latency_ms, cost_usd, class, fallback, finish_reason, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, turn, job, c.Role, callCount, c.Model, c.Provider, c.PromptTokens, c.CompletionTokens, c.CachedTokens,
-		c.Latency.Milliseconds(), c.CostUSD, string(c.Class), fb, c.FinishReason, now)
+	s.ledger.add(s, `INSERT INTO llm_calls(turn_id, job_id, role, call_count, model, provider, prompt_tokens, completion_tokens, cached_tokens, latency_ms, cost_usd, class, fallback, finish_reason, created_at, reasoning_tokens, upstream)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, turn, job, c.Role, callCount, c.Model, c.Provider, c.PromptTokens, c.CompletionTokens, c.CachedTokens,
+		c.Latency.Milliseconds(), c.CostUSD, string(c.Class), fb, c.FinishReason, now, c.ReasoningTokens, c.Upstream)
 }
 
 // An index job's running aggregate goes out as a row of its own every memoryLedgerCheckpointCalls
@@ -184,6 +190,10 @@ func (s *Service) noteMemoryLLMCall(ctx context.Context, c llmCall) {
 		current.PromptTokens += c.PromptTokens
 		current.CompletionTokens += c.CompletionTokens
 		current.CachedTokens += c.CachedTokens
+		current.ReasoningTokens += c.ReasoningTokens
+		if current.Upstream != c.Upstream {
+			current.Upstream = "" // the row's calls went to more than one host
+		}
 		current.CostUSD += c.CostUSD
 		current.Latency += c.Latency
 		if current.Class == "" {
@@ -562,7 +572,7 @@ func (s *Service) turnLedgers(turnID string) map[string]any {
 			return m
 		}
 	}
-	llm := []string{"role", "call_count", "model", "provider", "prompt_tokens", "completion_tokens", "cached_tokens", "latency_ms", "cost_usd", "class", "fallback", "finish_reason", "created_at"}
+	llm := []string{"role", "call_count", "model", "provider", "prompt_tokens", "completion_tokens", "cached_tokens", "latency_ms", "cost_usd", "class", "fallback", "finish_reason", "created_at", "reasoning_tokens", "upstream"}
 	read("llm_calls", `SELECT `+strings.Join(llm, ", ")+` FROM llm_calls WHERE turn_id=? ORDER BY id`, llm, func(raw []any) map[string]any {
 		m := rowMap(llm)(raw)
 		m["fallback"] = asInt(m["fallback"]) == 1

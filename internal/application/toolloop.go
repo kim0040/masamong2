@@ -102,7 +102,7 @@ func (c chatLLM) ChatTools(ctx context.Context, role string, msgs []chat.LoopMsg
 	// or a fallback answered (the turn's cost counts it, LoopTrace.CostUSD)
 	servedProvider, servedModel := servedBy(r.provider, r.model, res)
 	c.s.noteLLMCall(ctx, llmCall{Role: ledgerRoleToolLoop, Model: servedModel, Provider: servedProvider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
-		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, Latency: time.Since(began), CostUSD: cost, Class: errclass.Of(err), Fallback: res.Fallback})
+		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: time.Since(began), CostUSD: cost, Class: errclass.Of(err), Fallback: res.Fallback})
 	if err != nil && (errors.Is(err, openai.ErrToolsUnsupported) || errclass.Of(err) == errclass.Unsupported) {
 		// a model without tools is not a provider in trouble: the planner takes over, nothing to report
 		if _, took := c.s.toolsTaken.Load(refusedKey(c.s, r)); !took {

@@ -501,12 +501,12 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 			})
 	case statsGroupLLM:
 		err = statsScan(ctx, db, `SELECT role, model, provider, call_count, prompt_tokens, completion_tokens, cached_tokens, latency_ms,
-			cost_usd, class, fallback, finish_reason, job_id FROM llm_calls WHERE created_at>=? AND created_at<?`, span,
+			cost_usd, class, fallback, finish_reason, job_id, reasoning_tokens FROM llm_calls WHERE created_at>=? AND created_at<?`, span,
 			func(r *sql.Rows) error {
 				var role, model, provider, class, finish, job string
-				var calls, prompt, completion, cached, latency, fallback int64
+				var calls, prompt, completion, cached, latency, fallback, thinking int64
 				var cost float64
-				if err := r.Scan(&role, &model, &provider, &calls, &prompt, &completion, &cached, &latency, &cost, &class, &fallback, &finish, &job); err != nil {
+				if err := r.Scan(&role, &model, &provider, &calls, &prompt, &completion, &cached, &latency, &cost, &class, &fallback, &finish, &job, &thinking); err != nil {
 					return err
 				}
 				calls = max(calls, 1)
@@ -514,7 +514,7 @@ func (s *Service) statsCollect(ctx context.Context, db *storage.Store, doc confi
 				failed := class != "" && class != "none" && !canceled
 				vals := map[string]float64{"prompt_tokens": float64(prompt), "completion_tokens": float64(completion),
 					"cached_tokens": float64(cached), "cost_usd": cost, "errors": statsB(failed), "fallback": statsB(fallback != 0),
-					"job_rows": statsB(job != ""), "canceled": statsB(canceled)}
+					"job_rows": statsB(job != ""), "canceled": statsB(canceled), "reasoning_tokens": float64(thinking)}
 				if prompt+completion > 0 && cost == 0 {
 					vals["zero_cost"] = float64(calls)
 				}

@@ -15,7 +15,7 @@
  12  fa6359424c57  CREATE TABLE IF NOT EXISTS reply_messages ( message_id TEXT PRIMARY KEY,
  13  869e6fd7af89  CREATE TABLE IF NOT EXISTS turn_feedback ( turn_id TEXT NOT NULL, user_h
  14  21376651a94b  CREATE INDEX IF NOT EXISTS idx_turn_feedback_at ON turn_feedback(at)
- 15  067d373fe17e  CREATE TABLE IF NOT EXISTS llm_calls ( id INTEGER PRIMARY KEY AUTOINCREM
+ 15  4f365505f079  CREATE TABLE IF NOT EXISTS llm_calls ( id INTEGER PRIMARY KEY AUTOINCREM
  16  a46a61f2bced  CREATE INDEX IF NOT EXISTS idx_llm_calls_turn ON llm_calls(turn_id)
  17  2f1a5b52178b  CREATE INDEX IF NOT EXISTS idx_llm_calls_created ON llm_calls(created_at
  18  81e905b0df85  CREATE TABLE IF NOT EXISTS tool_calls ( id INTEGER PRIMARY KEY AUTOINCRE
@@ -36,7 +36,7 @@
   8  2abae0621091  CREATE TABLE IF NOT EXISTS delivery_ledger ( id BIGINT NOT NULL AUTO_INC
   9  daf6cf47c210  CREATE TABLE IF NOT EXISTS reply_messages ( message_id VARCHAR(64) NOT N
  10  3e19ac4f6dd5  CREATE TABLE IF NOT EXISTS turn_feedback ( turn_id VARCHAR(64) NOT NULL,
- 11  ef0ffe16ca10  CREATE TABLE IF NOT EXISTS llm_calls ( id BIGINT NOT NULL AUTO_INCREMENT
+ 11  e1f418b56378  CREATE TABLE IF NOT EXISTS llm_calls ( id BIGINT NOT NULL AUTO_INCREMENT
  12  4c1fd5a809c5  CREATE TABLE IF NOT EXISTS tool_calls ( id BIGINT NOT NULL AUTO_INCREMEN
  13  5a53309ea437  CREATE TABLE IF NOT EXISTS stats_daily ( day VARCHAR(10) NOT NULL, metri
  14  1c8cda140832  CREATE TABLE IF NOT EXISTS stats_days ( grp VARCHAR(32) NOT NULL, day VA
@@ -574,7 +574,9 @@ CREATE TABLE llm_calls (
 		class TEXT NOT NULL DEFAULT '',
 		fallback INTEGER NOT NULL DEFAULT 0,
 		finish_reason TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL
+		created_at TEXT NOT NULL,
+		reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+		upstream TEXT NOT NULL DEFAULT ''
 	)
 -- table memory_batch_plans on memory_batch_plans
 CREATE TABLE memory_batch_plans (

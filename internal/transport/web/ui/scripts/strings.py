@@ -782,6 +782,9 @@ add("turns", {
 add("turns", {
     "step.calls": ("모델 호출 {n}회", "{n} model calls"), "step.tool_calls": ("도구 호출 기록 {n}건", "{n} tool call records"), "step.delivery": ("Discord 전송", "Discord delivery"),
     "calls.fallback": ("대체 모델", "stand-in model"), "calls.given_up": ("필요 없어 취소", "not needed, canceled"), "calls.tokens": ("토큰 입력/출력/캐시", "tokens in/out/cached"),
+    "calls.thinking": ("생각에 쓴 토큰 {n}", "thinking tokens {n}"),
+    "calls.thinking_hint": ("모델이 답을 쓰기 전에 생각하는 데 쓴 토큰입니다. 보이지 않지만 시간과 비용이 듭니다. 공급자가 알려 줄 때만 나옵니다.", "Tokens the model spent thinking before it wrote the answer. You do not see them, but they take time and money. Shown only when the provider reports them."),
+    "calls.upstream_hint": ("이 호출을 실제로 처리한 곳", "The host that really served this call"),
     "calls.tokens_hint": ("입력 토큰 / 출력 토큰 / 그중 캐시에서 처리된 입력 토큰", "Input tokens / output tokens / input tokens served from the prompt cache"),
     "tool.params": ("넘긴 값 이름", "Values passed"), "tool.skipped": ("한도에 걸려 건너뜀", "skipped by the turn's limits"), "tool.result": ("결과 {n}자", "result {n} chars"),
     "tool.source.message": ("메시지", "message"), "tool.source.conversation": ("대화", "conversation"), "tool.source.default": ("기본값", "default"),
