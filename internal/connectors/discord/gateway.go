@@ -1562,7 +1562,7 @@ func (g *Gateway) onServerMessage(s *discordgo.Session, m *discordgo.MessageCrea
 			g.pictures.used(m.ChannelID, []string{m.ID}) // a picture a call holds is not another call's
 		}
 		g.merge.add(m, answer && g.isBareCall(m))
-		g.typeWhileHeld(m)
+		g.work(func(context.Context) { g.typeWhileHeld(m) })
 		return
 	}
 	g.offerFollowUp(m, pol)
@@ -1589,18 +1589,20 @@ func (g *Gateway) offerFollowUp(m *discordgo.MessageCreate, pol config.ChannelPo
 	o := application.ObservedMessage{GuildID: m.GuildID, ChannelID: m.ChannelID, MessageID: m.ID, AuthorID: m.Author.ID,
 		AuthorName: displayName(m), Content: bodyOf(m.Message), At: m.Timestamp}
 	linksOf(m, &o)
+	came := time.Now()
 	g.work(func(ctx context.Context) {
 		if g.svc.FollowUp(ctx, o) {
 			g.followIDs.Store(m.ID, true)
 			g.pictures.used(m.ChannelID, []string{m.ID})
-			g.merge.add(m, false)
+			g.merge.addSince(m, false, came)
 			g.typeWhileHeld(m)
 		}
 	})
 }
 
 // typeWhileHeld shows the typing indicator while a message is held, when its turn will type from the start: without it
-// nothing in the channel says for a second and a half, or longer, that the bot has seen the message.
+// nothing in the channel says for a second and a half, or longer, that the bot has seen the message. Not on the event
+// loop: whether the bot answers here can need the database.
 func (g *Gateway) typeWhileHeld(m *discordgo.MessageCreate) {
 	msgs := g.merge.untyped(m.ID)
 	if len(msgs) == 0 || g.sess == nil {
@@ -1614,6 +1616,9 @@ func (g *Gateway) typeWhileHeld(m *discordgo.MessageCreate) {
 	}
 	if !followUp && g.nameOnly(msgs) {
 		return // it may turn out to be about the bot, and get no answer (answer)
+	}
+	if !g.svc.AnswersHere(m.GuildID, m.ChannelID, m.Author.ID) {
+		return
 	}
 	g.merge.typeFor(g.runCtx(), m.ID, newTypingKeepalive(g.sess, m.ChannelID, g.log))
 }

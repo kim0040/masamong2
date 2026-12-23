@@ -556,7 +556,7 @@ func TestTheWaitForChangesIsOneForTheWholeTurn(t *testing.T) {
 	}
 	left := 200 * time.Millisecond
 	for i := range 3 {
-		if err := s.awaitTurnChanges(context.Background(), ChatInput{GuildID: "g", ChannelID: "c"}, &left); !errors.Is(err, ErrChatBusy) || left != 0 {
+		if err := s.awaitTurnChanges(context.Background(), ChatInput{GuildID: "g", ChannelID: "c"}, &left); !errors.Is(err, errTurnHeldBack) || left != 0 {
 			t.Fatalf("look %d: %v with %v left, want a refusal and no time left", i, err, left)
 		}
 	}

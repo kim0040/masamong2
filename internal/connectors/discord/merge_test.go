@@ -74,6 +74,23 @@ func TestMergerJoinsACallWithItsQuestion(t *testing.T) {
 	})
 }
 
+// A follow-up is held once a model said that it is one. The person has waited since they sent it.
+func TestMergerCountsFromWhenTheMessageCame(t *testing.T) {
+	shortWindows(t)
+	tr := &turns{}
+	mg := &merger{fire: tr.fire}
+	synctest.Test(t, func(t *testing.T) {
+		tr.fired = make(chan struct{}, 8)
+		came := time.Now()
+		time.Sleep(10 * time.Millisecond) // fake clock, not a wait: the model's answer
+		mg.addSince(msg("a", "그럼 모레는?"), false, came)
+		<-tr.fired
+		if want := (application.Held{First: came, Last: came, Messages: 1}); tr.held[0] != want {
+			t.Fatalf("held %+v, want %+v", tr.held[0], want)
+		}
+	})
+}
+
 // A call nobody follows is still answered; another person's messages never join.
 func TestMergerAnswersALoneCallAndKeepsPeopleApart(t *testing.T) {
 	shortWindows(t)

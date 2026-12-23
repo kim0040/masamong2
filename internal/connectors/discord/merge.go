@@ -75,7 +75,10 @@ func (mg *merger) waiting(m *discordgo.MessageCreate) bool {
 
 // add holds an addressed message, or a follow-up of a held turn; bare marks a message that only calls
 // the bot.
-func (mg *merger) add(m *discordgo.MessageCreate, bare bool) {
+func (mg *merger) add(m *discordgo.MessageCreate, bare bool) { mg.addSince(m, bare, time.Now()) }
+
+// addSince is add for a message that came in earlier: a model looked at it first.
+func (mg *merger) addSince(m *discordgo.MessageCreate, bare bool, came time.Time) {
 	if m == nil || m.Message == nil || m.Author == nil {
 		return
 	}
@@ -85,14 +88,16 @@ func (mg *merger) add(m *discordgo.MessageCreate, bare bool) {
 	if mg.pending == nil {
 		mg.pending = map[string]*pendingTurn{}
 	}
-	p, now := mg.pending[key], time.Now()
+	p := mg.pending[key]
 	if p == nil {
-		p = &pendingTurn{bare: true, first: now}
+		p = &pendingTurn{bare: true, first: came}
 		mg.pending[key] = p
 	} else if p.timer != nil {
 		p.timer.Stop()
 	}
-	p.last = now
+	if came.After(p.last) {
+		p.last = came
+	}
 	p.msgs = append(p.msgs, m)
 	if m.ID != "" {
 		if mg.byID == nil {

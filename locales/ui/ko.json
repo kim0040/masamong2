@@ -4368,7 +4368,7 @@
   "turns.vision.reason.unsupported_format": "지원하지 않는 형식",
   "turns.vision.reason.webp_too_large": "큰 WebP는 줄일 수 없음",
   "turns.vision.skipped": "사진을 보지 못했습니다",
-  "turns.waited": "메시지를 보낸 뒤 첫 답까지 {total}. 이어서 보내는 메시지를 기다린 {hold} 포함.",
+  "turns.waited": "마지막 메시지를 보낸 뒤 첫 답까지 {total}. 이어서 보내는 메시지를 기다린 {hold} 포함.",
   "usage.b.alert": "예산 경고 임계치",
   "usage.b.alert_hint": "월 예산의 몇 %를 소진했을 때 알림을 보낼지 설정합니다",
   "usage.b.index": "자동 색인 하루 예산",
