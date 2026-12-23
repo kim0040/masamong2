@@ -101,7 +101,7 @@ func TestDoctorAndAttentionShowBlockedReconciliation(t *testing.T) {
 		return nil
 	}
 	bellItem := func() map[string]any {
-		for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+		for _, a := range application.AttentionOf(t, svc) {
 			if m := a.(map[string]any); m["key"] == "discord_reconciliation" {
 				return m
 			}

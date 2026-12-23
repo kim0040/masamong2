@@ -49,7 +49,7 @@ func TestUpdateCheckSaysWhenANewerReleaseIsOut(t *testing.T) {
 		t.Fatalf("check: %v (user agent %v)", o, ua.Load())
 	}
 	found := false
-	for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, a := range application.AttentionOf(t, svc) {
 		if a.(map[string]any)["key"] == "update_available" {
 			found = true
 		}
@@ -66,7 +66,7 @@ func TestUpdateCheckSaysWhenANewerReleaseIsOut(t *testing.T) {
 	status.Store(200)
 	out(t, svc, "updates.check", nil)
 	applyDoc(t, svc, func(d *config.Document) { off := false; d.Updates.Check = &off })
-	for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, a := range application.AttentionOf(t, svc) {
 		if a.(map[string]any)["key"] == "update_available" {
 			t.Fatal("update notice while the check is off")
 		}

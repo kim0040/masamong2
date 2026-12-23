@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"masamong/internal/application"
 	"testing"
 )
 
@@ -23,7 +24,7 @@ func TestDashboardReportsAnUnreadableSection(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)
 	hasDBError := func() bool {
-		for _, raw := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+		for _, raw := range application.AttentionOf(t, svc) {
 			if raw.(map[string]any)["key"] == "db_error" {
 				return true
 			}

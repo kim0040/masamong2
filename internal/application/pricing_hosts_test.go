@@ -73,7 +73,7 @@ func TestPricesForHostsWithoutPriceLists(t *testing.T) {
 		t.Fatalf("NanoGPT's detailed list, per million tokens: %v (query %q)", s, nanoQuery)
 	}
 	var warned string
-	for _, raw := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, raw := range application.AttentionOf(t, svc) {
 		if a := raw.(map[string]any); a["key"] == "price_unknown" {
 			warned = a["args"].(map[string]any)["roles"].(string)
 		}
@@ -102,7 +102,7 @@ func TestUnpricedFallbackModelIsAnAlert(t *testing.T) {
 	out(t, svc, "providers.credentials", map[string]any{"id": "cometapi", "credential_ref": "env:COMET_KEY"})
 	out(t, svc, "models.select", map[string]any{"role": "response", "provider": "cometapi", "model": "deepseek-v4-flash"})
 	roles := func() string {
-		for _, raw := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+		for _, raw := range application.AttentionOf(t, svc) {
 			if a := raw.(map[string]any); a["key"] == "price_unknown" {
 				return a["args"].(map[string]any)["roles"].(string)
 			}

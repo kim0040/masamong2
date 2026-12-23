@@ -30,7 +30,7 @@ func learnAreas(t *testing.T, svc *application.Service, now time.Time, rows ...s
 func areaItems(t *testing.T, svc *application.Service) []map[string]any {
 	t.Helper()
 	var items []map[string]any
-	list, _ := out(t, svc, "dashboard.overview", nil)["attention"].([]any)
+	list := application.AttentionOf(t, svc)
 	for _, a := range list {
 		if m := a.(map[string]any); strings.HasPrefix(m["key"].(string), "disaster_area") {
 			items = append(items, m)

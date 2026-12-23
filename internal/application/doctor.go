@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"masamong/internal/action"
@@ -15,7 +14,6 @@ import (
 	"masamong/internal/fsutil"
 	"masamong/internal/hostprofile"
 	"masamong/internal/memlimit"
-	"masamong/internal/memory/engine"
 	"masamong/internal/providers/websearch"
 	"masamong/internal/storage"
 )
@@ -35,6 +33,15 @@ func (s *Service) doctor(ctx context.Context, req action.Request) action.Result 
 		lap.mark(c.name)
 	}
 	return action.OK(req, r.report())
+}
+
+// doctorItems runs some of the doctor's checks and returns their items, for a page that shows only those.
+func (s *Service) doctorItems(ctx context.Context, req action.Request, checks ...func(*doctorRun)) map[string]any {
+	r := &doctorRun{s: s, ctx: ctx, req: req, features: map[string]any{}, attention: []map[string]any{}}
+	for _, check := range checks {
+		check(r)
+	}
+	return r.features
 }
 
 // doctorRun is one pass of the doctor: the request it answers, the items and attention lines the
@@ -594,59 +601,31 @@ func (s *Service) memoryDoctor() (string, string) {
 	if err != nil {
 		return "error", err.Error()
 	}
-	// two counts over every leaf: the dashboard asks twice per load and the status page polls, so a
-	// "ready" answer is reused for a few seconds while the space and the loaded index stay the same
-	space := eng.EmbedSpace()
-	key := space + "|" + strconv.FormatInt(eng.LoadedAt().UnixNano(), 10)
-	c := &s.memDoctorCache
-	c.mu.Lock()
-	if c.key == key && time.Since(c.at) < memDoctorFresh {
-		st, why := c.status, c.reason
-		c.mu.Unlock()
-		return st, why
-	}
-	c.mu.Unlock()
-	st, why := s.memoryDoctorCount(eng, space)
-	c.mu.Lock()
-	if st == "ready" {
-		c.key, c.at, c.status, c.reason = key, time.Now(), st, why
-	} else {
-		c.key = ""
-	}
-	c.mu.Unlock()
-	return st, why
-}
-
-type memDoctorCache struct {
-	mu             sync.Mutex
-	key            string
-	at             time.Time
-	status, reason string
-}
-
-// memDoctorFresh outlasts the console overview's 30-second poll, so an open console counts every leaf
-// once every two minutes instead of on every poll (the key still changes the moment the index reloads)
-const memDoctorFresh = 2 * time.Minute
-
-func (s *Service) memoryDoctorCount(eng *engine.Engine, space string) (string, string) {
-	counts, err := eng.Store.Counts()
-	if err != nil {
-		return "error", err.Error()
-	}
-	if counts["observations"] == 0 {
-		return "empty", "no_messages"
-	}
-	// search reads only leaves embedded by the current model: after a model change the others count
-	// for nothing until they are indexed again
-	total, inSpace, err := eng.Store.SpaceCounts(space)
-	if err != nil {
-		return "error", err.Error()
-	}
+	size, err := s.memorySizes(eng)
 	switch {
-	case total == 0:
+	case err != nil:
+		return "error", err.Error()
+	case size.counts["observations"] == 0:
+		return "empty", "no_messages"
+	case size.counts["leaves_embedded"] == 0:
 		return "pending_index", "needs_reindex"
-	case inSpace == 0:
+	case size.inSpace == 0:
+		// search reads only leaves embedded by the current model: after a model change the others count
+		// for nothing until they are indexed again
 		return "pending_index", "embed_model_changed"
 	}
-	return "ready", fmt.Sprintf("leaves_embedded:%d", inSpace)
+	return "ready", fmt.Sprintf("leaves_embedded:%d", size.inSpace)
+}
+
+// embedModelChanged is memoryDoctor's "embed_model_changed" without counting the memory.
+func (s *Service) embedModelChanged() bool {
+	if a, err := s.llmAdapter("embed"); err != nil || !a.Configured() {
+		return false
+	}
+	eng, err := s.MemoryEngine()
+	if err != nil {
+		return false
+	}
+	changed, err := eng.Store.EmbeddedElsewhere(eng.EmbedSpace())
+	return err == nil && changed
 }

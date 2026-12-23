@@ -25,7 +25,7 @@ func TestConsoleCountsUseReaderWhileWriterHeld(t *testing.T) {
 			done <- err
 			return
 		}
-		if _, _, err := st.SpaceCounts(msgSpace); err != nil {
+		if _, err := st.EmbeddedElsewhere(msgSpace); err != nil {
 			done <- err
 			return
 		}

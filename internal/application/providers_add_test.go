@@ -208,7 +208,7 @@ func TestEmbeddingSwitchWaitsForConfirmationWhileIndexed(t *testing.T) {
 		t.Fatalf("doctor must not call a changed model's empty index ready: %v", m)
 	}
 	var alerted bool
-	for _, raw := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, raw := range application.AttentionOf(t, svc) {
 		alerted = alerted || raw.(map[string]any)["key"] == "embed_model_changed"
 	}
 	if !alerted {

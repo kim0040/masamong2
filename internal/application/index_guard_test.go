@@ -35,7 +35,7 @@ func storeOld(t *testing.T, svc *application.Service, room string, n int) {
 
 func attentionArgs(t *testing.T, svc *application.Service, key string) map[string]any {
 	t.Helper()
-	for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, a := range application.AttentionOf(t, svc) {
 		if m := a.(map[string]any); m["key"] == key {
 			args, _ := m["args"].(map[string]any)
 			return args

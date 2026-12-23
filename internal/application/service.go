@@ -152,15 +152,15 @@ type Service struct {
 	// write. It clears only with the process (the next start either can write again or cannot).
 	probeSpendBroken atomic.Bool
 	// jobCtx bounds background jobs to the daemon run (ResumeJobs sets it); nil = context.Background.
-	jobCtx         context.Context
-	jobsWG         sync.WaitGroup
-	watchers       map[chan Event]struct{}
-	eventSeq       atomic.Int64    // the last event ID this service handed out; each service counts its own
-	practice       bool            // the console's practice instance: offline models, no Discord, no OS-level actions
-	kv             kvCache         // recent admin_state values (see kvGet)
-	peopleScans    peopleScanCache // people.servers groups, reused for a minute
-	memDoctorCache memDoctorCache  // memoryDoctor's answer, reused for a few seconds
-	residency      residencyCache  // readMemoryResidency's numbers, reused like memDoctorCache
+	jobCtx       context.Context
+	jobsWG       sync.WaitGroup
+	watchers     map[chan Event]struct{}
+	eventSeq     atomic.Int64    // the last event ID this service handed out; each service counts its own
+	practice     bool            // the console's practice instance: offline models, no Discord, no OS-level actions
+	kv           kvCache         // recent admin_state values (see kvGet)
+	peopleScans  peopleScanCache // people.servers groups, reused for a minute
+	memSizeCache memSizesCache   // how much the memory holds, counted when it changed (memorySizes)
+	residency    residencyCache  // readMemoryResidency's numbers, reused like memSizeCache
 	// noticeFetchPrivate lets tests read notice boards from a local server (never set in production)
 	noticeFetchPrivate bool
 	// discordAPI replaces discord.com/api/v10 for discord.check in tests ("" = Discord)

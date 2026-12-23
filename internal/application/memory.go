@@ -341,7 +341,8 @@ func (s *Service) memoryStatusFor(ctx context.Context, pending, estimate bool) m
 	if err != nil {
 		return map[string]any{"status": "unavailable", "reason": err.Error()}
 	}
-	counts, _ := eng.Store.Counts()
+	size, _ := s.memorySizes(eng)
+	counts := size.counts
 	out := map[string]any{"counts": counts, "embed_space": eng.EmbedSpace(), "recipe": eng.Settings.Recipe.Version(),
 		"retrieve": s.Doc().Memory.Retrieve, "capture": s.Doc().Memory.Capture}
 	if ix := eng.Index(); ix != nil {

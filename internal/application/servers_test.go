@@ -113,7 +113,7 @@ func TestNewServersWaitForApproval(t *testing.T) {
 		t.Fatalf("server states: %v", states)
 	}
 	found := false
-	for _, a := range out(t, svc, "dashboard.overview", nil)["attention"].([]any) {
+	for _, a := range application.AttentionOf(t, svc) {
 		if a.(map[string]any)["key"] == "servers_pending" {
 			found = true
 		}

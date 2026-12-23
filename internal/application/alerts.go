@@ -276,10 +276,7 @@ func (s *Service) alertTick(ctx context.Context) {
 	now := s.Clock.Now()
 	locale := s.alertLocale()
 	least := severityRank[s.Doc().Alerts.Least()]
-	var items []attention
-	if res := s.dashboardOverview(withBackgroundRead(ctx), action.Request{Action: "dashboard.overview", Locale: locale}); res.OK {
-		items, _ = res.Output["attention"].([]attention)
-	}
+	items := s.attentionItems(ctx)
 	sent := map[string]alertSent{}
 	_, _ = s.kvGet("alerts:sent", &sent)
 	var queue []alertEvent

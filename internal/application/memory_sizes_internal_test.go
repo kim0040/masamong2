@@ -1,0 +1,95 @@
+package application
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+
+	"masamong/internal/config"
+	"masamong/internal/memory/engine"
+)
+
+// sizedMemory stores two messages of a room and one leaf with a vector in the space search reads.
+func sizedMemory(t *testing.T, s *Service) *engine.Engine {
+	t.Helper()
+	eng, err := s.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"1300000000000000001", "1300000000000000002"} {
+		if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: "alice", AuthorName: "Alice", Content: "message " + id, At: time.Now().Add(-48 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Store.WithWriter(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO memory_leaves(leaf_id, room, recipe, first_observation_id, observation_ids, n, body, body_hash, speakers, closed, embed_space, leaf_vec, updated_at)
+			VALUES('l1', ?, ?, 'o1', '["o1"]', 1, 'body', 'h', '[]', 1, ?, x'0102', '')`, engine.RoomKey("g", "c"), eng.Settings.Recipe.Version(), eng.EmbedSpace()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE memory_rooms SET active_recipe=?`, eng.Settings.Recipe.Version())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return eng
+}
+
+// The kept count is never older than what a person can have changed: a stored, edited or deleted message, a removed
+// room and another embedding model show at once.
+func TestMemorySizesFollowEveryChange(t *testing.T) {
+	t.Parallel()
+	s := privacyServiceEnv(t, map[string]string{"MASAMONG_OPENROUTER_KEY": "fixture-only"})
+	eng := sizedMemory(t, s)
+	look := func(what string, observations, embedded, inSpace int, counted bool) {
+		t.Helper()
+		before := s.memSizeCache.at
+		got, err := s.memorySizes(eng)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.counts["observations"] != observations || got.counts["leaves_embedded"] != embedded || got.inSpace != inSpace {
+			t.Fatalf("%s: %+v, want %d messages, %d leaves with a vector, %d in the space", what, got, observations, embedded, inSpace)
+		}
+		if again := !s.memSizeCache.at.Equal(before); again != counted {
+			t.Fatalf("%s: counted again = %v, want %v", what, again, counted)
+		}
+	}
+	look("first", 2, 1, 1, true)
+	look("nothing changed", 2, 1, 1, false)
+	if _, err := eng.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", MessageID: "1300000000000000003", AuthorID: "bob", AuthorName: "Bob", Content: "third", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	look("a new message", 3, 1, 1, true)
+	s.MessagesDeleted("g", "c", []string{"1300000000000000003"})
+	look("a deleted message", 2, 1, 1, true)
+	got, _ := s.memorySizes(eng)
+	got.counts["observations"] = 99
+	look("a caller changed its copy", 2, 1, 1, false)
+
+	// another embedding model: nothing is searchable until the leaves are embedded again, and it is looked at anew each time
+	awayConfig(t, s, func(d *config.Document) {
+		m := d.Models["embed"]
+		m.Model = "example/other-model"
+		d.Models["embed"] = m
+	})
+	var err error
+	if eng, err = s.MemoryEngine(); err != nil {
+		t.Fatal(err)
+	}
+	look("another model", 2, 1, 0, true)
+	look("another model, asked again", 2, 1, 0, true)
+	if status, why := s.memoryDoctor(); status != "pending_index" || why != "embed_model_changed" {
+		t.Fatalf("doctor: %s %s", status, why)
+	}
+	if list := bothAttention(t, s); !hasAttention(list, "embed_model_changed", "warn") {
+		t.Fatalf("attention: %v", list)
+	}
+	if _, err := s.Store.DB.Exec(`UPDATE memory_leaves SET embed_space=?`, eng.EmbedSpace()); err != nil {
+		t.Fatal(err)
+	}
+	look("embedded again", 2, 1, 1, true)
+	if _, err := eng.Store.DeleteRoom(engine.RoomKey("g", "c")); err != nil {
+		t.Fatal(err)
+	}
+	look("a removed room", 0, 0, 0, true)
+}

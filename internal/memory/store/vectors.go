@@ -357,12 +357,18 @@ func (s *Store) LeafVectors(ids []string) (map[string][2][]byte, error) {
 	return out, nil
 }
 
-// SpaceCounts returns how many leaves have a vector in total and how many of them are in space (the
-// embedding space search reads). After the embedding model changes, the rest wait for re-indexing.
-func (s *Store) SpaceCounts(space string) (total, inSpace int, err error) {
-	err = s.DB.Reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN embed_space=? THEN 1 ELSE 0 END),0) FROM memory_leaves WHERE leaf_vec IS NOT NULL AND `+activeLeaves, space).
-		Scan(&total, &inSpace)
-	return total, inSpace, err
+// EmbeddedElsewhere reports whether there are messages and leaves with a vector, but none in space (the
+// embedding space search reads): the embedding model changed, and search finds nothing by meaning until the
+// leaves are embedded again. It stops at the first rows that answer it, where counting reads every leaf.
+func (s *Store) EmbeddedElsewhere(space string) (bool, error) {
+	var here, elsewhere bool
+	if err := s.DB.Reader().QueryRow(`SELECT EXISTS(SELECT 1 FROM memory_leaves WHERE leaf_vec IS NOT NULL AND embed_space=? AND `+activeLeaves+`)`, space).
+		Scan(&here); err != nil || here {
+		return false, err
+	}
+	err := s.DB.Reader().QueryRow(`SELECT EXISTS(SELECT 1 FROM memory_leaves WHERE leaf_vec IS NOT NULL AND ` + activeLeaves + `)
+		AND EXISTS(SELECT 1 FROM memory_observations WHERE deleted_at='')`).Scan(&elsewhere)
+	return elsewhere, err
 }
 
 // RoomText is how much embedded text a room holds.
