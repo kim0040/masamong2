@@ -58,7 +58,7 @@ func TestConsoleCountsUseReaderWhileWriterHeld(t *testing.T) {
 
 func TestPendingCountMatchesListAcrossUnicodeAndOverlappingLeaves(t *testing.T) {
 	st := openStore(t)
-	texts := []string{"abcdef", "???????", "???????", "abc??de", "abcdef\x00z", "abc def", "??????", "!!!!!!", "e\u0301e\u0301e\u0301"}
+	texts := []string{"abcdef", "???????", "???????", "abc??de", "abcdef\x00z", "a\x00bcdefg", "abc def", "??????", "!!!!!!", "e\u0301e\u0301e\u0301"}
 	var batch []corpus.Observation
 	for i, text := range texts {
 		o := mk(i, time.Now().Add(-48*time.Hour).Add(time.Duration(i)*time.Minute))

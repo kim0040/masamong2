@@ -243,39 +243,90 @@ func (s *Store) CountPendingMessages(rooms []string, space string, recipe ...str
 	return s.CountPendingMessagesContext(context.Background(), rooms, space, recipe...)
 }
 
-// CountPendingMessagesContext is CountPendingMessages that stops when ctx ends (a count of a long history
-// takes seconds on a small machine; shutdown should not wait for it).
+// CountPendingMessagesContext is CountPendingMessages that stops when ctx ends (shutdown does not wait for it).
+//
+// It looks for the messages without a current vector first, in the order they are stored, and only then for the closed
+// leaves that hold them: in a complete memory next to none are left. PendingMessages goes the other way and looks every
+// message of every closed leaf up by its id, all over the file: with half a million messages that takes four seconds and
+// more, this a little over one.
 func (s *Store) CountPendingMessagesContext(ctx context.Context, rooms []string, space string, recipe ...string) (int, error) {
-	// IN deduplicates observation ids before fetching pending text. Unlike the list query it
-	// needs neither a GROUP BY of four text columns nor an ORDER BY; current vectors return no text.
-	leafQ := `SELECT j.value FROM memory_leaves CROSS JOIN json_each(memory_leaves.observation_ids) j
-		WHERE ` + activeLeaves + ` AND memory_leaves.closed=1`
-	args := []any{space}
+	// both reads see the same moment
+	tx, err := s.DB.Reader().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	waiting, err := messagesWithoutVector(ctx, tx, rooms, space)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for room, ids := range waiting {
+		held, err := heldByClosedLeaves(ctx, tx, room, ids, recipe)
+		if err != nil {
+			return 0, err
+		}
+		n += held
+	}
+	return n, nil
+}
+
+// messagesWithoutVector lists the messages that can have a vector and have no current one in the space, by room.
+func messagesWithoutVector(ctx context.Context, tx *sql.Tx, rooms []string, space string) (map[string]map[string]bool, error) {
+	// most of a chat is too short (search.MessageEligible) and not even read; LENGTH stops at a zero character
+	q := `SELECT o.observation_id, o.room, o.content FROM memory_observations o
+		WHERE o.deleted_at='' AND (LENGTH(o.content)>=? OR INSTR(o.content, CHAR(0))>0)
+		AND NOT EXISTS (SELECT 1 FROM memory_message_vectors mv WHERE mv.observation_id=o.observation_id AND mv.embed_space=? AND NOT ` + vectorOutdated + `)`
+	args := []any{search.MinMessageRunes, space}
 	if len(rooms) > 0 {
-		leafQ += ` AND memory_leaves.room IN (` + strings.TrimSuffix(strings.Repeat("?,", len(rooms)), ",") + `)`
+		q += ` AND o.room IN (` + strings.TrimSuffix(strings.Repeat("?,", len(rooms)), ",") + `)`
 		args = append(args, toAny(rooms)...)
 	}
+	rows, err := tx.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]bool{}
+	for rows.Next() {
+		var id, room, content string
+		if err := rows.Scan(&id, &room, &content); err != nil {
+			return nil, err
+		}
+		if !search.MessageEligible(strings.TrimSpace(content)) {
+			continue
+		}
+		if out[room] == nil {
+			out[room] = map[string]bool{}
+		}
+		out[room][id] = true
+	}
+	return out, rows.Err()
+}
+
+// heldByClosedLeaves counts the messages among ids that a closed leaf of the room's active recipe holds. It takes them
+// out of ids: overlapping leaves hold a message twice.
+func heldByClosedLeaves(ctx context.Context, tx *sql.Tx, room string, ids map[string]bool, recipe []string) (int, error) {
+	q := `SELECT j.value FROM memory_leaves CROSS JOIN json_each(memory_leaves.observation_ids) j
+		WHERE ` + activeLeaves + ` AND memory_leaves.closed=1 AND memory_leaves.room=?`
+	args := []any{room}
 	if len(recipe) > 0 {
-		leafQ += ` AND memory_leaves.recipe=?`
+		q += ` AND memory_leaves.recipe=?`
 		args = append(args, recipe[0])
 	}
-	q := `SELECT o.content FROM memory_observations o
-		LEFT JOIN memory_message_vectors mv ON mv.observation_id=o.observation_id
-		WHERE o.deleted_at='' AND o.content<>''
-		AND (mv.observation_id IS NULL OR mv.embed_space<>? OR ` + vectorOutdated + `)
-		AND o.observation_id IN (` + leafQ + `)`
-	rows, err := s.DB.Reader().QueryContext(ctx, q, args...)
+	rows, err := tx.QueryContext(ctx, q, args...)
 	if err != nil {
 		return 0, err
 	}
 	defer rows.Close()
 	n := 0
-	for rows.Next() {
-		var content string
-		if err := rows.Scan(&content); err != nil {
+	for len(ids) > 0 && rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return 0, err
 		}
-		if search.MessageEligible(strings.TrimSpace(content)) {
+		if ids[id] {
+			delete(ids, id)
 			n++
 		}
 	}

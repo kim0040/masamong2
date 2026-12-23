@@ -25,9 +25,9 @@ const pendingRecountGap = time.Minute
 
 var errPendingUncounted = errors.New("pending messages not counted for this space yet")
 
-// pendingMessageCount keeps the last count of messages waiting for a message vector. Counting walks every
-// message of every closed leaf and reads its text (short messages never get a vector, so they always come
-// back and must be checked again): about 5 s at 100,000 messages on one core, more under load. The console
+// pendingMessageCount keeps the last count of messages waiting for a message vector. Counting passes over
+// every stored message and looks for its vector: over a second at 500,000 messages, several times that on a
+// small server (store.CountPendingMessagesContext). The console
 // and the doctor share it: one count runs at a time, always in the background under the service's
 // lifetime, and whether to start one is decided in one critical section (admit). The first request for a
 // space waits for its count a moment (the console pendingListWait, the doctor pendingFirstWait); later
@@ -242,8 +242,8 @@ func (s *Service) countPendingNow(ctx context.Context, eng *engine.Engine, space
 	ident := pendingIdent(eng, space)
 	if s.pendingKnown(ident) {
 		// a count is already known: report it and let a stale one be recounted in the background. A
-		// recount over half a million messages takes 10-20 seconds, and the dashboard and the status
-		// page wait for the doctor, so the doctor waits only for the first count of a space
+		// recount of a large memory takes seconds, and the dashboard and the status page wait for the
+		// doctor, so the doctor waits only for the first count of a space
 		key := pendingKey(ctx, eng, space, stored, -1)
 		if run, started := s.admit(ident, key, false); started {
 			s.startPendingCount(eng, space, key, run)
