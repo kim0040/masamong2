@@ -235,15 +235,26 @@ function Invoke-Masamong([string]$Exe, [string[]]$Arguments) {
   return $out
 }
 
-# Runs the new program once to prove that it starts on this computer. It is asked with a data folder that
-# does not exist: an older release opens the default one for this question, and a program that is not
-# installed yet must not migrate the live database.
-function Assert-ProgramRuns([string]$Exe, [string]$ScratchDir) {
+# Asks a program for its version and returns what it printed. It is asked with a data folder that does not
+# exist: an older release opens the default one for this question, and a program that is not installed yet
+# must not migrate the live database.
+function Invoke-VersionQuestion([string]$Exe, [string]$ScratchDir) {
+  $question = if ((Split-Path -Leaf $Exe) -eq 'masamongd.exe') { @('--version') } else { @('--output', 'json', 'version') }
   $previous = $env:MASAMONG_DATA_ROOT
   $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
-  try { $null = Invoke-Masamong $Exe @('--output', 'json', 'version') }
-  catch { throw "Windows or your antivirus did not let masamong.exe start, so nothing was installed. What helps: https://github.com/$repo/wiki/Troubleshooting#windows-blocks-masamong`n$($_.Exception.Message)" }
-  finally { $env:MASAMONG_DATA_ROOT = $previous }
+  try { return Invoke-Masamong $Exe $question } finally { $env:MASAMONG_DATA_ROOT = $previous }
+}
+
+# Runs a new program once to prove that it starts on this computer: an antivirus often stops only one of the two.
+function Assert-ProgramRuns([string]$Exe, [string]$ScratchDir) {
+  $name = Split-Path -Leaf $Exe
+  try { $null = Invoke-VersionQuestion $Exe $ScratchDir }
+  catch {
+    # A masamongd that does not know the question says so and ends by itself: it started. A program that Windows ends
+    # has a negative code.
+    if ($name -eq 'masamongd.exe' -and $_.Exception.Message -match 'failed with exit code \d') { return }
+    throw "Windows or your antivirus did not let $name start, so nothing was installed. What helps: https://github.com/$repo/wiki/Troubleshooting#windows-blocks-masamong`n$($_.Exception.Message)"
+  }
 }
 
 # Takes the mark of a downloaded file off the programs: Windows asks about, or stops, a program that has it.
@@ -253,15 +264,10 @@ function Unblock-Programs([string]$Dir) {
   }
 }
 
-# The version that a program names, or nothing when it does not start. It is asked with a data folder that does not
-# exist, as in Assert-ProgramRuns.
+# The version that a program names, or nothing when it does not start.
 function Get-ProgramVersion([string]$Exe, [string]$ScratchDir) {
-  $question = if ((Split-Path -Leaf $Exe) -eq 'masamongd.exe') { @('--version') } else { @('--output', 'json', 'version') }
-  $previous = $env:MASAMONG_DATA_ROOT
-  $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
-  try { return [string]((Invoke-Masamong $Exe $question | Out-String).Trim() | ConvertFrom-Json -ErrorAction Stop).output.version }
+  try { return [string]((Invoke-VersionQuestion $Exe $ScratchDir | Out-String).Trim() | ConvertFrom-Json -ErrorAction Stop).output.version }
   catch { return '' }
-  finally { $env:MASAMONG_DATA_ROOT = $previous }
 }
 
 # Whether the two installed programs are a whole pair: both are there and start, and they are of one version.
@@ -980,7 +986,7 @@ try {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected installer input is missing: $exe" }
   }
   Unblock-Programs $tmp
-  Assert-ProgramRuns $cliSource $tmp
+  foreach ($exe in @($cliSource, $daemonSource)) { Assert-ProgramRuns $exe $tmp }
 
   # Everything that can fail without touching the running install happens before it is stopped: the
   # folder is proven writable and the new programs/notices are staged beside the old ones.

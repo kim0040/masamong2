@@ -237,6 +237,27 @@ try {
     Assert-ProgramRuns 'masamong.exe' $tmp
     Check (-not (Test-Path Env:MASAMONG_DATA_ROOT)) 'a variable that was not set is not left behind'
 
+    # --- the service program is tried, too: an antivirus often stops just that one ---
+    foreach ($case in @(
+      @{ Says = 'it is not let start'; Named = $true }, # what PowerShell says in the language of the system
+      @{ Says = "'masamongd.exe --version' failed with exit code -1073741790. "; Named = $true }, # ended by Windows
+      @{ Says = "'masamongd.exe --version' failed with exit code 2. flag provided but not defined: -version"; Named = $false })) {
+      $script:installTestSays = $case.Says
+      Set-Item Function:\Invoke-Masamong -Value { param([string]$Exe, [string[]]$Arguments) throw $script:installTestSays }
+      $checkMessage = ''
+      try { Assert-ProgramRuns 'masamongd.exe' $tmp } catch { $checkMessage = $_.Exception.Message }
+      Check ($checkMessage.StartsWith('Windows or your antivirus did not let masamongd.exe start') -eq $case.Named -and [bool]$checkMessage -eq $case.Named) "masamongd.exe that ends with '$($case.Says)' is $(if ($case.Named) { 'named as blocked' } else { 'a program that starts' })"
+      $checkMessage = ''
+      try { Assert-ProgramRuns 'masamong.exe' $tmp } catch { $checkMessage = $_.Exception.Message }
+      Check ($checkMessage.StartsWith('Windows or your antivirus did not let masamong.exe start')) "masamong.exe that ends with '$($case.Says)' is named as blocked"
+    }
+    Set-Item Function:\Invoke-Masamong -Value $oldInvoke
+    $notAProgram = Join-Path $tmp 'masamongd.exe'
+    Set-Content -LiteralPath $notAProgram -Value 'x'
+    $checkMessage = ''
+    try { Assert-ProgramRuns $notAProgram $tmp } catch { $checkMessage = $_.Exception.Message }
+    Check ($checkMessage.StartsWith('Windows or your antivirus did not let masamongd.exe start')) "a masamongd.exe that Windows cannot run is named ($checkMessage)"
+
     # --- FA-04: two custom roots are both stopped and restarted with --data-root ---
     $multiDir = Join-Path $tmp 'transaction-two-roots'
     New-Item -ItemType Directory -Path $multiDir | Out-Null
