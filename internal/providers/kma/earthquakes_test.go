@@ -45,6 +45,7 @@ func TestNoticesBecomeEarthquakes(t *testing.T) {
 	early := notice(11, 1, "202610010235", "20261001023534", "Chungju N22", "37.14", "127.76", "4.2", "")
 	rapid := notice(14, 1, "202610010236", "20261001023535", "Chungju N21", "37.13", "127.75", "4.2", "")
 	checkedOne := notice(3, 1, "202610010241", "20261001023537", "Chungju N20", "37.12", "127.74", "3.1", "9")
+	next := notice(14, 3, "202610010242", "20261001023707", "Chungju N19", "37.11", "127.74", "5.4", "")
 	for _, tc := range []struct {
 		name  string
 		items []string
@@ -66,6 +67,15 @@ func TestNoticesBecomeEarthquakes(t *testing.T) {
 			notice(14, 2, "202610010237", "20261001023702", "Chungju N19", "37.11", "127.74", "3.6", ""),
 			notice(3, 2, "202610010245", "20261001023704", "Chungju N19", "37.11", "127.74", "3.3", "8"),
 		}, "02:37:04 3.3 Chungju N19 8 (3.6 Chungju N19), 02:35:37 3.1 Chungju N20 9 (4.2 Chungju N21)"},
+		{"an automatic notice after the checked one is about the next earthquake", []string{
+			checkedOne, rapid, notice(11, 2, "202610010242", "20261001023706", "Chungju N18", "37.10", "127.74", "5.3", ""), next,
+		}, "02:37:07 5.4 Chungju N19 - (5.3 Chungju N18), 02:35:37 3.1 Chungju N20 9 (4.2 Chungju N21)"},
+		{"which is checked, too", []string{
+			checkedOne, rapid, next, notice(3, 4, "202610010247", "20261001023708", "Chungju N19", "37.11", "127.74", "5.2", "8"),
+		}, "02:37:08 5.2 Chungju N19 8 (5.4 Chungju N19), 02:35:37 3.1 Chungju N20 9 (4.2 Chungju N21)"},
+		{"after one that was issued again", []string{
+			notice(5, 2, "202610010241", "20261001023537", "Chungju N20", "37.12", "127.74", "3.0", "9"), next,
+		}, "02:37:07 5.4 Chungju N19 -, 02:35:37 3 Chungju N20 9"},
 		{"far away at the same moment", []string{
 			rapid, notice(2, 1, "202610010250", "20261001023535", "Honshu", "35.0", "140.0", "7.1", "30"),
 		}, "02:35:35 7.1 Honshu 30, 02:35:35 4.2 Chungju N21 -"},

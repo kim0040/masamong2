@@ -43,6 +43,11 @@ func kindDetail(kind int) int {
 // checked says that a notice is the one the analyst writes, once for each earthquake.
 func checked(kind int) bool { return kind == kindOverseas || kind == kindDomestic }
 
+// automatic says that a notice came out by itself, before an analyst looked at the earthquake.
+func automatic(kind int) bool {
+	return kind == kindOnSite || kind == kindEarlyDomestic || kind == kindEarlyOverseas || kind == kindRapid
+}
+
 // earthquakes puts the notices about one earthquake together, newest earthquake first. Its numbers are those of the
 // newest notice, and First is what KMA said at first.
 func earthquakes(notices []Earthquake) []Earthquake {
@@ -119,6 +124,9 @@ func (e Earthquake) SaysSame(o Earthquake) bool {
 // Apart is how many seconds apart the two put the same earthquake; ok is false when they are two earthquakes. What KMA
 // said first counts as well, so an earthquake is known again after its time or place was corrected.
 func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
+	if e.follows(o) || o.follows(e) {
+		return 0, false
+	}
 	for _, a := range [...]*Earthquake{&e, e.First} {
 		for _, b := range [...]*Earthquake{&o, o.First} {
 			if a == nil || b == nil {
@@ -130,6 +138,12 @@ func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
 		}
 	}
 	return gap, ok
+}
+
+// follows says that e is known from an automatic notice only, which came out after the analyst's one of o and has another
+// time. The automatic notices of an earthquake come out before the analyst's, so e is the next one, however close it is.
+func (e Earthquake) follows(o Earthquake) bool {
+	return automatic(e.Kind) && (checked(o.Kind) || o.Kind == kindReissued) && o.NoticeTime != "" && e.NoticeTime > o.NoticeTime && !e.EventTime.Equal(o.EventTime)
 }
 
 // noticesApart is Apart for two notices. Two checked ones with different times are about two earthquakes, however close
