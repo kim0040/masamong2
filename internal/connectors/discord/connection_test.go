@@ -31,6 +31,7 @@ type localGateway struct {
 	end      map[string]string // what is sent instead of READY and RESUMED: a packet, or "close <code>"
 	conns    []*websocket.Conn
 	sessions []string // how each connection began: "identify" or "resume <session> <sequence>"
+	goodbyes int      // the connections the bot ended with a close code after which Discord forgets the session
 }
 
 func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
@@ -102,7 +103,12 @@ func (gw *localGateway) serve(c *websocket.Conn) {
 		var p struct {
 			Op int `json:"op"`
 		}
-		if c.ReadJSON(&p) != nil {
+		if err := c.ReadJSON(&p); err != nil {
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				gw.mu.Lock()
+				gw.goodbyes++
+				gw.mu.Unlock()
+			}
 			return
 		}
 		if p.Op == 1 && c.WriteMessage(websocket.TextMessage, []byte(`{"op":11}`)) != nil {
@@ -129,6 +135,13 @@ func (gw *localGateway) answer(begins, packet string) {
 	if gw.end[begins] = packet; packet == "" {
 		delete(gw.end, begins)
 	}
+}
+
+// forgot is how many sessions Discord would have thrown away.
+func (gw *localGateway) forgot() int {
+	gw.mu.Lock()
+	defer gw.mu.Unlock()
+	return gw.goodbyes
 }
 
 func (gw *localGateway) began() []string {
@@ -373,6 +386,9 @@ func TestALateReportOfALossDoesNotLeaveTheBotDisconnected(t *testing.T) {
 	testutil.WaitFor(t, 20*time.Second, "the bot to be connected", g.Connected)
 	if began := gw.began(); !slices.Equal(began, []string{"identify", "resume one 1"}) {
 		t.Errorf("the sessions began with %v", began)
+	}
+	if n := gw.forgot(); n != 0 {
+		t.Errorf("the connection ended with a goodbye (%d): Discord has no session to go on with", n)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/gorilla/websocket"
 
 	"masamong/internal/application"
 	"masamong/internal/crash"
@@ -145,7 +146,7 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		err := g.open()
 		if err == nil {
 			if ctx.Err() != nil {
-				g.closeSession()
+				g.closeSession(websocket.CloseNormalClosure)
 				return false
 			}
 			// READY may land just before or just after Open returns; whichever comes second clears it
@@ -158,7 +159,7 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		if errors.Is(err, discordgo.ErrWSAlreadyOpen) {
 			// The loss was reported late, after the connection was back. What was said on it until then is not known
 			// any more: it ends, and its session goes on with the next one.
-			g.closeSession()
+			g.closeSession(websocket.CloseServiceRestart)
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
 		if g.refusedForGood(err) {
@@ -230,7 +231,7 @@ func (g *Gateway) holds(ctx context.Context, lost <-chan struct{}) bool {
 	case <-ctx.Done():
 	case <-long.C:
 		if !g.connected.Load() {
-			g.closeSession()
+			g.closeSession(websocket.CloseNormalClosure)
 		}
 	}
 	c.mu.Lock()
@@ -256,8 +257,10 @@ func (g *Gateway) noteOutage(since time.Time) {
 	g.svc.NoteDiscordOutage(back.Add(-back.Sub(since)), back)
 }
 
-func (g *Gateway) closeSession() {
+// closeSession ends the connection. After websocket.CloseNormalClosure Discord forgets the session and shows the bot
+// offline; after CloseServiceRestart the session waits for the next connection.
+func (g *Gateway) closeSession(code int) {
 	if g.sess != nil {
-		_ = g.sess.Close()
+		_ = g.sess.CloseWithCode(code)
 	}
 }
