@@ -280,6 +280,10 @@ func TestConnectRefusesAPortInUse(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "Port "+strconv.Itoa(port)+" is already in use on this computer") {
 		t.Fatalf("err %v", err)
 	}
+	err = Connect(context.Background(), ConnectOptions{Host: "u@h", LocalPort: 70000, Log: &lockedBuffer{}, Locale: "en"})
+	if err == nil || !strings.HasPrefix(err.Error(), "Port 70000 cannot be used on this computer") {
+		t.Fatalf("no such port: %v", err)
+	}
 	if _, err := os.Stat(os.Getenv("FAKE_SSH_ARGS")); !os.IsNotExist(err) {
 		t.Fatalf("ssh was called: %v", err)
 	}

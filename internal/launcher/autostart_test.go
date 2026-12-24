@@ -103,7 +103,10 @@ func TestAutostartCrontabLineQuotesTheDataFolder(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("crontab is not the fallback on Windows")
 	}
-	bin := t.TempDir()
+	bin, err := filepath.EvalSymlinks(t.TempDir()) // the line names the programs themselves, not a link to them
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range []string{"masamong", "masamongd"} {
 		if err := os.WriteFile(filepath.Join(bin, n), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)

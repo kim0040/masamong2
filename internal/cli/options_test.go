@@ -409,3 +409,17 @@ func TestObjectsAndListsAreWrittenAsJSON(t *testing.T) {
 	}
 	untouched("a value that is no JSON")
 }
+
+// What a command says about its data folder, and what it starts for it, is right from every folder.
+func TestARelativeDataFolderIsSaidInFull(t *testing.T) {
+	t.Chdir(t.TempDir())
+	want, err := filepath.Abs("friends")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out, errs := typed("--data-root", "friends", "status", "--output", "json")
+	var res action.Result
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Output["data_root"] != want {
+		t.Fatalf("%v, want the folder %q in:\n%s\n%s", err, want, out, errs)
+	}
+}

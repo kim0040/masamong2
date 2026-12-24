@@ -28,9 +28,25 @@ import (
 // DefaultDataRoot is where a clicked launcher keeps its instance when none is given.
 func DefaultDataRoot() string {
 	if v := os.Getenv("MASAMONG_DATA_ROOT"); v != "" {
-		return v
+		return absolute(v)
 	}
 	return OSDataRoot()
+}
+
+// DataRoot is the data folder that --data-root names (nothing: the default one), as a full path. The service and what
+// starts it at login keep the folder after the one it was typed in was left: `masamong --data-root friends autostart on`.
+func DataRoot(option string) string {
+	if option == "" {
+		return DefaultDataRoot()
+	}
+	return absolute(option)
+}
+
+func absolute(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }
 
 // CommandFor spells a masamong command that reaches the same data folder when it is typed in this shell.
@@ -528,7 +544,11 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		// whatever has the port would answer for the server: another Masamong here looks just like it
 		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", o.LocalPort))
 		if err != nil {
-			return errors.New(text("connect.port_taken", "port", o.LocalPort))
+			key := "connect.port_taken"
+			if o.LocalPort < 1 || o.LocalPort > 65535 || (runtime.GOOS != "windows" && errors.Is(err, os.ErrPermission)) {
+				key = "connect.port_refused" // Windows says "permission denied" of a port that a program holds
+			}
+			return errors.New(text(key, "port", o.LocalPort))
 		}
 		_ = l.Close()
 	}

@@ -131,3 +131,23 @@ func TestOpenWithoutABrowserSaysOnePlainSentence(t *testing.T) {
 		t.Fatalf("log %q, want the plain sentence %q", log.String(), want)
 	}
 }
+
+// The folder of --data-root is one folder for good: the service runs on, and what starts it at login runs, after the
+// folder it was typed in was left.
+func TestADataFolderIsNamedInFull(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	want, err := filepath.Abs("friends")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MASAMONG_DATA_ROOT", "./friends")
+	for option, got := range map[string]string{"friends": DataRoot("friends"), "./friends/": DataRoot("./friends/"), "nothing": DataRoot(""), "a full path": DataRoot(want)} {
+		if got != want {
+			t.Errorf("%s: %q, want %q", option, got, want)
+		}
+	}
+	if got := CommandFor(DataRoot("friends"), "stop"); got != "masamong stop" {
+		t.Errorf("the usual folder needs no option: %s", got)
+	}
+}

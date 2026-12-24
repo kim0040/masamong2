@@ -128,6 +128,7 @@
   "connect.not_found": "在 {host} 上没有找到 Masamong。请先在那里安装：https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "已打开控制台：http://{bind} — 按 Ctrl+C 关闭隧道（机器人会继续运行）",
   "connect.port_taken": "这台电脑上的端口 {port} 已被占用，可能是在这里运行的 Masamong。请在 --port 后换一个端口号，或者去掉 --port。",
+  "connect.port_refused": "这台电脑上不能使用端口 {port}。请在 --port 后填写 1024 到 65535 之间的端口号，或者去掉 --port。",
   "connect.tunnel_failed": "没能建立控制台所需的 SSH 连接（原因见上方）。请重新运行同一个命令。",
   "daemon.no_folder": "那里没有任何程序在运行：数据文件夹 {folder} 不存在。",
   "daemon.no_access": "此账户无法读取数据文件夹 {folder}，因此不知道 Masamong 是否在那里运行。请用运行 Masamong 的账户执行此命令。",

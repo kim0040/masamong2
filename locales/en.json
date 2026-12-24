@@ -128,6 +128,7 @@
   "connect.not_found": "Masamong was not found on {host}. Install it there first: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "opened the console at http://{bind} — press Ctrl+C to close the tunnel (the bot keeps running)",
   "connect.port_taken": "Port {port} is already in use on this computer, perhaps by a Masamong that runs here. Choose another number after --port, or leave --port out.",
+  "connect.port_refused": "Port {port} cannot be used on this computer. Choose a number from 1024 to 65535 after --port, or leave --port out.",
   "connect.tunnel_failed": "The SSH connection for the console was not made (the reason is above). Run the same command again.",
   "daemon.no_folder": "Nothing runs there: the data folder {folder} does not exist.",
   "daemon.no_access": "This account may not read the data folder {folder}, so it is not known whether Masamong runs there. Run the command as the account that runs Masamong.",

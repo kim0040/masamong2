@@ -128,6 +128,7 @@
   "connect.not_found": "No se encontró Masamong en {host}. Instálalo allí primero: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "se abrió la consola en http://{bind} — pulsa Ctrl+C para cerrar el túnel (el bot sigue funcionando)",
   "connect.port_taken": "El puerto {port} ya está en uso en este equipo, quizá por un Masamong que funciona aquí. Elige otro número después de --port o quita --port.",
+  "connect.port_refused": "El puerto {port} no se puede usar en este equipo. Elige un número entre 1024 y 65535 después de --port, o quita --port.",
   "connect.tunnel_failed": "No se estableció la conexión SSH para la consola (el motivo está arriba). Vuelve a ejecutar el mismo comando.",
   "daemon.no_folder": "Ahí no se ejecuta nada: la carpeta de datos {folder} no existe.",
   "daemon.no_access": "Esta cuenta no puede leer la carpeta de datos {folder}, así que no se sabe si Masamong se ejecuta ahí. Ejecuta el comando con la cuenta que ejecuta Masamong.",

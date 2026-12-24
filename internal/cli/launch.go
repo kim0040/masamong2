@@ -111,10 +111,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		}
 		return 0
 	}
-	root := opt.DataRoot
-	if root == "" {
-		root = launcher.DefaultDataRoot()
-	}
+	root := launcher.DataRoot(opt.DataRoot)
 	onceURL := func(bind string) (string, error) { return onceLink(root, bind) }
 	token := func() (string, error) { return web.EnsureToken(root) }
 	emit := func(res action.Result, human string) int {

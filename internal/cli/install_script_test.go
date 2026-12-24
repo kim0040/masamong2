@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -211,7 +212,7 @@ func TestInstallScriptRemovesNothingWhileTheServiceRuns(t *testing.T) {
 // Two installations with one data folder: the service of the other one is not stopped, restarted or taken out of what
 // starts at login.
 func TestInstallScriptLeavesTheServiceOfAnotherFolderAlone(t *testing.T) {
-	program := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FAKE_LOG\"\n" + `echo '{"ok":true,"output":{"version":"9.9.9","running":true,"starting":false,"pid":4711}}'` + "\n"
+	program := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FAKE_LOG\"\n" + `printf '{"ok":true,"output":{"version":"9.9.9","running":true,"starting":false,"pid":4711%s}}\n' "${FAKE_MORE:-}"` + "\n"
 	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": program, "masamongd": program})
 	for _, args := range [][]string{{"--uninstall"}, {"--no-modify-path", "--no-app"}} {
 		for _, mine := range []bool{false, true} {
@@ -235,6 +236,14 @@ func TestInstallScriptLeavesTheServiceOfAnotherFolderAlone(t *testing.T) {
 			if touched != mine || strings.Contains(said, "goes on running from "+there+".") == mine || (err != nil) != (mine && args[0] == "--uninstall") {
 				t.Errorf("%v, its own service %v: %v\n%s\nasked:\n%s", args, mine, err, said, calls)
 			}
+			if mine {
+				continue
+			}
+			env = testInstallEnv(t, home, tools, map[string]string{"FAKE_LOG": log, "FAKE_MORE": `,"console":false`})
+			said, err = runInstallScript(t, env, filepath.Join(archive, "install.sh"), append(args, "--prefix", filepath.Dir(here))...)
+			if err != nil || strings.Contains(said, "old version") || args[0] != "--uninstall" && !strings.Contains(said, "goes on running from "+there+".") {
+				t.Errorf("%v, the other service has its console turned off: %v\n%s", args, err, said)
+			}
 		}
 	}
 }
@@ -255,20 +264,29 @@ printf '{"ok":true,"output":{"running":%s,"starting":false}}\n' "$up"
 // A second bot (masamong --data-root DIR) runs from the same programs. An update restarts it too; removing the programs
 // stops it first, and removes nothing when that does not work.
 func TestInstallScriptKnowsASecondBot(t *testing.T) {
-	const second = "/srv/my friends"
+	second, gone := filepath.Join(t.TempDir(), "내 friends"), filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(second, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	update, uninstall := []string{"--no-modify-path", "--no-app"}, []string{"--uninstall"}
 	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": secondBot, "masamongd": secondBot})
 	for name, tc := range map[string]struct {
 		args      []string
+		root      string // what the running bot was started with
 		deaf      bool
 		says      string
 		calls     []string
 		fails     bool
 		installed bool
 	}{
-		"update":                      {[]string{"--no-modify-path", "--no-app"}, false, "restarted the bot whose data is in " + second, []string{"--data-root " + second + " restart --output json"}, false, true},
-		"update, it does not restart": {[]string{"--no-modify-path", "--no-app"}, true, "is still running the old version: run 'masamong --data-root \"" + second + "\" restart'", nil, false, true},
-		"uninstall":                   {[]string{"--uninstall"}, false, "stopped the bot whose data is in " + second, []string{"--data-root " + second + " autostart off --output json", "--data-root " + second + " stop --output json"}, false, false},
-		"uninstall, it does not stop": {[]string{"--uninstall"}, true, "the service of " + second + " is still running, so nothing was removed", nil, true, true},
+		"update":                      {update, second, false, "restarted the bot whose data is in " + second, []string{"--data-root " + second + " restart --output json"}, false, true},
+		"update, it does not restart": {update, second, true, "is still running the old version: run 'masamong --data-root \"" + second + "\" restart'", nil, false, true},
+		"uninstall":                   {uninstall, second, false, "stopped the bot whose data is in " + second, []string{"--data-root " + second + " autostart off --output json", "--data-root " + second + " stop --output json"}, false, false},
+		"uninstall, it does not stop": {uninstall, second, true, "the service of " + second + " is still running, so nothing was removed", nil, true, true},
+		// from here those names mean another folder, or none: a command would make a new, empty bot in it
+		"update, started with a relative path":    {update, "./friends", false, "with --data-root ./friends is still running the old version: restart it in the folder where you started it", nil, false, true},
+		"uninstall, started with a relative path": {uninstall, "./friends", false, "with --data-root ./friends is still running, so nothing was removed", nil, true, true},
+		"update, the folder is gone":              {update, gone, false, "with --data-root " + gone + " is still running the old version", nil, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home, tools, prefix, log := t.TempDir(), newInstallPATH(t), filepath.Join(t.TempDir(), "pre fix"), filepath.Join(t.TempDir(), "asked")
@@ -277,10 +295,11 @@ func TestInstallScriptKnowsASecondBot(t *testing.T) {
 				writeFileWithMode(t, filepath.Join(bin, name), secondBot, 0o755)
 			}
 			writeFakeUname(t, tools, "Darwin", "arm64")
-			writeInstallTool(t, tools, "ps", `[ "$*" = "-A -ww -o args=" ] && printf '%s\n' '/sbin/launchd' '`+bin+`/masamongd --supervise --data-root /home/alice/usual --web' \
+			writeInstallTool(t, tools, "ps", `case "${LC_ALL:-}" in *UTF-8) name='`+tc.root+`' ;; *) name=$(printf '%s' '`+tc.root+`' | sed 's/내/M-kM-^BM-4/') ;; esac
+[ "$*" = "-A -ww -o args=" ] && printf '%s\n' '/sbin/launchd' '`+bin+`/masamongd --supervise --data-root /home/alice/usual --web' \
 	'/elsewhere/masamongd --data-root /srv/not here --web' 'vi `+bin+`/masamongd --data-root /srv/a file' \
-	'`+bin+`/masamongd --supervise --data-root `+second+` --web' '`+bin+`/masamongd --data-root `+second+`'`+"\n")
-			extra := map[string]string{"FAKE_LOG": log}
+	"`+bin+`/masamongd --supervise --data-root $name --web" "`+bin+`/masamongd --data-root $name"`+"\n")
+			extra := map[string]string{"FAKE_LOG": log, "LC_ALL": "C"}
 			if tc.deaf {
 				extra["FAKE_DEAF"] = "1"
 			}
@@ -293,6 +312,9 @@ func TestInstallScriptKnowsASecondBot(t *testing.T) {
 				if strings.Count(string(raw), call+"\n") != 1 {
 					t.Errorf("not asked once: %q\n%s", call, raw)
 				}
+			}
+			if tc.root != second && strings.Contains(string(raw), tc.root) {
+				t.Errorf("a command for a folder that is not there:\n%s", raw)
 			}
 			if strings.Contains(string(raw), "not here") || strings.Contains(string(raw), "a file") {
 				t.Errorf("a program that is not ours was taken for a bot:\n%s", raw)
@@ -310,15 +332,21 @@ func TestInstallScriptFindsASecondBotInProc(t *testing.T) {
 		t.Skip("reads /proc")
 	}
 	home, tools, prefix, log := t.TempDir(), newInstallPATH(t), filepath.Join(t.TempDir(), "pre fix"), filepath.Join(t.TempDir(), "asked")
-	bin, second := filepath.Join(prefix, "bin"), "/srv/my friends"
+	bin, parent := filepath.Join(prefix, "bin"), t.TempDir()
+	second := filepath.Join(parent, "my friends")
+	if err := os.Mkdir(second, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	sh, err := os.ReadFile("/bin/sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFileWithMode(t, filepath.Join(bin, "masamongd"), string(sh), 0o755)
 	writeFileWithMode(t, filepath.Join(bin, "masamong"), secondBot, 0o755)
-	for _, option := range [][]string{{"--data-root", second}, {"--data-root=" + second}, {"--data-root", "/home/alice/usual"}} {
+	fromParent := "./my friends" // the folder of a bot that was started with a relative path
+	for _, option := range [][]string{{"--data-root", second}, {"--data-root=" + second}, {"--data-root", fromParent}, {"--data-root", "/home/alice/usual"}} {
 		cmd := exec.Command(filepath.Join(bin, "masamongd"), append([]string{"-c", "read wait", "--web"}, option...)...)
+		cmd.Dir = parent
 		hold, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -333,7 +361,8 @@ func TestInstallScriptFindsASecondBotInProc(t *testing.T) {
 	for i := 1; i <= 2; i++ { // the second time the running program is a deleted file
 		out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
 		raw, _ := os.ReadFile(log)
-		if err != nil || strings.Count(string(raw), "--data-root "+second+" restart") != i || strings.Contains(string(raw), "usual restart") {
+		if err != nil || strings.Count(string(raw), "--data-root "+second+" restart") != i || strings.Count(string(raw), "--data-root "+parent+"/"+fromParent+" restart") != i ||
+			strings.Contains(string(raw), "usual restart") {
 			t.Fatalf("update %d: %v\n%s\nasked:\n%s", i, err, out, raw)
 		}
 	}
@@ -509,7 +538,7 @@ func testInstallEnv(t *testing.T, home, path string, extra map[string]string) []
 		"HOME":                  home,
 		"PATH":                  path,
 		"TMPDIR":                t.TempDir(),
-		"LC_ALL":                "C",
+		"LANG":                  "en_US.UTF-8", // as on people's computers: a shell reads a name such as $arch… differently there
 		"MASAMONG_SECRET_STORE": "file",
 		"MASAMONG_NO_BROWSER":   "",
 	}
@@ -1449,23 +1478,56 @@ func TestSmallMacAppShowsADialogWhenTheProgramCannotOpen(t *testing.T) {
 		t.Fatalf("install.sh: %v\n%s", err, out)
 	}
 	launch := filepath.Join(home, "Applications", "Masamong.app", "Contents", "MacOS", "launch")
-	if err := os.Remove(filepath.Join(prefix, "bin", "masamong")); err != nil {
+	osascriptLog := filepath.Join(home, "osascript")
+	writeInstallTool(t, bin, "osascript", fmt.Sprintf("printf '%%s\\n' \"$*\" >%s\n", shellQuote(osascriptLog)))
+	program := filepath.Join(prefix, "bin", "masamong")
+	shows := func(want string) {
+		t.Helper()
+		cmd := exec.Command("/bin/sh", launch)
+		cmd.Env = append(env, "FAKE_OPEN_EXIT=1")
+		if runOut, err := cmd.CombinedOutput(); err == nil {
+			t.Fatalf("the launcher did not fail: %s", runOut)
+		}
+		if raw, err := os.ReadFile(osascriptLog); err != nil || !strings.Contains(string(raw), want) {
+			t.Errorf("%v, the dialog has no %q:\n%s", err, want, raw)
+		}
+	}
+	shows("Masamong could not open its console. In Terminal, run: " + program + " doctor")
+	if err := os.Remove(program); err != nil {
 		t.Fatal(err)
 	}
-	osascriptLog := filepath.Join(home, "osascript")
-	writeInstallTool(t, bin, "osascript", fmt.Sprintf("printf '%%s\\n' \"$*\" >>%s\n", shellQuote(osascriptLog)))
-	cmd := exec.Command("/bin/sh", launch)
-	cmd.Env = env
-	if runOut, err := cmd.CombinedOutput(); err == nil {
-		t.Fatalf("a missing program did not fail the launcher: %s", runOut)
-	}
-	raw, err := os.ReadFile(osascriptLog)
-	if err != nil {
-		t.Fatalf("osascript was not called: %v", err)
-	}
-	want := "Masamong could not open its console. In Terminal, run: " + filepath.Join(prefix, "bin", "masamong") + " doctor"
-	if !strings.Contains(string(raw), want) {
-		t.Errorf("dialog text has no %q:\n%s", want, raw)
+	shows("Masamong is no longer in " + filepath.Dir(program) + ". Install it again: https://")
+}
+
+// The sh of a Mac (bash 3.2) takes the first byte of … or of a Korean letter for a part of the name before it when the
+// language is a UTF-8 one: "$arch…" is then an unset variable, and the installation ends there. "${arch}…" is safe.
+func TestShellScriptsEndANameBeforeSpecialCharacters(t *testing.T) {
+	name := regexp.MustCompile(`\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]`)
+	seen := 0
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || strings.HasPrefix(d.Name(), ".") && len(d.Name()) > 2) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".sh") {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		seen++
+		for i, line := range strings.Split(string(raw), "\n") {
+			if found := name.FindString(line); found != "" {
+				t.Errorf("%s:%d: write ${name} in %q", path, i+1, found)
+			}
+		}
+		return nil
+	})
+	if err != nil || seen < 5 {
+		t.Fatalf("%d scripts read: %v", seen, err)
 	}
 }
 

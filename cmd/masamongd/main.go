@@ -90,10 +90,7 @@ func main() {
 	if done {
 		os.Exit(code)
 	}
-	dataRoot := opt.dataRoot
-	if dataRoot == "" {
-		dataRoot = launcher.DefaultDataRoot()
-	}
+	dataRoot := launcher.DataRoot(opt.dataRoot)
 	if err := fsutil.PrivateDir(dataRoot); err != nil {
 		fmt.Fprintf(os.Stderr, "masamongd: protect data folder %s: %v\n", dataRoot, err)
 		os.Exit(1)

@@ -149,22 +149,27 @@ other_folder() {
 	pid=$("$cli" status --output json 2>/dev/null | sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([1-9][0-9]*\).*/\1/p' | head -1)
 	[ -n "$pid" ] || return 0
 	if [ "$os" = linux ]; then exe=$(readlink "/proc/$pid/exe" 2>/dev/null | sed 's/ (deleted)$//') # its ps may lack -p
-	else exe=$(ps -ww -o args= -p "$pid" 2>/dev/null | sed 's| --.*||'); fi
+	else exe=$(LC_ALL=en_US.UTF-8 ps -ww -o args= -p "$pid" 2>/dev/null | sed 's| --.*||'); fi
 	case "$exe" in /*/masamongd) ;; *) return 0 ;; esac
 	if [ -x "$exe" ] && [ ! "$exe" -ef "$bindir/masamongd" ]; then dirname -- "$exe"; fi
 }
 
 # the data folders of the other bots that run from $bindir (masamong --data-root DIR …), one a line
-other_bots() {
+other_bots() { # ps writes a Korean folder as M-kM-4M-… unless the language is a UTF-8 one
 	usual=$(usual_data)
 	real=$(cd "$bindir" 2>/dev/null && pwd -P) || return 0
 	if [ "$os" = linux ]; then
 		ls -l /proc/[0-9]*/exe 2>/dev/null | sed -n 's|.*/proc/\([0-9]*\)/exe -> \(/.*\)$|\1 \2|p' | while read -r pid exe; do
 			[ "${exe% (deleted)}" = "$real/masamongd" ] || continue
-			{ tr '\0' '\n' <"/proc/$pid/cmdline" | sed -n 's/^--data-root=//p; /^--data-root$/{n;p;}'; } 2>/dev/null
+			root=$({ tr '\0' '\n' <"/proc/$pid/cmdline" | sed -n 's/^--data-root=//p; /^--data-root$/{n;p;}'; } 2>/dev/null)
+			case "$root" in
+			"") ;;
+			/*) printf '%s\n' "$root" ;;
+			*) printf '%s\n' "$(readlink "/proc/$pid/cwd" 2>/dev/null)/$root" ;;
+			esac
 		done
 	else
-		ps -A -ww -o args= 2>/dev/null | A="$bindir/masamongd --" B="$real/masamongd --" awk '
+		LC_ALL=en_US.UTF-8 ps -A -ww -o args= 2>/dev/null | A="$bindir/masamongd --" B="$real/masamongd --" awk '
 			index($0, ENVIRON["A"]) == 1 || index($0, ENVIRON["B"]) == 1 {
 				if (!match($0, / --data-root[ =]/)) next
 				root = substr($0, RSTART + RLENGTH)
@@ -173,6 +178,9 @@ other_bots() {
 			}'
 	fi | sort -u | while IFS= read -r root; do [ "$root" = "$usual" ] || printf '%s\n' "$root"; done
 }
+
+# whether a bot can be reached by the name of its data folder: not when it was started with a relative path elsewhere
+reachable() { case "$1" in /*) [ -d "$1" ] ;; *) return 1 ;; esac; }
 
 # stops a bot and what starts it at login. One that goes on running needs its programs: then nothing is removed.
 end_bot() { # nothing for the usual one, or --data-root DIR
@@ -197,10 +205,10 @@ if [ "$uninstall" = 1 ]; then
 	if [ -x "$bindir/masamong" ]; then
 		bots=$(other_bots)
 		while IFS= read -r root; do
-			if [ -n "$root" ]; then
-				end_bot --data-root "$root"
-				say "stopped the bot whose data is in $root (the data stays)"
-			fi
+			[ -n "$root" ] || continue
+			reachable "$root" || die "the bot that was started with --data-root $root is still running, so nothing was removed. Stop it in the folder where you started it (masamong --data-root \"$root\" stop), then run this again"
+			end_bot --data-root "$root"
+			say "stopped the bot whose data is in $root (the data stays)"
 		done <<BOTS
 $bots
 BOTS
@@ -299,7 +307,7 @@ else
 	fi
 	have curl || have wget || have fetch || die "This needs curl or wget. On Debian, Ubuntu and Raspberry Pi OS: sudo apt install curl"
 	failed="The download did not work. Check the internet connection and run the same line again. If it keeps failing, see https://github.com/$REPO/releases"
-	say "Downloading Masamong for $os/$arch…"
+	say "Downloading Masamong for $os/${arch}…"
 	download "$base/$name" "$tmp/$name" || die "$failed"
 	# the same check install.ps1 makes: the archive must match the release's SHA256SUMS
 	download "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "$failed"
@@ -366,10 +374,11 @@ for notice in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do
 done
 
 if [ "$service" = unknown ]; then service=$(service_state); fi # the new version can tell
-if [ "$service" = running ]; then
+case "$service" in
+running | starting | no-console)
 	other=$(other_folder)
-	if [ -n "$other" ]; then service=other; fi
-fi
+	if [ -n "$other" ]; then service=other; fi ;;
+esac
 case "$service" in
 other) say "The bot goes on running from $other." ;;
 running)
@@ -382,7 +391,9 @@ bots=""
 if [ "$first" = 0 ]; then bots=$(other_bots); fi
 while IFS= read -r root; do
 	[ -n "$root" ] || continue
-	if "$cli" --data-root "$root" restart --output json >/dev/null 2>&1 </dev/null; then
+	if ! reachable "$root"; then
+		say "the bot that was started with --data-root $root is still running the old version: restart it in the folder where you started it"
+	elif "$cli" --data-root "$root" restart --output json >/dev/null 2>&1 </dev/null; then
 		say "restarted the bot whose data is in $root with the new version"
 	else
 		say "the bot whose data is in $root is still running the old version: run 'masamong --data-root \"$root\" restart'"
@@ -449,15 +460,16 @@ if [ "$os" = darwin ] && { [ "$want_app" = 1 ] || [ "$no_app" != 1 ]; }; then
 </plist>
 PLIST
 		bindir_sq=$(shell_quote "$bindir")
-		apple_message="Masamong could not open its console. In Terminal, run: $bindir/masamong doctor"
-		msg_esc=$(applescript_escape "$apple_message")
-		dialog_sq=$(shell_quote "display dialog \"$msg_esc\" buttons {\"OK\"} default button \"OK\" with icon caution")
+		dialog() { shell_quote "display dialog \"$(applescript_escape "$1")\" buttons {\"OK\"} default button \"OK\" with icon caution"; }
 		launch="$app_tmp/Contents/MacOS/launch"
 		{
 			printf '%s\n' '#!/bin/sh'
 			printf 'bindir=%s\n' "$bindir_sq"
-			printf '%s\n' 'if [ ! -x "$bindir/masamong" ] || ! "$bindir/masamong" open --output json >/dev/null 2>&1; then'
-			printf '  osascript -e %s >/dev/null 2>&1 || true\n' "$dialog_sq"
+			printf '%s\n' 'if [ ! -x "$bindir/masamong" ]; then'
+			printf '  osascript -e %s >/dev/null 2>&1\n' "$(dialog "Masamong is no longer in $bindir. Install it again: https://github.com/kim0040/masamong2#quick-install")"
+			printf '%s\n' '  exit 1'
+			printf '%s\n' 'elif ! "$bindir/masamong" open --output json >/dev/null 2>&1; then'
+			printf '  osascript -e %s >/dev/null 2>&1\n' "$(dialog "Masamong could not open its console. In Terminal, run: $bindir/masamong doctor")"
 			printf '%s\n' '  exit 1'
 			printf '%s\n' 'fi'
 		} >"$launch" || die "cannot write $app"

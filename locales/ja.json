@@ -128,6 +128,7 @@
   "connect.not_found": "{host} に Masamong が見つかりません。先にそちらへインストールしてください: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "http://{bind} でコンソールを開きました — トンネルを閉じるには Ctrl+C を押してください（ボットは動作を続けます）",
   "connect.port_taken": "このコンピューターではポート {port} がすでに使われています。ここで動いている Masamong かもしれません。--port の後ろを別の番号にするか、--port を付けずに実行してください。",
+  "connect.port_refused": "このコンピューターではポート {port} を使えません。--port の後ろに 1024 から 65535 までの番号を指定するか、--port を付けずに実行してください。",
   "connect.tunnel_failed": "コンソールのための SSH 接続が確立できませんでした（理由は上に表示されています）。同じコマンドをもう一度実行してください。",
   "daemon.no_folder": "そこでは何も実行されていません。データフォルダーがありません: {folder}",
   "daemon.no_access": "このアカウントではデータフォルダーを読めないため、Masamong が実行中かどうか分かりません: {folder} Masamong を実行しているアカウントでもう一度お試しください。",

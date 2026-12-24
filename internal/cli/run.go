@@ -253,10 +253,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	}
 	askedJSON := opt.Output == "json"
 	opt.Output = DecideOutput(opt, stdoutTTY)
-	if opt.DataRoot == "" {
-		// the same folder `masamong open` uses, so every command reaches the instance the console shows
-		opt.DataRoot = launcher.DefaultDataRoot()
-	}
+	opt.DataRoot = launcher.DataRoot(opt.DataRoot) // as `masamong open` does, so every command reaches the instance the console shows
 	if code, answered := selfAnswer(act, opt, askedJSON, webBuild, stdout, stderr); answered {
 		return code
 	}
