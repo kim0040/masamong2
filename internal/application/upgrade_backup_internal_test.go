@@ -109,7 +109,7 @@ func TestFirstStartOfANewVersionTakesABackup(t *testing.T) {
 		}
 	}
 
-	// a version the console installed was backed up right before
+	// a version the console installed was backed up right before; it notes the release without the "v" of its tag
 	s = openVersion(t, dir, nil, "0.3.0")
 	if err := s.kvSet("updates:applied", map[string]string{"to": "0.4.0"}); err != nil {
 		t.Fatal(err)
@@ -117,12 +117,12 @@ func TestFirstStartOfANewVersionTakesABackup(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s = openVersion(t, dir, nil, "0.4.0")
+	s = openVersion(t, dir, nil, "v0.4.0")
 	if s.upgradeCopyPending() {
 		t.Fatal("work waits for a backup nobody makes")
 	}
 	s.schedulerTickContext(context.Background())
-	if got := upgradeBackups(t, s); ranVersion(t, s) != "0.4.0" || len(got) != 1 {
+	if got := upgradeBackups(t, s); ranVersion(t, s) != "v0.4.0" || len(got) != 1 {
 		t.Fatalf("ran %s, upgrade backups %v", ranVersion(t, s), got)
 	}
 }

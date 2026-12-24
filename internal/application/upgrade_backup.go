@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -80,7 +81,9 @@ func (s *Service) versionChange() (from string, first, owed bool) {
 		To string `json:"to"`
 	}
 	_, _ = s.kvGet("updates:applied", &applied)
-	return from, true, applied.To != s.version() && (from != "" || s.Revision() > 1 || unread != nil)
+	// a release is "1.2.3" where the console installs it, and "v1.2.3" to itself
+	backedUp := applied.To != "" && strings.TrimPrefix(applied.To, "v") == strings.TrimPrefix(s.version(), "v")
+	return from, true, !backedUp && (from != "" || s.Revision() > 1 || unread != nil)
 }
 
 // makesUpgradeBackups is false where no scheduler would make one (the command line, practice) and for
