@@ -773,6 +773,11 @@ type Instance struct {
 // LogLevels are the values instance.log_level accepts besides empty (info).
 var LogLevels = []string{"debug", "info", "warn", "error"}
 
+// ShortNotesLevel is the level the short notes are written at (MemoryFlags.ShortNotesEffort), else the summary model's.
+func (d Document) ShortNotesLevel() string {
+	return cmp.Or(d.Memory.ShortNotesEffort, d.Models["summary"].Effort)
+}
+
 // BotNames returns the configured names, or the product name.
 func (d Document) BotNames() []string {
 	if len(d.Instance.BotNames) > 0 {
@@ -903,7 +908,7 @@ type Model struct {
 	//     room for the thinking;
 	//   - the summary role's own effort is the level of the job itself and applies as set; a summary on
 	//     another role's model (no summary model) asks for none while models.summary.effort is empty.
-	//     Its two smallest jobs have a level of their own (MemoryFlags.ShortNotesEffort), on every model;
+	//     Its two smallest jobs can have a level of their own (MemoryFlags.ShortNotesEffort);
 	//   - a fallback with an effort of its own uses that instead (ModelFallback.Effort); a fallback
 	//     without one follows the same rules for the role it answers, whatever model it borrows.
 	// The adapter writes the level the way the host takes it and clamps it to what the model's list says
@@ -1119,9 +1124,9 @@ type MemoryFlags struct {
 	DerivedBudgetUSD string `yaml:"derived_budget_usd,omitempty" json:"derived_budget_usd,omitempty"`
 	// ShortNotesEffort is how much the model thinks for the two jobs that only write a line or two and run all day:
 	// the one-sentence summary of a piece of conversation and the note on what a room talks about now (one of
-	// ModelEfforts, empty = none). They do not follow models.summary.effort, which is for the work that reads closely
-	// (episodes, people, pictures, summaries on request): with thinking these two took more than three times the output,
-	// and about one state in twenty was cut off.
+	// ModelEfforts, empty = as models.summary.effort). "none" saves about two thirds of their output and costs accuracy:
+	// of 50 such notes on real conversations, written both ways and read without knowing which was which, 34 were better
+	// with thinking, 7 without, and those without had two and a half times the mistakes.
 	ShortNotesEffort string `yaml:"short_notes_effort,omitempty" json:"short_notes_effort,omitempty"`
 	// DayBoundary (HH:MM, i18n.timezone) is where one day's conversation ends for room memory: talk that
 	// runs past midnight stays one conversation. Empty = 05:00.

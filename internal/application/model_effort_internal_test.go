@@ -218,8 +218,8 @@ func TestFeatureTextEffort(t *testing.T) {
 }
 
 // F: the memory engine writes summaries on the response model when no summary model is set, and still at the level of
-// the short notes (none unless memory.short_notes_effort says otherwise), not at the response role's high: on its
-// fallbacks as well, also on one with an effort of its own.
+// the short notes (none unless the summary role or memory.short_notes_effort says otherwise), not at the response
+// role's high: on its fallbacks as well, also on one with an effort of its own.
 func TestEngineSummaryFallbackEffort(t *testing.T) {
 	t.Parallel()
 	h := &effortHost{}
@@ -247,9 +247,9 @@ func TestEngineSummaryFallbackEffort(t *testing.T) {
 	}
 }
 
-// The one-sentence summary of a piece of conversation and the note on what a room talks about now have a level of their
-// own, none by default: models.summary.effort is for the work that reads closely. What is sent without thinking is what
-// was sent before any level was set, without the extra room for it.
+// The one-sentence summary of a piece of conversation and the note on what a room talks about now are written at the
+// summary model's level: without thinking they were worse. They can have a level of their own; what is sent without
+// thinking is what was sent before any level was set, without the extra room for it.
 func TestShortNotesHaveTheirOwnEffort(t *testing.T) {
 	t.Parallel()
 	h := &effortHost{}
@@ -258,7 +258,7 @@ func TestShortNotesHaveTheirOwnEffort(t *testing.T) {
 		name, notes, want string
 		room              float64
 	}{
-		{"by default", "", "none", 0},
+		{"by default", "", "medium", 1024},
 		{"set to none", "none", "none", 0},
 		{"set to low", "low", "low", 1024},
 	} {
@@ -292,12 +292,12 @@ func TestShortNotesHaveTheirOwnEffort(t *testing.T) {
 			if a == nil {
 				a = eng.LLM
 			}
-			if a.RoleEffort != c.notes {
+			if a.RoleEffort != c.want {
 				t.Errorf("%s, embedding on %s: the engine's summaries ask for %q", c.name, embed, a.RoleEffort)
 			}
 			if f := a.Failover; f != nil {
 				for i, fb := range f.Fallbacks {
-					if fb.A.RoleEffort != c.notes {
+					if fb.A.RoleEffort != c.want {
 						t.Errorf("%s: fallback %d asks for %q", c.name, i, fb.A.RoleEffort)
 					}
 				}
@@ -315,7 +315,7 @@ func TestShortNotesHaveTheirOwnEffort(t *testing.T) {
 	if _, _, err := s.featureText(context.Background(), "summary", spendState, "", "x", 100, 0); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.last(); got["model"] != "fb-own" || got["reasoning_effort"] != "none" {
+	if got := h.last(); got["model"] != "fb-own" || got["reasoning_effort"] != "medium" {
 		t.Errorf("the state of a room on a fallback: %v", got)
 	}
 }

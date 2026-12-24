@@ -50,7 +50,8 @@
     await patchConfig(effortOps(role, level), { success: t('conn.effort_saved') })
   }
 
-  // the one-line summaries and the state of a room have a level of their own, in the summary role's row
+  // the one-line summaries and the state of a room can have a level of their own, in the summary role's row: as the
+  // summary model's while it is not set, and none when the reply model writes them
   const notes = $derived(notesModel(cfg.doc?.models))
   const notesEffort = $derived(cfg.doc?.memory?.short_notes_effort ?? '')
   async function setNotesEffort(level: string) {
@@ -109,7 +110,7 @@
             {#if role === 'summary' && notes}
               <div class="notes-effort">
                 <label class="xs muted" for="notes-effort">{t('conn.effort_notes')}</label>
-                <div class="effort-select"><Select id="notes-effort" aria-describedby="notes-effort-hint" value={notesEffort} disabled={!can('config.patch')} onchange={(e) => setNotesEffort((e.currentTarget as HTMLSelectElement).value)} options={conn.effortOptions(conn.reasoningOf(notes.provider, notes.model), notesEffort, role)} /></div>
+                <div class="effort-select"><Select id="notes-effort" aria-describedby="notes-effort-hint" value={notesEffort} disabled={!can('config.patch')} onchange={(e) => setNotesEffort((e.currentTarget as HTMLSelectElement).value)} options={conn.effortOptions(conn.reasoningOf(notes.provider, notes.model), notesEffort, m?.model ? 'notes' : role)} /></div>
                 <div class="xs muted" id="notes-effort-hint">{t('conn.effort_notes_hint')}</div>
               </div>
             {/if}</td>

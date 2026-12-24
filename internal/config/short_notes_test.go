@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// memory.short_notes_effort: a level of the list or nothing (none), and the default document writes nothing for it.
+// memory.short_notes_effort: a level of the list or nothing (the summary model's own level), and the default document
+// writes nothing for it.
 func TestShortNotesEffort(t *testing.T) {
 	d := Default("a", "/tmp/x")
 	b, err := Marshal(d)

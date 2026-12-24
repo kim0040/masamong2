@@ -682,7 +682,7 @@ func (p *parser) memoryFormats() error {
 		}
 	}
 	if e := d.Memory.ShortNotesEffort; e != "" && !slices.Contains(ModelEfforts, e) {
-		return fmt.Errorf("memory.short_notes_effort %q must be one of %v (or empty for none)", e, ModelEfforts)
+		return fmt.Errorf("memory.short_notes_effort %q must be one of %v (or empty for the summary model's level)", e, ModelEfforts)
 	}
 	for key, v := range map[string]string{"memory.episodes": d.Memory.Episodes, "memory.state": d.Memory.State, "memory.cards": d.Memory.Cards, "memory.people": d.Memory.People, "memory.warm_query": d.Memory.WarmQuery} {
 		if v != "" && !slices.Contains(OnOff, v) {

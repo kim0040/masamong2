@@ -123,15 +123,15 @@ func quickEffort(role, effort string) string {
 }
 
 // setShortNotes makes an adapter and its fallbacks ask for the level of the short notes
-// (config.MemoryFlags.ShortNotesEffort; the level never enters a cache key, or a change would write every note again).
+// (config.Document.ShortNotesLevel; the level never enters a cache key, or a change would write every note again).
 func setShortNotes(a *openai.Adapter, doc config.Document) {
-	a.RoleEffort = doc.Memory.ShortNotesEffort
+	a.RoleEffort = doc.ShortNotesLevel()
 	if a.Failover == nil {
 		return
 	}
 	for _, fb := range a.Failover.Fallbacks {
 		if fb.A != nil {
-			fb.A.RoleEffort = doc.Memory.ShortNotesEffort
+			fb.A.RoleEffort = doc.ShortNotesLevel()
 		}
 	}
 }
@@ -338,7 +338,7 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 	if a, err := s.llmAdapterFor(doc, "embed"); err == nil {
 		llm = a
 		// the embed adapter also writes the memory summaries when the summary model shares its provider
-		llm.RoleEffort = doc.Memory.ShortNotesEffort
+		llm.RoleEffort = doc.ShortNotesLevel()
 	}
 	models := engine.Models{}
 	if m, ok := modelOf(doc, "embed"); ok {

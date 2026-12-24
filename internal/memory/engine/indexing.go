@@ -643,10 +643,13 @@ func indexChanged(rep IndexReport) bool {
 // Fallback prices when a model's price is unknown: qwen3-embedding-8b is $0.01 per million tokens and
 // one flash-model summary costs about $0.00012.
 const (
-	fallbackEmbedPerTok  = 0.01 / 1e6
-	fallbackSummaryCall  = 0.00012
-	summaryPromptExtra   = 60 // tokens of the summary instruction around the body
-	summaryOutputTokens  = 80 // a one-sentence summary
+	fallbackEmbedPerTok = 0.01 / 1e6
+	fallbackSummaryCall = 0.00012
+	summaryPromptExtra  = 60 // tokens of the summary instruction around the body
+	summaryOutputTokens = 80 // a one-sentence summary
+	// summaryMaxTokens is the most a summary may take. The sentences asked for are far shorter; at 120 one in three of a
+	// Korean history ended in the middle of a word.
+	summaryMaxTokens     = 400
 	summaryBodyRuneLimit = 2800
 )
 
@@ -875,8 +878,8 @@ func normalizeSummary(text, body string) string {
 func (e *Engine) summaryRequest(body string) openai.ChatRequest {
 	r := []rune(body)
 	temp := 0.1
-	return openai.ChatRequest{Model: e.Models.Summary, MaxTokens: 120, Temperature: &temp,
-		Effort: "none", Quick: true, // no thinking, which would eat the 120 tokens, unless memory.short_notes_effort says otherwise
+	return openai.ChatRequest{Model: e.Models.Summary, MaxTokens: summaryMaxTokens, Temperature: &temp,
+		Effort: "none", Quick: true, // the adapter's RoleEffort decides whether it thinks (config.Document.ShortNotesLevel)
 		Messages: []openai.Message{{Role: "user", Content: lang.Fill(e.Settings.SummaryPrompt, "body", string(r[:min(summaryBodyRuneLimit, len(r))]))}}}
 }
 

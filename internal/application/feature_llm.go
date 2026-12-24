@@ -74,7 +74,7 @@ func (s *Service) featureAsk(ctx context.Context, role, kind, system, prompt str
 	switch {
 	case kind == spendState:
 		effort = "none"
-		setShortNotes(a, doc) // like the one-sentence summaries, it runs all day and only writes a few lines
+		setShortNotes(a, doc) // as the one-sentence summaries
 	case quick:
 		effort = "none"
 		// the job decides, not the model it falls back to: a summary on the response model thinks only
