@@ -240,8 +240,9 @@ func TestStatsActionCounterRace(t *testing.T) {
 	ctx := context.Background()
 	const goroutines, each = 8, 200
 	var wg sync.WaitGroup
-	stop := make(chan struct{})
+	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(stopped)
 		for {
 			select {
 			case <-stop:
@@ -262,6 +263,7 @@ func TestStatsActionCounterRace(t *testing.T) {
 	}
 	wg.Wait()
 	close(stop)
+	<-stopped // what it took is written now
 	s.statsFlush(ctx)
 	if n := statsCountN(t, s, statsDayOf(s), "action=help.version|via=cli|code=ok"); n != goroutines*each {
 		t.Fatalf("counted %d, want %d", n, goroutines*each)

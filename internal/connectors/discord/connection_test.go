@@ -361,6 +361,8 @@ func TestARefusedReconnectStops(t *testing.T) {
 			gw.answer("resume", fmt.Sprintf("close %d", code))
 			gw.goDown(0)
 			testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, fmt.Sprint(code)) })
+			testutil.WaitFor(t, 20*time.Second, "the attempts to end", func() bool { return !g.conn.busy() })
+			g.keepConnected(time.Now(), nil) // DiscordGo reports the same end once more
 			time.Sleep(500 * time.Millisecond)
 			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || !strings.Contains(s.LastError, fmt.Sprint(code)) || s.Refused != what {
 				t.Errorf("status %+v", s)

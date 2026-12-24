@@ -41,6 +41,7 @@ type connection struct {
 	mu      sync.Mutex
 	lost    chan struct{}      // tells the goroutine that the connection was lost (again); nil when none runs
 	cancel  context.CancelFunc // ends the goroutine
+	refused bool               // Discord refused the bot for good
 	back    time.Time          // when the newest session began or went on
 	holdFor time.Duration      // tests; zero = connectionHolds
 	// lookEvery is how often watchSession looks, stopFor how long it waits at the end. Tests; zero = stuckLook, stuckStop.
@@ -100,6 +101,9 @@ func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context
 	c := &g.conn
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.refused {
+		return // DiscordGo can report the end of one connection twice, and the second report comes after that
+	}
 	if c.lost != nil {
 		select {
 		case c.lost <- struct{}{}:
@@ -274,6 +278,9 @@ func (g *Gateway) refusal(ctx context.Context) error {
 
 // giveUp leaves the bot disconnected and tells the doctor why: Discord refuses it, and trying again does not change that.
 func (g *Gateway) giveUp(t *tries, err error) {
+	g.conn.mu.Lock()
+	g.conn.refused = true
+	g.conn.mu.Unlock()
 	what, _ := refusedWhat(err)
 	g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error(), Refused: what})
 	g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
