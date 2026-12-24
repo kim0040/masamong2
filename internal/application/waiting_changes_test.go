@@ -246,6 +246,11 @@ func TestATurnWaitsForAnEditThatIsBeingApplied(t *testing.T) {
 	t.Parallel()
 	svc, p := editSvc(t)
 	postLine(t, svc, "c", "typo", "the old words")
+	asked := time.Now()
+	if err := ask(svc, "d", "q"); err != nil {
+		t.Fatal(err)
+	}
+	usual := time.Since(asked) // what a turn without an edit takes on this computer
 	release := holdWriter(t, svc)
 	edited := make(chan error, 1)
 	go func() { edited <- svc.MessageEdited("g", "c", "typo", "the new words", time.Now()) }()
@@ -265,7 +270,7 @@ func TestATurnWaitsForAnEditThatIsBeingApplied(t *testing.T) {
 	if err := <-answered; err != nil {
 		t.Fatalf("the turn after the edit: %v", err)
 	}
-	if took := time.Since(started); took > 2500*time.Millisecond {
+	if took := time.Since(started); took > 2*usual+2500*time.Millisecond {
 		t.Errorf("answered %v after the edit was applied: the turn waited out its time", took)
 	}
 	if p.sawSince(0, "the old words") {

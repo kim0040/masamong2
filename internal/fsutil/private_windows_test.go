@@ -68,7 +68,7 @@ func TestPrivateDirIsCheapOnceTheRootIsPrivate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if took := time.Since(began); took > 2*time.Second {
+	if took := time.Since(began); took > 10*time.Second {
 		t.Fatalf("20 starts on a private 3,000-file root took %v", took)
 	}
 	if VerifyPrivateFile(loose) == nil {

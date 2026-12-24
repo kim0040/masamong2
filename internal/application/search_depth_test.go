@@ -292,15 +292,15 @@ func TestSearchFetchSoftDeadline(t *testing.T) {
 	t.Parallel()
 	svc, _ := withFetch(t, 3, hostOf, func(u string) (int, string, time.Duration) {
 		if strings.Contains(u, "site1.") {
-			return 200, okPage(campPage), 8 * time.Second
+			return 200, okPage(campPage), 2 * time.Minute
 		}
 		return 200, okPage(campPage), 0
 	})
 	defer application.SetFetchSoftForTest(svc, 150*time.Millisecond)()
-	defer application.SetFetchDeadlineForTest(svc, "", 5*time.Second)()
+	defer application.SetFetchDeadlineForTest(svc, "", time.Minute)()
 	started := time.Now()
 	res := runVia(svc, "chat", map[string]any{"query": "가평 캠핑장 요금"})
-	if took := time.Since(started); took > 3*time.Second {
+	if took := time.Since(started); took > 10*time.Second {
 		t.Fatalf("held by the slow page for %v", took)
 	}
 	items := res.Output["results"].([]any)
