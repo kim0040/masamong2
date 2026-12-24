@@ -62,8 +62,11 @@ func renderPlaces(in renderInput, e *discordgo.MessageEmbed) Rendered {
 			}
 		}
 	}
+	e.Description, _ = out["message"].(string) // which area is missing, or that words of the search were left out
 	if len(places) == 0 {
-		e.Description = t("places.none")
+		if e.Description == "" {
+			e.Description = t("places.none")
+		}
 		return in.embedOnly(e)
 	}
 	var row discordgo.ActionsRow

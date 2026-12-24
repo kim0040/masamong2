@@ -609,11 +609,18 @@ func (s *Service) placesSearch(ctx context.Context, req action.Request) action.R
 		status, list = "no_area", []map[string]any{}
 	}
 	out := map[string]any{"status": status, "live": true, "source": "kakao_map", "provider": r.placesID, "query": query, "places": list}
-	if status == "no_area" {
-		out["message"] = s.msg(req, "places.no_area")
-	}
 	if found.Region != "" {
 		out["area"] = found.Region
+	}
+	// the message goes to whoever reads the result: the member of the card, and in a chat turn the models, which
+	// took "not on the map" for "there is no such place"
+	switch {
+	case status == "no_area":
+		out["message"] = s.msg(req, "places.no_area")
+	case status == "no_results":
+		out["message"] = s.msg(req, "places.no_results", "asked", query)
+	case searched != query:
+		out["message"] = s.msg(req, "places.widened", "asked", query, "searched", searched)
 	}
 	if searched != query {
 		out["searched_as"] = searched

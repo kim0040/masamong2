@@ -473,6 +473,8 @@
   "runtime.stopping": "サービスを停止しています。Masamongアイコンまたは masamong start で再度起動してください。",
   "weather.global.ok": "Open-Meteoによる天気です（世界中、予報付き）。",
   "places.no_area": "どのあたり（地域や駅）を探すか教えてください。",
+  "places.no_results": "地図に「{asked}」の検索結果はありません。新しいお店やイベントは載っていないことがあります。",
+  "places.widened": "地図に「{asked}」そのままの場所はないため、「{searched}」の検索結果です。特定のお店やイベントをお探しなら、別の場所かもしれません。",
   "weather.place_unknown": "「{region}」という場所が見つかりませんでした。都市名をもう一度お試しください。",
   "discord.render.weather.feels": "体感温度",
   "discord.render.weather.range": "最高 {max}° / 最低 {min}°",

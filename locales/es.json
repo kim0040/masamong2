@@ -472,6 +472,8 @@
   "runtime.stopping": "Deteniendo el servicio. Inícialo de nuevo con el icono de Masamong o masamong start.",
   "weather.global.ok": "Tiempo de Open-Meteo (todo el mundo, con previsión).",
   "places.no_area": "Dime por qué barrio o estación buscar.",
+  "places.no_results": "El mapa no tiene nada para «{asked}». Los sitios nuevos y los eventos a menudo no aparecen en él.",
+  "places.widened": "El mapa no tiene nada para «{asked}», así que estos son los resultados de «{searched}». Si buscabas un sitio o un evento concreto, puede que no esté entre ellos.",
   "weather.place_unknown": "No se encontró un lugar llamado '{region}'. Prueba de nuevo con el nombre de la ciudad.",
   "discord.render.weather.feels": "Sensación térmica",
   "discord.render.weather.range": "Máx. {max}° / Mín. {min}°",

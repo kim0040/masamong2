@@ -239,7 +239,8 @@
     },
     "places.search": {
       "description": "在 Kakao Map 上查找地点和店铺（名称、地址、电话、地图链接）。parameters.query（只放地区和类型，不要修饰词，例如 江南站午餐、弘大咖啡；如果不知道地区，不要使用它，先问在哪里），size",
-      "route": "餐厅、咖啡店、店铺或地点：places.search"
+      "route": "餐厅、咖啡店、店铺或地点：places.search",
+      "skip": "结果带有 searched_as 时，说明要找的地方不在地图上，列出的是减少关键词后找到的其他地方：如果问的是某个具体的店铺、活动或快闪店，就用 search.web 再找一次。"
     },
     "search.web": {
       "description": "网络搜索（新闻、最新信息、事实核查）。parameters.query, fresh（day/week/month，只在需要近期页面时使用）",

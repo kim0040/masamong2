@@ -92,6 +92,8 @@ func TestFinalRoundWantsEveryCallToHaveFoundIt(t *testing.T) {
 		"empty":      {calls: []LoopCall{weather}, tools: ok(map[string]any{"status": "empty"})},
 		"stale":      {calls: []LoopCall{weather}, tools: ok(map[string]any{"status": "stale"})},
 		"partial":    {calls: []LoopCall{quote}, tools: ok(map[string]any{"status": "partial"})},
+		// places found only without some words of the search (placesSearch)
+		"words left out": {calls: []LoopCall{weather}, tools: ok(map[string]any{"status": "ok", "live": true, "searched_as": "Gangnam hideout"})},
 		// a quote the service could not give, answered by a web search (quoteBySearch)
 		"a search's answer": {calls: []LoopCall{quote}, tools: ok(map[string]any{"status": "ok", "live": false, "source": "search"})},
 		"queued status": {calls: []LoopCall{weather}, tools: func(_ context.Context, tool string, _ map[string]any) ToolResult {

@@ -59,6 +59,10 @@ func TestPlacesSearchRetriesWithoutTheWordsInBetween(t *testing.T) {
 	if strings.Join(asked, "|") != "홍대 분위기 좋은 카페|홍대 카페" {
 		t.Fatalf("asked %v", asked)
 	}
+	// the message says what was searched instead, so that nobody takes these for the place asked for
+	if said, _ := r.Output["message"].(string); !strings.Contains(said, "홍대 분위기 좋은 카페") || !strings.Contains(said, "홍대 카페") {
+		t.Fatalf("the looser search is not told: %q", said)
+	}
 	// the area need not come first: a try only counts when Kakao reads an area from it
 	asked = nil
 	r = exec(svc, "places.search", map[string]any{"query": "맛있는 홍대 카페"})
@@ -68,6 +72,8 @@ func TestPlacesSearchRetriesWithoutTheWordsInBetween(t *testing.T) {
 	asked = nil
 	if r := exec(svc, "places.search", map[string]any{"query": "강남역 맛집"}); r.Output["status"] != "no_results" || len(asked) != 1 {
 		t.Fatalf("two words are searched once: %+v %v", r.Output, asked)
+	} else if said, _ := r.Output["message"].(string); !strings.Contains(said, "강남역 맛집") {
+		t.Fatalf("nothing on the map is not told: %q", said)
 	}
 	// "근처 맛집" names no area: Kakao's nationwide picks are not passed on, the answer asks where
 	if r := exec(svc, "places.search", map[string]any{"query": "근처 맛집"}); r.Output["status"] != "no_area" || len(r.Output["places"].([]map[string]any)) != 0 || r.Output["message"] == nil {

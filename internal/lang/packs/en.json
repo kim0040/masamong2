@@ -283,7 +283,7 @@
       "route": "restaurants, cafes, shops or places: places.search",
       "purpose": "Find places and shops on Kakao Map (name, address, phone, map link).",
       "when": "Use to find restaurants, cafes, shops or places.",
-      "skip": "If the area is unknown, do not use it and finish: the reply step asks where. Places outside Korea: search.web.",
+      "skip": "If the area is unknown, do not use it and finish: the reply step asks where. Places outside Korea: search.web. When the result has searched_as, the place asked for is not on the map and these are other places, found with fewer words: if the question was about one particular shop, event or pop-up, look once more with search.web.",
       "params": {
         "query": "Area + kind only, no adjectives (e.g. Gangnam station lunch, Hongdae cafe)",
         "size": "Number of results (usually leave out)"

@@ -472,6 +472,8 @@
   "runtime.stopping": "Stopping the service. Start it again with the Masamong icon or masamong start.",
   "weather.global.ok": "Weather from Open-Meteo (worldwide, with forecast).",
   "places.no_area": "Tell me which neighbourhood or station to search around.",
+  "places.no_results": "The map has nothing for “{asked}”. New places and events are often missing from it.",
+  "places.widened": "The map has nothing for “{asked}”, so these are the results for “{searched}”. If you meant one particular place or event, it may not be among them.",
   "weather.place_unknown": "Couldn't find a place called '{region}'. Try the city name again.",
   "discord.render.weather.feels": "Feels like",
   "discord.render.weather.range": "High {max}° / Low {min}°",

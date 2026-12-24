@@ -22,7 +22,7 @@
  },
  {
   "name": "places__search",
-  "description": "Find places and shops on Kakao Map (name, address, phone, map link). Use to find restaurants, cafes, shops or places. If the area is unknown, do not use it and finish: the reply step asks where. Places outside Korea: search__web.",
+  "description": "Find places and shops on Kakao Map (name, address, phone, map link). Use to find restaurants, cafes, shops or places. If the area is unknown, do not use it and finish: the reply step asks where. Places outside Korea: search__web. When the result has searched_as, the place asked for is not on the map and these are other places, found with fewer words: if the question was about one particular shop, event or pop-up, look once more with search__web.",
   "parameters": {
    "type": "object",
    "properties": {

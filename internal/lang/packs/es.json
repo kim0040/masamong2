@@ -245,7 +245,8 @@
     },
     "places.search": {
       "description": "Encuentra lugares y tiendas en Kakao Map (nombre, dirección, teléfono, enlace al mapa). parameters.query (solo zona + tipo, sin adjetivos, p. ej. comida estación Gangnam, café Hongdae; si no se sabe la zona, no lo uses y pregunta dónde), size",
-      "route": "restaurantes, cafeterías, tiendas o lugares: places.search"
+      "route": "restaurantes, cafeterías, tiendas o lugares: places.search",
+      "skip": "Si el resultado trae searched_as, el lugar pedido no está en el mapa y estos son otros, encontrados con menos palabras: si se preguntaba por una tienda, un evento o un pop-up concreto, busca una vez más con search.web."
     },
     "search.web": {
       "description": "Búsqueda web (noticias, información reciente, verificación de hechos). parameters.query, fresh (day/week/month, cuando solo sirvan páginas recientes)",

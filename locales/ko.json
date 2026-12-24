@@ -474,6 +474,8 @@
   "runtime.stopping": "서비스 프로세스를 종료합니다. 다시 시작하려면 트레이 아이콘을 클릭하거나 터미널에서 masamong start 를 실행하세요.",
   "weather.global.ok": "Open-Meteo 글로벌 날씨 정보입니다 (전 세계 및 주간 예보 지원).",
   "places.no_area": "어느 동네나 역 근처인지 알아야 찾을 수 있어요. 지역을 함께 말해 주세요.",
+  "places.no_results": "지도에 '{asked}' 검색 결과가 없어요. 새로 생긴 곳이나 행사는 지도에 없을 수 있어요.",
+  "places.widened": "지도에 '{asked}' 그대로는 없어서 '{searched}' 검색 결과를 보여 드려요. 특정 가게나 행사를 찾는다면 다른 곳일 수 있어요.",
   "weather.place_unknown": "'{region}' 지역을 찾지 못했어요. 도시 이름을 다시 확인해 주세요.",
   "discord.render.weather.feels": "체감",
   "discord.render.weather.range": "최고 {max}° / 최저 {min}°",

@@ -472,6 +472,8 @@
   "runtime.stopping": "正在停止服务。可用 Masamong 图标或 masamong start 再次启动。",
   "weather.global.ok": "来自 Open-Meteo 的天气（全球，含预报）。",
   "places.no_area": "请告诉我要在哪个街区或车站附近搜索。",
+  "places.no_results": "地图上没有“{asked}”的搜索结果。新开的店和活动常常不在地图上。",
+  "places.widened": "地图上没有“{asked}”，以下是“{searched}”的搜索结果。如果你找的是某个特定的店或活动，可能不在其中。",
   "weather.place_unknown": "找不到名为“{region}”的地点。请再试一次城市名。",
   "discord.render.weather.feels": "体感温度",
   "discord.render.weather.range": "最高 {max}° / 最低 {min}°",

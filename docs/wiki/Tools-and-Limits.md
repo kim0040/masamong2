@@ -11,7 +11,7 @@ Masamong's tools (weather, stocks and FX, web search, polls, memory search and m
 | `memory.search` | automatic | — | None (embeddings use the model key) |
 | `weather.query` | yes | `!날씨`, `/weather` | Korea: KMA `MASAMONG_KMA_KEY` (falls back to Open-Meteo without it, or when KMA does not answer within seconds); elsewhere: no key |
 | `disasters.query` | yes | `!특보`, `/alerts` | Korea only. KMA key. The automatic **disaster alerts** that post without being asked are described below |
-| `places.search` | yes | `!장소`, `/places` | Korea only. Kakao REST key (the same one as Kakao search). Finds restaurants, cafes and shops on Kakao Map with name, address, phone and map link. "places near me" with no area makes it ask where |
+| `places.search` | yes | `!장소`, `/places` | Korea only. Kakao REST key (the same one as Kakao search). Finds restaurants, cafes and shops on Kakao Map with name, address, phone and map link. "places near me" with no area makes it ask where. When the map does not know the name, it says that the results were found with fewer words, and a conversation about one particular shop or event looks on the web once more |
 | `activity.ranking` (top talkers) | yes | `!랭킹`, `/ranking` | None. Who sent the most messages in this room (today, this week, this month, all time). Counts only; no message text is stored for it |
 | `finance.quote` | yes | `!시세`, `/quote` | Finnhub `MASAMONG_FINNHUB_KEY`. Korean stocks and indexes the free plan lacks are answered from a web search, which the reply says |
 | `finance.fx` | yes | `!환율`, `/fx` | Optional (`MASAMONG_EXCHANGERATE_KEY`) |

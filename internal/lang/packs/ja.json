@@ -250,7 +250,8 @@
     },
     "places.search": {
       "description": "カカオマップで場所・店を探す（名前・住所・電話・地図リンク）。parameters.query（地域+種類のみ、形容詞なし。例: 江南駅 ランチ、弘大 カフェ。地域が不明なら使わず、どこか聞き返す）、size",
-      "route": "レストラン・カフェ・店・場所: places.search"
+      "route": "レストラン・カフェ・店・場所: places.search",
+      "skip": "結果に searched_as があるときは、聞かれた場所は地図になく、語を減らして見つかった別の場所です。特定の店・イベント・ポップアップを聞かれたなら search.web でもう一度探します。"
     },
     "search.web": {
       "description": "ウェブ検索（ニュース・最新情報・ファクトチェック）。parameters.query, fresh（day/week/month、最近のページだけでよい場合）",

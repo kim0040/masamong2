@@ -361,12 +361,16 @@ func shortAsk(message string) bool {
 
 // foundIt is a successful result with what was asked: no status but ok (a place not found, a partial quote,
 // a stale reading), and from the service itself. A quote answered by a web search (live false) is a
-// search's result, which a later round may well improve on.
+// search's result, which a later round may well improve on, and so are the places found only after words of
+// the search were left out (searched_as): they need not be the place asked for.
 func foundIt(r *ToolResult) bool {
 	if r == nil || !r.OK || (r.Status != "" && r.Status != "ok") {
 		return false
 	}
 	if st, ok := r.Data["status"].(string); ok && st != "ok" {
+		return false
+	}
+	if as, _ := r.Data["searched_as"].(string); as != "" {
 		return false
 	}
 	live, says := r.Data["live"].(bool)
