@@ -688,9 +688,13 @@ func (g *Gateway) historyPage(ctx context.Context, channelID, side, id string, l
 	if err := json.Unmarshal(body, &page); err != nil {
 		return nil, restFailure{fmt.Errorf("discord history page: %w", err), errclass.Format}
 	}
+	guildID := "" // a message of the history does not name its server
+	if ch, err := g.sess.State.Channel(channelID); err == nil {
+		guildID = ch.GuildID
+	}
 	out := make([]application.HistoryMessage, 0, len(page))
 	for _, raw := range page {
-		m := g.readMessage(raw)
+		m := g.ownRoleCall(guildID, g.readMessage(raw))
 		if m == nil || m.Author == nil {
 			var bare struct {
 				ID string `json:"id"`
@@ -1437,6 +1441,7 @@ func (g *Gateway) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 	if !g.admitMessage(s, m) {
 		return
 	}
+	m = &discordgo.MessageCreate{Message: g.ownRoleCall(m.GuildID, m.Message)}
 	cmd, opts, isCmd := g.prefixTable().Parse(g.cfg.CommandPrefix, m.Content)
 	if m.GuildID != "" && !g.svc.GuildAllowed(m.GuildID) {
 		// a server waiting for an operator's approval: nothing is stored, observed or answered. Only an
@@ -1920,10 +1925,11 @@ func (g *Gateway) onMessageUpdate(s *discordgo.Session, m *discordgo.MessageUpda
 	if m.Message == nil || !g.readable(m.Message) || m.EditedTimestamp == nil || (m.Author != nil && m.Author.Bot) {
 		return
 	}
-	g.merge.edit(m.ID, m.Content)
+	content := g.ownRoleCall(m.GuildID, m.Message).Content
+	g.merge.edit(m.ID, content)
 	g.pictures.edited(m.ChannelID, m.ID, m.Attachments)
 	g.applyMessageChange(messageReconciliation{Operation: "edit", GuildID: m.GuildID, ChannelID: m.ChannelID,
-		MessageIDs: []string{m.ID}, Content: m.Content, At: *m.EditedTimestamp, SameFiles: sameFiles(m.BeforeUpdate, m.Attachments)})
+		MessageIDs: []string{m.ID}, Content: content, At: *m.EditedTimestamp, SameFiles: sameFiles(m.BeforeUpdate, m.Attachments)})
 }
 
 // sameFiles reports whether an edit kept the message's attachments. A message no longer in the state cache cannot
