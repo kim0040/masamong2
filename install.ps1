@@ -184,14 +184,23 @@ function Remove-UserPathEntry([string]$Entry) {
 
 # Runs a program and returns what it printed on standard output. Standard error is kept apart: under
 # $ErrorActionPreference = 'Stop', Windows PowerShell 5.1 turns a single stderr line into a terminating
-# error, and masamong logs progress there.
+# error, and masamong logs progress there. masamong writes UTF-8, and PowerShell reads a program in the code page of
+# the console: on a Korean Windows a folder with a Korean name would arrive broken, and its JSON with it.
 function Invoke-Masamong([string]$Exe, [string[]]$Arguments) {
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
+  $encoding = $null
+  try {
+    $encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  } catch { $encoding = $null } # no console (ISE, a service): there is no code page to change
   try {
     $all = @(& $Exe @Arguments 2>&1)
     $exitCode = $LASTEXITCODE
-  } finally { $ErrorActionPreference = $previous }
+  } finally {
+    $ErrorActionPreference = $previous
+    if ($null -ne $encoding) { try { [Console]::OutputEncoding = $encoding } catch { } }
+  }
   $out = @($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
   if ($exitCode -ne 0) {
     $text = ($all | ForEach-Object { "$_" }) -join ' '

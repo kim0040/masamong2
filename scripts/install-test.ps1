@@ -451,6 +451,27 @@ try {
   try { $null = Invoke-Masamong 'cmd.exe' @('/c', 'echo broken 1>&2& exit 3') } catch { $threw = $_.Exception.Message }
   Check ($threw -match 'exit code 3' -and $threw -match 'broken') 'a failing command reports its exit code and stderr'
 
+  # --- masamong writes UTF-8: a Korean folder name arrives whole on a console with code page 949 ---
+  $koreanFolder = 'C:\Users\' + [char]0xD64D + [char]0xAE38 + [char]0xB3D9 + '\AppData\Roaming\Masamong'
+  $speaker = Join-Path $tmp 'speaks-utf8.cmd'
+  [IO.File]::WriteAllText((Join-Path $tmp 'speaks-utf8.json'), (@{ output = @{ data_root = $koreanFolder } } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+  Set-Content -LiteralPath $speaker -Value '@type "%~dp0speaks-utf8.json"' -Encoding ASCII
+  $consoleBefore = $null
+  try {
+    $consoleBefore = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(949)
+  } catch { Write-Host "skip the code page of the console cannot be changed here ($($_.Exception.Message))"; $consoleBefore = $null }
+  if ($null -ne $consoleBefore) {
+    try {
+      $spoken = ''
+      try { $spoken = ((Invoke-Masamong $speaker @('status') | Out-String).Trim() | ConvertFrom-Json).output.data_root } catch { Write-Host $_.Exception.Message }
+      Check ($spoken -ceq $koreanFolder) 'a Korean folder name is read whole although the console uses code page 949'
+      Check ([Console]::OutputEncoding.CodePage -eq 949) 'the code page of the console is put back after the call'
+      try { $null = Invoke-Masamong 'cmd.exe' @('/c', 'exit 3') } catch { }
+      Check ([Console]::OutputEncoding.CodePage -eq 949) 'the code page of the console is put back after a call that failed'
+    } finally { [Console]::OutputEncoding = $consoleBefore }
+  }
+
   # --- WIN-10: instances are found by the --data-root of their processes ---
   $found = Get-InstanceRoots @(
     [pscustomobject]@{ CommandLine = '"C:\p\masamongd.exe" --supervise --data-root "D:\bots\one two" --web' },
