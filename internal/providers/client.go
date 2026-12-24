@@ -470,14 +470,17 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			return nil, tooLarge(redacted, attempt, resp.StatusCode, c.MaxBody)
 		}
 		out := &Response{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: data, URL: redacted, Attempts: attempt, Elapsed: time.Since(start), Header: resp.Header}
-		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
+		after, named := parseRetryAfter(resp.Header.Get("Retry-After"), c.now())
+		// A 402 that names a short wait is no empty account: OpenRouter holds the cost of the requests
+		// still running against a small balance and refuses more until they are settled.
+		if resp.StatusCode == 429 || resp.StatusCode >= 500 || resp.StatusCode == 402 && named {
 			last = &Error{Kind: "status", Status: resp.StatusCode, URL: redacted, Attempts: attempt}
 			if attempt == attempts || lasting(ctx, resp.StatusCode, data) {
 				return out, last
 			}
 			delay := c.backoff(attempt)
-			if ra, ok := parseRetryAfter(resp.Header.Get("Retry-After"), c.now()); ok {
-				delay = ra
+			if named {
+				delay = after
 			}
 			if err := c.sleep(ctx, delay); err != nil {
 				return out, &Error{Kind: waitKind(err), URL: redacted, Attempts: attempt, Err: err}

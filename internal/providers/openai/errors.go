@@ -101,8 +101,13 @@ func classify(e *APIError) errclass.Class {
 	m := strings.ToLower(e.Type + " " + e.Code + " " + e.Message)
 	reqStatus := status == 0 || status == 400 || status == 404 || status == 422
 	switch {
+	case e.LimitSource == "openrouter_in_flight_budget":
+		// OpenRouter's 402 while the requests still running hold what a small balance allows at once: it
+		// passes within seconds (Retry-After), the account has credit
+		return errclass.RateLimited
 	case e.LimitSource != "":
-		// OpenRouter's 403 for a spent key, workspace or guardrail budget (error.metadata.limit_source)
+		// OpenRouter's 403 for a spent key, workspace or guardrail budget, and its 402 for an account
+		// without enough credit (error.metadata.limit_source)
 		return errclass.Quota
 	case policyRefusal(e, m):
 		// a content filter's 403: the fallback model may answer it; neither key nor model is at fault

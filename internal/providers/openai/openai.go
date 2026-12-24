@@ -1561,8 +1561,9 @@ type APIError struct {
 	// BYOK: OpenRouter ran the request on the operator's own provider key (error.metadata.is_byok),
 	// so a refusal is about that key, not the OpenRouter one.
 	BYOK bool
-	// LimitSource is OpenRouter's error.metadata.limit_source on a 403 a budget blocked
-	// (openrouter_key_limit, openrouter_workspace_budget, openrouter_guardrail_budget): class Quota
+	// LimitSource is OpenRouter's error.metadata.limit_source on a 403 a budget blocked or a 402
+	// (openrouter_key_limit, openrouter_workspace_budget, openrouter_guardrail_budget,
+	// openrouter_credits: class Quota; openrouter_in_flight_budget: class RateLimited)
 	LimitSource string
 	// MetaType is OpenRouter's error.metadata.error_type (content_policy_violation, refusal, …)
 	MetaType string

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -311,5 +312,37 @@ func TestWithFinalStopsLastingRetries(t *testing.T) {
 	body.Store(`{"error":{"code":"rate_limit_exceeded"}}`)
 	if _, err := c.Get(WithFinal(context.Background(), final), srv.URL, nil); !errors.As(err, &pe) || pe.Attempts != 3 || atomic.LoadInt32(&hits) != 4 {
 		t.Fatalf("a rate limit is retried: %v hits=%d", err, hits)
+	}
+}
+
+// A 402 that names a wait is asked again after it (OpenRouter's in-flight budget of a small balance);
+// a 402 without one is an account without credit: the first answer stands.
+func TestPaymentRequiredWithAWaitIsAskedAgain(t *testing.T) {
+	for _, c := range []struct {
+		after    string
+		attempts int32
+		waits    []time.Duration
+	}{{"4", 2, []time.Duration{4 * time.Second}}, {"", 1, nil}, {"86400", 1, nil}} {
+		var hits int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if atomic.AddInt32(&hits, 1) > 1 {
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			if c.after != "" {
+				w.Header().Set("Retry-After", c.after)
+			}
+			w.WriteHeader(402)
+			_, _ = w.Write([]byte(`{"error":{"code":402}}`))
+		}))
+		var waits []time.Duration
+		cl := NewClient(time.Second, nil)
+		cl.Sleep = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
+		_, err := cl.Get(context.Background(), srv.URL, nil)
+		srv.Close()
+		var pe *Error
+		if refused := errors.As(err, &pe) && pe.Status == 402; hits != c.attempts || !slices.Equal(waits, c.waits) || refused != (c.attempts == 1) {
+			t.Errorf("Retry-After %q: %d requests, waits %v (%v)", c.after, hits, waits, err)
+		}
 	}
 }

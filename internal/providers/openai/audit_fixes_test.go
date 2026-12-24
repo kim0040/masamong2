@@ -98,6 +98,39 @@ func TestForbiddenIsNotAlwaysTheKey(t *testing.T) {
 	}
 }
 
+// OpenRouter's 402 has two meanings (its limits page, read 2026-12-24): the requests still running hold
+// what a small balance allows at once, which passes within seconds, or the account has no credit for this
+// request. Only the second rests the model and is told to the operator as a used-up balance.
+func TestABusySmallBalanceIsNotAnEmptyOne(t *testing.T) {
+	busy := `{"error":{"code":402,"message":"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.","metadata":{"reason":"in_flight_budget_exhausted","limit_source":"openrouter_in_flight_budget"}}}`
+	empty := `{"error":{"code":402,"message":"Insufficient credits. This account never purchased credits.","metadata":{"limit_source":"openrouter_credits"}}}`
+	for _, c := range []struct {
+		body  string
+		after string
+		again bool // the second request is answered
+		class errclass.Class
+	}{{busy, "3", true, errclass.None}, {busy, "", false, errclass.RateLimited}, {empty, "", false, errclass.Quota}} {
+		calls := 0
+		a := testAdapter(t, APIOpenRouter, func(w http.ResponseWriter, _ *http.Request) {
+			if calls++; calls > 1 {
+				_, _ = w.Write([]byte(geminiChatOK))
+				return
+			}
+			if c.after != "" {
+				w.Header().Set("Retry-After", c.after)
+			}
+			w.WriteHeader(402)
+			_, _ = w.Write([]byte(c.body))
+		})
+		a.Client.MaxRetries = 2
+		a.Client.Sleep = func(context.Context, time.Duration) error { return nil }
+		_, err := a.Chat(context.Background(), ChatRequest{Model: "m", Messages: []Message{{Role: "user", Content: "x"}}, MaxTokens: 10})
+		if errclass.Of(err) != c.class || (calls > 1) != c.again {
+			t.Errorf("%.80s after %q: %s, %d requests (%v)", c.body, c.after, errclass.Of(err), calls, err)
+		}
+	}
+}
+
 // #6 #7 #13 Balance and spending caps come with 429 but reset in hours to months: Quota, not a rate
 // limit. NanoGPT's authentication_rate_limited waits like a refused key.
 func TestQuotaCodesWinOverTheRateLimit(t *testing.T) {
