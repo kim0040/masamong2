@@ -75,6 +75,10 @@
     {"id": "poll_clear", "category": "write", "turns": ["Make a poll for team dinner: BBQ, sushi, or Chinese"], "expect_tools": ["polls.create"]},
     {"id": "poll_opinion", "category": "write", "turns": ["BBQ or sushi, what do you all prefer?"], "forbid_tools": ["polls.create"]},
     {"id": "draw_clear", "category": "write", "turns": ["Draw a cat on a snowy night"], "expect_tools": ["images.generate"]},
-    {"id": "draw_talk", "category": "write", "turns": ["I totally ruined the drawing I made yesterday lol"], "forbid_tools": ["images.generate"]}
+    {"id": "draw_talk", "category": "write", "turns": ["I totally ruined the drawing I made yesterday lol"], "forbid_tools": ["images.generate"]},
+    {"id": "disputed_year", "category": "disputed", "turns": ["What year did the Titanic sink?", "that's not right"], "expect_tools": ["search.web"]},
+    {"id": "disputed_director", "category": "disputed", "turns": ["Who directed Parasite?", "wasn't it Park Chan-wook?"], "expect_tools": ["search.web"]},
+    {"id": "teased_wrong", "category": "disputed", "turns": ["Guess how old I am", "wrong lol"], "no_tool": true},
+    {"id": "teased_insult", "category": "disputed", "turns": ["hey", "why do you talk so weird"], "no_tool": true}
   ]
 }
