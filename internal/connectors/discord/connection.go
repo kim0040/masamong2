@@ -201,7 +201,8 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 			g.giveUp(t, refused)
 			return false
 		}
-		t.failed(err, lastAck(g.sess).After(t.began)) // after Discord's hello the connection was taken
+		// After Discord's hello the connection was taken. On a clock that ticks slowly (Windows) both can have the same time.
+		t.failed(err, !lastAck(g.sess).Before(t.began))
 	}
 	return false
 }
