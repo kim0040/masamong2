@@ -2,8 +2,10 @@ package discord
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
@@ -22,6 +24,11 @@ const (
 	// again: each of them may cost a new session, and a bot that starts more than 1,000 in a day loses its token. With
 	// waits of one to two minutes there are fewer.
 	sessionRetryMax = 2 * time.Minute
+	// refusalAnswer is how long Discord may take to say whether it refuses the bot.
+	refusalAnswer = 10 * time.Second
+	// messageContentOn are the application flags of a bot whose Message Content intent is switched on in the Developer
+	// Portal: the first for a bot in 100 or more servers, the second for the others.
+	messageContentOn = 1<<18 | 1<<19
 )
 
 // errNotHeld is what the doctor says while Discord ends each connection soon after it was opened.
@@ -40,11 +47,19 @@ type connection struct {
 	lookEvery time.Duration
 }
 
+// sessionAt is when the newest session began or went on.
+func (c *connection) sessionAt() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.back
+}
+
 // tries are the attempts to connect since the connection was lost.
 type tries struct {
-	n    int
-	wait time.Duration // the most the next one waits; 0 = it does not wait
-	err  error         // why the last one failed; nil before the first
+	n     int
+	began time.Time     // when the last one began
+	wait  time.Duration // the most the next one waits; 0 = it does not wait
+	err   error         // why the last one failed; nil before the first
 }
 
 // failed notes why the last attempt was not enough and doubles the next wait, up to most.
@@ -110,6 +125,14 @@ func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context
 				g.noteOutage(since)
 				return
 			}
+			if c.sessionAt().Before(t.began) {
+				// No session came. When the old one had ended, DiscordGo has asked for a new one on the open connection,
+				// and it does not tell why Discord closed that.
+				if refused := g.refusal(ctx); refused != nil {
+					g.giveUp(&t, refused)
+					return
+				}
+			}
 			t.failed(errNotHeld, sessionRetryMax)
 		}
 	}()
@@ -142,7 +165,7 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		default:
 		}
 		t.n++
-		started := time.Now()
+		t.began = time.Now()
 		err := g.open()
 		if err == nil {
 			if ctx.Err() != nil {
@@ -163,12 +186,11 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
 		if g.refusedForGood(err) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
-			g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
+			g.giveUp(t, err)
 			return false
 		}
 		most := startupRetryMax
-		if lastAck(g.sess).After(started) { // Discord said hello: this one was taken
+		if lastAck(g.sess).After(t.began) { // Discord said hello: this one was taken
 			most = sessionRetryMax
 		}
 		t.failed(err, most)
@@ -219,6 +241,36 @@ func (g *Gateway) refusedForGood(err error) bool {
 	return since.IsZero() || !errors.As(err, &rest)
 }
 
+// refusal asks Discord whether it refuses the bot, and returns that as its gateway would say it: the token is not valid any
+// more, or the Message Content intent is switched off in the Developer Portal. It is nil when Discord does not say so. A
+// login page or a proxy in between can say "unauthorized", too; that counts only in Discord's own words.
+func (g *Gateway) refusal(ctx context.Context) error {
+	if g.sess == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, refusalAnswer)
+	defer cancel()
+	endpoint := discordgo.EndpointApplication("@me")
+	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint, nil, endpoint, discordgo.WithContext(ctx), discordgo.WithRetryOnRatelimit(false))
+	var rest *discordgo.RESTError
+	if errors.As(err, &rest) && rest.Response.StatusCode == http.StatusUnauthorized && rest.Message != nil && rest.Message.Message == "401: Unauthorized" {
+		return fmt.Errorf("discord open: %w", redactToken(err, g.token))
+	}
+	var app struct {
+		Flags *int `json:"flags"`
+	}
+	if err != nil || json.Unmarshal(body, &app) != nil || app.Flags == nil || *app.Flags&messageContentOn != 0 || g.sess.Identify.Intents&discordgo.IntentMessageContent == 0 {
+		return nil
+	}
+	return fmt.Errorf("discord open: %w", &websocket.CloseError{Code: 4014, Text: "Disallowed intent(s)."})
+}
+
+// giveUp leaves the bot disconnected and tells the doctor why: Discord refuses it, and trying again does not change that.
+func (g *Gateway) giveUp(t *tries, err error) {
+	g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
+	g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
+}
+
 // holds waits until the connection has lasted long enough to count as back, or the bot stops. It returns false when the
 // connection was lost before. An open connection on which Discord has not begun a session by then is ended as well.
 func (g *Gateway) holds(ctx context.Context, lost <-chan struct{}) bool {
@@ -250,9 +302,7 @@ func (g *Gateway) noteOutage(since time.Time) {
 	if !g.connected.Load() {
 		return
 	}
-	g.conn.mu.Lock()
-	back := g.conn.back
-	g.conn.mu.Unlock()
+	back := g.conn.sessionAt()
 	// the time that passed is what counts: a clock that was set right meanwhile (at the start of a small board) is no outage
 	g.svc.NoteDiscordOutage(back.Add(-back.Sub(since)), back)
 }

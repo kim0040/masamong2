@@ -35,8 +35,12 @@ type localGateway struct {
 	over     bool     // the session cannot be resumed any more
 }
 
-// invalidSession is what Discord answers who resumes a session that is over; DiscordGo then identifies.
-const invalidSession = `{"op":9,"d":false}`
+const (
+	// invalidSession is what Discord answers who resumes a session that is over; DiscordGo then identifies.
+	invalidSession = `{"op":9,"d":false}`
+	// unauthorizedBody is what Discord's API says to a token that is not valid.
+	unauthorizedBody = `{"message": "401: Unauthorized", "code": 0}`
+)
 
 func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
 	t.Helper()
@@ -334,6 +338,98 @@ func TestARefusedReconnectStops(t *testing.T) {
 				t.Errorf("%d connections, waits %v: the refusal was not the end", n, waited)
 			}
 		})
+	}
+}
+
+// A session can end while the bot is away. DiscordGo then begins a new one on the connection it wanted to resume on, and
+// keeps to itself that Discord refuses it. The attempts stop all the same, with the state of any other refusal.
+func TestARefusalInsteadOfANewSessionStops(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		code, status int
+		body, says   string
+	}{
+		"the intent was switched off": {4014, http.StatusOK, `{"id":"1","flags":0}`, "4014"},
+		"the token was reset":         {4004, http.StatusUnauthorized, unauthorizedBody, "401"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, gw, fake, w := reconnectingGateway(t, time.Hour)
+			g.sess.Identify.Intents |= discordgo.IntentMessageContent
+			connectAndWait(t, g)
+			fake.setResponse("/applications/@me", tc.status, tc.body)
+			gw.answer("resume", invalidSession)
+			gw.answer("identify", fmt.Sprintf("close %d", tc.code))
+			gw.goDown(0)
+			testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, tc.says) })
+			time.Sleep(500 * time.Millisecond)
+			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 2 || !strings.Contains(s.LastError, tc.says) {
+				t.Errorf("status %+v", s)
+			}
+			if began, waited := gw.began(), w.seconds(); !slices.Equal(began, []string{"identify", "resume one 1", "identify"}) || len(waited) != 1 {
+				t.Errorf("the sessions began with %v, waits %v: the refusal was not the end", began, waited)
+			}
+		})
+	}
+}
+
+// A session that does not begin is no refusal by itself: during an outage Discord ends connections for no reason of the bot's.
+func TestASessionThatDoesNotBeginIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	g, gw, fake, w := reconnectingGateway(t, time.Hour)
+	g.sess.Identify.Intents |= discordgo.IntentMessageContent
+	connectAndWait(t, g)
+	fake.setResponse("/applications/@me", http.StatusOK, `{"id":"1","flags":524288}`)
+	gw.answer("resume", invalidSession)
+	gw.answer("identify", "close 4000")
+	gw.goDown(0)
+	testutil.WaitFor(t, 30*time.Second, "three attempts", func() bool { return len(gw.began()) >= 7 })
+	gw.answer("identify", "")
+	testutil.WaitFor(t, 30*time.Second, "the connection to be back", g.Connected)
+	if got := w.seconds(); len(got) < 3 || !slices.Equal(got[:3], []float64{1, 2, 4}) {
+		t.Errorf("waited %v seconds, want the waits to grow", got)
+	}
+}
+
+// Only Discord's own word about the token or the intent counts, not what stands between the bot and Discord.
+func TestWhatDiscordSaysAboutTheBot(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		content bool // the bot asks for the texts of messages
+		status  int
+		body    string
+		refused string
+	}{
+		{"the intent is on", true, http.StatusOK, `{"flags":524288}`, ""},
+		{"it is on for a bot in many servers", true, http.StatusOK, `{"flags":262144}`, ""},
+		{"it is off, others are on", true, http.StatusOK, `{"flags":40960}`, "close 4014"},
+		{"it is off, but not asked for", false, http.StatusOK, `{"flags":0}`, ""},
+		{"not a word about intents", true, http.StatusOK, `{"id":"1"}`, ""},
+		{"no JSON", true, http.StatusOK, `<html>`, ""},
+		{"the token is not valid", true, http.StatusUnauthorized, unauthorizedBody, "401: Unauthorized"},
+		{"a login page", true, http.StatusUnauthorized, `<html>`, ""},
+		{"a proxy", true, http.StatusUnauthorized, `{"message":"sign in"}`, ""},
+		{"a proxy that forbids it", true, http.StatusForbidden, `{"message":"blocked"}`, ""},
+		{"Discord is down", true, http.StatusServiceUnavailable, `{"message":"down"}`, ""},
+	} {
+		g, fake := privateCardGateway(t)
+		if tc.content {
+			g.sess.Identify.Intents |= discordgo.IntentMessageContent
+		} else {
+			g.sess.Identify.Intents &^= discordgo.IntentMessageContent
+		}
+		fake.setResponse("/applications/@me", tc.status, tc.body)
+		err := g.refusal(context.Background())
+		if (err != nil) != (tc.refused != "") || err != nil && (!strings.Contains(err.Error(), tc.refused) || !permanentOpenError(err)) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.refused)
+		}
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	g, _ := privateCardGateway(t)
+	if err := g.refusal(stopped); err != nil {
+		t.Errorf("the bot stops: %v", err)
 	}
 }
 
