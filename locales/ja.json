@@ -107,6 +107,8 @@
   "daemon.no_access": "このアカウントではデータフォルダーを読めないため、Masamong が実行中かどうか分かりません: {folder} Masamong を実行しているアカウントでもう一度お試しください。",
   "daemon.gave_up": "Masamong が{count}回続けて停止したため、もう自動では起動しません（原因: {reason}）。何が問題かを確認するには、次を実行してください: {command}",
   "daemon.gave_up_damaged": "データベースが壊れているため、Masamong が{count}回続けて停止し、もう自動では起動しません。代わりに使えるバックアップを確認するには、次を実行してください: {command}",
+  "daemon.unpack_first": "先にZIPファイルを展開し（右クリックして「すべて展開」）、Installをダブルクリックしてください。",
+  "daemon.press_enter": "Enterキーを押すと、このウィンドウが閉じます。",
   "notices.collect_failed": "お知らせの収集を完了できませんでした。詳しくはサービスのログを確認してください。",
   "tool.http_failed": "{tool}が応答しませんでした。",
   "jobs.retry.ok": "ジョブを再試行待ちにしました。",
