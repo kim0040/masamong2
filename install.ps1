@@ -860,8 +860,12 @@ function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Pip
     Write-Host '  masamong open'
     return
   }
-  Write-Host "  Same window: $command"
-  Write-Host '  New terminal: masamong open'
+  if (Test-InStartMenu) { # the window of a double click takes no more commands: the next key closes it
+    Write-Host '  Open Masamong from the Start menu.'
+    Write-Host "  Or in PowerShell: $command"
+    return
+  }
+  Write-Host "  In PowerShell: $command"
 }
 
 function Test-SamePath([string]$One, [string]$Other) {
@@ -872,6 +876,8 @@ function Get-StartMenuPath {
   if ([string]::IsNullOrWhiteSpace($env:APPDATA)) { throw 'APPDATA is not set' }
   return (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Masamong.lnk')
 }
+
+function Test-InStartMenu { try { return (Test-Path -LiteralPath (Get-StartMenuPath) -PathType Leaf) } catch { return $false } }
 
 # The folder of the program that a shortcut starts, or nothing.
 function Get-ShortcutFolder([string]$Path) {

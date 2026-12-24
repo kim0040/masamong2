@@ -797,6 +797,7 @@ try {
   Remove-Item -LiteralPath (Join-Path $endDir 'masamong.exe.old')
   Check (-not (Test-FirstInstall $endDir)) 'an installed program is no first installation'
   $realRedirected = (Get-Item Function:\Test-OutputRedirected).ScriptBlock
+  $realInStartMenu = (Get-Item Function:\Test-InStartMenu).ScriptBlock
   $endSettings = @{ SSH_CONNECTION = $env:SSH_CONNECTION; MASAMONG_NO_BROWSER = $env:MASAMONG_NO_BROWSER }
   $asked = Join-Path $endDir 'asked.txt'
   $endings = @(
@@ -804,6 +805,7 @@ try {
     @{ Case = 'a first installation by the piped line'; Opens = $true; First = $true; Piped = $true },
     @{ Case = 'an update'; First = $false },
     @{ Case = 'an update by the piped line'; First = $false; Piped = $true },
+    @{ Case = 'an update without an entry in the Start menu'; First = $false; NoEntry = $true },
     @{ Case = 'a first installation whose output a program reads'; First = $true; Redirected = $true },
     @{ Case = 'a first installation by the piped line whose output a program reads'; First = $true; Redirected = $true; Piped = $true; Short = $true },
     @{ Case = 'a first installation over SSH'; First = $true; Variable = 'SSH_CONNECTION' },
@@ -816,6 +818,8 @@ try {
       Remove-Item -LiteralPath $asked -ErrorAction SilentlyContinue
       $script:installTestRedirected = [bool]$end.Redirected
       Set-Item Function:\Test-OutputRedirected -Value { return $script:installTestRedirected }
+      $script:installTestInStartMenu = -not [bool]$end.NoEntry
+      Set-Item Function:\Test-InStartMenu -Value { return $script:installTestInStartMenu }
       if ($end.Variable) { Set-Item "Env:$($end.Variable)" '1' }
       $said = @(Show-NextStep $program ([bool]$end.First) ([bool]$end.NoOpen) ([bool]$end.Piped) 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
       if ($end.Variable) { Set-Item "Env:$($end.Variable)" '' }
@@ -824,11 +828,13 @@ try {
         Check ($line -like 'open in *' -and (Test-SamePath $line.Substring(8) $endDir) -and $said -match 'setup page opens in your browser now' -and $said -notmatch 'Next:') "$($end.Case) opens the setup page ($line)"
       } else {
         $long = $said.Contains("& '" + $program.Replace("'", "''") + "' open")
-        Check (-not (Test-Path -LiteralPath $asked) -and $said -match 'Next:' -and $said -match 'masamong open' -and $long -ne [bool]$end.Short) "$($end.Case) opens nothing and names the command"
+        $way = if ($end.Short) { $said -match '(?m)^  masamong open$' } else { $long }
+        Check (-not (Test-Path -LiteralPath $asked) -and $said -match 'Next:' -and $way -and $long -ne [bool]$end.Short) "$($end.Case) opens nothing and names the command"
+        Check (($said -match 'Open Masamong from the Start menu') -eq (-not $end.Short -and -not $end.NoEntry)) "$($end.Case) names the Start menu where Masamong is in it"
       }
     }
     $said = @(Show-NextStep $program $false $false $true $true 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
-    Check ($said -match 'The bot may be off, .* To start it:' -and $said -notmatch 'Next:' -and $said.Contains("& '" + $program.Replace("'", "''") + "' open") -and $said -match 'masamong open') 'after an interrupted update a person hears that the bot may be off and how to start it'
+    Check ($said -match 'The bot may be off, .* To start it:' -and $said -notmatch 'Next:' -and $said.Contains("& '" + $program.Replace("'", "''") + "' open")) 'after an interrupted update a person hears that the bot may be off and how to start it'
     $script:installTestRedirected = $false
     $program = New-FakeProgram $endDir 1
     $said = @(Show-NextStep $program $true $false $false 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
@@ -838,6 +844,7 @@ try {
     Check ($said -match 'the setup page did not open') 'a program that is gone at the end is a warning too'
   } finally {
     Set-Item Function:\Test-OutputRedirected -Value $realRedirected
+    Set-Item Function:\Test-InStartMenu -Value $realInStartMenu
     foreach ($name in $endSettings.Keys) { Set-Item "Env:$name" "$($endSettings[$name])" }
   }
 
