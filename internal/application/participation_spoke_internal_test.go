@@ -169,7 +169,7 @@ func TestParticipationDecisionsDoNotWaitForTheStore(t *testing.T) {
 		s.MemoryAllowed("no-memory")
 		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "someone", AuthorName: "y", Content: "안녕", At: clk.t})
 		s.stillCurrent(spokeCandidate("b"))
-		release := takeWriter(t, s)
+		release := holdReaders(t, s)
 		observed := make(chan struct{})
 		go func() {
 			defer close(observed)
