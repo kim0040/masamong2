@@ -223,6 +223,9 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 		if err != nil {
 			return s.failErr(req, errcode.PermissionDenied, "import.path_denied", err, nil)
 		}
+		if !s.afterUpgradeCopy(ctx) {
+			return s.failErr(req, errcode.InvalidInput, "memory.failed", ctx.Err(), nil)
+		}
 		switch src {
 		case "raw":
 			var rooms map[string]bool
@@ -259,6 +262,9 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 	case "memory.reindex":
 		opts := engine.IndexOptions{Rooms: strSlice(in, "rooms"), DryRun: boolVal(in, "dry_run"), Limit: intVal(in, "limit", 0),
 			BudgetUSD: parseUSD(strVal(in, "budget_usd", s.Doc().Memory.IndexBudgetUSD), 1.0)}
+		if !opts.DryRun && !s.afterUpgradeCopy(ctx) {
+			return s.failErr(req, errcode.InvalidInput, "memory.failed", ctx.Err(), nil)
+		}
 		indexCtx := memoryJobContext(ctx, "memory_reindex_")
 		defer s.flushMemoryLLMCalls(indexCtx)
 		rep, err := eng.IndexRooms(indexCtx, opts, nil)

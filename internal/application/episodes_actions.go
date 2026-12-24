@@ -306,6 +306,9 @@ func (s *Service) episodesExtract(ctx context.Context, req action.Request, db *s
 		_ = s.kvSet(kakaoJobsKey, append(rooms, r.room))
 	}
 	if boolVal(in, "run_now") {
+		if !s.afterUpgradeCopy(ctx) {
+			return s.failErr(req, errcode.InvalidInput, "memory.failed", ctx.Err(), nil)
+		}
 		limit := intVal(in, "limit", kakaoSegments)
 		if !s.derivedAllows(spendEpisode) {
 			job.Stopped = "budget"

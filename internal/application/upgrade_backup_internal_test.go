@@ -230,6 +230,7 @@ func TestWorkWaitsForTheUpgradeCopyAndNotForItsCheck(t *testing.T) {
 	go s.RunScheduler(ctx)
 	s.goJob("job_of_a_test") // a queued job: it is looked up when it runs
 	retention := ask(ctx, s, t, "schedules.run", map[string]any{"id": "usage_gc"})
+	reindex := ask(ctx, s, t, "memory.reindex", nil)
 	stop.wait(t, "backup:snapshot")
 
 	state := func() (running []string) {
@@ -250,6 +251,9 @@ func TestWorkWaitsForTheUpgradeCopyAndNotForItsCheck(t *testing.T) {
 		}
 		if len(retention) > 0 {
 			running = append(running, "retention")
+		}
+		if len(reindex) > 0 {
+			running = append(running, "an index pass the operator asked for")
 		}
 		return running
 	}
@@ -273,11 +277,14 @@ func TestWorkWaitsForTheUpgradeCopyAndNotForItsCheck(t *testing.T) {
 
 	stop.goOn(t, nil)
 	stop.wait(t, "backup:check")
-	testutil.WaitFor(t, 20*time.Second, "the work that waited for the copy", func() bool { return len(state()) == 4 })
+	testutil.WaitFor(t, 20*time.Second, "the work that waited for the copy", func() bool { return len(state()) == 5 })
 	if done, err := s.settleOldEdits(ctx); !done || err != nil {
 		t.Fatalf("old edits after the copy: %v %v", done, err)
 	}
 	if r := answer(t, "schedules.run", retention, 10*time.Second); !r.OK {
+		t.Fatalf("%+v", r.Error)
+	}
+	if r := answer(t, "memory.reindex", reindex, 10*time.Second); !r.OK {
 		t.Fatalf("%+v", r.Error)
 	}
 	if got := upgradeBackups(t, s); len(got) != 0 || ranVersion(t, s) != "0.2.0" {
