@@ -680,7 +680,7 @@
   "conn.byok_claude_hint": "Añade tu clave de Anthropic en los ajustes de OpenRouter → BYOK y configúrala para no usar nunca la capacidad compartida. Si esa clave falla, responde el modelo de respaldo en lugar de los créditos de OpenRouter. El gasto incluye también lo que factura Anthropic.",
   "conn.byok_saved": "Se guardó la ruta de Claude.",
   "conn.effort": "Esfuerzo de razonamiento",
-  "conn.effort_hint": "Cuánto piensa un modelo de razonamiento antes de responder. Cuanto más bajo, más rápido y económico. Las comprobaciones cortas, como las menciones por nombre y los seguimientos, se solicitan siempre sin razonar. Los modelos que no razonan lo ignoran.",
+  "conn.effort_hint": "Cuánto piensa un modelo de razonamiento antes de responder. Cuanto más bajo, más rápido y económico. Con el valor por defecto, las comprobaciones cortas, como las menciones por nombre y los seguimientos, se solicitan sin razonar; si eliges un nivel, también razonan, como máximo en Bajo. Un nivel que el modelo no admite se envía como el inmediatamente inferior.",
   "conn.effort_hint_summary": "Cuánto piensa el modelo de resúmenes cuando lee con detalle: resúmenes a petición, episodios de la sala, personas y detalles de escena de las imágenes. Con el valor por defecto trabaja sin pensar, así que el límite corto de salida no se gasta en eso. Si eliges un nivel, piensa a ese nivel y se le da más margen de salida para pensar. Los resúmenes de una línea y el estado de la sala, que se escriben todo el día, también siguen este ajuste, salvo que les pongas un nivel propio en «Resúmenes de una línea y estado de la sala», en la tabla de modelos.",
   "conn.effort_now": "Pensamiento: {level}",
   "conn.effort_default": "Predeterminado (bajo)",
