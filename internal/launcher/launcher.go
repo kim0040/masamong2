@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"masamong/internal/fsutil"
+	"masamong/internal/i18n"
 )
 
 // DefaultDataRoot is where a clicked launcher keeps its instance when none is given.
@@ -463,6 +464,21 @@ type ConnectOptions struct {
 	RemoteCommand  string // masamong on the remote side (default "masamong")
 	LocalPort      int    // 0 = pick a free one
 	Log            io.Writer
+	Locale         string // empty = English
+}
+
+// connectPoll is how often Connect asks the forwarded console whether it answers.
+var connectPoll = 250 * time.Millisecond
+
+// connectWait is how long it does so (a sign-in link stays valid for two minutes).
+var connectWait = 100 * time.Second
+
+func noSSHError(locale string) error {
+	key := "connect.no_ssh"
+	if runtime.GOOS == "windows" {
+		key = "connect.no_ssh_windows"
+	}
+	return errors.New(i18n.New().T(locale, key))
 }
 
 // Connect manages a remote instance from this computer's browser: it asks the remote launcher to
@@ -480,9 +496,10 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		// `ssh host cmd` runs a non-login shell, which usually lacks the per-user install folder
 		o.RemoteCommand = `PATH="$HOME/.local/bin:/usr/local/bin:$PATH" masamong`
 	}
-	say := func(f string, a ...any) {
+	text := func(key string, args ...any) string { return i18n.New().T(o.Locale, key, args...) }
+	sayText := func(key string, args ...any) {
 		if o.Log != nil {
-			fmt.Fprintf(o.Log, f+"\n", a...)
+			fmt.Fprintln(o.Log, text(key, args...))
 		}
 	}
 	remote := []string{o.RemoteCommand}
@@ -490,7 +507,7 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		remote = append(remote, "--data-root", shellQuote(o.RemoteDataRoot))
 	}
 	remote = append(remote, "open", "--no-browser", "--output", "json")
-	say("asking %s to start masamong…", o.Host)
+	sayText("connect.asking", "host", o.Host)
 	var errOut strings.Builder
 	cmd := exec.CommandContext(ctx, "ssh", o.Host, strings.Join(remote, " "))
 	cmd.Stderr = &errOut
@@ -499,6 +516,18 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 	}
 	out, err := cmd.Output()
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return noSSHError(o.Locale)
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			switch ee.ExitCode() {
+			case 127:
+				return errors.New(text("connect.not_found", "host", o.Host))
+			case 255:
+				return errors.New(text("connect.no_connection", "host", o.Host))
+			}
+		}
 		if msg := strings.TrimSpace(errOut.String()); msg != "" {
 			return fmt.Errorf("remote open failed: %w: %s", err, msg)
 		}
@@ -527,14 +556,30 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		lport = l.Addr().(*net.TCPAddr).Port
 		_ = l.Close()
 	}
+	sayText("connect.again")
 	tunnel := exec.CommandContext(ctx, "ssh", "-N", "-o", "ExitOnForwardFailure=yes",
 		"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%s", lport, rport), o.Host)
+	tunnel.Stderr = o.Log
 	if err := tunnel.Start(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return noSSHError(o.Locale)
+		}
 		return err
 	}
+	done := make(chan error, 1)
+	go func() { done <- tunnel.Wait() }()
 	local := fmt.Sprintf("127.0.0.1:%d", lport)
 	healthy := false
-	for i := 0; i < 40; i++ {
+	wait := time.NewTimer(connectWait)
+	defer wait.Stop()
+	poll := time.NewTicker(connectPoll)
+	defer poll.Stop()
+	for !healthy {
+		select {
+		case <-done:
+			return errors.New(text("connect.tunnel_failed"))
+		default:
+		}
 		if _, err := Health(ctx, local); err == nil {
 			healthy = true
 			break
@@ -542,23 +587,39 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		select {
 		case <-ctx.Done():
 			_ = tunnel.Process.Kill()
-			_ = tunnel.Wait()
+			<-done
 			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
+		case <-done:
+			return errors.New(text("connect.tunnel_failed"))
+		case <-wait.C:
+			select {
+			case <-done:
+				return errors.New(text("connect.tunnel_failed"))
+			default:
+			}
+			_ = tunnel.Process.Kill()
+			<-done
+			return errors.New(text("connect.console_timeout", "host", o.Host))
+		case <-poll.C:
 		}
-	}
-	if !healthy {
-		_ = tunnel.Process.Kill()
-		_ = tunnel.Wait()
-		return fmt.Errorf("SSH tunnel opened but the remote console did not become healthy at %s", local)
 	}
 	url := strings.Replace(r.Output.URL, hostPort(r.Output.Bind), local, 1)
 	if err := OpenBrowser(url); err != nil {
-		say("open this address in your browser: %s", url)
+		sayText("daemon.no_browser", "url", url)
 	} else {
-		say("opened the console at http://%s — press Ctrl+C to close the tunnel (the bot keeps running)", local)
+		sayText("connect.opened", "bind", local)
 	}
-	return tunnel.Wait()
+	select {
+	case <-ctx.Done():
+		_ = tunnel.Process.Kill()
+		<-done
+		return ctx.Err()
+	case <-done:
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New(text("connect.ended", "host", o.Host))
+	}
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

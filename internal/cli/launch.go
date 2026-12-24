@@ -106,7 +106,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 			port = int(v)
 		}
 		if err := launcher.Connect(ctx, launcher.ConnectOptions{Host: str("host"), RemoteDataRoot: str("remote_data_root"),
-			RemoteCommand: str("remote_command"), LocalPort: port, Log: stderr}); err != nil && ctx.Err() == nil {
+			RemoteCommand: str("remote_command"), LocalPort: port, Log: stderr, Locale: opt.Locale}); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(stderr, "masamong connect:", err)
 			return 1
 		}
