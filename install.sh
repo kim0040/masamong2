@@ -110,22 +110,29 @@ fi
 
 first=0
 if [ -e "$bindir/masamong" ]; then first=0; else first=1; fi
+cli="$bindir/masamong"
+
+# the app that ./install.sh --app builds holds programs of its own; the small one only opens those in $bindir
+app="$HOME/Applications/Masamong.app"
+app_programs=""
+if [ -x "$app/Contents/MacOS/masamongd" ] && grep -qs "app.masamong.launcher" "$app/Contents/Info.plist"; then app_programs="$app/Contents/MacOS"; fi
 
 if [ "$want_app" = 1 ]; then
 	[ "$os" = darwin ] || die "--app is for macOS"
 	[ -n "$here" ] && [ -x "$here/scripts/package-macos.sh" ] || die "--app needs a source checkout"
 fi
 
-if [ "$first" = 1 ] && [ "$uninstall" != 1 ] && [ "${MASAMONG_ALLOW_ROOT:-}" != 1 ]; then
-	if [ "$(id -u 2>/dev/null || true)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER:-}" != root ]; then
+if [ "$uninstall" != 1 ] && [ "${MASAMONG_ALLOW_ROOT:-}" != 1 ] && [ "$(id -u 2>/dev/null || true)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER:-}" != root ]; then
+	# an update of what was installed for root goes on; sudo on a Mac meets the programs of the person
+	if [ "$first" = 1 ] || [ "$(ls -ldn "$bindir/masamong" 2>/dev/null | awk '{ print $3 }')" != 0 ]; then
 		die "Run this without sudo. Masamong goes into your own user folder and needs no administrator rights. (To install it for the root account on purpose: MASAMONG_ALLOW_ROOT=1)"
 	fi
 fi
 
 # what the installed program knows of the service: running, no-console (it runs with its console turned off, so
-# commands cannot reach it), starting, stopped, or unknown
+# commands cannot reach it), starting, stopped, or unknown. A second bot is named with --data-root DIR.
 service_state() {
-	case "$("$bindir/masamong" status --output json 2>/dev/null || true)" in
+	case "$("$cli" "$@" status --output json 2>/dev/null </dev/null || true)" in
 	*'"console":false'*) echo no-console ;;
 	*'"running":true'*) echo running ;;
 	*'"starting":true'*) echo starting ;;
@@ -134,50 +141,97 @@ service_state() {
 	esac
 }
 
+# the data folder of the usual bot, the one that needs no --data-root
+usual_data() { "$cli" status --output json 2>/dev/null | sed -n 's/.*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1; }
+
 # the folder of the Masamong that runs the service, when that is one in another folder
 other_folder() {
-	pid=$("$bindir/masamong" status --output json 2>/dev/null | sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([1-9][0-9]*\).*/\1/p' | head -1)
+	pid=$("$cli" status --output json 2>/dev/null | sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([1-9][0-9]*\).*/\1/p' | head -1)
 	[ -n "$pid" ] || return 0
-	exe=$(ps -o args= -p "$pid" 2>/dev/null | sed -n 's| --.*||; /^\/.*\/masamongd$/p')
+	if [ "$os" = linux ]; then exe=$(readlink "/proc/$pid/exe" 2>/dev/null | sed 's/ (deleted)$//') # its ps may lack -p
+	else exe=$(ps -ww -o args= -p "$pid" 2>/dev/null | sed 's| --.*||'); fi
+	case "$exe" in /*/masamongd) ;; *) return 0 ;; esac
 	if [ -x "$exe" ] && [ ! "$exe" -ef "$bindir/masamongd" ]; then dirname -- "$exe"; fi
+}
+
+# the data folders of the other bots that run from $bindir (masamong --data-root DIR …), one a line
+other_bots() {
+	usual=$(usual_data)
+	real=$(cd "$bindir" 2>/dev/null && pwd -P) || return 0
+	if [ "$os" = linux ]; then
+		ls -l /proc/[0-9]*/exe 2>/dev/null | sed -n 's|.*/proc/\([0-9]*\)/exe -> \(/.*\)$|\1 \2|p' | while read -r pid exe; do
+			[ "${exe% (deleted)}" = "$real/masamongd" ] || continue
+			{ tr '\0' '\n' <"/proc/$pid/cmdline" | sed -n 's/^--data-root=//p; /^--data-root$/{n;p;}'; } 2>/dev/null
+		done
+	else
+		ps -A -ww -o args= 2>/dev/null | A="$bindir/masamongd --" B="$real/masamongd --" awk '
+			index($0, ENVIRON["A"]) == 1 || index($0, ENVIRON["B"]) == 1 {
+				if (!match($0, / --data-root[ =]/)) next
+				root = substr($0, RSTART + RLENGTH)
+				sub(/ --.*/, "", root)
+				print root
+			}'
+	fi | sort -u | while IFS= read -r root; do [ "$root" = "$usual" ] || printf '%s\n' "$root"; done
+}
+
+# stops a bot and what starts it at login. One that goes on running needs its programs: then nothing is removed.
+end_bot() { # nothing for the usual one, or --data-root DIR
+	"$cli" "$@" autostart off --output json >/dev/null 2>&1 </dev/null || true
+	"$cli" "$@" stop --output json >/dev/null 2>&1 </dev/null || true
+	case "$(service_state "$@")" in
+	running | starting | no-console)
+		die "the service${2:+ of $2} is still running, so nothing was removed. Stop it where it was started (masamong${2:+ --data-root \"$2\"} stop, its service manager such as systemctl, or Ctrl+C in its terminal), then run this again" ;;
+	esac
 }
 
 if [ "$uninstall" = 1 ]; then
 	have_program=0
 	if [ -e "$bindir/masamong" ] || [ -e "$bindir/masamongd" ]; then have_program=1; fi
-	data_root=""
+	if [ ! -x "$cli" ] && [ -n "$app_programs" ]; then cli="$app_programs/masamong"; fi
+	data_root="" other="" bots=""
+	if [ -x "$cli" ]; then
+		data_root=$(usual_data)
+		other=$(other_folder)
+		if [ -n "$other" ]; then say "The bot goes on running from $other."; fi
+	fi
 	if [ -x "$bindir/masamong" ]; then
-		data_root=$("$bindir/masamong" status --output json 2>/dev/null | sed -n 's/.*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+		bots=$(other_bots)
+		while IFS= read -r root; do
+			if [ -n "$root" ]; then
+				end_bot --data-root "$root"
+				say "stopped the bot whose data is in $root (the data stays)"
+			fi
+		done <<BOTS
+$bots
+BOTS
+		if [ -z "$other" ]; then end_bot; fi
 	fi
 	if [ "$have_program" = 1 ]; then
-		other=""
-		if [ -x "$bindir/masamong" ]; then other=$(other_folder); fi
-		if [ -n "$other" ]; then
-			say "The bot goes on running from $other."
-		elif [ -x "$bindir/masamong" ]; then
-			"$bindir/masamong" autostart off --output json >/dev/null 2>&1 || true
-			"$bindir/masamong" stop --output json >/dev/null 2>&1 || true
-			case "$(service_state)" in
-			running | starting | no-console)
-				die "the service is still running, so nothing was removed. Stop it where it was started (masamong stop, its service manager such as systemctl, or Ctrl+C in its terminal), then run this again" ;;
-			esac
-		fi
 		rm -f "$bindir/masamong" "$bindir/masamongd"
 		rm -rf "$docdir"
 		say "removed masamong from $bindir"
 	else
 		say "Nothing to remove in $bindir."
 	fi
-	# what opens it from a desktop, unless it belongs to a Masamong in another folder
+	# what starts it at login, for a bot that does not run now, and what opens it from a desktop: only what names the
+	# programs that are gone
+	config="${XDG_CONFIG_HOME:-$HOME/.config}"
+	real=$(cd "$bindir" 2>/dev/null && pwd -P) || real=$bindir
+	for entry in "$HOME"/Library/LaunchAgents/app.masamong.*.plist "$config"/autostart/masamong-*.desktop \
+		"$config"/systemd/user/default.target.wants/masamong-*.service "$config"/systemd/user/masamong-*.service; do
+		if grep -qsF -e "$bindir/masamong" -e "$real/masamong" "$entry"; then rm -f "$entry"; fi
+	done
 	entry="$HOME/.local/share/applications/masamong.desktop"
 	if grep -qsF "$(desktop_exec_escape "$bindir/masamong")" "$entry" || grep -qsx "Exec=masamong open" "$entry"; then
 		rm -f "$entry" "$HOME/.local/share/icons/hicolor/512x512/apps/masamong.png"
 	fi
-	app="$HOME/Applications/Masamong.app"
-	if grep -qs "app.masamong.launcher" "$app/Contents/Info.plist"; then
+	if [ -n "$app_programs" ] && [ -n "$other" ] && [ "$other" -ef "$app_programs" ]; then
+		say "  $app was kept for it. To remove it too, end the bot and run this again:"
+		say "  \"$app_programs/masamong\" autostart off; \"$app_programs/masamong\" stop"
+	elif grep -qs "app.masamong.launcher" "$app/Contents/Info.plist"; then
 		if ! grep -qs "^bindir=" "$app/Contents/MacOS/launch" || grep -qsxF "bindir=$(shell_quote "$bindir")" "$app/Contents/MacOS/launch"; then rm -rf "$app"; fi
 	fi
-	for rc in "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
+	for rc in "${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
 		has_path_line "$rc" || continue
 		rest=$(path_lines "$rc" other; printf x) # x keeps the empty lines at the end
 		printf '%s' "${rest%x}" 2>/dev/null >"$rc" || say "$rc still has a line that ends with: $mark"
@@ -323,6 +377,18 @@ running)
 starting) say "the service is still starting with the old version: run 'masamong restart' once it is up" ;;
 no-console) say "the service is still running the old version, and its console is turned off: restart it where it was started (its service manager, for example systemctl, or Ctrl+C in its terminal)" ;;
 esac
+bots=""
+if [ "$first" = 0 ]; then bots=$(other_bots); fi
+while IFS= read -r root; do
+	[ -n "$root" ] || continue
+	if "$cli" --data-root "$root" restart --output json >/dev/null 2>&1 </dev/null; then
+		say "restarted the bot whose data is in $root with the new version"
+	else
+		say "the bot whose data is in $root is still running the old version: run 'masamong --data-root \"$root\" restart'"
+	fi
+done <<BOTS
+$bots
+BOTS
 
 # desktop entries: a Linux desktop gets a launcher, macOS can get Masamong.app
 if [ "$os" = linux ] && [ "$desktop" = 1 ]; then
@@ -338,18 +404,27 @@ if [ "$os" = linux ] && [ "$desktop" = 1 ]; then
 		say "Masamong is in your applications menu."
 	fi
 fi
-if [ "$want_app" = 1 ]; then
-	mkdir -p "$HOME/Applications"
-	"$here/scripts/package-macos.sh" "$HOME/Applications" >/dev/null && say "built $HOME/Applications/Masamong.app"
-fi
-if [ "$os" = darwin ] && [ "$no_app" != 1 ] && [ "$want_app" != 1 ]; then
-	apps_dir="$HOME/Applications"
-	app="$apps_dir/Masamong.app"
+apps_dir="$HOME/Applications"
+if [ "$os" = darwin ] && { [ "$want_app" = 1 ] || [ "$no_app" != 1 ]; }; then
 	if [ -e "$app" ] && ! grep -qs "app.masamong.launcher" "$app/Contents/Info.plist"; then
 		say "$app was not made by Masamong, so it was left untouched."
+	elif [ "$want_app" = 1 ]; then
+		# built beside the old one: a build that fails leaves the old app, from which the bot may run
+		mkdir -p "$apps_dir"
+		app_tmp=$(mktemp -d "$apps_dir/.Masamong.app.XXXXXX") || die "cannot write $app"
+		"$here/scripts/package-macos.sh" "$app_tmp" >/dev/null || die "the app could not be built (see above)"
+		rm -rf "$app" && mv "$app_tmp/Masamong.app" "$app" || die "cannot replace $app"
+		say "built $app"
+		if [ "$service" = other ] && [ "$other" -ef "$app/Contents/MacOS" ]; then
+			"$app/Contents/MacOS/masamong" restart --output json >/dev/null 2>&1 && say "restarted the bot that runs from it" ||
+				say "the bot that runs from it still has the old version: run '\"$app/Contents/MacOS/masamong\" restart'"
+		fi
+	elif [ -n "$app_programs" ]; then
+		say "$app holds programs of its own and was left as it is. To update it, run ./install.sh --app in the source folder."
 	else
 		mkdir -p "$apps_dir"
 		app_tmp=$(mktemp -d "$apps_dir/.Masamong.app.XXXXXX") || die "cannot write $app"
+		chmod 755 "$app_tmp" || die "cannot write $app"
 		mkdir -p "$app_tmp/Contents/MacOS"
 		icon_src=$(locate assets/brand/app/app-icon.icns)
 		if [ -n "$icon_src" ] && [ -f "$icon_src" ]; then
@@ -398,7 +473,7 @@ case ":$PATH:" in *":$bindir:"*) on_path=1 ;; esac
 if [ "$on_path" = 0 ]; then
 	line="export PATH=\"$bindir:\$PATH\""
 	case "${SHELL:-}" in
-	*/zsh) rc="$HOME/.zshrc" ;;
+	*/zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
 	*/bash) if [ "$os" = darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
 	*/fish) rc="" ; line="fish_add_path $bindir" ;;
 	*) rc="$HOME/.profile" ;;
@@ -451,13 +526,17 @@ if [ "$desktop" = 1 ]; then
 	fi
 else
 	user=$(id -un 2>/dev/null || printf '%s' "${USER:-}")
-	addr=""
+	addr="" port=""
 	if [ -n "${SSH_CONNECTION:-}" ]; then
 		addr=$(printf '%s\n' "$SSH_CONNECTION" | awk '{ print $3 }')
+		port=$(printf '%s\n' "$SSH_CONNECTION" | awk '$4 != "" && $4 != 22 { print "-p " $4 " " }')
 	fi
 	if [ -z "$addr" ]; then addr=$(hostname 2>/dev/null || uname -n 2>/dev/null || true); fi
 	say "  1. Start it:                              $cmd start"
-	if have systemctl; then
+	if [ "$os" = darwin ]; then
+		say "  2. Start it at every login to this Mac:   $cmd autostart on"
+		next_no=3
+	elif have systemctl; then
 		say "  2. Start it again after a restart:        $cmd autostart on"
 		if have loginctl; then
 			say "  3. Keep it running after you log out:     loginctl enable-linger $user"
@@ -470,7 +549,7 @@ else
 		next_no=3
 	fi
 	say "  $next_no. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):"
-	say "                                            masamong connect $user@$addr"
+	say "                                            masamong connect $port$user@$addr"
 fi
 }
 

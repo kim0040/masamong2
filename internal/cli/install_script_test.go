@@ -225,7 +225,8 @@ func TestInstallScriptLeavesTheServiceOfAnotherFolderAlone(t *testing.T) {
 			if mine {
 				runs = here
 			}
-			writeInstallTool(t, tools, "ps", `[ "$*" = "-o args= -p 4711" ] && printf '%s\n' '`+runs+`/masamongd --data-root /srv/masamongd'`+"\n")
+			writeFakeUname(t, tools, "FreeBSD", "amd64") // Linux looks into /proc, where a script goes by the name of its shell
+			writeInstallTool(t, tools, "ps", `[ "$*" = "-ww -o args= -p 4711" ] && printf '%s\n' '`+runs+`/masamongd --data-root /srv/masamongd'`+"\n")
 			env := testInstallEnv(t, home, tools, map[string]string{"FAKE_LOG": log})
 			said, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), append(args, "--prefix", filepath.Dir(here))...)
 			raw, _ := os.ReadFile(log)
@@ -235,6 +236,153 @@ func TestInstallScriptLeavesTheServiceOfAnotherFolderAlone(t *testing.T) {
 				t.Errorf("%v, its own service %v: %v\n%s\nasked:\n%s", args, mine, err, said, calls)
 			}
 		}
+	}
+}
+
+// secondBot is a program for the script's tests that knows two bots: the usual one, stopped, and the one of
+// $FAKE_SECOND, which runs until it is told to stop. With $FAKE_DEAF it takes neither stop nor restart.
+const secondBot = `#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_LOG"
+[ "$1" = --data-root ] || { printf '%s\n' '{"ok":true,"output":{"version":"9.9.9","running":false,"starting":false,"data_root":"/home/alice/usual"}}'; exit 0; }
+case "$3" in
+stop | restart) [ -z "${FAKE_DEAF:-}" ] || exit 1 ;;
+esac
+[ "$3" != stop ] || : >"$FAKE_LOG.stopped"
+if [ -e "$FAKE_LOG.stopped" ]; then up=false; else up=true; fi
+printf '{"ok":true,"output":{"running":%s,"starting":false}}\n' "$up"
+`
+
+// A second bot (masamong --data-root DIR) runs from the same programs. An update restarts it too; removing the programs
+// stops it first, and removes nothing when that does not work.
+func TestInstallScriptKnowsASecondBot(t *testing.T) {
+	const second = "/srv/my friends"
+	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": secondBot, "masamongd": secondBot})
+	for name, tc := range map[string]struct {
+		args      []string
+		deaf      bool
+		says      string
+		calls     []string
+		fails     bool
+		installed bool
+	}{
+		"update":                      {[]string{"--no-modify-path", "--no-app"}, false, "restarted the bot whose data is in " + second, []string{"--data-root " + second + " restart --output json"}, false, true},
+		"update, it does not restart": {[]string{"--no-modify-path", "--no-app"}, true, "is still running the old version: run 'masamong --data-root \"" + second + "\" restart'", nil, false, true},
+		"uninstall":                   {[]string{"--uninstall"}, false, "stopped the bot whose data is in " + second, []string{"--data-root " + second + " autostart off --output json", "--data-root " + second + " stop --output json"}, false, false},
+		"uninstall, it does not stop": {[]string{"--uninstall"}, true, "the service of " + second + " is still running, so nothing was removed", nil, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, tools, prefix, log := t.TempDir(), newInstallPATH(t), filepath.Join(t.TempDir(), "pre fix"), filepath.Join(t.TempDir(), "asked")
+			bin := filepath.Join(prefix, "bin")
+			for _, name := range []string{"masamong", "masamongd"} {
+				writeFileWithMode(t, filepath.Join(bin, name), secondBot, 0o755)
+			}
+			writeFakeUname(t, tools, "Darwin", "arm64")
+			writeInstallTool(t, tools, "ps", `[ "$*" = "-A -ww -o args=" ] && printf '%s\n' '/sbin/launchd' '`+bin+`/masamongd --supervise --data-root /home/alice/usual --web' \
+	'/elsewhere/masamongd --data-root /srv/not here --web' 'vi `+bin+`/masamongd --data-root /srv/a file' \
+	'`+bin+`/masamongd --supervise --data-root `+second+` --web' '`+bin+`/masamongd --data-root `+second+`'`+"\n")
+			extra := map[string]string{"FAKE_LOG": log}
+			if tc.deaf {
+				extra["FAKE_DEAF"] = "1"
+			}
+			out, err := runInstallScript(t, testInstallEnv(t, home, tools, extra), filepath.Join(archive, "install.sh"), append(tc.args, "--prefix", prefix)...)
+			raw, _ := os.ReadFile(log)
+			if (err != nil) != tc.fails || !strings.Contains(out, tc.says) {
+				t.Errorf("%v, want %q in:\n%s", err, tc.says, out)
+			}
+			for _, call := range tc.calls {
+				if strings.Count(string(raw), call+"\n") != 1 {
+					t.Errorf("not asked once: %q\n%s", call, raw)
+				}
+			}
+			if strings.Contains(string(raw), "not here") || strings.Contains(string(raw), "a file") {
+				t.Errorf("a program that is not ours was taken for a bot:\n%s", raw)
+			}
+			if _, err := os.Stat(filepath.Join(bin, "masamongd")); (err == nil) != tc.installed {
+				t.Errorf("the programs: %v, want installed %v", err, tc.installed)
+			}
+		})
+	}
+}
+
+// On Linux the running programs are found in /proc, also when an update has replaced the file since.
+func TestInstallScriptFindsASecondBotInProc(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc")
+	}
+	home, tools, prefix, log := t.TempDir(), newInstallPATH(t), filepath.Join(t.TempDir(), "pre fix"), filepath.Join(t.TempDir(), "asked")
+	bin, second := filepath.Join(prefix, "bin"), "/srv/my friends"
+	sh, err := os.ReadFile("/bin/sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFileWithMode(t, filepath.Join(bin, "masamongd"), string(sh), 0o755)
+	writeFileWithMode(t, filepath.Join(bin, "masamong"), secondBot, 0o755)
+	for _, option := range [][]string{{"--data-root", second}, {"--data-root=" + second}, {"--data-root", "/home/alice/usual"}} {
+		cmd := exec.Command(filepath.Join(bin, "masamongd"), append([]string{"-c", "read wait", "--web"}, option...)...)
+		hold, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = hold.Close(); _ = cmd.Wait() })
+	}
+	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": secondBot, "masamongd": secondBot})
+	env := testInstallEnv(t, home, tools, map[string]string{"FAKE_LOG": log})
+	for i := 1; i <= 2; i++ { // the second time the running program is a deleted file
+		out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
+		raw, _ := os.ReadFile(log)
+		if err != nil || strings.Count(string(raw), "--data-root "+second+" restart") != i || strings.Contains(string(raw), "usual restart") {
+			t.Fatalf("update %d: %v\n%s\nasked:\n%s", i, err, out, raw)
+		}
+	}
+}
+
+// ./install.sh --app builds an app that holds programs of its own, and the bot may run from them. A plain installation
+// leaves it, and so does removing the programs of $bindir while the bot runs from it.
+func TestInstallScriptKeepsTheFullMacApp(t *testing.T) {
+	program := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FAKE_LOG\"\n" + `printf '{"ok":true,"output":{"version":"9.9.9","running":%s,"starting":false%s}}\n' "${FAKE_UP:-false}" "${FAKE_PID:-}"` + "\n"
+	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": program, "masamongd": program})
+	home, tools, prefix, log := t.TempDir(), newInstallPATH(t), t.TempDir(), filepath.Join(t.TempDir(), "asked")
+	writeFakeUname(t, tools, "Darwin", "arm64")
+	app := filepath.Join(home, "Applications", "Masamong.app")
+	programs := filepath.Join(app, "Contents", "MacOS")
+	for path, body := range map[string]string{filepath.Join(app, "Contents", "Info.plist"): "<string>app.masamong.launcher</string>",
+		filepath.Join(programs, "launch"): "#!/bin/sh\n", filepath.Join(programs, "masamong"): program, filepath.Join(programs, "masamongd"): program} {
+		writeFileWithMode(t, path, body, 0o755)
+	}
+	entry := filepath.Join(home, "Library", "LaunchAgents", "app.masamong.0a1b2c3d.plist")
+	writeFileWithMode(t, entry, "<string>"+programs+"/masamong</string>", 0o644)
+	gone := filepath.Join(home, "Library", "LaunchAgents", "app.masamong.4e5f6a7b.plist")
+	writeFileWithMode(t, gone, "<string>"+filepath.Join(prefix, "bin", "masamong")+"</string>", 0o644)
+	writeInstallTool(t, tools, "ps", `printf '%s\n' '`+programs+`/masamongd --data-root /srv/usual --web'`+"\n")
+	runs := map[string]string{"FAKE_LOG": log, "FAKE_UP": "true", "FAKE_PID": `,"pid":4711`}
+	out, err := runInstallScript(t, testInstallEnv(t, home, tools, runs), filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
+	if err != nil || !strings.Contains(out, app+" holds programs of its own and was left as it is.") {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(filepath.Join(programs, "masamongd")); err != nil || string(got) != program {
+		t.Fatalf("the program the bot runs from: %v", err)
+	}
+	out, err = runInstallScript(t, testInstallEnv(t, home, tools, runs), filepath.Join(archive, "install.sh"), "--uninstall", "--prefix", prefix)
+	if err != nil || !strings.Contains(out, app+" was kept for it.") || !strings.Contains(out, `"`+programs+`/masamong" stop`) {
+		t.Fatalf("uninstall: %v\n%s", err, out)
+	}
+	raw, _ := os.ReadFile(log)
+	if _, err := os.Stat(filepath.Join(programs, "masamongd")); err != nil || strings.Contains(string(raw), "stop") || strings.Contains(string(raw), "autostart") {
+		t.Fatalf("the running bot was touched: %v\n%s", err, raw)
+	}
+	if _, err := os.Stat(entry); err != nil {
+		t.Errorf("the running bot no longer starts at login: %v", err)
+	}
+	if _, err := os.Stat(gone); !os.IsNotExist(err) {
+		t.Errorf("an entry at login names a program that is gone: %v", err)
+	}
+	// once the bot has ended, the same line removes the app
+	out, err = runInstallScript(t, testInstallEnv(t, home, tools, map[string]string{"FAKE_LOG": log}), filepath.Join(archive, "install.sh"), "--uninstall", "--prefix", prefix)
+	if _, gone := os.Stat(app); err != nil || !os.IsNotExist(gone) {
+		t.Fatalf("the app is still there: %v, %v\n%s", err, gone, out)
 	}
 }
 
@@ -274,7 +422,7 @@ func newInstallPATH(t *testing.T) string {
 	dir := t.TempDir()
 	names := []string{
 		"basename", "dirname", "pwd", "uname", "tr", "mktemp", "rm", "find", "head", "awk", "sed",
-		"grep", "cp", "chmod", "mv", "mkdir", "cat", "cmp", "xattr", "id", "hostname", "sysctl",
+		"grep", "cp", "chmod", "mv", "mkdir", "cat", "cmp", "xattr", "id", "hostname", "sysctl", "ls", "readlink",
 		"tar", "gzip", "gunzip", "shasum", "sha256sum", "sha256", "sort", "cut", "perl",
 	}
 	for _, name := range names {
@@ -634,6 +782,34 @@ func TestInstallScriptServerTextWithoutSystemctlUsesCron(t *testing.T) {
 	}
 }
 
+// Over SSH a Mac has neither systemd nor a need for cron: Masamong starts when somebody logs in there.
+func TestInstallScriptOnAMacOverSSH(t *testing.T) {
+	home, prefix, bin := t.TempDir(), t.TempDir(), newInstallPATH(t)
+	writeFakeUname(t, bin, "Darwin", "arm64")
+	writeFakeID(t, bin, "501", "alice")
+	archive := makeInstallArchive(t, installScriptTestText(t), nil)
+	env := testInstallEnv(t, home, bin, map[string]string{"SSH_CONNECTION": "192.0.2.10 50000 192.0.2.20 2222", "FAKE_LOG": filepath.Join(home, "calls")})
+	out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
+	if err != nil {
+		t.Fatalf("install.sh: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"  2. Start it at every login to this Mac:   " + filepath.Join(prefix, "bin", "masamong") + " autostart on",
+		"  3. On your own computer",
+		"                                            masamong connect -p 2222 alice@192.0.2.20",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output has no %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "crontab") {
+		t.Errorf("a Mac was sent to cron:\n%s", out)
+	}
+	if st, err := os.Stat(filepath.Join(home, "Applications", "Masamong.app")); err != nil || st.Mode().Perm() != 0o755 {
+		t.Errorf("the app: %v, %v", st, err)
+	}
+}
+
 func TestInstallScriptServerTextWithoutLoginctlSkipsLinger(t *testing.T) {
 	script := installScriptTestText(t)
 	home, prefix := t.TempDir(), t.TempDir()
@@ -883,9 +1059,17 @@ func TestInstallScriptDoesNotStopRootOnUpdate(t *testing.T) {
 		"SUDO_USER": "alice",
 		"FAKE_LOG":  filepath.Join(home, "calls"),
 	})
+	// sudo on a Mac keeps the home folder: there it meets the programs of the person, whose next update would fail
+	if os.Geteuid() != 0 {
+		out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
+		if err == nil || !strings.Contains(out, "Run this without sudo.") {
+			t.Fatalf("an update of a person's own programs went on under sudo: %v\n%s", err, out)
+		}
+	}
+	writeInstallTool(t, bin, "ls", `[ "$1" = -ldn ] && printf '%s\n' "-rwxr-xr-x 1 0 0 52 Dec 24 12:00 $2"`+"\n")
 	out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
 	if err != nil {
-		t.Fatalf("an update under sudo was stopped: %v\n%s", err, out)
+		t.Fatalf("an update of what root installed was stopped: %v\n%s", err, out)
 	}
 }
 
@@ -1506,6 +1690,26 @@ func TestInstallScriptPathMessageOnlyWhenTheLineWasWritten(t *testing.T) {
 	}
 	if strings.Contains(out, "In a new terminal window, masamong open is enough.") {
 		t.Errorf("an on-PATH install added the new-window line:\n%s", out)
+	}
+}
+
+// zsh reads its profile from ZDOTDIR when that is set.
+func TestInstallScriptFollowsZDOTDIR(t *testing.T) {
+	home, prefix, zsh, bin := t.TempDir(), t.TempDir(), t.TempDir(), newInstallPATH(t)
+	writeFakeUname(t, bin, "Linux", "x86_64")
+	archive := makeInstallArchive(t, installScriptTestText(t), nil)
+	env := testInstallEnv(t, home, bin, map[string]string{"DISPLAY": ":1", "SHELL": "/bin/zsh", "ZDOTDIR": zsh, "FAKE_LOG": filepath.Join(home, "calls")})
+	out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix)
+	raw, _ := os.ReadFile(filepath.Join(zsh, ".zshrc"))
+	if err != nil || !strings.Contains(string(raw), filepath.Join(prefix, "bin")) || !strings.Contains(out, "to PATH in "+zsh+"/.zshrc") {
+		t.Fatalf("%v\n%s\n.zshrc: %q", err, out, raw)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".zshrc")); !os.IsNotExist(err) {
+		t.Errorf("a profile that zsh does not read was written: %v", err)
+	}
+	out, err = runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--uninstall", "--prefix", prefix)
+	if raw, _ := os.ReadFile(filepath.Join(zsh, ".zshrc")); err != nil || strings.Contains(string(raw), prefix) {
+		t.Fatalf("uninstall: %v\n%s\n.zshrc: %q", err, out, raw)
 	}
 }
 
