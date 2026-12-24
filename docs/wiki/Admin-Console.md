@@ -6,17 +6,22 @@ The admin console is a web interface built into the `masamongd` service. Day-to-
 
 ## Opening it
 
-| Where | Command or address | What it does |
+| Where | How | What it does |
 |---|---|---|
-| This computer | `masamong open` | Opens the console in your browser with a one-time sign-in |
-| A remote server | `masamong connect user@server` | Opens an SSH tunnel to the server and the console through it |
+| This computer | The Start menu (Windows), the applications menu (Linux) or **Masamong** in the Applications folder of your home folder (Mac); the icon next to the clock or in the menu bar | Starts the bot if it is stopped and opens the console in your browser, signed in |
+| This computer, in a terminal | `masamong open` | The same |
+| A remote server | `masamong connect user@server`, typed on your own computer | Opens an SSH tunnel to the server and the console through it |
 | Your Tailscale devices | `http://<tailnet name>:<port>/` | `tailscale serve` on the server connects the console to your tailnet; allow that name on Display & access (below) |
 | Light / text-only | `http://127.0.0.1:<port>/lite` | A page without JavaScript: what needs attention, the state of Discord and the chat model, pause and restart, in all five console languages. Signing in there is a form that sends the token in the request body, not in the address, and the page shows the command for this system and where the token file is |
-| Desktop tray | `masamong tray` | Menu bar (macOS) or notification area (Windows, Linux) icon that opens the console |
+| Desktop tray | `masamong tray` | Puts the icon in the menu bar (macOS) or notification area (Windows, Linux) |
 
-The console binds to **the loopback interface (`127.0.0.1`) only**. No port is opened to the outside, and sign-in happens only through the one-time links that `open` and `connect` issue. There are no passwords or user accounts to manage.
+The console only listens to the computer it runs on (`127.0.0.1`). No port is opened to the outside, and you sign in through the one-time links that `open` and `connect` make. There are no passwords or user accounts to manage.
 
 On Windows, the commands the console shows you (sign in again, sign out, "the service is stopped") are written for the shell you are likely in: PowerShell as `& "C:\...\masamong.exe" open` with a `cmd.exe` form beside it when it differs. The login page prints the home folder as `$env:USERPROFILE` / `%USERPROFILE%`, not your account's real path.
+
+### Start with the computer
+
+The bot is off after a restart of the computer unless it starts by itself. Turn on **Start when I log in** under **Maintenance** (on a server without a screen the switch is called **Start with the server**; the last page of the first setup has it too), tick **Start at login** in the icon's menu, or run `masamong autostart on`. A Linux server also needs `loginctl enable-linger $USER` once, or the bot stops when you log out; the Maintenance page says so while it is missing.
 
 ### Opening the console of a remote server (start here)
 
@@ -24,8 +29,8 @@ Even when Masamong runs on a server without a screen (a VPS, a box at home), you
 
 **What you need**
 
-- From a terminal on your computer, `ssh user@server` logs you in to the server. macOS, Linux and Windows 10 or later ship with `ssh` (on Windows, run it in PowerShell).
-- `masamong` installed on your computer too ([Installation](https://github.com/kim0040/masamong2/wiki/Installation)). Installing is enough; no bot setup and no running service. If you cannot install it there, see [Opening it with ssh alone](#opening-it-with-ssh-alone) below.
+- From a terminal on your computer, `ssh user@server` logs you in to the server. macOS, Linux and Windows 10 or later come with `ssh` (on Windows, run it in PowerShell).
+- Masamong installed on your computer too, with the setup page left out: on a Mac or Linux `curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open`; on Windows run `$env:MASAMONG_NO_BROWSER = '1'`, then the usual install line, and open PowerShell again ([Installation](https://github.com/kim0040/masamong2/wiki/Installation#on-your-own-computer)). If you cannot install it there, see [Opening it with ssh alone](#opening-it-with-ssh-alone) below.
 
 **Step 1: check the SSH login**
 
@@ -42,9 +47,13 @@ exit
 masamong connect user@server
 ```
 
-- If Masamong is stopped on the server, this starts it.
-- A moment later your browser opens on the console, **already signed in**. There is no password to type. The terminal prints `opened the console at http://127.0.0.1:<port>`.
-- If you log in with a password or a key passphrase, you may be asked twice (once to fetch the sign-in link from the server, once for the tunnel).
+On a Mac or Linux, in the window you installed Masamong in, type `~/.local/bin/masamong connect user@server`.
+
+The terminal then shows, one after another:
+
+1. `asking user@server to start masamong…`: if Masamong is stopped on the server, this starts it. SSH may ask for your password or key passphrase.
+2. `Connecting once more for the console. SSH may ask for your password again.` After you type it, Masamong waits up to about 100 seconds for the console.
+3. `opened the console at http://127.0.0.1:<port> — press Ctrl+C to close the tunnel (the bot keeps running)`. Your browser shows the console, **already signed in**.
 
 **Step 3: close it when you are done**
 
@@ -73,16 +82,16 @@ Press `Ctrl+C` in the terminal or close the terminal window. Only the tunnel clo
 
 ### How `connect` works
 
-1. It logs in to the server over SSH and runs `masamong open --no-browser` there (starting the daemon if needed).
+1. It logs in to the server over SSH and runs `masamong open --no-browser` there (starting the service if needed).
 2. The server returns a one-time sign-in link.
-3. A free local port is forwarded to the server's console port (`ssh -L`).
-4. The link opens in your local browser. `Ctrl+C` in the terminal closes the tunnel.
+3. A free port on your computer is forwarded to the server's console port (`ssh -L`).
+4. The link opens in your browser. `Ctrl+C` in the terminal closes the tunnel.
 
 | Option | Meaning |
 |---|---|
 | `--port 9000` | Local port (default: any free port) |
 | `--remote_data_root /srv/masamong` | The server's data folder |
-| `--remote_command /opt/masamong/bin/masamong` | Path of `masamong` on the server (default search: `~/.local/bin`, then `/usr/local/bin`) |
+| `--remote_command /opt/masamong/bin/masamong` | Path of `masamong` on the server (by default `~/.local/bin` and `/usr/local/bin` are searched first, then the server's PATH) |
 
 `connect` runs your computer's own `ssh`, so everything in `~/.ssh/config` (key files, ports, jump hosts) applies. With SSH key login on the server, you can manage it without opening the console port in the firewall.
 
@@ -105,14 +114,21 @@ If port 8787 is already taken on your computer, ssh says `bind [127.0.0.1]:8787:
 
 ### When the remote connection fails
 
+`masamong connect` starts its own messages with `masamong connect:`. What ssh says itself stands above them. The terminal speaks the language of your computer (see [CLI commands](https://github.com/kim0040/masamong2/wiki/CLI-Commands#common-options)); the sentences below are the English ones.
+
 | What the terminal says | Cause and fix |
 |---|---|
-| `Permission denied (publickey)`, or the password prompt keeps coming back | The SSH login itself fails. Check that `ssh user@server` works on its own; with a separate key file, use the `~/.ssh/config` nickname above. |
-| `Connection timed out`, `Could not resolve hostname` | Wrong server address or SSH port, or the server is unreachable. Check the address and `Port`. |
-| `remote open failed: … masamong: command not found` | The server cannot find `masamong`. Find its path with `which masamong` on the server and pass it as `--remote_command <path>`. |
-| `unexpected reply from remote masamong` | A shell startup file on the server (`.bashrc` and the like) may print a greeting that gets mixed into the reply. Make it print nothing in non-interactive shells, or use the ssh-only way above. |
-| `SSH tunnel opened but the remote console did not become healthy` | The tunnel is up but the console on the server does not answer. Check it on the server with `masamong status` and `masamong doctor`. |
-| The browser does not open | Copy the address after `open this address in your browser:` from the terminal into a browser. |
+| `SSH is not installed here.` | Install OpenSSH and run the command again. On Windows: Settings > Apps > Optional features > OpenSSH Client |
+| `Permission denied (publickey)`, or the password prompt keeps coming back | The SSH login itself fails. Check that `ssh user@server` works on its own; with a separate key file, use the `~/.ssh/config` nickname above |
+| `Connection timed out`, `Could not resolve hostname` | Wrong server address or SSH port, or the server is unreachable. Check the address and `Port` |
+| `The SSH connection to user@server did not work (the reason is above).` | ssh could not log in; read the line above it, such as one of the two rows before this one |
+| `Masamong was not found on user@server. Install it there first: …` | Install it on the server. If it is installed somewhere else, find it there with `which masamong` and pass `--remote_command <path>` |
+| `remote open failed: exit status …` | Masamong on the server could not open its console; the reason is printed above. On the server, run `masamong status` and `masamong doctor` |
+| `unexpected reply from remote masamong` | A shell startup file on the server (`.bashrc` and the like) may print a greeting that gets mixed into the reply. Make it print nothing in non-interactive shells, or use the ssh-only way above |
+| `The SSH connection for the console was not made (the reason is above). Run the same command again.` | The tunnel failed. If the line above says `Address already in use`, the port you gave with `--port` is taken: choose another |
+| `SSH is connected, but the console on user@server does not answer.` | Check the server with `masamong status` and `masamong doctor` |
+| `The connection to user@server has ended. The bot keeps running there. Run the same command again to open the console.` | The SSH connection dropped. Run the command again |
+| `No browser could be opened here. Open this address yourself (it signs you in and works for 2 minutes): …` | Copy the address into a browser on the same computer |
 
 ### Through a Tailscale name
 

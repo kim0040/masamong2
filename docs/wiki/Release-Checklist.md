@@ -63,6 +63,22 @@ Ask 50+ questions people would really ask in the **Answer lab** and mark each re
 - Every problem in the notification list also arrived as an operator DM
 - Daily cost within the budget
 
+### Installing on real systems
+
+Before a release, on computers that have no Masamong yet (the update row: on one that has the previous version). Run the install lines as a normal user.
+
+| Check | How | Expected |
+|---|---|---|
+| One line on Windows | Paste the line from [Installation](https://github.com/kim0040/masamong2/wiki/Installation#quick-install) into PowerShell | Installs without administrator rights, the setup page opens, `masamong open` works in the same window |
+| One line on a Mac | The same in Terminal | The setup page opens; `~/.local/bin/masamong open` works in the same window |
+| One line on a Linux desktop | The same in a terminal | The setup page opens; Masamong is in the applications menu |
+| One line on a server | Over SSH: the line, `start`, `autostart on`, `loginctl enable-linger`; then `masamong connect` from another computer | The console of the server opens, signed in |
+| The ZIP with a double-click | Download the Windows ZIP with a browser, Extract All, double-click **Install Masamong** | After the Windows warning (More info, Run anyway) it installs and the setup page opens |
+| Start menu entry and small Mac app | Click each | The console opens, signed in |
+| Restart and login | Turn on start at login, restart the computer, log in | The bot is back and no window stays open |
+| Update with the line | Run the install line over the previous version while the bot runs | The bot comes back with the new version; settings and memory are there |
+| Removal | Run the removal line from [Installation](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely) | Programs, menu entry or app and PATH entry are gone; the data folder stays and the script says where it is |
+
 ## 3. Tag and release
 
 1. Pick the version (`vMAJOR.MINOR.PATCH`). A change that migrates settings or data by itself bumps at least MINOR; one that needs a manual migration bumps MAJOR.

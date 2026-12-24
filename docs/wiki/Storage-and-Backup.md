@@ -36,6 +36,16 @@ Under **Maintenance → Import personal settings from the previous bot**, point 
 
 ## Backup and restore
 
+### Backups are inside the data folder
+
+Masamong keeps its backups in the `backups/` folder of its own data folder. Deleting the data folder deletes the backups too, and a broken disk takes both. Copy a backup you care about somewhere else, such as a USB drive or another computer:
+
+1. In the console, open **Maintenance** and find the backup in the list. Each row shows the folder of that backup, with a button that copies the path.
+2. Open that folder in your file manager and copy the whole folder. On a Mac, use **Go → Go to Folder…** in Finder and paste the path; on Windows, paste it into the address bar of File Explorer.
+3. For a backup on a server, copy it from your own computer over SSH: `scp -r you@server:.local/share/masamong/backups/<backup> .`
+
+A backup contains conversation text, so keep the copy private.
+
 ### Scheduled backups
 
 ```yaml
@@ -86,7 +96,7 @@ A backup carries memory, conversations, people, rooms and settings. Keys, logs, 
 
 1. **Old computer**: run `masamong stop`, and `masamong autostart off` if it starts by itself. It must stay off from here on: two computers with the same bot token would both answer.
 2. **Old computer**: run `masamong backup create`. It works while the service is stopped, and its result names the backup's folder (`path`). For a backup you already have, the console's **Maintenance** page shows the folder in each row, with a button that copies the path.
-3. **New computer**: install Masamong and run `masamong setup`. This makes the data folder: `~/.local/share/masamong` on Linux, `~/Library/Application Support/Masamong` on macOS, `%APPDATA%\Masamong` on Windows.
+3. **New computer**: install Masamong, leaving the setup page out ([Installation](https://github.com/kim0040/masamong2/wiki/Installation#install-options): `--no-open`, on Windows `$env:MASAMONG_NO_BROWSER = '1'`), and run `masamong setup`. In the Mac or Linux terminal you installed in, that is `~/.local/bin/masamong setup`, and the same goes for the commands below. This makes the data folder: `~/.local/share/masamong` on Linux, `~/Library/Application Support/Masamong` on macOS, `%APPDATA%\Masamong` on Windows.
 4. Copy the whole backup folder into the `backups` folder of the new data folder. Make `backups` first if it is not there. For example, to a Linux server over SSH:
 
    ```bash
@@ -97,14 +107,14 @@ A backup carries memory, conversations, people, rooms and settings. Keys, logs, 
 5. **New computer**: check that `masamong backup list` shows the backup, then run `masamong backup restore --name <backup> --confirm <backup>`. It checks the whole copy and prepares the restore.
 6. **New computer**: run `masamong start`. The restore is only prepared until then; the start loads the backup.
 7. Open the console with `masamong open`, or from another computer with `masamong connect you@new-server`. Enter the model API keys and the Discord token again under **Connections**.
-8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot.
+8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot; on a Linux server also run `loginctl enable-linger $USER` once.
 
 ## Reset
 
-**Maintenance → Reset** starts the instance over, as if it had just been installed. A warning comes first, then you type the confirmation word.
+**Reset** starts the instance over, as if it had just been installed. In the console, open **Maintenance** and press **Reset…**, read the warning, type `reset` and press **Erase and reset**. The `backups/` folder stays, inside the data folder.
 
 - **Erased**: memory and imported chats, conversation records, people, consents and personal settings, server and room settings, all settings and their history, practice data. This covers the database that is **actually in use**, including a custom file chosen with `sqlite_file` in `storage.yaml` (and `storage.yaml` itself), and the files the instance owns: uploaded imports (`imports/`), prepared-memory staging (`rag_staging/`), the prepared catalog (`memory/`), channel attachments (`rag/`), generated pictures (`images/`), notice data (`notices/`), messages, edits and deletions the database had not taken yet (`pending-events/`, `discord-message-reconciliation/`), the files of a damaged database that a restore kept (`damaged/`) and any restore marker or result. Files the instance only *points to*, such as a chat export in your Documents folder, are never touched.
-- **Kept**: `backups/`, `logs/`, `admin/` and `sessions.json` (the console sign-in), plus daemon and lock metadata needed by the running instance. Saved keys in `secrets/` and Windows Credential Manager are kept unless you tick **Also delete saved API keys and the bot token**. **Back up first** is on by default (kind *Before reset*). To undo, finish the first-run setup, then restore that backup under Maintenance.
+- **Kept**: `backups/`, `logs/`, `admin/` and `sessions.json` (the console sign-in), plus daemon and lock metadata needed by the running instance. Saved keys in `secrets/` and Windows Credential Manager are kept unless you tick **Also delete saved API keys and the bot token**. **Back up first** is on by default (kind *Before reset*). To undo, finish the first-run setup, then restore that backup under **Maintenance → Backups**.
 - **Keys**: kept unless you tick **Also delete saved API keys and the bot token**. That deletes only the keys saved from the console (key files in `secrets/`, and this instance's Keychain or Credential Manager entries). Keys from environment variables or other files are never touched.
 - Like a restore, it runs on the restart: the service clears the files before opening the database and the console opens the first-run setup.
 - **If it is interrupted** (a crash, or a file another program holds open, which Windows will not delete): the exact list of what is to be erased and how far it got is kept in a journal. The bot stays off and a localized recovery page lists the valid commands. `masamong status` shows the daemon at the recovery address (`ready:false` in JSON), plus `maintenance:true` and a one-line `message`; `masamong runtime status` includes those maintenance fields too. Run `masamong stop`, then the page's `masamongd --maintenance retry` command and `masamong start` when recovery is complete ([CLI commands](https://github.com/kim0040/masamong2/wiki/CLI-Commands#recovery-commands-masamongd)).
