@@ -133,16 +133,27 @@ export async function call<T = any>(action: string, input: Record<string, unknow
   }
 }
 
-// Server messages are technical and in English; each error code gets a localized sentence that says
-// what to do, with the server detail kept after it.
+// Each error code has a sentence here that says what to do. The server's own sentence for a failure it names
+// (message_key) is in the reader's language too and says exactly what went wrong: it stands alone, because the
+// general one in front of it hid the reason and could be wrong. Only a failure without a name, whose detail is
+// technical and in English, is shown behind the general sentence.
 let hintFor: (code: string) => string = () => ''
 export function setErrorHints(fn: (code: string) => string) {
   hintFor = fn
 }
+/** Failures whose sentence on the server is written for the chat or the terminal; the one here names the menu. */
+const saidBetterHere = new Set(['config.conflict', 'setup.needed', 'error.storage', 'error.file', 'summary.budget'])
+/** Failures that need both: which tool it was, and where its limit is. */
+const saidByBoth = new Set(['tool.limited', 'tool.cooldown'])
 function withHint(e: ActionError): string {
   const hint = hintFor(e.code)
+  const key = e.message_key ?? ''
   if (!hint) return e.message
-  return e.message ? `${hint} (${e.message})` : hint
+  if (saidBetterHere.has(key)) return hint
+  if (key && key !== 'generic.error' && !saidByBoth.has(key)) return e.message || hint
+  // a service that failed: its message says no more than that, its HTTP status does
+  const detail = key === 'generic.error' && e.args?.provider ? (e.args.status ? `HTTP ${e.args.status}` : '') : e.message
+  return detail ? `${hint} (${detail})` : hint
 }
 
 export async function get<T = any>(path: string): Promise<T> {

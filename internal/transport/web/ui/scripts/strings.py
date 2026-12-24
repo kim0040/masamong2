@@ -1280,6 +1280,10 @@ add("maint", {
 })
 add("error", {
     "PERMISSION_DENIED": ("현재 권한으로는 수행할 수 없는 작업입니다. 소유자에게 문의해 주세요.", "Your role cannot do this. Ask an owner."),
+    "PROVIDER_ERROR": ("외부 서비스에서 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.", "The service had a problem. Try again shortly."),
+    "PROVIDER_FORMAT": ("외부 서비스가 알아들을 수 없는 답을 보냈습니다. 서비스 주소가 맞는지 확인해 주세요.", "The service sent an answer the bot does not understand. Check the service's address."),
+    "DISCORD_NOT_CONNECTED": ("봇이 지금 Discord에 연결되어 있지 않습니다. [연결] 메뉴에서 상태를 확인해 주세요.", "The bot is not connected to Discord. Check it under Connections."),
+    "JOB_NOT_FOUND": ("이 작업은 더 이상 없습니다.", "This job no longer exists."),
 })
 add("practice", {
     "badge": ("연습", "Practice"), "badge_title": ("연습 모드: 샘플 데이터로 동작하는 격리된 인스턴스입니다", "Practice mode: a separate instance with sample data"),

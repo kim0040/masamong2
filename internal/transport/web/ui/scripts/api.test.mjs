@@ -42,3 +42,34 @@ test('postJSON never throws: a network failure and a non-JSON reply both come ba
     globalThis.fetch = originalFetch
   }
 })
+
+// The general sentence of a code stood in front of every reason: "The data could not be read or written …
+// (This system does not use systemd …)". A failure that the server names is said in its own words.
+test('a failure with a name shows its own sentence, one without shows the sentence of its code', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    const api = await load()
+    const hints = { IO: 'could not read or write', INVALID_INPUT: 'check the input', PROVIDER_REJECTED: 'the service refused', TOOL_LIMITED: 'raise the limit', CONFIG_CONFLICT: 'reload and save again', BUDGET_EXCEEDED: 'change the budget' }
+    api.setErrorHints((code) => hints[code] ?? '')
+    const says = async (error) => {
+      globalThis.fetch = async () => ({ status: 200, json: async () => ({ ok: false, error }) })
+      return (await api.call('x')).error.message
+    }
+    assert.equal(await says({ code: 'IO', message_key: 'autostart.no_systemd', message: 'no systemd here' }), 'no systemd here')
+    assert.equal(await says({ code: 'INVALID_INPUT', message_key: 'memory.failed', message: 'the memory job did not end' }), 'the memory job did not end')
+    // without a name, and with the name that stands for "a technical detail follows"
+    assert.equal(await says({ code: 'INVALID_INPUT', message: 'query required' }), 'check the input (query required)')
+    assert.equal(await says({ code: 'INVALID_INPUT', message_key: 'generic.error', message: 'query required' }), 'check the input (query required)')
+    assert.equal(await says({ code: 'JOB_X', message_key: 'generic.error', message: 'job x' }), 'job x')
+    // a service that failed: "something went wrong" adds nothing, its status does
+    assert.equal(await says({ code: 'PROVIDER_REJECTED', message_key: 'generic.error', message: 'Something went wrong.', args: { provider: 'exa', status: 401 } }), 'the service refused (HTTP 401)')
+    assert.equal(await says({ code: 'PROVIDER_REJECTED', message_key: 'generic.error', message: 'Something went wrong.', args: { provider: 'exa', status: 0 } }), 'the service refused')
+    // sentences for the chat or the terminal, where the console names the menu
+    assert.equal(await says({ code: 'CONFIG_CONFLICT', message_key: 'config.conflict', message: 'review the revision' }), 'reload and save again')
+    assert.equal(await says({ code: 'BUDGET_EXCEEDED', message_key: 'summary.budget', message: 'the budget is used up' }), 'change the budget')
+    assert.equal(await says({ code: 'BUDGET_EXCEEDED', message_key: 'people_backfill.over_budget', message: 'over the cap of this run' }), 'over the cap of this run')
+    assert.equal(await says({ code: 'TOOL_LIMITED', message_key: 'tool.limited', message: 'weather: 3 of 3 today' }), 'raise the limit (weather: 3 of 3 today)')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

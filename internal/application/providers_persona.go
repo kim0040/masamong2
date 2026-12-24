@@ -158,7 +158,7 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 			// the provider's fault either — health is not noted.
 			var pa *probeAccountingError
 			if errors.As(err, &pa) {
-				return action.Fail(req, errcode.IO, "error.storage", pa.Error(), map[string]any{"provider": id, "accounting_error": true})
+				return action.Fail(req, errcode.IO, "generic.error", pa.Error(), map[string]any{"provider": id, "accounting_error": true})
 			}
 			return s.providerFail(req, id, err)
 		}

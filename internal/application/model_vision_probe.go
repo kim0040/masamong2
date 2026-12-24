@@ -47,12 +47,12 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 	// paid diagnostic is refused before it can POST, so the failure cannot repeat uncounted. Read under
 	// the admission lock, so a probe admitted right after a failed settlement still sees it.
 	if s.probeSpendBroken.Load() {
-		return action.Fail(req, errcode.IO, "error.storage", "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again", nil)
+		return action.Fail(req, errcode.IO, "generic.error", "an earlier paid test's spend could not be recorded; check storage and restart before running paid tests again", nil)
 	}
 	if budget := parseUSD(s.Doc().Limits.MonthlyBudgetUSD, 0); budget > 0 {
 		_, spent, ok := s.monthSpend()
 		if !ok {
-			return action.Fail(req, errcode.IO, "error.storage", "cannot read the month's spend; the paid probe is refused", nil)
+			return action.Fail(req, errcode.IO, "generic.error", "cannot read the month's spend; the paid probe is refused", nil)
 		}
 		if spent >= budget {
 			return action.Fail(req, errcode.BudgetExceeded, "summary.budget", s.msg(req, "summary.budget"), nil)
@@ -107,7 +107,7 @@ func (s *Service) modelVisionProbe(ctx context.Context, req action.Request, in m
 			s.Log.Error("vision probe: spend row not written", "err", aerr, "provider", id, "model", model, "cost", cost)
 			// The request already happened and was billed; the cap cannot count it. The action fails
 			// rather than reporting a success whose spend is missing.
-			return action.Fail(req, errcode.IO, "error.storage", aerr.Error(), map[string]any{"provider": id, "model": model, "accounting_error": true})
+			return action.Fail(req, errcode.IO, "generic.error", aerr.Error(), map[string]any{"provider": id, "model": model, "accounting_error": true})
 		}
 	}
 	s.noteLLMCall(ctx, llmCall{Role: "vision_probe", Model: model, Provider: id, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
