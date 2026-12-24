@@ -1999,6 +1999,7 @@
   "maint.last_auto": "최근 자동 백업",
   "maint.last_backup": "최근 백업",
   "maint.last_restore_fail": "'{name}' 복원 실패: {error}. 안전 백업 '{safety}'이(가) 유지되었습니다.",
+  "maint.last_restore_kept": "손상된 데이터베이스 파일은 지우지 않고 {folder}에 남겨 뒀습니다. 대화 내용이 들어 있으니 필요 없어지면 직접 지우세요.",
   "maint.last_restore_ok": "'{name}' 백업으로 복원되었습니다 ({when}).",
   "maint.location": "파일 위치",
   "maint.method.import_dump": "테이블 초기화 후 덤프 복원",

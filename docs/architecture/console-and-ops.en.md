@@ -133,7 +133,7 @@ Code: [`cmd/masamongd/supervise.go`](../../cmd/masamongd/supervise.go) `runSuper
 
 - The icon, `masamong open` and `masamong start` launch the service as `masamongd --supervise`. The supervisor runs the real service as its child.
 - When the child ends with a non-zero code it is started again, after 1 second at first and up to 1 minute. Ten minutes of running well resets the interval.
-- Five abnormal exits within ten minutes stop the restarts. The reason goes to `logs/crash.json` and reaches the uptime history and the operator alert at the next start.
+- Five abnormal exits within ten minutes stop the restarts. The reason goes to `logs/crash.json`: `masamong status` shows it, and it reaches the uptime history and the operator alert at the next start.
 - A normal stop ends the supervisor too. A restart the operator asked for comes back on the same address at once.
 - Before each child is started, the program replacement journal is settled.
 - On a Linux server the systemd unit runs the service directly, without the supervisor.

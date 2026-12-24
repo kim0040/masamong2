@@ -91,6 +91,9 @@ func fakeDaemon(dir string) {
 	if code == 2 {
 		fmt.Fprintln(os.Stderr, "panic: runtime error: index out of range [3] with length 3")
 	}
+	if code == 1 || code == 4 {
+		fmt.Fprintln(os.Stderr, `{"level":"ERROR","msg":"open","err":"disk I/O error (522)"}`)
+	}
 	if code == 77 {
 		// a daemon without a web address: daemon.json names it but has no bind
 		_ = os.MkdirAll(filepath.Join(dir, "data"), 0o700)
@@ -335,8 +338,12 @@ func TestSupervisorGivesUpOnADaemonThatKeepsFailing(t *testing.T) {
 		t.Fatalf("code %d after %d runs, want 1 after %d", code, runs, crashLimit)
 	}
 	note, ok := launcher.TakeCrashNote(filepath.Join(dir, "data"))
-	if !ok || !note.GaveUp || note.Restarts != crashLimit {
+	if !ok || !note.GaveUp || note.Restarts != crashLimit || note.Detail != "open: disk I/O error (522)" || note.Damaged {
 		t.Fatalf("crash note %+v", note)
+	}
+	_, _, _, dir = runFake(t, "4")
+	if note, ok = launcher.TakeCrashNote(filepath.Join(dir, "data")); !ok || note.Detail != "" {
+		t.Fatalf("a daemon that ended in another way: crash note %+v", note)
 	}
 }
 

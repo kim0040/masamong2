@@ -114,11 +114,27 @@ Two daemons are trying to use the same data folder. Check the running daemon's P
 
 A service started from the icon, `masamong open` or `masamong start` runs under a supervisor (`masamongd --supervise`). After an abnormal exit the supervisor restarts it after 1 second and then longer intervals, and the next start records "crash" and the reason (`exit status 2`, `signal: killed`, …) under **Logs → Uptime**. With operator alerts on, a Discord DM arrives too.
 
-After 5 crashes within 10 minutes it assumes the same cause keeps failing and stops restarting. Then:
+After 5 crashes within 10 minutes it assumes the same cause keeps failing and stops restarting. `masamong status` then says in one sentence how often the service stopped, why, and which command helps. If it says that the database is damaged, go on [below](#the-database-is-damaged-and-does-not-open). For another cause:
 
 1. Look at the end of `logs/daemon.out` for `supervisor:` lines and the `panic:` / `fatal error:` lines before them.
 2. If it started right after a settings change, roll back with **Settings → Change history** or `masamong config rollback`.
 3. Start it again with `masamong start`; the reason it stopped is reported once more as an alert.
+
+## The database is damaged and does not open
+
+When a power cut or a failing disk damages the database file, the service does not start. `masamong doctor` says so, and so does `masamong status` once the supervisor has stopped trying. The backups can still be listed, and one of them can take its place.
+
+```bash
+masamong backup list                                        # the backups, and the command that restores the newest one (--output json shows long names in full)
+masamong backup verify --name <backup>                      # check that the backup is intact
+masamong backup restore --name <backup> --confirm <backup>  # restore it (the name is repeated to confirm)
+masamong start
+```
+
+- **The damaged files are not deleted.** The database and the settings of that moment move to `damaged/<time>/` in the data folder, and the answer says where that is. They hold conversations: do not share them, and delete them yourself once the bot runs well and you do not need them. A reset erases them too.
+- Conversations and settings saved after that backup was made are not in it.
+- A file that another program has locked, that you may not read, or a full disk is not damage. Nothing is moved then, and you see the original error.
+- On a server that runs the service with systemd, stop the service before you restore: systemd keeps starting it again.
 
 ## "Conflict" when saving settings
 

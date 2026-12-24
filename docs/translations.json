@@ -13,8 +13,8 @@
       "docs/architecture/README.md": "751bc9aecdee03ea"
     },
     "docs/architecture/console-and-ops": {
-      "docs/architecture/console-and-ops.en.md": "d8fd3af07ac3fba6",
-      "docs/architecture/console-and-ops.md": "b1dcd926d5c2ba36"
+      "docs/architecture/console-and-ops.en.md": "6ddf5855c20b452e",
+      "docs/architecture/console-and-ops.md": "25a1512ce5b0473d"
     },
     "docs/architecture/data-model": {
       "docs/architecture/data-model.en.md": "5b7c862b7613aeff",
@@ -61,12 +61,12 @@
       "docs/architecture/providers-and-tools.md": "28aa2ee2027d7eae"
     },
     "docs/architecture/system": {
-      "docs/architecture/system.en.md": "bb8adf1b5a827030",
-      "docs/architecture/system.md": "0ddcc4b8b290907e"
+      "docs/architecture/system.en.md": "c7d077244e150c73",
+      "docs/architecture/system.md": "3c054d03006d9ab4"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "de855276db478fb7",
-      "docs/wiki/CLI-명령어.md": "e4c5a956840076a2"
+      "docs/wiki/CLI-Commands.md": "5d5c44eedeb3f4f1",
+      "docs/wiki/CLI-명령어.md": "2e38335fa6a391b3"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "b1b3500ce57dad6a",
@@ -101,16 +101,16 @@
       "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "eb90633d05dbaf8d",
-      "docs/wiki/문제-해결.md": "eff1c5eaa494a9f4"
+      "docs/wiki/Troubleshooting.md": "66108f755aa9091a",
+      "docs/wiki/문제-해결.md": "3277f0d8186ea527"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
       "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "5f425b87c1606df6",
-      "docs/wiki/보안과-개인정보.md": "89977550e7cdd17a"
+      "docs/wiki/Security-and-Privacy.md": "1a22029eafeaf57a",
+      "docs/wiki/보안과-개인정보.md": "97fb1bfd642e4c2b"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
@@ -133,8 +133,8 @@
       "docs/wiki/언어-설정.md": "a3c9ff0790320b61"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "ca1de4962ec4ad55",
-      "docs/wiki/저장소와-백업.md": "ab8b1fb776285fd5"
+      "docs/wiki/Storage-and-Backup.md": "528036e99ae76f45",
+      "docs/wiki/저장소와-백업.md": "16bd1d4eedd3327d"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

@@ -48,6 +48,7 @@ type maintenanceJournal struct {
 	Safety      string            `json:"safety,omitempty"`
 	Method      string            `json:"method,omitempty"`
 	DBPath      string            `json:"db_path,omitempty"`
+	Kept        string            `json:"kept,omitempty"` // a restore over a damaged database: the folder that keeps it (oldName)
 	Entries     []maintenanceFile `json:"files,omitempty"`
 	Targets     []string          `json:"targets,omitempty"`
 	Next        int               `json:"next,omitempty"`
@@ -210,6 +211,9 @@ func validateMaintenance(j *maintenanceJournal) error {
 	if !phaseOK[j.Phase] {
 		return fmt.Errorf("invalid maintenance phase %q", j.Phase)
 	}
+	if err := j.validKept(); err != nil {
+		return err
+	}
 	switch j.Kind {
 	case "reset":
 		if j.Phase != "requested" && j.Phase != "erase" && j.Phase != "committed" {
@@ -268,7 +272,7 @@ func validateMaintenance(j *maintenanceJournal) error {
 				return fmt.Errorf("invalid replacement plan")
 			}
 			for i, f := range j.Entries {
-				if f.Target != expected[i] || f.Old != recoveryName(f.Target, "old", j.ID) {
+				if f.Target != expected[i] || f.Old != j.oldName(f.Target) {
 					return fmt.Errorf("invalid replacement path")
 				}
 				if err := ownedPath(j.Root, f.Target); err != nil {
@@ -303,8 +307,8 @@ func regularHash(path string) (string, error) {
 	return fileSHA256(path)
 }
 
-func planFile(target, stage, id string) (maintenanceFile, error) {
-	f := maintenanceFile{Target: target, Stage: stage, Old: recoveryName(target, "old", id)}
+func planFile(target, stage, old string) (maintenanceFile, error) {
+	f := maintenanceFile{Target: target, Stage: stage, Old: old}
 	if _, err := os.Lstat(f.Old); !os.IsNotExist(err) {
 		return f, fmt.Errorf("recovery path is already reserved: %s", f.Old)
 	}
@@ -569,7 +573,12 @@ func finishPair(path string, j *maintenanceJournal) error {
 		if f.Stage != "" {
 			_ = fsutil.RemoveDurable(f.Stage)
 		}
-		_ = fsutil.RemoveDurable(f.Old)
+		if j.Kept == "" {
+			_ = fsutil.RemoveDurable(f.Old)
+		}
+	}
+	if j.Phase == "rolled_back" {
+		j.dropKept()
 	}
 	return fsutil.RemoveDurable(path)
 }

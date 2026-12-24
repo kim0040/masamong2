@@ -205,7 +205,7 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		if _, err := verifyBackupDirContext(wctx, target, false); err != nil {
 			return s.failErr(req, errcode.BackupVerifyFailed, "backup.verify_failed", err, map[string]any{"name": name})
 		}
-		safety, _, err := s.createBackupLockedContext(wctx, backupPreRestore)
+		safety, kept, err := s.keepLive(wctx)
 		if err != nil {
 			return s.failErr(req, errcode.IO, "backup.safety_failed", err, nil)
 		}
@@ -213,8 +213,8 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		if err != nil {
 			return s.failErr(req, errcode.IO, "error.file", err, nil)
 		}
-		j.Name, j.Safety = name, safety
-		j.DBPath, err = filepath.Abs(s.Store.Path())
+		j.Name, j.Safety, j.Kept = name, safety, kept
+		j.DBPath, err = s.databasePath()
 		if err == nil {
 			err = validateMaintenance(&j)
 		}
@@ -224,9 +224,19 @@ func (s *Service) backup(ctx context.Context, req action.Request) action.Result 
 		if err != nil {
 			return s.failErr(req, errcode.IO, "error.file", err, nil)
 		}
+		if s.Store == nil {
+			return s.restoreNow(req, &j)
+		}
 		out := map[string]any{"pending": true, "name": name, "safety_backup": safety, "message": s.msg(req, "backup.restore.pending")}
 		if !s.Daemon { // nothing restarts by itself: the next start loads the backup
 			out["message"] = s.msg(req, "backup.restore.pending_offline", "command", launcher.CommandFor(s.DataRoot, "start"))
+		}
+		if kept != "" {
+			folder := j.keptFolder()
+			out["kept"], out["message"] = folder, s.msg(req, "backup.restore.pending_damaged", "folder", folder)
+			if !s.Daemon {
+				out["message"] = s.msg(req, "backup.restore.pending_damaged_offline", "folder", folder, "command", launcher.CommandFor(s.DataRoot, "start"))
+			}
 		}
 		if s.Daemon && strVal(in, "restart", "true") != "false" {
 			s.requestLifecycle(lifecycleRestart)
@@ -362,7 +372,7 @@ func (s *Service) createBackupLockedContext(ctx context.Context, kind string) (s
 	dbCopy := filepath.Join(target, dbFile)
 	if s.Store.IsSQLite() {
 		if err := s.Store.SnapshotTo(ctx, dbCopy); err != nil {
-			return fail(fmt.Errorf("vacuum into: %w", err))
+			return fail(fmt.Errorf("%w: %w", errLiveCopy, err))
 		}
 	} else {
 		dbFile = "dump.json"
@@ -843,6 +853,7 @@ func atomicCopy(src, dst string) error {
 type RestoreResult struct {
 	Name          string `json:"name"`
 	Safety        string `json:"safety_backup"`
+	Kept          string `json:"kept,omitempty"` // the folder with the files of the database, when it was damaged
 	Method        string `json:"method"`
 	OK            bool   `json:"ok"`
 	Error         string `json:"error,omitempty"`
@@ -910,11 +921,14 @@ func prepareRestore(path string, j *maintenanceJournal) error {
 		if target == cfgTarget {
 			stage = cfgStage
 		}
-		f, err := planFile(target, stage, j.ID)
+		f, err := planFile(target, stage, j.oldName(target))
 		if err != nil {
 			return err
 		}
 		j.Entries = append(j.Entries, f)
+	}
+	if err := j.makeKept(); err != nil {
+		return err
 	}
 	return saveMaintenance(path, j, "prepared")
 }
@@ -926,6 +940,7 @@ func refuseRestore(dataRoot, path string, j *maintenanceJournal) error {
 	for _, p := range []string{dbStage, dbStage + "-wal", dbStage + "-shm", recoveryName(filepath.Join(j.Root, "config.yaml"), "new", j.ID)} {
 		_ = os.Remove(p)
 	}
+	j.dropKept()
 	return moveJournalAside(dataRoot, path)
 }
 
@@ -1015,7 +1030,7 @@ func applyPendingRestoreLocked(dataRoot string, log *slog.Logger) *RestoreResult
 		res.RollbackOK = true
 		res.Error = "restore rolled back to the original database and config"
 	} else {
-		res.OK = true
+		res.OK, res.Kept = true, j.keptFolder()
 		if left := recoveryLeftovers(dataRoot); len(left) > 0 {
 			res.Warning = fmt.Sprintf("%d old file(s) could not be deleted yet and are removed later", len(left))
 		}
@@ -1051,5 +1066,5 @@ func (s *Service) noteRestoreResult() {
 	}
 	_, _ = db.DB.Exec(`INSERT INTO audit_log(at, action, via, ok, code, rev_before, rev_after, summary, actor) VALUES(?,?,?,?,?,?,?,?,?)`,
 		r.At, "backup.restore.applied", "service", ok, ternary(r.OK, "", "IO"), 0, s.Revision(),
-		clip(fmt.Sprintf("name=%s method=%s safety=%s", r.Name, r.Method, r.Safety), 900), "")
+		clip(fmt.Sprintf("name=%s method=%s safety=%s kept=%s", r.Name, r.Method, r.Safety, r.Kept), 900), "")
 }

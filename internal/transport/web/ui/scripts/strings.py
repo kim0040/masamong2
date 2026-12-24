@@ -1231,6 +1231,8 @@ add("maint", {
     "restore_failed": ("복원에 실패했습니다", "Unable to restore"), "restore_pending": ("복원 준비가 완료되었습니다. 서비스를 재시작하면 변경 사항이 적용됩니다.", "A restore is staged and applies at the next start."),
     "last_restore_ok": ("'{name}' 백업으로 복원되었습니다 ({when}).", "Restored {name} ({when})."),
     "last_restore_fail": ("'{name}' 복원 실패: {error}. 안전 백업 '{safety}'이(가) 유지되었습니다.", "Restoring {name} failed: {error}. Safety backup {safety} is kept."),
+    "last_restore_kept": ("손상된 데이터베이스 파일은 지우지 않고 {folder}에 남겨 뒀습니다. 대화 내용이 들어 있으니 필요 없어지면 직접 지우세요.",
+                          "The damaged database files were not deleted; they are in {folder}. They hold conversations: delete them once you no longer need them."),
     "delete_title": ("백업을 삭제할까요?", "Delete this backup?"), "delete_body": ("'{name}' 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다.", "Deletes {name}. This cannot be undone."),
     "delete_named": ("'{name}' 삭제", "Delete {name}"), "deleted": ("'{name}' 백업을 삭제했습니다", "Deleted {name}"),
     "copy_folder": ("'{name}' 백업 폴더의 경로 복사", "Copy the folder path of {name}"),

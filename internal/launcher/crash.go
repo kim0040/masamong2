@@ -15,14 +15,19 @@ const ExitRestart = 75
 // ExitLocked is the exit code of a daemon that found another one owning the data folder.
 const ExitLocked = 3
 
+// ExitDamaged is the exit code of a daemon that could not open its database because the file is damaged.
+const ExitDamaged = 65
+
 // CrashNote is what the supervisor leaves in the data folder when the daemon ended abnormally. The next
 // daemon reads it once, records it in the uptime history and tells the operators.
 type CrashNote struct {
-	At       string `json:"at"`               // when the daemon ended (RFC 3339, UTC)
-	Reason   string `json:"reason"`           // exit status or signal, e.g. "exit status 2"
-	Detail   string `json:"detail,omitempty"` // the first panic or fatal error line, if any
-	Restarts int    `json:"restarts"`         // abnormal ends in the supervisor's recent window
-	GaveUp   bool   `json:"gave_up"`          // too many in a row: the supervisor stopped restarting
+	At       string `json:"at"`                // when the daemon ended (RFC 3339, UTC)
+	Reason   string `json:"reason"`            // exit status or signal, e.g. "exit status 2"
+	Detail   string `json:"detail,omitempty"`  // the last panic, fatal error or logged error that ended it, if any
+	Damaged  bool   `json:"damaged,omitempty"` // the database file is broken (ExitDamaged)
+	Mended   bool   `json:"mended,omitempty"`  // a backup took its place since
+	Restarts int    `json:"restarts"`          // abnormal ends in the supervisor's recent window
+	GaveUp   bool   `json:"gave_up"`           // too many in a row: the supervisor stopped restarting
 }
 
 func crashPath(dataRoot string) string { return filepath.Join(dataRoot, "logs", "crash.json") }
@@ -39,13 +44,19 @@ func WriteCrashNote(dataRoot string, n CrashNote) error {
 	return fsutil.WriteAtomic(crashPath(dataRoot), raw, 0o600)
 }
 
-// TakeCrashNote returns the recorded abnormal end, if any, and removes it.
-func TakeCrashNote(dataRoot string) (CrashNote, bool) {
+// ReadCrashNote returns the recorded abnormal end, if any.
+func ReadCrashNote(dataRoot string) (CrashNote, bool) {
 	raw, err := os.ReadFile(crashPath(dataRoot))
 	if err != nil {
 		return CrashNote{}, false
 	}
-	_ = os.Remove(crashPath(dataRoot))
 	var n CrashNote
 	return n, json.Unmarshal(raw, &n) == nil && n.Reason != ""
+}
+
+// TakeCrashNote is ReadCrashNote and removes the record.
+func TakeCrashNote(dataRoot string) (CrashNote, bool) {
+	n, ok := ReadCrashNote(dataRoot)
+	_ = os.Remove(crashPath(dataRoot))
+	return n, ok
 }

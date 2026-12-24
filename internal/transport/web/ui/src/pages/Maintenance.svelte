@@ -220,7 +220,8 @@
     const r = await call('backup.restore', { name: restoreFor.name, confirm: restoreFor.name })
     restoring = false
     restoreOpen = false
-    if (r.ok) toast('info', t('maint.restore_started'), t('maint.restore_started_body', { safety: r.output.safety_backup }))
+    // a damaged database cannot be copied: the answer says where its files are kept instead
+    if (r.ok) toast('info', t('maint.restore_started'), r.output.kept ? r.output.message : t('maint.restore_started_body', { safety: r.output.safety_backup }))
     else toast('error', t('maint.restore_failed'), r.error?.message)
     void backups.refresh()
   }
@@ -287,7 +288,7 @@
 {#if last}
   <div class="callout {last.ok ? 'ok' : 'danger'} mb enter">
     <span class="ic">{#if last.ok}<I.CircleCheck size={16} />{:else}<I.CircleAlert size={16} />{/if}</span>
-    <span class="break">{last.ok ? t('maint.last_restore_ok', { name: last.name, when: relative(last.at) }) : t('maint.last_restore_fail', { name: last.name, error: last.error ?? '', safety: last.safety_backup ?? '' })}</span>
+    <span class="break">{last.ok ? t('maint.last_restore_ok', { name: last.name, when: relative(last.at) }) : last.safety_backup ? t('maint.last_restore_fail', { name: last.name, error: last.error ?? '', safety: last.safety_backup }) : `${t('maint.restore_failed')}: ${last.error ?? ''}`}{#if last.kept}{' '}{t('maint.last_restore_kept', { folder: last.kept })}{/if}</span>
   </div>
 {/if}
 {#if backups.data?.restore_pending}

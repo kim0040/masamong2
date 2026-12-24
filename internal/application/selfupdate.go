@@ -701,7 +701,7 @@ func swapBinariesLocked(dir string, staged map[string]string) error {
 			removePairStages(&j)
 			return err
 		}
-		f, err := planFile(target, stage, j.ID)
+		f, err := planFile(target, stage, j.oldName(target))
 		if err != nil {
 			os.Remove(stage)
 			removePairStages(&j)

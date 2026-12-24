@@ -283,7 +283,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	}
 	defer lock.Release()
 	applyHostProfile()
+	req := action.Request{Action: act, Input: input, Locale: opt.Locale, RequestID: "cli"}
 	svc, err := application.Open(opt.DataRoot, nil, webBuild)
+	if res, damaged := application.DamagedAnswer(ctx, opt.DataRoot, req, err); damaged {
+		if maintenanceState(res) != nil {
+			return writeMaintenance(stdout, opt, res, "")
+		}
+		return WriteResult(stdout, opt, res)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -298,7 +305,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 			return 0
 		}
 	}
-	req := action.Request{Action: act, Input: input, Locale: opt.Locale, RequestID: "cli"}
 	res := svc.Execute(ctx, req)
 	if svc.Store == nil && maintenanceState(res) != nil {
 		return writeMaintenance(stdout, opt, res, "")

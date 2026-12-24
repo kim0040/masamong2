@@ -147,6 +147,7 @@
 | `storage.yaml` | 저장소 설정(다른 SQLite 파일 위치 등) |
 | `daemon.lock`, `daemon.json` | 데몬 잠금과 콘솔 주소 |
 | `backups/` | 백업(DB 스냅샷과 그 시점의 설정) |
+| `damaged/` | 손상된 데이터베이스를 백업으로 바꿀 때 지우지 않고 남겨 둔 파일(시각별 폴더) |
 | `logs/` | 회전 로그, `crash.json` |
 | `secrets/` | 콘솔에서 저장한 키 파일(키체인을 쓸 수 없을 때) |
 | `admin/`, `sessions.json` | 콘솔 로그인 토큰과 세션 |

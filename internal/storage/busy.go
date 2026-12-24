@@ -46,6 +46,14 @@ func IsBusy(err error) bool {
 	return errors.As(err, &coded) && (coded.Code()&255 == 5 || coded.Code()&255 == 6)
 }
 
+// IsDamaged reports an error that says the database file itself is broken: its content does not add up
+// (SQLITE_CORRUPT), or it is no database at all (SQLITE_NOTADB). A file that is locked, that this account may not
+// read, that cannot be read right now or that the disk has no room for is not damaged.
+func IsDamaged(err error) bool {
+	var coded interface{ Code() int }
+	return errors.As(err, &coded) && (coded.Code()&255 == 11 || coded.Code()&255 == 26)
+}
+
 func retryBusy(ctx context.Context, fn func() error) error {
 	limit := time.Now().Add(30 * time.Second)
 	delay := 10 * time.Millisecond

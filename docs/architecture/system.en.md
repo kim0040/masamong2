@@ -147,6 +147,7 @@ Stop: no new requests are taken, and replies in progress get 12 more seconds to 
 | `storage.yaml` | Storage settings (for example another SQLite file location) |
 | `daemon.lock`, `daemon.json` | The daemon lock and the console's address |
 | `backups/` | Backups (a database snapshot and the configuration of that moment) |
+| `damaged/` | The files of a damaged database that a backup replaced, kept in a folder per time |
 | `logs/` | Rotating logs, `crash.json` |
 | `secrets/` | Key files saved from the console (when no keychain is available) |
 | `admin/`, `sessions.json` | The console sign-in token and sessions |

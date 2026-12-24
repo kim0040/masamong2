@@ -4508,6 +4508,7 @@
   "maint.autostart_linger": "Ahora el bot se detiene al cerrar la sesión y no arranca con el servidor hasta que inicies sesión. Ejecuta esto una vez en el servidor:",
   "maint.autostart_linger_unknown": "No se pudo comprobar si el bot sigue funcionando al cerrar la sesión. Compruébalo en el servidor; si aparece Linger=no, ejecuta una vez loginctl enable-linger:",
   "maint.copy_folder": "Copiar la ruta de la carpeta de {name}",
+  "maint.last_restore_kept": "Los archivos de la base de datos dañada no se borraron; están en {folder}. Contienen conversaciones: bórralos cuando ya no los necesites.",
   "room.update_news": "Publicar novedades de versión aquí",
   "room.update_news_hint": "Cuando el bot arranca con una versión nueva con cambios que se notan aquí, publica una tarjeta en esta sala. Desactivado por defecto.",
   "room.update_news_off_respond": "Una sala donde el bot no responde tampoco recibe novedades.",

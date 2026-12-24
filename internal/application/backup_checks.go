@@ -12,6 +12,7 @@ import (
 	"masamong/internal/crash"
 	"masamong/internal/errcode"
 	"masamong/internal/hostprofile"
+	"masamong/internal/storage"
 )
 
 // What the console and the CLI can see of backups at work: the one being made now, and the checks of
@@ -220,7 +221,11 @@ func (s *Service) checkedBackup(ctx context.Context, req action.Request) action.
 		out["would_replace"] = []string{"database", "config.yaml"}
 		out["would_keep"] = []string{"storage backend", "credential references", "secrets"}
 		out["restore_scope"] = "database_config"
-		out["method"] = restoreMethod(anyString(m["db_file"]), s.Store.Backend)
+		backend := storage.BackendSQLite
+		if s.Store != nil { // nil: the live database is a damaged file (DamagedAnswer)
+			backend = s.Store.Backend
+		}
+		out["method"] = restoreMethod(anyString(m["db_file"]), backend)
 		out["backup_revision"], out["current_revision"] = m["config_revision"], s.Revision()
 	}
 	return action.OK(req, out)

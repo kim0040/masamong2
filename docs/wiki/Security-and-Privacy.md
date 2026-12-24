@@ -82,7 +82,7 @@ Config files (`config.yaml`), logs, backups and error traces **never contain a r
 - **The bot's own answers** stay visible in Discord. An answer's text in the conversation record is cleared if it used a deleted message as evidence.
 - **Words an earlier reply carried over.** Deleting or editing a message takes only the replies that read those words directly, so words such a reply repeated can remain in the reply after it. That next reply leaves the chat context as turns move on, and the conversation record after `retention.turn_detail_days`. To remove the replies built on it before then, withdraw consent.
 - **Replies made from room memory.** Room events, topics and person memory go when their evidence goes, but a reply already made from one stays in the chat context and the conversation record unless it also read the deleted message some other way. It leaves the chat context as turns move on, and the record after `retention.turn_detail_days`.
-- **Source files and backups.** Import files you uploaded or keep elsewhere, unrelated instances, and backups made earlier are not rewritten. Delete them yourself if they hold a conversation someone asked to have removed.
+- **Source files and backups.** Import files you uploaded or keep elsewhere, unrelated instances, backups made earlier, and the files of a damaged database that a restore kept (`damaged/`) are not rewritten. Delete them yourself if they hold a conversation someone asked to have removed.
 
 The project's full data principles are in [docs/RAW_DATA_POLICY.md](https://github.com/kim0040/masamong2/blob/main/docs/RAW_DATA_POLICY.md) (Korean).
 

@@ -83,6 +83,7 @@ type CommandHint struct
 type DMLimited struct
   field Scope string
   method (DMLimited) Error() string
+func DamagedAnswer(ctx context.Context, dataRoot string, req masamong/internal/action.Request, err error) (res masamong/internal/action.Result, ok bool)
 type DeletedMessage struct
   field AuthorBot bool
   field AuthorID string
@@ -281,6 +282,7 @@ func ResetPractice(dataRoot string) error
 type RestoreResult struct
   field At string
   field Error string
+  field Kept string
   field Method string
   field Name string
   field OK bool

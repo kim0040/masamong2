@@ -154,7 +154,7 @@ func main() {
 	restart, bind, err := run(dataRoot, opt.forceWeb, restartBind, supervisor, log)
 	lock.Release()
 	if err != nil {
-		os.Exit(1) // run logged why; its deferred shutdown has already stopped the work and closed the database
+		os.Exit(exitFor(err)) // run logged why; its deferred shutdown has already stopped the work and closed the database
 	}
 	if restart && supervised {
 		os.Exit(launcher.ExitRestart) // the supervisor starts a fresh copy on the same address
@@ -176,6 +176,17 @@ func main() {
 		log.Error("restart failed; start masamong again", "err", err)
 		os.Exit(1)
 	}
+}
+
+// exitFailed is the exit code of a daemon that logged why it could not go on.
+const exitFailed = 1
+
+// exitFor is the exit code of a run that failed.
+func exitFor(err error) int {
+	if storage.IsDamaged(err) {
+		return launcher.ExitDamaged
+	}
+	return exitFailed
 }
 
 // takeDataRoot takes the data folder's daemon lock. A daemon.json left by the previous owner names a
@@ -263,6 +274,10 @@ func run(dataRoot string, forceWeb bool, restartBind string, supervisor int, log
 	// below waiting for minutes, and a stop request in that time would kill the process halfway. The scheduler
 	// makes it beside the running service.
 	svc, err := application.OpenLogged(dataRoot, nil, web.Embedded(), log)
+	if storage.IsDamaged(err) {
+		log.Error("the database is damaged and cannot be opened; put a backup in its place", "err", err, "command", launcher.CommandFor(dataRoot, "backup list"))
+		return false, "", err
+	}
 	if err != nil {
 		log.Error("open", "err", err)
 		return false, "", err

@@ -1999,6 +1999,7 @@
   "maint.last_auto": "Last automatic backup",
   "maint.last_backup": "Last backup",
   "maint.last_restore_fail": "Restoring {name} failed: {error}. Safety backup {safety} is kept.",
+  "maint.last_restore_kept": "The damaged database files were not deleted; they are in {folder}. They hold conversations: delete them once you no longer need them.",
   "maint.last_restore_ok": "Restored {name} ({when}).",
   "maint.location": "Location",
   "maint.method.import_dump": "Clear tables and load the dump",

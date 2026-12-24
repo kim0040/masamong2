@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -271,7 +273,11 @@ func (sv *supervisor) run(sigs <-chan os.Signal) int {
 			}
 		}
 		crashes = append(recent, now)
-		note := launcher.CrashNote{At: now.UTC().Format(time.RFC3339), Reason: describeExit(err), Detail: tail.fatalLine(), Restarts: len(crashes)}
+		note := launcher.CrashNote{At: now.UTC().Format(time.RFC3339), Reason: describeExit(err), Detail: tail.fatalLine(), Restarts: len(crashes),
+			Damaged: code == launcher.ExitDamaged}
+		if note.Detail == "" && (code == exitFailed || note.Damaged) {
+			note.Detail = tail.lastError()
+		}
 		if len(crashes) >= crashLimit {
 			note.GaveUp = true
 			_ = launcher.WriteCrashNote(sv.dataRoot, note)
@@ -335,11 +341,30 @@ func (t *tailBuffer) fatalLine() string {
 	for i := len(lines) - 1; i >= 0; i-- {
 		l := strings.TrimSpace(lines[i])
 		if strings.HasPrefix(l, "panic:") || strings.HasPrefix(l, "fatal error:") {
-			if r := []rune(l); len(r) > 200 {
-				l = string(r[:200]) + "…"
-			}
-			return l
+			return clipLine(l)
 		}
 	}
 	return ""
+}
+
+// lastError is the last error in the daemon's log, clipped. A daemon that gave up by itself (exitFor) wrote down why
+// just before; after any other end it can be about something else.
+func (t *tailBuffer) lastError() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := strings.Split(string(t.b), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		var r struct{ Level, Msg, Err string }
+		if json.Unmarshal([]byte(lines[i]), &r) == nil && r.Level == slog.LevelError.String() {
+			return clipLine(strings.TrimSuffix(r.Msg+": "+r.Err, ": "))
+		}
+	}
+	return ""
+}
+
+func clipLine(l string) string {
+	if r := []rune(l); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return l
 }

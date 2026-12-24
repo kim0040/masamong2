@@ -317,12 +317,10 @@ func OpenLogged(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logge
 	return openService(dataRoot, clk, webBuild, true, log, nil)
 }
 
-func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
+// newService is a service without its database, which openService opens.
+func newService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) *Service {
 	if clk == nil {
 		clk = clock.Real{}
-	}
-	if dataRoot == "" {
-		return nil, fmt.Errorf("data-root required")
 	}
 	s := &Service{
 		DataRoot: dataRoot,
@@ -343,6 +341,14 @@ func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *s
 	reg := buildRegistryWith(config.Default("", dataRoot), s.Log, s.Clock.Now, s.credential)
 	reg.hooks = &s.hooks
 	s.cfg.Store(&configSnapshot{doc: config.Document{}, reg: reg})
+	return s
+}
+
+func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
+	if dataRoot == "" {
+		return nil, fmt.Errorf("data-root required")
+	}
+	s := newService(dataRoot, clk, webBuild, daemon, log, hook)
 	opened := false
 	defer func() {
 		if !opened {
