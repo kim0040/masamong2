@@ -107,6 +107,7 @@ The file or input must hold one JSON object. `--input-file` accepts UTF-8 with o
 | `imports preview` · `imports start` | Import conversations (CSV and raw archives up to 1 GiB per file; see [Memory blocks](https://github.com/kim0040/masamong2/wiki/Memory-Blocks#size-limits-and-interruptions)) |
 | `memory blocks list/show/prepare/update/delete` | Memory blocks |
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | Indexing |
+| `memory summaries rewrite [--dry_run false] [--budget_usd 1.00]` | Write summaries again that were cut off before v1.14. Only counts and estimates unless `--dry_run false` |
 | `memory search --guild_id G --channel_id C --query "..."` | Memory search (evidence and scores) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | Fill in Discord messages missed while off (last `memory.backfill_days` days) |
 | `memory changes retry` | Try again now what the database refused: edits, deletions and new messages (see below) |

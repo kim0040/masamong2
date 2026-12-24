@@ -85,6 +85,25 @@ masamong memory blocks update --source_room kakao:friends --mode batch
 - **Recovery**: a room interrupted by a provider error, slow storage or the budget continues in the next run. The queue is stored, so nothing is lost across restarts.
 - **No downtime**: when index settings change, the old index keeps answering until the new one is built in the background, then it is swapped in.
 
+## Summaries that were cut off
+
+Before v1.14 a summary had little room, and a long one could end in the middle of a sentence. Newer summaries have more room, but the ones already stored stay as they are. If you used Masamong with summaries before v1.14, you can have the cut ones written again.
+
+```bash
+# 1. See how many there are and what it costs (asks no model, changes nothing)
+masamong memory summaries rewrite --dry_run true
+
+# 2. Write them again with a budget, in the background of the running service
+masamong memory summaries rewrite --dry_run false --budget_usd 1.00 --background true
+```
+
+- It costs money only with `--dry_run false`. Without that option the command only counts.
+- Only the cut summaries are written again. Whole summaries, snippets and all other vectors stay.
+- An old summary stays in use until its new one is ready. If the model gives no whole answer, the old one stays.
+- You can stop it at any time, on the **Jobs** page or with Ctrl+C when it runs without `--background`. What is done stays done. Run the command again for the rest.
+- After a restart of the service it does not go on by itself. Run it again.
+- `--rooms` limits it to some rooms, and `--limit` to a number of summaries.
+
 ## Search strategy (`memory.retrieve`)
 
 | Mode | Behavior |

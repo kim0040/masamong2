@@ -107,6 +107,7 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 | `imports preview` · `imports start` | 대화 가져오기 (CSV·원문 아카이브, 파일당 최대 1 GiB. [기억 블록](https://github.com/kim0040/masamong2/wiki/기억-블록#크기-제한과-중단) 참고) |
 | `memory blocks list/show/prepare/update/delete` | 기억 블록 |
 | `memory reindex [--dry_run true] [--budget_usd 0.5]` | 색인 |
+| `memory summaries rewrite [--dry_run false] [--budget_usd 1.00]` | v1.14 이전에 중간에서 잘린 요약 다시 쓰기. `--dry_run false`가 없으면 개수와 예상 비용만 봄 |
 | `memory search --guild_id G --channel_id C --query "..."` | 기억 검색 (근거·점수) |
 | `memory backfill [--guild_id G --channel_id C]` · `memory backfill --status true` | 꺼져 있던 동안의 Discord 메시지 채우기 (최근 `memory.backfill_days`일) |
 | `memory changes retry` | 데이터베이스가 받지 않은 수정·삭제·새 메시지를 지금 다시 시도 (아래 설명 참고) |

@@ -141,6 +141,8 @@ $M memory reindex --budget_usd 0.50         # 실행 (한도에서 멈추고 다
 $M memory reindex --rooms kakao:friends --limit 2000
 $M memory blocks prepare --source_room kakao:friends --dry_run true
 $M memory blocks prepare --source_room kakao:friends --budget_usd 0.50
+$M memory summaries rewrite                 # 잘린 요약이 몇 개인지와 예상 비용만 (기본이 dry run)
+$M memory summaries rewrite --dry_run false --budget_usd 1.00 --background true
 ```
 
 - `--dry_run` 또는 GUI 미리보기는 실제 provider를 호출하지 않고 예상 leaf·토큰·비용·시간·예산을 보여준다. 예상 시간은 이전 준비 실행에서 측정한 속도를 사용한다.
@@ -152,6 +154,7 @@ $M memory blocks prepare --source_room kakao:friends --budget_usd 0.50
 - 메시지를 고치거나 지우면 그 방은 메모리 색인을 다시 만들 때까지 검색에서 빠진다. 방을 다시 자르지 못하면 10초, 1분, 5분, 5분 뒤에 다시 시도하고, 그래도 안 되면 색인 회차가 이어받는다. 그동안에도 다른 방과 그 방의 나머지 leaf는 검색되고, 고친 메시지가 든 leaf만 빠진다.
 - 색인 회차가 한 시간 넘게 계속 실패하면 콘솔 홈과 운영자 DM으로 알린다(`memory_index_failing`). 새 대화가 저장만 되고 검색되지 않는 상태다.
 - 색인은 임베딩 묶음과 요약을 `memory.index_workers`개(기본 8, 1~256)까지 동시에 보낸다. 유료 OpenRouter는 모델별 분당 한도가 없어 8로 문제없이 돌았고, 처음 대량 색인(카카오 수십만 줄 등)을 빨리 끝낼 때는 100 이상으로 올려도 된다. 임베딩 호스트가 429를 자주 돌려주면 낮추고, 미리보기의 예상 시간도 이 값으로 계산한다. GUI에서는 블록 → 설정 → 준비 카드의 "색인 동시 요청 수"다.
+- **잘린 요약 다시 쓰기**(`memory.summaries.rewrite`, 운영자 전용, CLI만): v1.14 이전의 짧은 출력 한도 때문에 문장 중간에서 끊긴 요약(끝맺는 부호가 없고 어림 80토큰 이상)만 찾아 요약과 요약 벡터를 다시 만든다. leaf를 다시 자르지 않고 leaf·메시지 벡터도 만들지 않는다. 새 요약과 벡터가 둘 다 있을 때 한 번에 바꾸므로 실패하면 예전 것이 남는다. 재시작해도 저절로 이어지지 않으며(작업은 `INTERRUPTED`), 다시 실행하면 남은 것부터 한다. 제공사의 일괄 작업을 기다리는 방은 건너뛴다.
 - 비용은 provider가 반환한 실제 `usage.cost`를 우선한다. 응답에 비용이 없으면 모델 단가와 토큰 수로 추정하고, 단가가 없으면 `unknown`으로 남긴다. 먼저 `--dry_run`으로 확인하고, 요약 없이(`memory.summaries: false`) 시작해도 검색은 동작한다.
 - 공급자 호출 일일 한도는 인스턴스 시간대 기준으로 `tool_usage`에 기록한다. 데몬 재시작이나 설정 변경으로 Registry를 다시 만들어도 그날 사용량과 남은 한도는 유지된다.
 
