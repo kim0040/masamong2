@@ -1,0 +1,21 @@
+name: "Idea / 제안"
+description: "Something you would like Masamong to do. / 마사몽에 바라는 것"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not post bot tokens, API keys, sign-in links, chat messages, backups or database files. If you already posted a token, reset it now. You can write in any language.**
+
+        **봇 토큰, API 키, 로그인 링크, 대화 내용, 백업, 데이터베이스 파일은 올리지 마세요. 토큰을 올렸다면 바로 다시 발급받으세요. 어떤 언어로 써도 됩니다.**
+  - type: textarea
+    id: want
+    attributes:
+      label: "What do you want to do that you cannot today? / 지금은 못 하지만 하고 싶은 것"
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: "How do you do it now? / 지금은 어떻게 하고 있나요?"
+      description: "Optional. / 선택"

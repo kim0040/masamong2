@@ -1,0 +1,51 @@
+name: "Installation help / 설치 도움"
+description: "I cannot get Masamong installed or running. / 설치하거나 처음 켜는 데서 막혔습니다."
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not post bot tokens, API keys, sign-in links, chat messages, backups or database files. If you already posted a token, reset it now. You can write in any language.**
+
+        **봇 토큰, API 키, 로그인 링크, 대화 내용, 백업, 데이터베이스 파일은 올리지 마세요. 토큰을 올렸다면 바로 다시 발급받으세요. 어떤 언어로 써도 됩니다.**
+  - type: dropdown
+    id: system
+    attributes:
+      label: "System / 운영체제"
+      options:
+        - "Windows"
+        - "macOS"
+        - "Linux with a desktop / 화면이 있는 Linux"
+        - "Linux server / Linux 서버"
+        - "Raspberry Pi"
+        - "FreeBSD"
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: "Where did you stop? / 어디에서 막혔나요?"
+      options:
+        - "Running the install line / 설치 명령 실행"
+        - "Opening the console / 관리 화면 열기"
+        - "AI key / AI 키"
+        - "Discord bot / Discord 봇"
+        - "First reply / 첫 답"
+        - "Connecting to a server / 서버에 접속"
+        - "Something else / 그 밖"
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: "The line you ran and the exact message / 실행한 명령과 나온 글 그대로"
+      description: "Copy the message as it is. Replace names with ***. / 나온 글을 그대로 복사하세요. 이름은 ***로 바꾸세요."
+    validations:
+      required: true
+  - type: checkboxes
+    id: removed
+    attributes:
+      label: "Before you send / 보내기 전에"
+      options:
+        - label: "I removed tokens, keys, names and chat text / 토큰, 키, 이름, 대화 내용을 지웠습니다"
+          required: true

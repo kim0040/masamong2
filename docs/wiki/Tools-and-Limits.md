@@ -26,6 +26,45 @@ Masamong's tools (weather, stocks and FX, web search, polls, memory search and m
 | `fortune.query`, `fortune.subscribe` | — | `!운세`, `/fortune`, `!운세등록`, `!이번달운세`, `!올해운세`, `!구독`, `/zodiac` | Uses the model key. **Needs fortune consent.** Public rooms get a three-line summary; the detailed reading goes privately (DM or a message only you see). The morning briefing is prepared ahead and sent at each person's chosen time |
 | `notices.status`, `notices.subscribe`, `transfer.recent` | — | `!공지`, `/notices`, `!공지등록`, `!편입`, `/transfer` | Korea only (Korean universities). None (reads public university pages). **Subscribing needs consent** (just listing recent notices does not). A daily DM briefing of new notices |
 
+## Keys for Korean weather, places and web search
+
+Some tools ask an outside service, and that service gives you a key (a long password). Put each key into the console: open **Connections**, find the service's card, press **Add key**, paste the key and save. The console tests it right away; **Test** asks again. Without these keys the bot still talks, and Korean weather comes from Open-Meteo.
+
+### Korea Meteorological Administration (KMA)
+
+Korean weather, weather warnings and earthquakes. Free, 10,000 calls a day. The site is in Korean.
+
+1. Sign up at <https://apihub.kma.go.kr> and confirm your mobile number (required). A key from data.go.kr does **not** work here.
+2. Apply (**활용신청**) for each of these three:
+   - 예특보 → 단기예보 → **초단기실황조회** (`getUltraSrtNcst`): current weather
+   - 예특보 → 특보 → **특보현황 조회** (`wrn_now_data`): weather warnings
+   - 지진/화산 → **지진통보문조회** (`getEqkMsg`): earthquakes
+3. Copy your key (**인증키**) from **마이페이지**.
+4. In the console add it on the **KMA API Hub** card.
+
+The test asks all three. If one is missing it says "The key works, but this is not applied for yet: …" and names it. Apply for that one and press **Test** again. Warnings and earthquakes need this key; Open-Meteo does not have them.
+
+### Kakao
+
+Places (restaurants, cafes, shops) and Daum web search.
+
+1. Sign in at <https://developers.kakao.com> and make an app.
+2. Copy the app's **REST API key**.
+3. For places, turn on **카카오맵 → 사용 설정** (ON) in the same app. Only the first app of an account that turns it on has a free quota.
+4. In the console add the key on the **Kakao (Daum web search)** card.
+
+The test asks both. If the map is off it says "Web search works. To find places, turn on Kakao Map …".
+
+### Web search
+
+One of these services is enough. Some let you start free; how much, and what it costs after that, is on their price pages.
+
+1. Choose a service and make an account: [Tavily](https://app.tavily.com/home), [Linkup](https://app.linkup.so/api-keys), [Exa](https://dashboard.exa.ai/api-keys), [Serper](https://serper.dev/api-keys), [Brave](https://api-dashboard.search.brave.com/app/keys), [TinyFish](https://agent.tinyfish.ai/api-keys) or Kakao (above).
+2. Make a key on that page and copy it.
+3. In the console add it on that service's card under **Connections → Web search & links**.
+
+## More about some of the tools
+
 ### Web search depth, pages and cost
 
 The model picks a **depth** for each `search.web` call: `quick` only when one current value (a price, the weather, a score, a date) is all that is needed; `standard` (the default) for ordinary questions; `deep` for summaries, comparisons, "why" or "how did it happen" questions with several sides, "in detail" or "look further" requests, and a follow-up saying the last answer was thin. A deep search may also pass 1–3 reworded `queries`; they run at the same service as the main query (a service that needs a request for each runs 2 of them). Services stay alternatives in `web_search.order`: the first that answers is the answer, and results of different services are never mixed.

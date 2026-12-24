@@ -2,42 +2,87 @@
 
 [한국어](https://github.com/kim0040/masamong2/wiki/문제-해결) | **English**
 
-When something goes wrong, start with these two commands:
+Three things to try first:
 
-```bash
-masamong status    # is the background service running?
-masamong doctor    # what needs attention, the worst first (--all: every check)
-```
+1. In the console, open the room under **Servers & rooms** and press **Why no answer?**.
+2. Look at the notices on the console's **Home**.
+3. In a terminal, run `masamong doctor`. It lists what needs attention, the worst first (`--all`: every check). `masamong status` says whether the background service is running.
 
-The console's **Home** notifications and **Conversations (`/turns`)** page show how a reply was made, or exactly why a message was skipped.
+The console's **Conversations** page shows how a reply was made, or why a message was skipped.
 
-If the daemon is in maintenance recovery, `masamong status` still reports the process as running (`ready:false` in JSON) and now also includes `maintenance:true` plus a one-line `message`. `masamong runtime status` returns the same maintenance field and message. `masamong doctor` reports maintenance explicitly. `masamong open` opens the recovery page.
+If the console shows "recovery required", go to [that section](#the-console-shows-recovery-required-maintenance-mode). `masamong status`, `masamong runtime status` and `masamong doctor` say so too (`maintenance:true`), and `masamong open` opens the recovery page.
 
 After an update or a restore the service can take several minutes to start. If `masamong status` says that it is starting (`starting:true` in JSON), wait: do not end the process by force or start another one. `masamong start` and `masamong open` wait until the console answers. If the start fails, `logs/daemon.log` holds the reason.
+
+## In the first hour
+
+| What you see | What to do |
+|---|---|
+| The terminal says `masamong` is not found (or "is not recognized") | Open a **new** terminal window. Or give the full path: `~/.local/bin/masamong open` on macOS, Linux and FreeBSD, `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open` in PowerShell |
+| `irm` is not recognized | You typed the Windows install line into Command Prompt (the line starts with `C:\...>`). Open the Start menu, type `PowerShell`, open it and paste the line there |
+| The setup page did not open after installing | Run `masamong open`, or open Masamong from the Start menu or applications menu. On a server without a screen, run `masamong connect user@server` on your own computer |
+| "Run this without sudo" | Run the install line again as your own user, without `sudo` |
+| `curl: command not found`, or "This needs curl or wget" | `sudo apt install curl` (Debian, Ubuntu, Raspberry Pi OS), then run the install line again |
+| "The download did not work" | Check the internet connection and run the same line again. Where GitHub is blocked, download the files from [Releases](https://github.com/kim0040/masamong2/releases) instead ([Installation](https://github.com/kim0040/masamong2/wiki/Installation)) |
+| "Windows or your antivirus did not let … start", or "masamongd.exe is missing from …" | See [Windows blocks Masamong](#windows-blocks-masamong) |
+| "An earlier installation was interrupted, and the file … is still in use" | Close Masamong (icon next to the clock, **Stop Masamong**) or restart the computer, then run the same line again |
+| "Masamong is being installed or removed in another window" | Wait until the other window is done |
+| "The folder … has files in it that are not from Masamong" | Look at what is in that folder. To install into it anyway, type `$env:MASAMONG_FORCE = '1'` and run the same line again |
+| "PowerShell runs only approved scripts on this computer" | Ask the person who manages the computer |
+| The key is accepted, but "this account has never bought credit", or the bot stops soon | [Add credit](https://openrouter.ai/settings/credits), then press **Check again** ([AI key](https://github.com/kim0040/masamong2/wiki/Quick-Start#get-an-ai-key)) |
+| The setup page says the bot cannot read the conversation, or cannot connect | In the [Developer Portal](https://discord.com/developers/applications) open your application → **Bot**, turn on **Message Content Intent**, press **Save Changes**, then **Check again** |
+| The bot shows as offline in Discord | Is its computer on and awake? Run `masamong status`; if it is stopped, `masamong start`. Then look at **Connections → Discord** |
+| The bot is online but silent | Press **Why no answer?** on the room's page. A channel that is not saved as a room answers commands only. In a "When mentioned" room, call it by name or @mention it |
+| The bot answers twice | Two computers run with the same bot token. On the old one run `masamong stop` and `masamong autostart off` |
+| The bot is gone after the computer restarted | Turn on **Start when I log in** (on a server **Start with the server**) under **Maintenance**, or run `masamong autostart on`. On a Linux server also run `loginctl enable-linger $USER` once |
+| The console is in another language | Press the screen settings button at the top right (**Display**) and choose under **Language** |
+
+## Windows blocks Masamong
+
+The programs are not signed yet, so Windows or an antivirus can stop or remove them. You then see one of these:
+
+- From the installer: "Windows or your antivirus did not let masamong.exe start, so nothing was installed."
+- From Masamong later: "masamongd.exe is missing from (folder). An antivirus program may have removed it."
+
+**With Microsoft Defender:**
+
+1. Open **Windows Security** (type it in the Start menu).
+2. Choose **Virus & threat protection**, then **Protection history**.
+3. Open the entry about Masamong and choose **Actions → Allow**.
+4. Run the install line again.
+
+**With another antivirus:** open its quarantine list, allow Masamong there, and install again.
+
+**Where one program cannot be allowed:** with Smart App Control on, with Windows in S mode, or on a computer that a school or company manages. Use another computer, or ask the person who manages this one.
+
+**"Windows protected your PC"** appears only when you double-click a file you downloaded yourself. Press **More info**, then **Run anyway**.
 
 ## The bot does not answer
 
 Start on the room's page: open it under **Servers & rooms** and press **Why no answer?**. It names what keeps the bot silent there (connection, permissions, reply mode, pause, limits and budget, model settings) and links to where each is changed. In a terminal: `masamong channels why --guild_id <server ID> --channel_id <channel ID>`. It checks the room only; why one message got no answer is in **Conversations**.
 
+To copy the IDs: in Discord open **User Settings → Advanced** and turn on **Developer Mode**, then right-click the server icon (**Copy Server ID**) and the channel (**Copy Channel ID**).
+
 If that does not explain it, go through this list in order:
 
 | Check | Cause and fix |
 |---|---|
-| Discord gateway | **Connections → Discord** should say "connected". If not, `masamong doctor` tells the cases apart. During startup, `discord: pending` with `gateway_connecting` means it is waiting for READY/RESUMED. `gateway_retrying` (and a `discord_startup` block with attempt count, last error and next try) means Discord or the network cannot be reached: the bot keeps trying by itself, from 1 second up to 30 seconds apart (up to two minutes while Discord takes each connection and ends it again). A rejected token (`gateway_token_refused`) or a missing Message Content Intent (`gateway_intents_refused`, close code 4014) stops retries and shows `discord: error`; fix the token or turn on the intent, then restart. A connection that drops later is brought back the same way, and reminders, fortunes, notices and alerts carry on without a restart. After more than five minutes away the operators get one message once it is over, and the "Connection check" shows it as the last long outage. If it says connected but the bot never answers, open the "Connection check" under **Connections → Discord**: when no heartbeat reply has arrived for about two minutes it shows "Needs a look", and `masamong doctor` raises a `discord: degraded` (`gateway_stale`) warning. If it stays that way for a few minutes, restart the bot. The last-event age is only a hint, and a long gap on a quiet server is normal. The check only shows the state. The bot itself ends a connection on which nothing at all arrives for 100 seconds and connects again. |
-| Reading messages | Mentions, `!` commands and memory collection need `discord.message_content: true` **and** **Message Content Intent** on in the Developer Portal. (Slash commands work without it.) |
-| Room reply mode | Under **Servers & rooms**, the room should be `mention` or `always`. With `command` or `off`, ordinary chat gets no reply. |
-| Calling it | In `mention` mode it answers only to a name in `instance.bot_names`, an @mention, or a reply to its own message. |
-| Discord permissions | Under **Servers & rooms → Access**, check the required permissions (View Channel, Send Messages, Embed Links, Read Message History). |
-| Paused | A "Paused" banner at the top means everything is paused; resume it (`masamong runtime pause --paused false`). |
-| Limits or budget | In **Conversations**, a turn result of "limited" or "budget" means a daily limit or the monthly budget was hit; review them under **Costs & limits**. The person who addressed the bot gets a neutral, localized notice that does not disclose the budget or limit. Notices are capped at one per channel per minute and one per person in that channel every five minutes. Rooms where replies are off stay silent. |
-| Edits or deletions not applied | If Home says that edits or deletions of messages "have not reached the database", the database did not take that change, and the bot stays silent only in the rooms of those messages, so that it does not repeat words that were deleted or changed. It tries again by itself. Look for the reason in the log (a full disk, for example), fix it, then press **Try again now** under **Logs & diagnostics → Health check** or run `masamong memory changes retry`. If every room is silent, a record cannot be read: follow section 17 of the [memory operations document](https://github.com/kim0040/masamong2/blob/main/docs/memory-operations.md). |
-| Room queue full | `too many replies waiting in this channel` in the log means a burst in one room ([Concurrency and performance](https://github.com/kim0040/masamong2/wiki/Concurrency-and-Performance)). |
-| Model API errors | Look for provider errors (401 Unauthorized, 429 rate limit, …) in the turn details, and check the key under **Connections → Models**. In the console's API a missing or refused key, or a provider that is not connected, is answered as HTTP 424 (not 502, which stays for a provider that really failed to answer). |
+| Connection to Discord | **Connections → Discord** should say "connected". If not:<br>Token refused: **Reset Token** in the portal and put the new one in.<br>Intent off: turn on **Message Content Intent** in the portal, then restart.<br>Keeps trying: check the internet; it reconnects by itself. [Details](#details-the-connection-to-discord) |
+| Server waiting for approval | A server added later waits until you press **Approve** under **Servers & rooms**. Until then the bot answers nothing there |
+| Reading messages | Without **Message Content Intent** (in the portal) and `discord.message_content: true`, the bot answers only @mentions, replies that ping it, DMs and slash commands. It does not hear its name or `!` commands, and remembers no conversation |
+| Room reply mode | Under **Servers & rooms**, the room should be **When mentioned** or **Every message**. With **Commands only** or **Off**, ordinary chat gets no reply. A channel that is not saved as a room behaves like **Commands only** |
+| Calling it | In a **When mentioned** room it answers only to a name in `instance.bot_names`, an @mention, or a reply to its own message |
+| Discord permissions | Under **Servers & rooms → the room → Access**, check the required permissions (View Channel, Send Messages, Embed Links, Read Message History) |
+| Paused | A "Paused" banner at the top means everything is paused; resume it (`masamong runtime pause --paused false`) |
+| Limits or budget | In **Conversations**, a result of "Limited" or "Over budget" means a daily limit or the monthly budget was hit; review them under **Costs & limits**. The person who addressed the bot gets a neutral notice in their language that does not mention the budget or limit, at most one per channel per minute and one per person in that channel every five minutes. Rooms where replies are off stay silent |
+| Edits or deletions not applied | If Home says that edits or deletions of messages "have not reached the database", the database did not take that change, and the bot stays silent only in the rooms of those messages, so that it does not repeat words that were deleted or changed. It tries again by itself. Look for the reason in the log (a full disk, for example), fix it, then press **Try again now** under **Logs & diagnostics → Health check** or run `masamong memory changes retry`. If every room is silent, a record cannot be read: follow section 17 of the [memory operations document](https://github.com/kim0040/masamong2/blob/main/docs/memory-operations.md) |
+| Room queue full | `too many replies waiting in this channel` in the log means a burst in one room ([Concurrency and performance](https://github.com/kim0040/masamong2/wiki/Concurrency-and-Performance)) |
+| Model API errors | Look for provider errors (401 Unauthorized, 429 rate limit, …) in the turn details, and check the key under **Connections → Models**. In the console's API a missing or refused key, or a provider that is not connected, is answered as HTTP 424 (not 502, which stays for a provider that really failed to answer) |
 
 ## Slash commands (`/`) do not show in Discord
 
+- New commands usually appear at once. If they do not, reload Discord (Ctrl+R, on a Mac Command+R).
 - Check `discord.register_commands: true`.
-- Global slash commands can take up to an hour to spread across Discord. For instant testing in one server, put its ID in `discord.guild_ids`.
 - Commands of disabled tools are removed from the list on purpose.
 - If `instance.expected_bot_id` does not match the connected bot, registration is refused (see the log).
 
@@ -64,12 +109,13 @@ In **Conversations**, look at each step's time (planner, tools, memory search, r
 
 - **Costs & limits** shows spend by kind (replies, embeddings, summaries, rerank).
 - Most indexing cost is summaries; `memory.summaries: false` runs on embeddings only.
-- For `always` rooms, set a cooldown (e.g. 3 s) and a per-person daily limit (e.g. 200) on `chat.respond` ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)).
+- For `always` rooms, set a cooldown (e.g. 3 s) and a per-person daily limit (e.g. 200) on `chat.respond` ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits#usage-limits)).
 - `limits.monthly_budget_usd` caps the month's spend; replies pause when it is reached. If a one-time setup cost used this month's budget, reset the count on **Costs & limits**; daily history remains and provider usage or key limits do not change.
 
 ## The console does not open
 
-- If `masamong open` does not open a browser, copy the one-time link printed in the terminal into a browser.
+- `masamong open` starts the background service if it is stopped and opens a one-time sign-in link. If no browser opens, copy the link printed in the terminal into a browser.
+- The console opens only on the computer Masamong runs on (`http://127.0.0.1:8787`); no other computer can reach it.
 - For a remote server, run `masamong connect user@host` on your computer. If `masamong` is not on the server's standard PATH, give its full path with `--remote_command`. A separate SSH key file, opening it with `ssh` alone, and a fix for each error message are in [Admin console › Opening the console of a remote server](https://github.com/kim0040/masamong2/wiki/Admin-Console).
 - If the interface does not render, the light page `http://127.0.0.1:8787/lite` still says what needs attention and whether Discord and the chat model are there, and can pause replies or restart the service.
 - If port 8787 is taken, the service takes a free local port by itself (a warning in the log says so) and `masamong open` finds it; the address is also in `daemon.json` in the data folder. To pin a port, set `admin.web.bind` to another local one (e.g. `127.0.0.1:8790`).
@@ -79,9 +125,8 @@ In **Conversations**, look at each step's time (planner, tools, memory search, r
 
 | Symptom | Cause and fix |
 |---|---|
-| `masamong` "is not recognized" right after installing | The installer added the folder to your user PATH, but a window that was already open has the old PATH. Open a **new** PowerShell, or run `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open` (the installer prints this line) |
-| `install.ps1` "cannot be loaded because running scripts is disabled" | Run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
-| The installer stops with "tray or daemon processes did not exit" | Something still holds `masamong.exe` or `masamongd.exe`. Close the console tab's service (`masamong stop`) and the tray icon, check Task Manager for `masamong`/`masamongd`, then run it again. The installer waits up to 45 seconds first |
+| A downloaded `install.ps1` "cannot be loaded because running scripts is disabled" | Run it as `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+| The installer stops with "tray or daemon processes did not exit" | Something still holds `masamong.exe` or `masamongd.exe`. Stop the service (`masamong stop`), close the tray icon, check Task Manager for `masamong`/`masamongd`, then run it again. The installer waits up to 45 seconds first |
 | A key set with `$env:MASAMONG_..._KEY` or `setx` is not found | Variables only reach processes **started after** they were set. Run `masamong stop`, then `masamong start` from the window that has the variable, or set it for your user with `[Environment]::SetEnvironmentVariable('NAME', 'value', 'User')` and start the service from a new window. A service started from the tray icon or at login does not see variables set in a terminal; typing the key into the console avoids all of this |
 | Reminders or daily limits are off by nine hours | The programs carry their own IANA time zone database, so this should not happen on a current version. `masamong doctor` lists an `i18n.timezone` or memory time zone that cannot be loaded; correct the name. If you run an older version, update |
 | The tray icon is still there after `masamong stop` | On current versions `masamong stop` also closes the tray of that data folder. With an older version, quit it from the icon's menu or end `masamong.exe` in Task Manager |
@@ -149,6 +194,24 @@ Settings were changed first from another browser tab, the CLI or a Discord admin
 - As a systemd service: `journalctl --user -u masamong-*`
 - Logs never contain raw API keys or database passwords.
 
+## Details: the connection to Discord
+
+For the person reading `masamong status`, `masamong doctor` or the log.
+
+| What you see | What it means |
+|---|---|
+| `discord: pending` with `gateway_connecting` | During startup: waiting for Discord's READY or RESUMED |
+| `gateway_retrying`, with a `discord_startup` block (attempt count, last error, next try) | Discord or the network cannot be reached. The bot keeps trying by itself, from 1 second up to 30 seconds apart (up to two minutes while Discord takes each connection and ends it again) |
+| `gateway_token_refused`, `discord: error` | The token was rejected. Retries stop: put in a new token, then restart (`masamong restart`) |
+| `gateway_intents_refused` (close code 4014), `discord: error` | Masamong reads messages but **Message Content Intent** is off in the portal. Retries stop: turn it on, then restart |
+| "Needs a look" under **Connections → Discord → Connection check**; `discord: degraded` (`gateway_stale`) in `masamong doctor` | No heartbeat reply for about two minutes. If it stays that way for a few minutes, restart the bot |
+
+- A connection that drops later is brought back the same way. Reminders, fortunes, notices and alerts carry on without a restart.
+- After more than five minutes away, the operators get one message once it is over, and the **Connection check** shows it as the last long outage.
+- The bot ends a connection on which nothing at all arrives for 100 seconds, and connects again.
+- In a rare case the connection hangs so that the running service cannot open it again. After about ten minutes the service restarts itself (at most once an hour) and tells the operators.
+- The age of the last event is only a hint: a long gap on a quiet server is normal.
+
 ## FAQ
 
 **Q. Can I run Masamong completely free?**
@@ -158,12 +221,12 @@ The programs, the SQLite database, the console, backup and restore, keyword sear
 Yes. Give each a separate data folder (`masamong --data-root /path/...`) and they run as fully separate instances. Give each console its own port (`admin.web.bind`) too.
 
 **Q. Can I use OpenAI, Gemini, or local vLLM/Ollama models besides OpenRouter?**
-Yes. Under **Connections → Add provider**, pick Google Gemini or OpenAI and enter a key; once the connection checks out it recommends that provider's latest model for each role. Any other OpenAI-compatible address (DeepSeek, a local server, …) is added as **Other OpenAI-compatible** with a name and URL. Gemini and OpenAI have no rerank, so keep only that role on OpenRouter or run without rerank. For self-hosted models, set the token prices to 0 to keep the cost ledger right.
+Yes. Under **Connections**, add Google Gemini, OpenAI or Anthropic and enter its key, then press **Fill roles** and choose the models. Any other OpenAI-compatible address (DeepSeek, a local server, …) is added as **Other OpenAI-compatible** with a name and URL. Gemini and OpenAI have no rerank, so keep only that role on OpenRouter or run without rerank. For self-hosted models, set the token prices to 0 to keep the cost ledger right.
 
-**Q. I entered a key and get "connection test failed: timeout".**
-The network to the provider is slow or down (a wrong key shows "key rejected" instead). Try **Test connection** again later. Gemini answers a wrong key with 400, which is also shown as "key rejected".
+**Q. I entered a key and see "Unable to reach the service".**
+The network to the provider is slow or down. Press **Test** again later. A wrong key reads differently: "The service rejected the request. Check the key and permissions.", and the card shows **Key rejected**. Gemini answers a wrong key with HTTP 400, which counts as a rejected key too.
 
-**Q. Web search says "no search service key".**
+**Q. Web search says "No web search service has a key yet".**
 Add one of Tavily, Linkup, Exa, Serper, Brave, TinyFish or Kakao under Connections and enter its key. With several, they are used in the order set under **Tools → Web search**, falling over to the next on failure.
 
 **Q. What happens when many people write at once?**
@@ -171,3 +234,10 @@ Requests from different rooms run in parallel in the background; within one room
 
 **Q. Does it run on a Raspberry Pi or similar small boards?**
 Yes. 64-bit OSes use `linux_arm64`, 32-bit Raspberry Pi OS uses `linux_armv7`; `install.sh` picks the right build for the CPU. See [Load testing](https://github.com/kim0040/masamong2/wiki/Load-Testing-and-Long-Running) for memory sizing.
+
+## Still stuck?
+
+1. Have ready what `masamong version` and `masamong doctor` print. In the output, replace the names of servers, rooms and people with `***`.
+2. Open a [new issue](https://github.com/kim0040/masamong2/issues/new/choose) and pick the form that fits. Questions are welcome in any language.
+
+**Never post** the bot token, API keys, sign-in links, chat messages, backups or database files. If you already posted a token, reset it in the Developer Portal now.

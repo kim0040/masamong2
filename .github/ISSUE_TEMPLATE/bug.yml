@@ -1,0 +1,67 @@
+name: "Bug / 버그"
+description: "Something works differently from what it should. / 동작이 이상합니다."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not post bot tokens, API keys, sign-in links, chat messages, backups or database files. If you already posted a token, reset it now. You can write in any language.**
+
+        **봇 토큰, API 키, 로그인 링크, 대화 내용, 백업, 데이터베이스 파일은 올리지 마세요. 토큰을 올렸다면 바로 다시 발급받으세요. 어떤 언어로 써도 됩니다.**
+  - type: textarea
+    id: did
+    attributes:
+      label: "What did you do? / 무엇을 했나요?"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "What did you expect? / 어떻게 될 것이라고 생각했나요?"
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: "What happened? / 실제로 어떻게 됐나요?"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Version / 버전"
+      description: "What `masamong version` prints. / `masamong version`의 출력"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: "System / 운영체제"
+      options:
+        - "Windows"
+        - "macOS"
+        - "Linux with a desktop / 화면이 있는 Linux"
+        - "Linux server / Linux 서버"
+        - "Raspberry Pi"
+        - "FreeBSD"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "Output of masamong doctor / masamong doctor 출력"
+      description: "Optional. Replace the names of servers, rooms and people with ***. / 선택. 서버, 방, 사람 이름은 ***로 바꾸세요."
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: "Log lines / 로그"
+      description: "Optional. Only the lines around the problem, without names or chat text. / 선택. 문제 앞뒤 줄만 올리고 이름과 대화 내용은 지우세요."
+      render: text
+  - type: checkboxes
+    id: removed
+    attributes:
+      label: "Before you send / 보내기 전에"
+      options:
+        - label: "I removed tokens, keys, names and chat text / 토큰, 키, 이름, 대화 내용을 지웠습니다"
+          required: true
