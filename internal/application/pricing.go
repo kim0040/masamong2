@@ -77,6 +77,7 @@ func (p modelPrice) conservative() modelPrice {
 
 type priceList struct {
 	FetchedAt string                `json:"fetched_at"`
+	From      string                `json:"from,omitempty"` // the address it was read at
 	Models    map[string]modelPrice `json:"models"`
 	// Caps is what the list said about the models' reasoning (model_caps.go seeds a provider's cache from
 	// it after a restart); only models it said something about
@@ -232,6 +233,10 @@ func (s *Service) priceList(provider string) *priceList {
 			st.lists[provider] = l
 		}
 	}
+	if l != nil && l.From != "" && l.From != s.listedAt(provider) {
+		l = nil // what a host charges says nothing about the one that took its place
+		delete(st.lists, provider)
+	}
 	now := s.Clock.Now()
 	due := (l == nil || l.stale(now)) && now.Sub(st.failed[provider]).Abs() >= priceListRetry
 	if due && !st.refreshing[provider] && s.canListModels(provider) {
@@ -253,6 +258,17 @@ func (s *Service) priceList(provider string) *priceList {
 	}
 	st.mu.Unlock()
 	return l
+}
+
+// listedAt is the address a provider's price list is read at, "" when there is none.
+func (s *Service) listedAt(provider string) string {
+	if provider == referenceList {
+		return s.referencePricesURL()
+	}
+	if r := s.Registry(); r != nil && r.LLM[provider] != nil {
+		return r.LLM[provider].BaseURL
+	}
+	return ""
 }
 
 func (s *Service) canListModels(provider string) bool {
@@ -298,7 +314,9 @@ func (s *Service) refreshPrices(ctx context.Context, provider string) error {
 	if err != nil {
 		return err
 	}
-	s.storePrices(provider, models)
+	if s.listedAt(provider) == a.BaseURL { // else its address was changed meanwhile, and the next lookup asks there
+		s.storePrices(provider, models)
+	}
 	return nil
 }
 
@@ -378,7 +396,7 @@ func usablePriceRow(model string, p modelPrice) bool {
 // that moved. A fetch without one valid priced row still writes its date (keeping the old rows), so the
 // refresh interval is honored and a price-less host is not re-fetched on every pricing lookup.
 func (s *Service) storePrices(provider string, models []openai.Model) {
-	l := &priceList{FetchedAt: s.Clock.Now().UTC().Format(time.RFC3339), Models: map[string]modelPrice{}}
+	l := &priceList{FetchedAt: s.Clock.Now().UTC().Format(time.RFC3339), From: s.listedAt(provider), Models: map[string]modelPrice{}}
 	validRows := 0
 	for _, m := range models {
 		mp, valid := listedModelPrice(m)
@@ -407,6 +425,9 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 		if ok, err := s.kvGet("prices:"+provider, &stored); ok && err == nil {
 			prev = &stored
 		}
+	}
+	if prev != nil && prev.From != "" && prev.From != l.From {
+		prev = nil // another host's
 	}
 	if validRows == 0 {
 		// A successful fetch without one usable priced row — a names-only catalog, an empty answer —

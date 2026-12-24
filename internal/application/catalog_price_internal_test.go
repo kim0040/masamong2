@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -149,6 +150,46 @@ func TestPricelessRefreshWritesTheFetchDate(t *testing.T) {
 	_ = s.priceList("pl2")
 	if fetches.Load() != 1 {
 		t.Fatalf("the empty dated list is not re-fetched per lookup: %d fetches", fetches.Load())
+	}
+}
+
+// What one host charges says nothing about the one that takes its place: its list is asked for at once, and until it is
+// there, or when it does not come, the old prices do not count.
+func TestAPriceListBelongsToItsAddress(t *testing.T) {
+	t.Parallel()
+	host := func(list string) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if list == "" || !strings.HasSuffix(r.URL.Path, "/models") {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, list)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL + "/v1"
+	}
+	charges := func(in string) string {
+		return `{"data":[{"id":"m","pricing":{"prompt":"` + in + `","completion":"0.000002"}}]}`
+	}
+	s := privacyService(t)
+	s.SetEnvForTest(t, "PL_KEY", "k")
+	st := s.prices()
+	for _, step := range []struct {
+		what, url string
+		in        float64 // 0 = not known
+	}{{"the first host", host(charges("0.000001")), 1e-6}, {"a host that charges more", host(charges("0.000003")), 3e-6}, {"a host that does not say", host(""), 0}} {
+		if r := s.mutateConfig(action.Request{}, func(d *config.Document) error {
+			d.Providers["pl"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: step.url, CredentialRef: "env:PL_KEY"}
+			return nil
+		}); !r.OK {
+			t.Fatal(r.Error)
+		}
+		s.priceList("pl")
+		testutil.WaitFor(t, 30*time.Second, "the list of "+step.what, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.refreshing["pl"] })
+		if p, _, ok := s.listedPrice("pl", "m"); p.In != step.in || ok != (step.in > 0) {
+			t.Errorf("%s: %g (%v), want %g", step.what, p.In, ok, step.in)
+		}
 	}
 }
 
