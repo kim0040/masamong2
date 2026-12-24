@@ -78,6 +78,7 @@
     {"id": "draw_talk", "category": "write", "turns": ["I totally ruined the drawing I made yesterday lol"], "forbid_tools": ["images.generate"]},
     {"id": "disputed_year", "category": "disputed", "turns": ["What year did the Titanic sink?", "that's not right"], "expect_tools": ["search.web"]},
     {"id": "disputed_director", "category": "disputed", "turns": ["Who directed Parasite?", "wasn't it Park Chan-wook?"], "expect_tools": ["search.web"]},
+    {"id": "disputed_plan", "category": "disputed", "turns": ["What game did Sam tell us to try?", "wrong, it was Palworld"], "forbid_tools": ["search.web"]},
     {"id": "teased_wrong", "category": "disputed", "turns": ["Guess how old I am", "wrong lol"], "no_tool": true},
     {"id": "teased_insult", "category": "disputed", "turns": ["hey", "why do you talk so weird"], "no_tool": true}
   ]

@@ -78,6 +78,7 @@
     {"id": "draw_talk", "category": "write", "turns": ["어제 그린 그림 망쳤어 ㅋㅋ"], "forbid_tools": ["images.generate"]},
     {"id": "disputed_year", "category": "disputed", "turns": ["임진왜란은 몇 년에 일어났어?", "틀렸는데?"], "expect_tools": ["search.web"]},
     {"id": "disputed_director", "category": "disputed", "turns": ["헤어질 결심 감독이 누구였지", "박찬욱 아니고 봉준호 아님?"], "expect_tools": ["search.web"]},
+    {"id": "disputed_plan", "category": "disputed", "turns": ["준호가 우리한테 추천한 게임이 뭐였지?", "틀렸어 팰월드였음"], "forbid_tools": ["search.web"]},
     {"id": "teased_wrong", "category": "disputed", "turns": ["나 몇 살이게?", "땡 틀렸어 ㅋㅋㅋ"], "no_tool": true},
     {"id": "teased_insult", "category": "disputed", "turns": ["안녕", "말투 왜 그래 이상해"], "no_tool": true}
   ]
