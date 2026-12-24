@@ -61,7 +61,7 @@
   "chat.fail.no_model": "还没有用于回复的模型。请在控制台的“连接”中为回复角色选择一个。",
   "chat.fail.credit": "{provider} 账户没有余额，或密钥已达到消费上限，因此无法回复。请充值或提高密钥上限后再试。",
   "chat.fail.key": "{provider} 不接受该密钥，无法回复。请在控制台的“连接”中重新填写。",
-  "chat.fail.own_key": "模型所属的公司拒绝了你存放在 {provider} 的自有密钥（BYOK），因此无法回复。请在 {provider} 网站的设置中检查该密钥。",
+  "chat.fail.own_key": "模型所属的公司拒绝了你存放在 OpenRouter 的自有密钥（BYOK），因此无法回复。请在 OpenRouter 网站的设置中检查该密钥。",
   "chat.fail.model": "此账户无法在 {provider} 使用模型 {model}，因此无法回复。请在控制台的“连接”中为回复角色选择其他模型。",
   "chat.fail.network": "无法连接到 {provider}，因此无法回复。请检查这台电脑的网络连接后再试。",
   "chat.fail.other": "无法生成回复。详情请查看服务日志。",

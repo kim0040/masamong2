@@ -61,7 +61,7 @@
   "chat.fail.no_model": "No model is set for answers yet. Choose one for the response role under Connections in the console.",
   "chat.fail.credit": "No answer: the {provider} account has no credit left, or its key has reached its spending limit. Add credit or raise the key's limit, then try again.",
   "chat.fail.key": "No answer: {provider} did not accept the key. Enter it again under Connections in the console.",
-  "chat.fail.own_key": "No answer: the company behind the model refused your own key that is stored at {provider} (BYOK). Check that key in the settings of {provider}'s website.",
+  "chat.fail.own_key": "No answer: the company behind the model refused your own key that is stored at OpenRouter (BYOK). Check that key in the settings of OpenRouter's website.",
   "chat.fail.model": "No answer: {provider} does not offer the model {model} to this account. Choose another one for the response role under Connections in the console.",
   "chat.fail.network": "No answer: {provider} could not be reached. Check this computer's internet connection and try again.",
   "chat.fail.other": "No answer could be made. The details are in the service log.",

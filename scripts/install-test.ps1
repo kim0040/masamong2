@@ -604,12 +604,13 @@ try {
     Check ((New-Object -ComObject WScript.Shell).CreateShortcut($entry).IconLocation -like '*masamong.ico,0') 'the entry shows the icon file of the installation'
     Add-StartMenuShortcut $otherDir $false
     Check (Test-SamePath (Get-ShortcutFolder $entry) $menuDir) 'another installation in a folder of its own does not take the entry'
+    Check ((Test-InStartMenu $menuDir) -and -not (Test-InStartMenu $otherDir)) 'only the installation that the entry starts says that it is in the Start menu'
     Remove-StartMenuShortcut $otherDir
     Check (Test-Path -LiteralPath $entry) 'the removal of another installation leaves the entry'
     Add-StartMenuShortcut $otherDir $true
     Check (Test-SamePath (Get-ShortcutFolder $entry) $otherDir) 'an installation in the usual folder takes the entry'
     Remove-StartMenuShortcut $otherDir
-    Check (-not (Test-Path -LiteralPath $entry)) 'a removal takes its own entry out of the Start menu'
+    Check (-not (Test-Path -LiteralPath $entry) -and -not (Test-InStartMenu $otherDir)) 'a removal takes its own entry out of the Start menu'
     $env:APPDATA = ''
     $menuWarnings = @(Add-StartMenuShortcut $menuDir $true 3>&1)
     Check ($menuWarnings.Count -eq 1 -and "$($menuWarnings[0])" -match 'could not be added') 'an entry that cannot be made is a warning'

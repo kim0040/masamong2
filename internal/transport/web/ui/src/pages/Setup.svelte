@@ -416,8 +416,15 @@
     } finally {
       busy = false
       lookIfAsked()
-      onTo(botReason === 'token_rejected' ? 'dt' : 'bot-state', pressed)
+      if (botReason === 'token_rejected') void toToken(pressed)
+      else onTo('bot-state', pressed)
     }
+  }
+  // A refused token is typed again: its field is marked and takes the focus, unless the person has moved on.
+  async function toToken(pressed: Element | null) {
+    await tick()
+    const at = document.activeElement
+    if (!at || at === document.body || at === pressed) document.getElementById('dt')?.focus()
   }
   async function applyDiscord() {
     const ops = discordPatches(bot, cfg.doc)
@@ -641,11 +648,12 @@
 {/snippet}
 
 {#snippet tokenForm()}
-  <Field id="dt" label={t('setup.discord.token')} hint={tokenSaved ? t('setup.discord.token_hint') : undefined}>
-    {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={discordToken} autocomplete="off" aria-describedby={describedby} />{/snippet}
+  {@const refused = !bot && botReason === 'token_rejected'}
+  <Field id="dt" label={t('setup.discord.token')} hint={tokenSaved ? t('setup.discord.token_hint') : undefined} error={refused ? botErr : undefined}>
+    {#snippet children({ id, describedby, invalid })}<Input {id} {invalid} type="password" bind:value={discordToken} autocomplete="off" aria-describedby={describedby} />{/snippet}
   </Field>
   <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Bot}>{t('setup.discord.save')}</Button></div>
-  {#if botErr && !bot}<p class="err" role="alert">{botErr}</p>{/if}
+  {#if botErr && !bot && !refused}<p class="err" role="alert">{botErr}</p>{/if}
   {@render failure()}
 {/snippet}
 

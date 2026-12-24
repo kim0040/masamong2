@@ -61,7 +61,7 @@
   "chat.fail.no_model": "Todavía no hay un modelo para las respuestas. Elige uno para el rol de respuesta en Conexiones, en la consola.",
   "chat.fail.credit": "No hubo respuesta: la cuenta de {provider} no tiene crédito o su clave llegó a su límite de gasto. Añade crédito o sube el límite de la clave e inténtalo de nuevo.",
   "chat.fail.key": "No hubo respuesta: {provider} no aceptó la clave. Vuelve a escribirla en Conexiones, en la consola.",
-  "chat.fail.own_key": "No hubo respuesta: la empresa del modelo rechazó tu propia clave guardada en {provider} (BYOK). Revisa esa clave en los ajustes del sitio web de {provider}.",
+  "chat.fail.own_key": "No hubo respuesta: la empresa del modelo rechazó tu propia clave guardada en OpenRouter (BYOK). Revisa esa clave en los ajustes del sitio web de OpenRouter.",
   "chat.fail.model": "No hubo respuesta: {provider} no ofrece el modelo {model} a esta cuenta. Elige otro para el rol de respuesta en Conexiones, en la consola.",
   "chat.fail.network": "No hubo respuesta: no se pudo conectar con {provider}. Revisa la conexión a internet de este equipo e inténtalo de nuevo.",
   "chat.fail.other": "No se pudo crear una respuesta. Los detalles están en el registro del servicio.",

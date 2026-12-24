@@ -860,7 +860,7 @@ function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Pip
     Write-Host '  masamong open'
     return
   }
-  if (Test-InStartMenu) { # the window of a double click takes no more commands: the next key closes it
+  if (Test-InStartMenu (Split-Path -Parent $ExePath)) { # the window of a double click takes no more commands: the next key closes it
     Write-Host '  Open Masamong from the Start menu.'
     Write-Host "  Or in PowerShell: $command"
     return
@@ -877,7 +877,8 @@ function Get-StartMenuPath {
   return (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Masamong.lnk')
 }
 
-function Test-InStartMenu { try { return (Test-Path -LiteralPath (Get-StartMenuPath) -PathType Leaf) } catch { return $false } }
+# Whether the entry in the Start menu starts the installation in this folder: an installation elsewhere can own it.
+function Test-InStartMenu([string]$Dir) { try { return (Test-SamePath (Get-ShortcutFolder (Get-StartMenuPath)) $Dir) } catch { return $false } }
 
 # The folder of the program that a shortcut starts, or nothing.
 function Get-ShortcutFolder([string]$Path) {
