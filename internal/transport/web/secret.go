@@ -48,15 +48,6 @@ func writeSecretTemp(tmp secretTempFile, value string) error {
 	return tmp.Sync()
 }
 
-// keychainAccount is <instance>/<id>, so two instances on one Mac do not share an item.
-func keychainAccount(instance, id string) string {
-	inst := regexp.MustCompile(`[^A-Za-z0-9._-]+`).ReplaceAllString(instance, "-")
-	if inst == "" || !secrets.ValidAccount(inst) {
-		inst = "masamong"
-	}
-	return inst + "/" + id
-}
-
 // fileFallbackNote tells why a key goes to a file instead of the system credential store, and how that
 // file is protected on this system: mode 0600, or on Windows an ACL for the current user only.
 func fileFallbackNote(err error) string {
@@ -93,7 +84,7 @@ func (s *Server) storeSecret(id, value, previousRef string) (storedSecret, error
 	}
 	fallbackNote := ""
 	if secrets.KeychainSupported() {
-		acct := keychainAccount(s.svc.Doc().Instance.ID, id)
+		acct := secrets.InstanceAccount(s.svc.Doc().Instance.ID, id)
 		old, readErr := secrets.KeychainRead(acct)
 		if err := secrets.KeychainWrite(acct, value); err == nil {
 			ref := "keychain:" + acct

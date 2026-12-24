@@ -71,6 +71,18 @@ func KeychainSupported() bool {
 // ValidAccount reports whether name can be a keychain account.
 func ValidAccount(name string) bool { return accountRe.MatchString(name) }
 
+var notInAccount = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// InstanceAccount is the account of one key of an instance, <instance>/<id>, so two instances on one computer do not
+// share an item. The instance's name is made to fit: an account takes neither spaces nor letters like 한.
+func InstanceAccount(instance, id string) string {
+	inst := notInAccount.ReplaceAllString(instance, "-")
+	if !ValidAccount(inst) {
+		inst = "masamong"
+	}
+	return inst + "/" + id
+}
+
 // A short cache keeps chat turns from starting a process for every key lookup. Writes and deletes
 // through this package invalidate it; a change made outside masamong shows up within the TTL.
 var (
