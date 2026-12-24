@@ -2,11 +2,9 @@
 
 **English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [Español](README.es.md)
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8) ![macOS · Windows · Linux · FreeBSD](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20FreeBSD-lightgrey) ![Discord bot](https://img.shields.io/badge/Discord-bot-5865F2)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![macOS · Windows · Linux · FreeBSD](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20FreeBSD-lightgrey) ![Discord bot](https://img.shields.io/badge/Discord-bot-5865F2)
 
 ![Masamong](assets/brand/deploy/readme-banner-en.png)
-
-> Masamong 2 is the successor to [Masamong](https://github.com/kim0040/masamong) (Python, 2025–2026; archived). It carries over that bot's features and lessons, rebuilt in Go. The original Masamong stopped receiving support and updates on 2026-10-13, and its personal settings can be imported ([how](docs/STORAGE.md#이전-봇-개인-설정-가져오기-migrationapply)).
 
 **Masamong is an AI bot that hangs out in your friends' Discord server.** It remembers what was said in the room and answers questions like "where did we decide to go camping?" the way a friend would, and it looks up the weather, stock prices, exchange rates, places to eat and the news in the middle of a conversation. You set it up in a web console that only opens on your own computer.
 
@@ -19,21 +17,138 @@ In short:
 - **Keeps costs in check** — a monthly budget and per-tool, per-person limits
 - **Runs on your machine** — you install your own copy and use your own API keys; the console binds to `127.0.0.1`, and practice mode lets you look around for free
 
+![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png)
+
 Version: `1.12.2`
 
-**Contents**: [Screenshots](#screenshots) · [What it does](#what-it-does) · [Getting started](#getting-started) · [Install with AI](#install-with-an-ai-coding-agent) · [Using it in Discord](#4-using-it-in-discord) · [Costs and outside services](#costs-and-outside-services) · [Docs](#docs) · [Development](#development) · [Contributors](#contributors) · [License](#license) · [Disclaimer](#disclaimer)
+**Contents**: [What you need](#what-you-need) · [Getting started](#getting-started) · [If something does not work](#if-something-does-not-work) · [What it does](#what-it-does) · [Screenshots](#screenshots) · [Using it in Discord](#using-it-in-discord) · [Costs and outside services](#costs-and-outside-services) · [Update and uninstall](#update-and-uninstall) · [Docs](#docs) · [For developers](#for-developers) · [Install with AI](#install-with-an-ai-coding-agent) · [License](#license) · [Disclaimer](#disclaimer)
 
-## Screenshots
+## What you need
 
-| First setup | Home |
-|---|---|
-| ![First setup: data folder, model key, Discord, first room, test chat](docs/images/readme/en/setup.png) | ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png) |
-| **Answer lab** — ask with a room's settings, see the evidence, cost and timing | **Memory explorer** — search what the bot remembers, correct or exclude it |
-| ![Answer lab](docs/images/readme/en/lab.png) | ![Memory explorer](docs/images/readme/en/memory.png) |
-| **Room settings** — when to reply, persona, extra rules, test before saving | **Tools** — weather, alerts, stocks, FX, search, places: on/off and limits |
-| ![Room settings](docs/images/readme/en/room.png) | ![Tools](docs/images/readme/en/tools.png) |
+- **A computer that stays on.** The bot answers only while this computer is on and awake. A PC at home, a Mac, a small Linux server or a Raspberry Pi (2 or newer, or Zero 2 W) is enough: 1 core, 512 MB of memory, 1 GB of disk.
+- **A Discord server you may add a bot to.** You own it, or you have the Manage Server permission there.
+- **An AI key with a few dollars on it.** OpenRouter is the easiest: one key does everything. You pay in advance; the smallest top-up is $5 (about $5.80 by card, before tax). A reply usually costs less than one cent, and the bot stops at your monthly budget ($10 unless you change it).
 
-All screenshots are from **practice mode** (a sample chat between four made-up people, an offline mock model). No real person's conversation is shown. See the [five-language screenshot gallery](docs/images/readme/README.md) for every localized view.
+Masamong itself is free. To look around first, practice mode needs no key and no Discord.
+
+## Getting started
+
+### Quick install
+
+Follow the part for the computer that will run the bot. You need no Git, no Go and no administrator rights.
+
+#### Windows 10 or 11
+
+1. Press the Windows key, type `powershell` and press Enter. (Not Command Prompt: the line below does not work there.)
+2. Copy this line, right-click in the window to paste it, and press Enter.
+
+   ```powershell
+   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+   ```
+
+3. Wait a minute or two. The setup page opens in your browser. If it does not, type `masamong open` in the same window.
+
+Rather not type? Download [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip) (for a computer with an ARM processor, `masamong_windows_arm64.zip` from the [Releases](https://github.com/kim0040/masamong2/releases/latest) page), right-click it, choose **Extract All**, open the new folder and double-click **Install Masamong**. When Windows warns ("Windows protected your PC"), press **More info**, then **Run anyway**.
+
+Nothing installed because Windows or an antivirus program stopped it? See [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong).
+
+#### Mac (macOS 13 or later)
+
+1. Press Command+Space, type `terminal` and press Return. A window for typing commands opens.
+2. Copy this line, paste it with Command+V and press Return.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ```
+
+3. The setup page opens in your browser. If it does not, type `~/.local/bin/masamong open` (in a new window `masamong open` is enough).
+
+#### Linux with a desktop, FreeBSD
+
+1. Open a terminal.
+2. Paste this line and press Enter. Do not put `sudo` in front.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ```
+
+3. The setup page opens in your browser. If it does not, type `~/.local/bin/masamong open` (in a new window `masamong open` is enough).
+
+If `curl` is missing on Debian, Ubuntu or Raspberry Pi OS, run `sudo apt install curl` first.
+
+#### A server or a Raspberry Pi without a screen
+
+1. Log in to the server as the user that will run the bot: `ssh user@server`. Log in directly, not with `su` or `sudo -i`.
+2. Run these four lines there:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ~/.local/bin/masamong start
+   ~/.local/bin/masamong autostart on
+   loginctl enable-linger $USER
+   ```
+
+   They install Masamong, start the bot's service, start it again after a reboot, and keep it running after you log out. **Do not skip the last line:** without it the bot stops when you log out. On a system without systemd, `autostart on` prints a line to add with `crontab -e` instead.
+
+3. On your own computer, install Masamong too, without its setup page. On macOS or Linux:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open
+   ```
+
+   On Windows, in PowerShell:
+
+   ```powershell
+   $env:MASAMONG_NO_BROWSER = '1'
+   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+   ```
+
+4. Close that window, open a new one and type this, with what you write after `ssh` in place of `user@server`:
+
+   ```bash
+   masamong connect user@server
+   ```
+
+   The server's console, the settings page, opens in your browser, already signed in. SSH may ask for your password twice. Do the first setup there.
+
+5. When you are done, press Ctrl+C. The bot keeps running on the server, and no port has to be opened.
+
+SSH key files, opening the console with `ssh` alone and error messages: [wiki › Admin console](https://github.com/kim0040/masamong2/wiki/Admin-Console).
+
+---
+
+If the line cannot download (some networks block GitHub's script files), take the file for your system from the [Releases](https://github.com/kim0040/masamong2/releases/latest) page and run the installer inside it, as [wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation) explains.
+
+The line downloads the release for your system and processor, checks it against the release's `SHA256SUMS` and installs it into your own user folder. On macOS, Linux and FreeBSD it also adds one line to your shell profile if the program folder is not on PATH. Running the line again updates Masamong. Options, such as picking a version: [wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation#install-options).
+
+### First setup
+
+The setup page is part of the console, which you open without a password or an account. It has five steps:
+
+1. **Basics**: the language the bot answers in. The rest can stay as it is.
+2. **AI key**: [make a key and add credit](https://github.com/kim0040/masamong2/wiki/Quick-Start#get-an-ai-key), then paste it into the page. With another company's key than OpenRouter, also press **Use …'s recommended models** and **Use these models**.
+3. **Discord**: [make the bot](https://github.com/kim0040/masamong2/wiki/Connecting-Discord#1-make-the-bot), turn on **Message Content Intent**, paste the bot's token (its password) and invite it to your server.
+4. **First room**: the channel, when the bot answers there, and the names it listens to.
+5. **Say hello**: call the bot in Discord. The page shows when it has answered, and why not if it has not.
+
+To look around first, press **Try practice mode** on the first screen: sample data, no key, no Discord, no cost.
+
+### Say hello
+
+In the channel you picked, type `@`, choose the bot from the list and write hello.
+
+The bot answers only while the computer is on and awake. To have it start again after a restart, turn on **Start when I log in** on the last setup page (on a server: **Start with the server**), or run `masamong autostart on`.
+
+To open the console again, use Masamong in the Start menu (Windows), in the applications menu (Linux) or in the Applications folder of your home folder (Mac), use its icon next to the clock or in the menu bar, or type `masamong open`. For a server, type `masamong connect user@server` on your own computer.
+
+### If something does not work
+
+- **`masamong` is not found:** open a new terminal window, or use the full path: `~/.local/bin/masamong open` (Windows: `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open`).
+- **The bot says nothing:** in the console open **Servers & rooms**, then your room, and press **Why no answer?**
+- **The console does not open:** run `masamong open` again (for a server: `masamong connect user@server`).
+- **Anything else:** run `masamong doctor`, look in [Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting), then [open an issue](https://github.com/kim0040/masamong2/issues/new/choose). Never put a key or token into an issue.
+
+> Using Claude Code, Codex or another coding agent? [Let it install Masamong](#install-with-an-ai-coding-agent).
 
 ## What it does
 
@@ -41,172 +156,31 @@ All screenshots are from **practice mode** (a sample chat between four made-up p
 - **Remembers the room**: live Discord messages and imported KakaoTalk chats (CSV) become memory. Each room searches **only the memory attached to it**; other rooms, servers and DMs never mix in. What is not in memory is not made up.
 - **Tools**: weather (KMA in Korea, Open-Meteo elsewhere), automatic earthquake and weather-warning posts (Korea), stock quotes, exchange rates, web search, places in Korea (Kakao Map), link reading, pictures, polls, channel summaries, top talkers. The bot calls them on its own in conversation, or you use commands like `!weather London` or `/weather`. When a tool has no answer, the bot carries on talking instead of showing an error card.
 - **Personal helpers**: reminders ("remind me tomorrow at 3", confirmed before scheduling), a morning fortune DM, school notice subscriptions (Korean universities). Each needs its own consent, which can be withdrawn and deleted at any time.
-- **Korea-only parts**: warnings and earthquakes (KMA), place search (Kakao Map) and school notices cover Korea only. An instance set up in another language and time zone starts with warnings and school notices off; turn them on in **Settings & history → Feature switches**. Weather, stocks, exchange rates and web search work everywhere.
+- **Korea-only parts**: warnings and earthquakes (KMA), place search (Kakao Map) and school notices cover Korea only. An instance set up in another language and time zone starts with warnings and school notices off; turn them on in **Tools → Feature switches**. Weather, stocks, exchange rates and web search work everywhere.
 - **Chiming in** (optional): the bot can step in on unanswered questions or plans. Off / log the decision only / actually speak.
 - **Cost control**: monthly budget, daily limits per tool and per person, a cost ledger per model. It stops at the budget.
 - **Console**: status checks, conversation history (why the bot answered the way it did, step by step), logs, backup and restore, diagnostics. It binds to `127.0.0.1` only; reach a remote server through an SSH tunnel.
 - **Practice mode**: look around with sample data, no keys, no cost.
 
-## Getting started
+## Screenshots
 
-The quickest way needs **no Git and no Go**: one command ([Quick install](#quick-install)) downloads the release for your OS and CPU. **Git** and **Go 1.27 or later** are only needed to build from source. The first public release is **v1.0.0**; every version is on the [Releases](https://github.com/kim0040/masamong2/releases) page.
+| First setup | Home |
+|---|---|
+| ![First setup: basics, AI key, Discord, first room, say hello](docs/images/readme/en/setup.png) | ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png) |
+| **Answer lab** — ask with a room's settings, see the evidence, cost and timing | **Memory explorer** — search what the bot remembers, correct or exclude it |
+| ![Answer lab](docs/images/readme/en/lab.png) | ![Memory explorer](docs/images/readme/en/memory.png) |
+| **Room settings** — when to reply, persona, extra rules, test before saving | **Tools** — weather, alerts, stocks, FX, search, places: on/off and limits |
+| ![Room settings](docs/images/readme/en/room.png) | ![Tools](docs/images/readme/en/tools.png) |
 
-No administrator rights are needed. The programs go into your user folder, and uninstalling keeps your data.
+All screenshots are from **practice mode** (a sample chat between four made-up people, an offline mock model). No real person's conversation is shown. See the [five-language screenshot gallery](docs/images/readme/README.md) for every localized view.
 
-### Quick install
-
-macOS, Linux, FreeBSD:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
-```
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
-```
-
-The script downloads the release for your OS and CPU, checks it against `SHA256SUMS` and installs it into your user folder. On macOS, Linux and FreeBSD it also adds one line to your shell profile if that folder is not on PATH (`--no-modify-path` skips it; pass options like `| sh -s -- --no-modify-path`). Pin a version with `MASAMONG_VERSION=v1.0.0` (`curl -fsSL … | MASAMONG_VERSION=v1.0.0 sh`; in PowerShell run `$env:MASAMONG_VERSION = 'v1.0.0'` first). When it ends, open a new terminal and run `masamong open`, or use the full path the script prints.
-
-### Install with an AI coding agent
-
-Using Claude Code, Codex, Cursor, Gemini CLI or another coding agent? Paste this prompt into it. It installs Masamong on that computer by following [INSTALL.md](INSTALL.md): by default the release download, which needs no Git or Go. It shows each command before running it and asks before installing anything it needs, such as Git and Go for a source build.
-
-```text
-Install Masamong for me. First read https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md in full, then follow it step by step on this computer. Never ask me to paste a Discord token or an API key into this chat; I will type those into the Masamong console myself.
-```
-
-The same from a terminal, in one line. On macOS and Linux (bash or zsh):
-
-```bash
-claude "$(curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md)"     # Codex: codex "$(curl -fsSL …)"
-```
-
-In PowerShell, `$(curl …)` does not work, so pass the prompt text itself (this also works in bash, zsh and cmd):
-
-```powershell
-claude "Install Masamong for me. First read https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md in full, then follow it step by step on this computer. Never ask me to paste a Discord token or an API key into this chat; I will type those into the Masamong console myself."
-codex "Install Masamong for me. First read https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md in full, then follow it step by step on this computer. Never ask me to paste a Discord token or an API key into this chat; I will type those into the Masamong console myself."
-```
-
-For Gemini CLI, Cursor and other agents, paste the prompt into the agent's chat.
-
-INSTALL.md is plain-text instructions you can read before handing it over. Keys always go into the console (and from there into your OS keychain), never into the chat.
-
-Prefer to do it yourself? Follow the steps below.
-
-### 1. Install
-
-Building from source needs Git and Go 1.27+. If you would rather not, use the [quick install](#quick-install) above.
-
-<details open>
-<summary><b>macOS</b></summary>
-
-```bash
-# No Go? brew install go   (or the .pkg from https://go.dev/dl)
-# For the menu bar icon, the Xcode command line tools: xcode-select --install
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-./install.sh --app      # also builds ~/Applications/Masamong.app (optional)
-~/.local/bin/masamong open     # or in a new terminal: masamong open
-```
-
-Open and quit from the menu bar icon. To start at login: `masamong autostart on`.
-</details>
-
-<details>
-<summary><b>Windows 10 / 11</b></summary>
-
-In PowerShell:
-
-```powershell
-# No Git or Go? winget install Git.Git GoLang.Go   (then open a new PowerShell)
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-masamong open
-```
-
-It installs into `%LOCALAPPDATA%\Programs\Masamong` and adds it to your **user** PATH. Open and quit from the notification area icon.
-
-A PowerShell window that was already open does not see the new PATH, so run `masamong open` in a **new** PowerShell window. To continue in the same window, use the full path (the installer prints this line at the end):
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open
-```
-
-Without Go (or Git), run `install.ps1` from the release `masamong_windows_amd64.zip` (`arm64` for ARM laptops). Even the script alone is enough: with no Go and no programs next to it, it downloads that ZIP from Releases and checks it against `SHA256SUMS` before installing.
-</details>
-
-<details>
-<summary><b>Linux (desktop · server · Raspberry Pi)</b></summary>
-
-```bash
-# Distribution Go packages are often too old: get Go from https://go.dev/doc/install (go version → 1.27+)
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-./install.sh            # installs into ~/.local/bin and adds it to PATH (open a new terminal)
-~/.local/bin/masamong open           # opens a browser on a desktop; or in a new terminal: masamong open
-```
-
-On a **headless server**, start the service there and connect from your own computer over SSH:
-
-```bash
-# on the server
-masamong start
-masamong autostart on          # start again after a reboot (systemd user service)
-loginctl enable-linger $USER   # keep running after you log out (once)
-
-# on your computer (with masamong installed)
-masamong connect user@server
-```
-
-`masamong connect` opens the console in your browser, already signed in. Press `Ctrl+C` when you are done (the bot keeps running on the server). Even on a server the console listens on `127.0.0.1` only, so no port has to be opened.
-
-First time? Follow "Opening the console of a remote server" in [Wiki › Admin console](https://github.com/kim0040/masamong2/wiki/Admin-Console): it covers a separate SSH key file, opening it with `ssh` alone when Masamong is not on your computer, and what to do for each error message.
-</details>
-
-<details>
-<summary><b>Update · uninstall</b></summary>
-
-Installed from a release: console → **Maintenance** → **Update now**, or run the quick-install command again. Built from source:
-
-```bash
-cd masamong2 && git pull && ./install.sh   # update: a running service restarts on the new version
-./install.sh --uninstall                   # uninstall (Windows: install.ps1 -Uninstall, which also removes its PATH entry); data stays
-```
-
-Data folder: macOS `~/Library/Application Support/Masamong`, Linux `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. To run a separate instance: `masamong --data-root <folder> open`.
-</details>
-
-Install options and troubleshooting: [wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation), [wiki › Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting).
-
-### 2. First setup in the console
-
-`masamong open` starts the service and opens a one-time sign-in link in your browser. There is no password or account to create. A setup wizard walks you through:
-
-1. **Data folder** — every setting and memory lives here only.
-2. **Model key** — an API key from OpenRouter, CometAPI, an OpenAI-compatible service, Gemini and so on; recommended models are picked for you.
-3. **Discord bot** — create an app and a bot in the [Discord Developer Portal](https://discord.com/developers/applications), turn on **Message Content Intent**, and paste the token. Add the bot to your server with the invite link shown.
-4. **First room** — the channel the bot answers in, and its persona.
-5. **Test chat** — see a reply without posting to the channel.
-
-To look around without keys first, press **Try practice mode** on the first screen.
-
-### 3. Add memory (optional)
+## Add memory (optional)
 
 In **Memory blocks → Import**, upload a KakaoTalk chat export (CSV): preview → estimated time and cost → background indexing, then attach the block to a room. Discord messages are remembered from the moment the bot joins, and up to 7 days missed while it was off are filled in. Tell the people in a room before you import their conversation.
 
-### 4. Using it in Discord
+## Using it in Discord
 
-Just talk to it (depending on the room's reply rule you may need to mention it).
-
-```text
-@Masamong will it rain in Seoul this weekend?
-who said they'd bring the tent last time?
-find a cozy cafe in Hongdae
-```
+Just talk to it, for example "will it rain in Seoul this weekend?" or "who said they would bring the tent?" (depending on the room's reply rule you may need to mention it with `@`).
 
 Commands work too. Prefix commands need the Message Content Intent. The prefix words follow the bot's language (English shown).
 
@@ -230,18 +204,20 @@ Full list and renaming: [wiki › Tools and limits](https://github.com/kim0040/m
 
 ## Costs and outside services
 
-Masamong itself, its database (SQLite), the console, backups, keyword search and practice mode are **free**, with no subscription. You only pay for **outside APIs you connect**, directly to those companies.
+Masamong itself, its database (SQLite), the console, backups, keyword search and practice mode are **free**, with no subscription. You only pay for **outside APIs you connect**, directly to those companies. An API key is the password a service gives you for this.
 
 | Used for | Service | Key | Good to know |
 |---|---|---|---|
-| Chat, memory indexing, pictures | OpenRouter, CometAPI, NanoGPT, Gemini, OpenAI-compatible | yes | Pay per use; cap it with the monthly budget (usually under a cent per reply) |
-| Weather, warnings, earthquakes in Korea | KMA (Korea Meteorological Administration) | yes (free) | Without a key, Korean weather also comes from Open-Meteo |
+| Chat, memory indexing, pictures | OpenRouter, Gemini, OpenAI, Anthropic, CometAPI, NanoGPT and other OpenAI-compatible services | yes | Pay per use. Gemini has a free key with daily limits, but Google uses free-tier chats to improve its products. Anthropic needs a second key for memory search by meaning and for pictures |
+| Weather, warnings, earthquakes in Korea | KMA (Korea Meteorological Administration) | yes (free) | Without a key, Korean weather comes from Open-Meteo; warnings and earthquakes need the key |
 | Weather elsewhere | Open-Meteo | no | The free API is **non-commercial only**; credit required (CC BY 4.0) |
 | Places, search | Kakao | yes (free quota) | |
-| Web search | Linkup, Tavily, Exa, Serper, Brave, TinyFish and others | yes | Priced per service |
+| Web search | Linkup, Tavily, Exa, Serper, Brave, TinyFish or Kakao | yes (one is enough) | Priced per service; some can be started with for free ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)) |
 | Stock quotes | Finnhub | yes | **Personal use**; sharing the data with others needs Finnhub's approval |
-| Exchange rates | ExchangeRate-API | yes | **No redistribution** of the data |
+| Exchange rates | ExchangeRate-API | optional | Works without a key. **No redistribution** of the data |
 | Link reading | Jina Reader | no | Off by default; sends the link to an outside service |
+
+A reply usually costs less than one cent. What a month comes to depends on how much people talk and on web searches; **Costs & limits** in the console shows it day by day, and the bot stops at the monthly budget ($10 unless you change it).
 
 A tool without its key acts as if it were off, and the bot just says that feature is not available. For services with data-sharing terms (stocks, FX), check whether posting their data in a shared room is allowed ([backlog › outside service terms](docs/BACKLOG.md#2-외부-서비스-약관), Korean).
 
@@ -249,12 +225,34 @@ A tool without its key acts as if it were off, and the bot just says that featur
 
 | OS | Architectures |
 |---|---|
-| macOS 12+ | arm64, amd64 (menu bar icon) |
-| Linux | amd64, arm64, armv7 (Raspberry Pi), riscv64 |
-| Windows 10+ | amd64, arm64 (notification area icon) |
+| macOS 13 or later | arm64, amd64 (menu bar icon) |
+| Linux | amd64, arm64, armv7 (32-bit Raspberry Pi), riscv64 |
+| Windows 10 or later | amd64, arm64 (notification area icon) |
 | FreeBSD | amd64, arm64 (service and console, no icon) |
 
+A Raspberry Pi needs to be a 2 or newer, or a Zero 2 W (not a Pi 1, Zero or Zero W).
+
 Keys and tokens typed in the console go into the macOS Keychain, **Windows Credential Manager**, or on Linux and FreeBSD an owner-only file (`0600`) in the data folder. Those files are protected by permissions only, not encrypted; on Windows, a data folder given with `--data-root` is also locked down to your account, SYSTEM and Administrators. `MASAMONG_SECRET_STORE=file` forces files everywhere. Config files, logs and backups never contain a key, only a reference to it.
+
+## Update and uninstall
+
+**Update:** console → **Maintenance** → **Update now**, or run the install line again. A running bot restarts on the new version.
+
+**Stop for a while:** `masamong stop` and `masamong autostart off`.
+
+**Uninstall** on macOS, Linux and FreeBSD:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --uninstall
+```
+
+On Windows, in PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys
+```
+
+This stops the bot and removes the programs. Your data folder stays, with your backups inside it: macOS `~/Library/Application Support/Masamong`, Linux and FreeBSD `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. `-RemoveKeys` also deletes the API keys and the bot token that Masamong saved in Windows; leave it out to keep them. To remove everything, follow [Remove Masamong completely](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely).
 
 ## Docs
 
@@ -264,7 +262,41 @@ The wiki is in English and Korean; the other documents are in Korean.
 - [Screenshot gallery](docs/images/readme/README.md) · [Docs index](docs/README.md) · [Backlog](docs/BACKLOG.md) · [Repository map](docs/REPO_MAP.md)
 - [Memory operations](docs/memory-operations.md) · [Tools and languages](docs/tools-and-languages.md) · [Raw data policy](docs/RAW_DATA_POLICY.md)
 
-## Development
+## For developers
+
+### Install with an AI coding agent
+
+Using Claude Code, Codex, Cursor, Gemini CLI or another coding agent? Paste this prompt into it. It installs Masamong on that computer by following [INSTALL.md](INSTALL.md): by default the release download, which needs no Git or Go. It shows each command before running it and asks before installing anything it needs, such as Git and Go for a source build.
+
+```text
+Install Masamong for me. First read https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md in full, then follow it step by step on this computer. Never ask me to paste a Discord token or an API key into this chat; I will type those into the Masamong console myself.
+```
+
+The same from a terminal, in one line, in bash or zsh (in PowerShell, `$(curl …)` does not work: put the prompt text above in quotes after `claude` or `codex`):
+
+```bash
+claude "$(curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md)"     # Codex: codex "$(curl -fsSL …)"
+```
+
+For Gemini CLI, Cursor and other agents, paste the prompt into the agent's chat.
+
+INSTALL.md is plain-text instructions you can read before handing it over. Keys always go into the console, never into the chat. The console keeps them in the macOS Keychain, in Windows Credential Manager, or in an owner-only file on Linux and FreeBSD.
+
+### Build from source
+
+Only needed to change the code. It takes Git and Go 1.27 or later (macOS: `brew install git go`, plus `xcode-select --install` for the menu bar icon; Windows: `winget install Git.Git GoLang.Go`, then a new PowerShell; Linux: the distribution's Go is often too old, so take it from https://go.dev/doc/install).
+
+```bash
+git clone https://github.com/kim0040/masamong2.git
+cd masamong2
+./install.sh      # macOS, Linux, FreeBSD; on macOS, --app also builds ~/Applications/Masamong.app
+```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File .\install.ps1` in place of `./install.sh`.
+
+To update, run `git pull` and then the install script again; a running service restarts on the new version. To uninstall, run `./install.sh --uninstall` (Windows: `install.ps1 -Uninstall`); data stays. For a second, separate instance: `masamong --data-root <folder> open`.
+
+### Development
 
 ```bash
 go test ./... && go vet ./...
@@ -283,6 +315,8 @@ Code layout and rules: [CONTRIBUTING.md](CONTRIBUTING.md) and [wiki › Developm
 Masamong is a spare-time project by a university student, built and looked after between classes and everyday life. It is used every day with friends and improved whenever there is time, but it has not been through the polish of a company product — you may run into rough edges, missing conveniences or slow replies. It is shared in the hope that you find it useful anyway.
 
 Bug reports and ideas are welcome as issues; replies may be slow, but every one is read.
+
+> Masamong 2 is the successor to [Masamong](https://github.com/kim0040/masamong) (Python, 2025–2026; archived). It carries over that bot's features and lessons, rebuilt in Go. The original Masamong stopped receiving support and updates on 2026-10-13, and its personal settings can be imported ([how](docs/STORAGE.md#이전-봇-개인-설정-가져오기-migrationapply)).
 
 ## License
 

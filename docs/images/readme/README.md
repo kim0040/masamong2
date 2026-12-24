@@ -18,7 +18,7 @@ For asset handling and localization conventions, see [brand assets](../../brand-
 
 | First setup | Home |
 |---|---|
-| ![First setup: data folder, model key, Discord, first room and test chat](en/setup.png) | ![Home: service, Discord, database, model and memory status, and monthly spend](en/home.png) |
+| ![First setup: basics, AI key, Discord, first room, say hello](en/setup.png) | ![Home: service, Discord, database, model and memory status, and monthly spend](en/home.png) |
 | **Answer lab** | **Memory explorer** |
 | ![Answer lab](en/lab.png) | ![Memory explorer](en/memory.png) |
 | **Room settings** | **Tools** |
@@ -30,7 +30,7 @@ For asset handling and localization conventions, see [brand assets](../../brand-
 
 | 첫 설정 | 홈 |
 |---|---|
-| ![첫 설정: 데이터 폴더, 모델 키, Discord, 첫 방, 대화 시험](ko/setup.png) | ![홈: 서비스, Discord, DB, 모델과 기억 상태, 이번 달 비용](ko/home.png) |
+| ![첫 설정: 기본 설정, AI 키, Discord, 첫 방, 불러 보기](ko/setup.png) | ![홈: 서비스, Discord, DB, 모델과 기억 상태, 이번 달 비용](ko/home.png) |
 | **답변 실험실** | **기억 탐색** |
 | ![답변 실험실](ko/lab.png) | ![기억 탐색](ko/memory.png) |
 | **방 설정** | **도구** |
@@ -42,11 +42,11 @@ For asset handling and localization conventions, see [brand assets](../../brand-
 
 | 初回セットアップ | ホーム |
 |---|---|
-| ![初回セットアップ: データフォルダ、モデルキー、Discord、最初の部屋、テストチャット](ja/setup.png) | ![ホーム: サービス、Discord、データベース、モデルと記憶の状態、今月の支出](ja/home.png) |
+| ![初回セットアップ: 基本設定、AI キー、Discord、最初のルーム、呼んでみる](ja/setup.png) | ![ホーム: サービス、Discord、データベース、モデルと記憶の状態、今月の支出](ja/home.png) |
 | **回答ラボ** | **記憶エクスプローラー** |
 | ![回答ラボ](ja/lab.png) | ![記憶エクスプローラー](ja/memory.png) |
-| **部屋の設定** | **ツール** |
-| ![部屋の設定](ja/room.png) | ![ツール](ja/tools.png) |
+| **ルームの設定** | **ツール** |
+| ![ルームの設定](ja/room.png) | ![ツール](ja/tools.png) |
 
 ## 简体中文
 
@@ -54,7 +54,7 @@ For asset handling and localization conventions, see [brand assets](../../brand-
 
 | 首次设置 | 首页 |
 |---|---|
-| ![首次设置：数据文件夹、模型密钥、Discord、第一个房间和测试聊天](zh-Hans/setup.png) | ![首页：服务、Discord、数据库、模型和记忆状态及本月支出](zh-Hans/home.png) |
+| ![首次设置：基本设置、AI 密钥、Discord、第一个房间、打个招呼](zh-Hans/setup.png) | ![首页：服务、Discord、数据库、模型和记忆状态及本月支出](zh-Hans/home.png) |
 | **回答实验室** | **记忆浏览器** |
 | ![回答实验室](zh-Hans/lab.png) | ![记忆浏览器](zh-Hans/memory.png) |
 | **房间设置** | **工具** |
@@ -66,7 +66,7 @@ For asset handling and localization conventions, see [brand assets](../../brand-
 
 | Primera configuración | Inicio |
 |---|---|
-| ![Primera configuración: carpeta de datos, clave del modelo, Discord, primera sala y chat de prueba](es/setup.png) | ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, y gasto mensual](es/home.png) |
+| ![Primera configuración: lo básico, clave de IA, Discord, primera sala, saludar al bot](es/setup.png) | ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, y gasto mensual](es/home.png) |
 | **Laboratorio de respuestas** | **Explorador de memoria** |
 | ![Laboratorio de respuestas](es/lab.png) | ![Explorador de memoria](es/memory.png) |
 | **Ajustes de sala** | **Herramientas** |
