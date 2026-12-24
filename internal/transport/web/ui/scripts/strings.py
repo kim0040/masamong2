@@ -397,7 +397,7 @@ add("rooms", {
     "title": ("서버·방", "Servers & rooms"), "desc": ("봇이 참여 중인 채널마다 응답 조건, 페르소나, 기억 및 도구 사용 설정을 관리합니다.", "For each room: when the bot answers and which persona, memory and tools it uses."),
     "add": ("방 추가", "Add room"), "add_desc": ("Discord 연결 전에도 채널 ID를 통해 방을 미리 설정해 둘 수 있습니다.", "You can set up a room by ID before Discord connects."),
     "add_confirm": ("방 추가", "Add room"), "added": ("방을 추가했습니다", "Room added"), "invite": ("봇 초대", "Invite the bot"),
-    "search": ("채널 이름이나 ID로 검색", "Find by channel name or ID"), "gateway_live": ("Discord 연결됨", "Discord connected"), "gateway_down": ("Discord 연결 끊김", "Discord disconnected"),
+    "search": ("채널·서버 이름이나 ID로 검색", "Find by channel, server or ID"), "gateway_live": ("Discord 연결됨", "Discord connected"), "gateway_down": ("Discord 연결 끊김", "Discord disconnected"),
     "gateway_off": ("Discord 꺼짐", "Discord off"), "selected": ("{n}개 선택", "{n} selected"), "bulk_done": ("{total}개 중 {n}개 방에 적용했습니다", "Applied to {n} of {total|# room|# rooms}"),
     "empty": ("아직 등록된 방이 없습니다", "No rooms yet"), "empty_body": ("Discord를 연결하면 참여 중인 채널이 자동으로 표시됩니다. 연결 전에는 ID로 직접 추가할 수 있습니다.", "Channels appear once Discord connects. Before that, add rooms by ID."),
     "connect_discord": ("Discord 연결", "Connect Discord"), "channel_count": ("채널 {n}개", "{n|# channel|# channels}"), "select": ("선택", "Select"), "select_one": ("{name} 선택", "Select {name}"),

@@ -2702,7 +2702,7 @@
   "rooms.respond_set": "{name} の応答: {mode}",
   "rooms.resumed_toast": "このルームの応答を再開しました",
   "rooms.saved": "ルーム設定を保存しました",
-  "rooms.search": "チャンネル名またはIDで検索",
+  "rooms.search": "チャンネル名、サーバー名、IDで検索",
   "rooms.select": "選択",
   "rooms.select_all": "{name} のすべてのルームを選択",
   "rooms.select_hint": "複数のチャンネルにチェックを入れると、画面下のバーからまとめてオン・オフを切り替えられます。",

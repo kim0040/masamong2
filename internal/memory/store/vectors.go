@@ -44,8 +44,7 @@ func (s *Store) PendingAmong(rooms []string, space string, withSummaries bool, a
 }
 
 // PendingWhere is PendingAtWidth without a limit, restricted to the leaves keep accepts. A refused leaf is dropped as
-// it is read, so a long listing that is only counted is never held in memory. keep must not use the database: the rows
-// are read on its one writer connection.
+// it is read, so a long listing that is only counted is never held in memory.
 func (s *Store) PendingWhere(rooms []string, space string, withSummaries bool, dims int, keep func(PendingLeaf) bool, recipe ...string) ([]PendingLeaf, error) {
 	return s.pendingAtWidth(rooms, space, withSummaries, 0, dims, keep, recipe...)
 }
@@ -87,7 +86,7 @@ func (s *Store) pendingAtWidth(rooms []string, space string, withSummaries bool,
 	if limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d", limit)
 	}
-	rows, err := s.DB.DB.Query(q, args...)
+	rows, err := s.DB.Reader().Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +185,7 @@ type SharedLeaf struct {
 // re-imported): its vectors are reused instead of embedding the text again.
 func (s *Store) LeafWithBody(body, space, except string) (SharedLeaf, bool) {
 	var l SharedLeaf
-	err := s.DB.DB.QueryRow(`SELECT leaf_vec, summary, summary_vec FROM memory_leaves
+	err := s.DB.Reader().QueryRow(`SELECT leaf_vec, summary, summary_vec FROM memory_leaves
 		WHERE body_hash=? AND embed_space=? AND leaf_vec IS NOT NULL AND leaf_id<>? LIMIT 1`, hashText(body), space, except).
 		Scan(&l.LeafVec, &l.Summary, &l.SummaryVec)
 	return l, err == nil && len(l.LeafVec) > 0
@@ -202,7 +201,7 @@ func (s *Store) ShrinkSpace(from, to string, shrink func([]byte) []byte) (int, e
 	}
 	moved := 0
 	for {
-		rows, err := s.DB.DB.Query(`SELECT leaf_id, leaf_vec, summary_vec FROM memory_leaves
+		rows, err := s.DB.Reader().Query(`SELECT leaf_id, leaf_vec, summary_vec FROM memory_leaves
 			WHERE embed_space=? AND leaf_vec IS NOT NULL LIMIT 500`, from)
 		if err != nil {
 			return moved, err

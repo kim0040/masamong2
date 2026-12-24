@@ -41,7 +41,7 @@ func (s *Service) conversationLog(req action.Request) action.Result {
 		}
 		m[kind][key] += n
 	}
-	rows, err := db.DB.Query(`SELECT kind, decision, outcome, COUNT(*) FROM conversation_log WHERE guild_id=? AND channel_id=? AND created_at>=?
+	rows, err := db.Reader().Query(`SELECT kind, decision, outcome, COUNT(*) FROM conversation_log WHERE guild_id=? AND channel_id=? AND created_at>=?
 		GROUP BY kind, decision, outcome`, g, c, since)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
@@ -56,7 +56,7 @@ func (s *Service) conversationLog(req action.Request) action.Result {
 	}
 	rows.Close()
 	last := []map[string]any{}
-	rows, err = db.DB.Query(`SELECT id, created_at, kind, decision, mode, score, features, outcome, outcome_at, cost_usd FROM conversation_log
+	rows, err = db.Reader().Query(`SELECT id, created_at, kind, decision, mode, score, features, outcome, outcome_at, cost_usd FROM conversation_log
 		WHERE guild_id=? AND channel_id=? AND created_at>=? ORDER BY created_at DESC LIMIT ?`, g, c, since, limit)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)

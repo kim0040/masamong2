@@ -33,8 +33,8 @@ type ProviderHealth struct {
 	KeyUpdatedAt string `json:"key_updated_at,omitempty"`
 }
 
-// noteProvider records the outcome of a live provider call. Writes are skipped while nothing changes
-// (a success within the last ten minutes), so busy tools do not write on every call.
+// noteProvider records the outcome of a live provider call. Writes are skipped while nothing changes (a success within
+// ten minutes of the last one, the same failure within a minute), so busy tools do not write on every call.
 func (s *Service) noteProvider(id string, err error) {
 	if id == "" || s.Store == nil || s.practice {
 		return
@@ -46,8 +46,10 @@ func (s *Service) noteProvider(id string, err error) {
 	_, _ = s.kvGet(key, &h)
 	refused := h.Rejected
 	now := s.Clock.Now().UTC()
+	okAt, _ := time.Parse(time.RFC3339, h.LastOK)
+	failedAt, _ := time.Parse(time.RFC3339, h.LastErrorAt)
 	if err == nil {
-		if last, e := time.Parse(time.RFC3339, h.LastOK); e == nil && now.Sub(last) < 10*time.Minute && !h.Rejected {
+		if now.Sub(okAt).Abs() < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
 			return
 		}
 		h.LastOK, h.Rejected = now.Format(time.RFC3339), false
@@ -55,12 +57,16 @@ func (s *Service) noteProvider(id string, err error) {
 		if errors.Is(err, errQuota) || errors.Is(err, providers.ErrNoCredential) {
 			return // our own limits and missing keys are shown elsewhere
 		}
+		said := h.LastError
 		h.LastError, h.LastErrorAt = providerErrorSummary(err), now.Format(time.RFC3339)
 		// another failure after a refusal says nothing about the key: only an answer clears it
 		h.Rejected = h.Rejected || errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
 		var pe *providers.Error
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
+		}
+		if h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt).Abs() < time.Minute {
+			return
 		}
 	}
 	_ = s.kvSet(key, h)
@@ -168,7 +174,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		return action.OK(req, map[string]any{"deleted": strVal(in, "id", "")})
 	case "config.snapshot.restore":
 		var yaml, name string
-		if err := db.DB.QueryRow(`SELECT yaml, name FROM config_snapshots WHERE id=?`, strVal(in, "id", "")).Scan(&yaml, &name); err != nil {
+		if err := db.Reader().QueryRow(`SELECT yaml, name FROM config_snapshots WHERE id=?`, strVal(in, "id", "")).Scan(&yaml, &name); err != nil {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "no such snapshot", nil)
 		}
 		if boolVal(in, "dry_run") {
@@ -194,7 +200,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		}
 		return s.applyCandidate(req, raw, base)
 	}
-	rows, err := db.DB.Query(`SELECT id, name, note, at, revision, actor, yaml FROM config_snapshots ORDER BY at DESC LIMIT 200`)
+	rows, err := db.Reader().Query(`SELECT id, name, note, at, revision, actor, yaml FROM config_snapshots ORDER BY at DESC LIMIT 200`)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
@@ -229,7 +235,7 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 	to := now.Format("2006-01-02")
 	outcomes := map[string]int{}
 	var total, latSum, latN int
-	if rows, err := db.DB.Query(`SELECT outcome, COUNT(*), COALESCE(SUM(latency_ms),0) FROM turn_log WHERE lab=0 AND day>=? GROUP BY outcome`, from); err == nil {
+	if rows, err := db.Reader().Query(`SELECT outcome, COUNT(*), COALESCE(SUM(latency_ms),0) FROM turn_log WHERE lab=0 AND day>=? GROUP BY outcome`, from); err == nil {
 		for rows.Next() {
 			var o string
 			var c, lat int
@@ -249,7 +255,7 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 	}
 	top := func(q string, args ...any) []kv {
 		out := []kv{}
-		rows, err := db.DB.Query(q, args...)
+		rows, err := db.Reader().Query(q, args...)
 		if err != nil {
 			return out
 		}
@@ -276,10 +282,10 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 		cost += x.V
 	}
 	var changes, failedChanges int
-	_ = db.DB.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END),0) FROM audit_log WHERE at>=?`,
+	_ = db.Reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END),0) FROM audit_log WHERE at>=?`,
 		now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)).Scan(&changes, &failedChanges)
 	var reviews = map[string]int{}
-	if rows, err := db.DB.Query(`SELECT verdict, COUNT(*) FROM lab_reviews WHERE at>=? GROUP BY verdict`, now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)); err == nil {
+	if rows, err := db.Reader().Query(`SELECT verdict, COUNT(*) FROM lab_reviews WHERE at>=? GROUP BY verdict`, now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)); err == nil {
 		for rows.Next() {
 			var v string
 			var c int

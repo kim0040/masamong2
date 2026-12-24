@@ -262,7 +262,7 @@ func (s *Service) preferencesList(req action.Request) action.Result {
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
-	rows, err := db.DB.Query(`SELECT user_id, locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs ORDER BY updated_at DESC LIMIT 500`)
+	rows, err := db.Reader().Query(`SELECT user_id, locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs ORDER BY updated_at DESC LIMIT 500`)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}

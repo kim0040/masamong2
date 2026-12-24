@@ -28,6 +28,7 @@
   import { pausedBy } from '../lib/pause'
   import { useRooms } from '../lib/rooms.svelte'
   import * as I from '../lib/icons'
+  import { finds } from '../lib/find'
 
   const names = useRooms()
   const list = resource<any>('channels.list', () => ({}), { live: ['config', 'discord'] })
@@ -61,13 +62,13 @@
     const out: Guild[] = []
     for (const g of list.data?.guilds ?? []) out.push({ allowed: true, approved: false, configured: false, live: false, blocked_users: [], ...g, channels: [] })
     for (const c of list.data?.channels ?? []) {
-      if (q && !(`${c.name} ${c.id}`.toLowerCase().includes(q.toLowerCase()))) continue
       let g = out.find((x) => x.id === c.guild_id)
+      if (!finds(q, c.name, c.id, g?.name)) continue
       if (!g) out.push((g = { id: c.guild_id, name: c.guild_id, channels: [], allowed: true, approved: false, configured: true, live: false, blocked_users: [] }))
       g.channels.push(c)
     }
     // servers waiting for approval first
-    return out.filter((g) => g.channels.length || !q).sort((a, b) => Number(a.allowed) - Number(b.allowed))
+    return out.filter((g) => g.channels.length || finds(q, g.name)).sort((a, b) => Number(a.allowed) - Number(b.allowed))
   })
   const pending = $derived(guilds.filter((g) => !g.allowed))
 

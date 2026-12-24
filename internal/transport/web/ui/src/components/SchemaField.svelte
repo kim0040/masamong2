@@ -10,6 +10,7 @@
   import { schemaExample, type Schema } from '../lib/config.svelte'
   import CopyButton from './CopyButton.svelte'
   import { RotateCcw, Plus, X, ArrowRight } from '../lib/icons'
+  import { finds } from '../lib/find'
 
   // One node of the config document, rendered from its schema. Edits are reported as (path, value);
   // undefined means "remove the key" (back to the built-in default). Every kind of value gets a
@@ -26,7 +27,7 @@
   const scalar = $derived(['string', 'int', 'float', 'bool', 'any'].includes(schema.t))
   // legacy fields show only while they still hold a value
   const hiddenLegacy = $derived(!!schema.legacy && (value === undefined || value === null || value === false || (Array.isArray(value) && value.length === 0)))
-  const visible = $derived(!hiddenLegacy && (!filter || key.toLowerCase().includes(filter.toLowerCase()) || label.toLowerCase().includes(filter.toLowerCase()) || !scalar))
+  const visible = $derived(!hiddenLegacy && (!scalar || finds(filter, key, label)))
   let jsonErr = $state('')
   let numErr = $state('')
 

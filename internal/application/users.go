@@ -47,7 +47,7 @@ func (s *Service) usersList(req action.Request) action.Result {
 		return u
 	}
 	// each table is read to the end before the next query: SQLite has one connection
-	if rows, err := db.DB.Query(`SELECT user_id, scope, status, policy_version, updated_at FROM consent_state`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT user_id, scope, status, policy_version, updated_at FROM consent_state`); err == nil {
 		for rows.Next() {
 			var st privacy.State
 			var id string
@@ -59,7 +59,7 @@ func (s *Service) usersList(req action.Request) action.Result {
 		}
 		rows.Close()
 	}
-	if rows, err := db.DB.Query(`SELECT user_id, locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT user_id, locale, timezone, quiet_start, quiet_end, weather_region, update_news, updated_at FROM user_prefs`); err == nil {
 		for rows.Next() {
 			var p UserPrefs
 			if rows.Scan(&p.UserID, &p.Locale, &p.Timezone, &p.QuietStart, &p.QuietEnd, &p.WeatherRegion, &p.UpdateNews, &p.UpdatedAt) == nil {
@@ -68,7 +68,7 @@ func (s *Service) usersList(req action.Request) action.Result {
 		}
 		rows.Close()
 	}
-	if rows, err := db.DB.Query(`SELECT user_id, display_name, sub_time, sub_active, last_sent, updated_at FROM fortune_profiles`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT user_id, display_name, sub_time, sub_active, last_sent, updated_at FROM fortune_profiles`); err == nil {
 		for rows.Next() {
 			var id, name, at, last, updated string
 			var active int
@@ -83,7 +83,7 @@ func (s *Service) usersList(req action.Request) action.Result {
 		}
 		rows.Close()
 	}
-	if rows, err := db.DB.Query(`SELECT user_id, kind, delivery_time, active, last_delivery, updated_at FROM notice_subs`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT user_id, kind, delivery_time, active, last_delivery, updated_at FROM notice_subs`); err == nil {
 		for rows.Next() {
 			var id, kind, at, last, updated string
 			var active int
@@ -94,7 +94,7 @@ func (s *Service) usersList(req action.Request) action.Result {
 		}
 		rows.Close()
 	}
-	if rows, err := db.DB.Query(`SELECT owner_id, COUNT(*), MAX(updated_at) FROM reminders WHERE ` + reminderLive + ` GROUP BY owner_id`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT owner_id, COUNT(*), MAX(updated_at) FROM reminders WHERE ` + reminderLive + ` GROUP BY owner_id`); err == nil {
 		for rows.Next() {
 			var id, at string
 			var n int

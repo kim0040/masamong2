@@ -335,7 +335,7 @@ func (s *Service) backupNeed(ctx context.Context) (need uint64) {
 		}
 	} else {
 		var n sql.NullFloat64
-		_ = s.Store.DB.QueryRowContext(ctx, `SELECT SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()`).Scan(&n)
+		_ = s.Store.Reader().QueryRowContext(ctx, `SELECT SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()`).Scan(&n)
 		need = uint64(n.Float64 * 1.5) // JSON with base64 vectors is larger than the stored rows
 	}
 	return need + need/10 + 256<<20

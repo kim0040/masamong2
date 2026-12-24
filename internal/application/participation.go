@@ -1045,7 +1045,7 @@ func (s *Service) participationMode(req action.Request) action.Result {
 	if len(where) > 0 {
 		cond = " WHERE " + strings.Join(where, " AND ")
 	}
-	rows, err := db.DB.Query(`SELECT id, guild_id, channel_id, message_id, created_at, mode, kind, state, reason, score, message, draft, verdict, cost_usd,
+	rows, err := db.Reader().Query(`SELECT id, guild_id, channel_id, message_id, created_at, mode, kind, state, reason, score, message, draft, verdict, cost_usd,
 		COALESCE(json_extract(features,'$.next'),'')
 		FROM participation_log`+cond+` ORDER BY created_at DESC LIMIT ?`, append(args, min(200, max(1, intVal(in, "limit", 40))))...)
 	if err != nil {
@@ -1063,7 +1063,7 @@ func (s *Service) participationMode(req action.Request) action.Result {
 	rows.Close()
 	stats := map[string]int{}
 	since := s.Clock.Now().AddDate(0, 0, -7).UTC().Format(time.RFC3339)
-	if r2, err := db.DB.Query(`SELECT state, COUNT(*) FROM participation_log`+cond+andWhere(cond)+`created_at>=? GROUP BY state`, append(args, since)...); err == nil {
+	if r2, err := db.Reader().Query(`SELECT state, COUNT(*) FROM participation_log`+cond+andWhere(cond)+`created_at>=? GROUP BY state`, append(args, since)...); err == nil {
 		for r2.Next() {
 			var st string
 			var n int
@@ -1076,7 +1076,7 @@ func (s *Service) participationMode(req action.Request) action.Result {
 	// reviewed is what the move to conservative is judged by: the labels on what the bot decided to say
 	// (shadow and spoken). The labels on collected moments, which no judge looked at, are counted apart.
 	reviewed := map[string]int{}
-	if r3, err := db.DB.Query(`SELECT CASE WHEN state='collected' THEN 'collected_'||verdict ELSE verdict END, COUNT(*) FROM participation_log`+cond+andWhere(cond)+
+	if r3, err := db.Reader().Query(`SELECT CASE WHEN state='collected' THEN 'collected_'||verdict ELSE verdict END, COUNT(*) FROM participation_log`+cond+andWhere(cond)+
 		`verdict<>'' AND state IN ('shadow','spoken','collected') GROUP BY 1`, args...); err == nil {
 		for r3.Next() {
 			var v string

@@ -22,7 +22,7 @@ func (s *Store) Tables() ([]string, error) {
 	if s.Backend == BackendTiDB {
 		q = `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME`
 	}
-	rows, err := s.DB.Query(q)
+	rows, err := s.Reader().Query(q)
 	if err != nil {
 		return nil, err
 	}

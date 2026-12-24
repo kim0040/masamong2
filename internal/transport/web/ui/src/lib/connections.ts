@@ -2,6 +2,8 @@
 // answer, which prices and fallbacks may be saved and as what, and which models a picker lists. The page's
 // components draw these answers; node --test checks them.
 
+import { finds } from './find'
+
 export type Group = 'model' | 'web' | 'data'
 export type ModelCaps = Record<string, { api: string; rerank: boolean; host?: string }>
 
@@ -187,7 +189,7 @@ export const MODEL_LIST_MAX = 80
 export function filterModels(models: any[], role: string, filter: string, sort: ModelSort): any[] {
   let list = models
     .filter((m) => role === 'catalog' || m.kind === 'unknown' || m.kind === roleKind(role) || (role === 'image' && m.image_output))
-    .filter((m) => !filter || `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase()))
+    .filter((m) => finds(filter, m.id, m.name))
   // only a model the list says takes no pictures is hidden; one it says nothing about stays, marked
   if (role === 'vision') list = list.filter((m) => m.image_input !== false && m.kind !== 'image')
   if (sort === 'price_asc' || sort === 'price_desc') {

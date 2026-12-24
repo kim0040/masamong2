@@ -116,7 +116,7 @@ cd masamong_linux_arm64
 | `--prefix DIR` | Install into `DIR/bin` (default `~/.local`) |
 | `--no-modify-path` | Do not add the folder to PATH in your shell profile |
 | `--app` | macOS: also build `~/Applications/Masamong.app` (double-click to open) |
-| `--uninstall` | Stop the service, turn off autostart, remove the programs (data stays) |
+| `--uninstall` | Stop the service, turn off autostart, remove the programs (data stays). If the service does not stop, nothing is removed and the script says so |
 
 As a macOS app:
 

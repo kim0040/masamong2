@@ -117,6 +117,7 @@ func TestTheFirstIndexLoadWaitsForTheUpgradeCopy(t *testing.T) {
 	before, f := warmSvcAt(t, dir, warmSearch)
 	out(t, before, "lab.review", map[string]any{"question": "캠핑 얘기 뭐였지", "answer": "가평", "verdict": "good", "channel_key": "g:c",
 		"meta": map[string]any{"doc_ids": []any{"leaf-1"}}})
+	capture(t, before, "d", 9)
 	if err := before.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -136,13 +137,14 @@ func TestTheFirstIndexLoadWaitsForTheUpgradeCopy(t *testing.T) {
 	}
 	where := map[string]any{"guild_id": "g", "channel_id": "c", "query": "캠핑"}
 	for name, in := range map[string]map[string]any{"memory.search": where, "eval.run": {"modes": []any{"hybrid"}}} {
-		if r := exec(svc, name, in); r.OK || r.Error.MessageKey != "memory.not_ready" {
+		if r := exec(svc, name, in); r.OK || r.Error.MessageKey != "memory.upgrade_copy" {
 			t.Errorf("%s before the copy: %+v %+v", name, r.Output, r.Error)
 		}
 	}
 	if found := out(t, svc, "events.timeline", where); found["count"].(float64) != 9 {
 		t.Errorf("the timeline does not find the messages by their words: %v", found)
 	}
+	out(t, svc, "memory.blocks.delete", map[string]any{"source_room": "discord:g:d", "confirm": "discord:g:d"})
 	time.Sleep(300 * time.Millisecond)
 	if eng.Index() != nil {
 		t.Error("the index was loaded before the copy was made")
@@ -179,7 +181,7 @@ func TestTheFirstIndexLoadDoesNotWaitForAFailedUpgradeCopy(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 	where := map[string]any{"guild_id": "g", "channel_id": "c", "query": "캠핑"}
-	if r := exec(svc, "memory.search", where); r.OK || r.Error.MessageKey != "memory.not_ready" {
+	if r := exec(svc, "memory.search", where); r.OK || r.Error.MessageKey != "memory.upgrade_copy" {
 		t.Fatalf("before the try: %+v %+v", r.Output, r.Error)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

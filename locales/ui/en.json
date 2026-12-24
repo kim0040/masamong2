@@ -3326,7 +3326,7 @@
   "rooms.respond_set": "{name} replies: {mode}",
   "rooms.resumed_toast": "Replies resumed in this room",
   "rooms.saved": "Room settings saved",
-  "rooms.search": "Find by channel name or ID",
+  "rooms.search": "Find by channel, server or ID",
   "rooms.select": "Select",
   "rooms.select_all": "Select every room in {name}",
   "rooms.select_hint": "Tick several channels and switch them on or off together from the bar at the bottom of the screen.",

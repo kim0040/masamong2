@@ -304,7 +304,7 @@ func (s *Service) kvGet(key string, into any) (bool, error) {
 		return false, err
 	}
 	var raw string
-	err = db.DB.QueryRow(`SELECT v FROM admin_state WHERE k=?`, key).Scan(&raw)
+	err = db.Reader().QueryRow(`SELECT v FROM admin_state WHERE k=?`, key).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.kv.put(key, kvEntry{})
 		return false, nil
@@ -768,7 +768,7 @@ func (s *Service) turnsAction(ctx context.Context, req action.Request) action.Re
 	in := inputMap(req)
 	if req.Action == "turns.get" {
 		id := strVal(in, "id", "")
-		row := db.DB.QueryRow(`SELECT `+turnColumns+` FROM turn_log WHERE id=?`, id)
+		row := db.Reader().QueryRow(`SELECT `+turnColumns+` FROM turn_log WHERE id=?`, id)
 		t, err := scanTurn(row.Scan, true)
 		if err != nil {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "turn not found", nil)
@@ -1138,7 +1138,7 @@ func (s *Service) auditList(req action.Request) action.Result {
 		where, args = append(where, "id<?"), append(args, v)
 	}
 	limit := min(max(intVal(in, "limit", 50), 1), 5000)
-	rows, err := db.DB.Query(`SELECT id, at, action, via, ok, code, rev_before, rev_after, summary, actor, actor_id, guild_id FROM audit_log WHERE `+
+	rows, err := db.Reader().Query(`SELECT id, at, action, via, ok, code, rev_before, rev_after, summary, actor, actor_id, guild_id FROM audit_log WHERE `+
 		strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT `+fmt.Sprint(limit+1), args...)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
@@ -1195,7 +1195,7 @@ func (s *Service) statsSeries(req action.Request) action.Result {
 	outcomes := map[string][]float64{}
 	var latency = series()
 	var latencyN = series()
-	rows, err := db.DB.Query(`SELECT day, outcome, COUNT(*), SUM(latency_ms) FROM turn_log WHERE lab=0 AND day>=? GROUP BY day, outcome`, first)
+	rows, err := db.Reader().Query(`SELECT day, outcome, COUNT(*), SUM(latency_ms) FROM turn_log WHERE lab=0 AND day>=? GROUP BY day, outcome`, first)
 	if err != nil {
 		return s.statsSeriesFail(req, "turns", err)
 	}
@@ -1227,7 +1227,7 @@ func (s *Service) statsSeries(req action.Request) action.Result {
 		}
 	}
 	cost := map[string][]float64{}
-	rows, err = db.DB.Query(`SELECT day, kind, usd FROM memory_spend WHERE day>=?`, first)
+	rows, err = db.Reader().Query(`SELECT day, kind, usd FROM memory_spend WHERE day>=?`, first)
 	if err != nil {
 		return s.statsSeriesFail(req, "cost", err)
 	}
@@ -1250,7 +1250,7 @@ func (s *Service) statsSeries(req action.Request) action.Result {
 	}
 	toolSeries := map[string][]float64{}
 	if u := s.toolUsage(); u != nil {
-		rows, err = db.DB.Query(`SELECT day, tool, n FROM tool_usage WHERE scope='all' AND day>=?`, first)
+		rows, err = db.Reader().Query(`SELECT day, tool, n FROM tool_usage WHERE scope='all' AND day>=?`, first)
 		if err != nil {
 			return s.statsSeriesFail(req, "tools", err)
 		}
@@ -1278,7 +1278,7 @@ func (s *Service) statsSeries(req action.Request) action.Result {
 		heat[i] = make([]int, 24)
 	}
 	since := today.AddDate(0, 0, -27).Format("2006-01-02")
-	rows, err = db.DB.Query(`SELECT day, hour, COUNT(*) FROM turn_log WHERE lab=0 AND day>=? GROUP BY day, hour`, since)
+	rows, err = db.Reader().Query(`SELECT day, hour, COUNT(*) FROM turn_log WHERE lab=0 AND day>=? GROUP BY day, hour`, since)
 	if err != nil {
 		return s.statsSeriesFail(req, "heatmap", err)
 	}
@@ -1369,7 +1369,7 @@ func (s *Service) labReviews(req action.Request) action.Result {
 		return action.OK(req, map[string]any{"id": id})
 	}
 	limit := min(max(intVal(in, "limit", 100), 1), 1000)
-	rows, err := db.DB.Query(`SELECT id, at, channel_key, question, answer, verdict, tags, note, meta FROM lab_reviews ORDER BY at DESC LIMIT ` + fmt.Sprint(limit))
+	rows, err := db.Reader().Query(`SELECT id, at, channel_key, question, answer, verdict, tags, note, meta FROM lab_reviews ORDER BY at DESC LIMIT ` + fmt.Sprint(limit))
 	if err != nil {
 		return s.evidenceWriteError(req, err)
 	}

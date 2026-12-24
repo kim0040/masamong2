@@ -294,7 +294,7 @@ func (s *Store) updateBatchPlanTx(tx *sql.Tx, room, gen string, rec BatchPlanRec
 // BatchPlan returns the room's stored plan; ok is false when it has none.
 func (s *Store) BatchPlan(room string) ([]byte, bool, error) {
 	var raw string
-	err := s.DB.DB.QueryRow(`SELECT plan FROM memory_batch_plans WHERE room=?`, room).Scan(&raw)
+	err := s.DB.Reader().QueryRow(`SELECT plan FROM memory_batch_plans WHERE room=?`, room).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -330,7 +330,7 @@ func (s *Store) DeleteBatchPlanGeneration(room, gen string) (deleted bool, err e
 
 // BatchPlans lists every stored plan, by room.
 func (s *Store) BatchPlans() ([]BatchPlanRow, error) {
-	rows, err := s.DB.DB.Query(`SELECT room, generation, state, items, created_at FROM memory_batch_plans ORDER BY room`)
+	rows, err := s.DB.Reader().Query(`SELECT room, generation, state, items, created_at FROM memory_batch_plans ORDER BY room`)
 	if err != nil {
 		return nil, err
 	}

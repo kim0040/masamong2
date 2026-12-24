@@ -43,7 +43,7 @@ func (s *Service) pollOfMessage(messageID string) string {
 		return ""
 	}
 	var id string
-	_ = db.DB.QueryRow(`SELECT poll_id FROM poll_messages WHERE message_id=?`, messageID).Scan(&id)
+	_ = db.Reader().QueryRow(`SELECT poll_id FROM poll_messages WHERE message_id=?`, messageID).Scan(&id)
 	return id
 }
 

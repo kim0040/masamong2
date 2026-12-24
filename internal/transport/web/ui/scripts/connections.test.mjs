@@ -1,9 +1,9 @@
 // The rules of the Connections page: groups, role states, what may be saved, which models a picker lists.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadLib } from './lib-load.mjs'
+import { libURL, loadLib } from './lib-load.mjs'
 
-const c = await loadLib('connections.ts')
+const c = await loadLib('connections.ts', [["from './find'", `from "${libURL('find.ts')}"`]])
 
 test('a time limit is 0 (default) or whole seconds from 5 to 600', () => {
   for (const ok of [0, 5, 90, 600]) assert.equal(c.validTimeout(ok), true, String(ok))

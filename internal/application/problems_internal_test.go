@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/config"
@@ -208,6 +209,48 @@ func TestAlertsNameModelRoles(t *testing.T) {
 		got := alertText(locale, "price_unknown", map[string]any{"roles": "response, planner"})
 		if !strings.Contains(got, c.T(locale, "role.response")+", "+c.T(locale, "role.planner")) {
 			t.Errorf("%s: %s", locale, got)
+		}
+	}
+}
+
+// The outcome of every call of a busy or broken provider is not worth a write. What a person reads next to the key stays
+// true: that a call works again is noted at once, and so is a failure of another kind.
+func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
+	t.Parallel()
+	s, clk := deliveryService(t)
+	start := clk.t
+	down, slow := &providers.Error{Status: 500}, &providers.Error{Status: 429}
+	at := func(d time.Duration) string { return start.Add(d).Format(time.RFC3339) }
+	for _, step := range []struct {
+		after     time.Duration
+		err       error
+		ok, wrong time.Duration // when the last noted success and failure were; -1 = none
+	}{
+		{0, nil, 0, -1},
+		{5 * time.Minute, nil, 0, -1},
+		{6 * time.Minute, down, 0, 6 * time.Minute},
+		{6*time.Minute + 30*time.Second, down, 0, 6 * time.Minute},
+		{6*time.Minute + 40*time.Second, slow, 0, 6*time.Minute + 40*time.Second},
+		{8 * time.Minute, slow, 0, 8 * time.Minute},
+		{8*time.Minute + 10*time.Second, nil, 8*time.Minute + 10*time.Second, 8 * time.Minute},
+		{8*time.Minute + 20*time.Second, slow, 8*time.Minute + 10*time.Second, 8*time.Minute + 20*time.Second},
+		{8*time.Minute + 30*time.Second, nil, 8*time.Minute + 30*time.Second, 8*time.Minute + 20*time.Second},
+		{18 * time.Minute, nil, 8*time.Minute + 30*time.Second, 8*time.Minute + 20*time.Second},
+		{19 * time.Minute, nil, 19 * time.Minute, 8*time.Minute + 20*time.Second},
+		{-time.Hour, nil, -time.Hour, 8*time.Minute + 20*time.Second}, // the clock was set back
+	} {
+		clk.t = start.Add(step.after)
+		if step.err == nil {
+			s.noteProvider("tavily", nil)
+		} else {
+			s.noteProvider("tavily", step.err)
+		}
+		h, wrong := s.providerHealth()["tavily"], ""
+		if step.wrong >= 0 {
+			wrong = at(step.wrong)
+		}
+		if h.LastOK != at(step.ok) || h.LastErrorAt != wrong {
+			t.Errorf("after %v (%v): worked %s, failed %s; want %s and %q", step.after, step.err, h.LastOK, h.LastErrorAt, at(step.ok), wrong)
 		}
 	}
 }

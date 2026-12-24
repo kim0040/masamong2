@@ -596,7 +596,7 @@ func (s *Service) channelsOpsLog(req action.Request, in map[string]any) action.R
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	rows, err := s.Store.DB.Query(
+	rows, err := s.Store.Reader().Query(
 		`SELECT id, kind, summary, IFNULL(revision,0), created_at FROM channel_ops_log
 		 WHERE guild_id=? AND channel_id=? ORDER BY id DESC LIMIT ?`,
 		guildID, channelID, limit,

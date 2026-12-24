@@ -43,6 +43,7 @@
   "alerts.cannot_send": "Operator alerts cannot be sent right now. Check that operators are set and that Discord is connected.",
   "alerts.unreachable": "No operator could be reached. The details are in the daemon log.",
   "memory.not_ready": "Memory is not ready yet. Finish setup and check the memory models in Settings.",
+  "memory.upgrade_copy": "The bot was just updated and is saving a copy of its data first. Memory search works again after that. Try again in a few minutes.",
   "memory.failed": "The memory step did not finish. The details are in the daemon log.",
   "memory.piece_gone": "This piece of memory is not there any more: its messages were deleted, or the memory was built again.",
   "lab.over_budget": "Not started: the month's budget has too little left. \"Lexical + vector\" calls no rerank model and still works.",

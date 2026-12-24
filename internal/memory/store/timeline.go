@@ -209,7 +209,7 @@ func LatestNativeIDBefore(ctx context.Context, q interface {
 
 // RecentMessages returns the last n messages of one room in time order (chat context).
 func (s *Store) RecentMessages(room string, n int) ([]corpus.Message, error) {
-	rows, err := s.DB.DB.Query(`SELECT observation_id, room, source_room, actor_label, actor_account, content, parsed_time
+	rows, err := s.DB.Reader().Query(`SELECT observation_id, room, source_room, actor_label, actor_account, content, parsed_time
 		FROM memory_observations WHERE room=? AND deleted_at='' ORDER BY parsed_time DESC, observation_id DESC LIMIT ?`, room, n)
 	if err != nil {
 		return nil, err
@@ -238,7 +238,7 @@ type LiveLine struct {
 
 // RecentLines returns the last n messages of one room in time order, with their platform message IDs.
 func (s *Store) RecentLines(room string, n int) ([]LiveLine, error) {
-	rows, err := s.DB.DB.Query(`SELECT observation_id, COALESCE(native_message_id,''), actor_account, actor_label, content, parsed_time
+	rows, err := s.DB.Reader().Query(`SELECT observation_id, COALESCE(native_message_id,''), actor_account, actor_label, content, parsed_time
 		FROM memory_observations WHERE room=? AND deleted_at='' ORDER BY parsed_time DESC, observation_id DESC LIMIT ?`, room, n)
 	if err != nil {
 		return nil, err
@@ -295,7 +295,7 @@ func (s *Store) SearchMessages(rooms []string, query string, limit int) ([]Messa
 	}
 	scanLimit := min(5000, max(200, limit*100))
 	args = append(args, scanLimit)
-	rows, err := s.DB.DB.Query(`SELECT observation_id, room, source_room, actor_label, actor_account, content, parsed_time
+	rows, err := s.DB.Reader().Query(`SELECT observation_id, room, source_room, actor_label, actor_account, content, parsed_time
 		FROM memory_observations WHERE room IN (`+ph+`) AND deleted_at='' AND (`+strings.Join(like, " OR ")+`)
 		ORDER BY parsed_time DESC, observation_id DESC LIMIT ?`, args...)
 	if err != nil {
@@ -501,7 +501,7 @@ func (s *Store) RecentChatTurns(channelKey string, n int) ([]ChatTurn, error) {
 		notGoing = ` AND NOT EXISTS (SELECT 1 FROM privacy_tombstones t WHERE t.kind IN ('source','going') AND t.source_id='chat:'||chat_turns.id
 			AND NOT EXISTS (SELECT 1 FROM privacy_settled d WHERE d.source_id=t.source_id))`
 	}
-	rows, err := s.DB.DB.Query(`SELECT id,role,speaker,content,created_at,spoken_at,native_id,speaker_id,delivery_turn,COALESCE(delivery_spans,''),COALESCE(call_address,`+legacyAddress+`) FROM chat_turns WHERE channel_key=?`+notGoing+` ORDER BY id DESC LIMIT ?`, channelKey, n)
+	rows, err := s.DB.Reader().Query(`SELECT id,role,speaker,content,created_at,spoken_at,native_id,speaker_id,delivery_turn,COALESCE(delivery_spans,''),COALESCE(call_address,`+legacyAddress+`) FROM chat_turns WHERE channel_key=?`+notGoing+` ORDER BY id DESC LIMIT ?`, channelKey, n)
 	if err != nil {
 		return nil, err
 	}
@@ -542,7 +542,7 @@ func (s *Store) withDerivedFrom(turns []ChatTurn) ([]ChatTurn, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.DB.Query(`SELECT holder_id,source_id FROM evidence_refs WHERE holder_kind='chat_from' AND holder_id IN (SELECT value FROM json_each(?))`, string(raw))
+	rows, err := s.DB.Reader().Query(`SELECT holder_id,source_id FROM evidence_refs WHERE holder_kind='chat_from' AND holder_id IN (SELECT value FROM json_each(?))`, string(raw))
 	if err != nil {
 		return nil, err
 	}

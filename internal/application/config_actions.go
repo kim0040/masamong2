@@ -307,7 +307,7 @@ func (s *Service) configRollback(req action.Request) action.Result {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", fmt.Sprintf("revision must be between 1 and %d", s.Revision()-1), nil)
 	}
 	var content string
-	if err := s.Store.DB.QueryRow(`SELECT content FROM config_revisions WHERE revision=? AND status='committed'`, target).Scan(&content); err != nil {
+	if err := s.Store.Reader().QueryRow(`SELECT content FROM config_revisions WHERE revision=? AND status='committed'`, target).Scan(&content); err != nil {
 		return action.Fail(req, errcode.InvalidInput, "generic.error", "revision not found", nil)
 	}
 	res := s.applyCandidate(req, []byte(content), s.Revision())
@@ -449,7 +449,7 @@ func configChanges(before, after []byte) ([]configChange, error) {
 
 func (s *Service) revisionContent(rev int) ([]byte, bool) {
 	var content string
-	if err := s.Store.DB.QueryRow(`SELECT content FROM config_revisions WHERE revision=? AND status='committed'`, rev).Scan(&content); err != nil {
+	if err := s.Store.Reader().QueryRow(`SELECT content FROM config_revisions WHERE revision=? AND status='committed'`, rev).Scan(&content); err != nil {
 		return nil, false
 	}
 	return []byte(content), true

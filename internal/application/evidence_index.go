@@ -44,6 +44,12 @@ var evidenceDDL = []string{
 	`CREATE INDEX IF NOT EXISTS idx_turn_log_evidence ON turn_log(evidence_state) WHERE evidence_state<>1`,
 }
 
+// The first condition is the one of idx_turn_log_evidence: SQLite takes the index only for a query that repeats it.
+const (
+	anyUnclassifiedTurn   = `SELECT 1 FROM turn_log WHERE evidence_state<>1 AND evidence_state=0 LIMIT 1`
+	someUnclassifiedTurns = `SELECT id, body FROM turn_log WHERE evidence_state<>1 AND evidence_state=0 LIMIT 300`
+)
+
 const (
 	holderTurnEvidence = "turn_ev" // a turn's hits, tools or plan name the source
 	holderLab          = "lab"
@@ -213,7 +219,7 @@ func (s *Service) redactionPending() (bool, error) {
 	}
 	queries := []string{
 		`SELECT 1 FROM redaction_jobs LIMIT 1`,
-		`SELECT 1 FROM turn_log WHERE evidence_state=0 LIMIT 1`,
+		anyUnclassifiedTurn,
 		`SELECT 1 FROM lab_reviews WHERE evidence_state=0 UNION ALL SELECT 1 FROM memory_reviews WHERE evidence_state=0 UNION ALL SELECT 1 FROM eval_runs WHERE evidence_state=0 UNION ALL SELECT 1 FROM chat_turns WHERE evidence_state=0 UNION ALL SELECT 1 FROM participation_log WHERE evidence_state=0 UNION ALL SELECT 1 FROM traces WHERE evidence_state=0 UNION ALL SELECT 1 FROM channel_summary WHERE evidence_state=0 LIMIT 1`,
 	}
 	if s.upgradeCopyPending() {
@@ -345,7 +351,7 @@ func (s *Service) drainRedactions(ctx context.Context) bool {
 // classifyTurns indexes a batch of turns written before evidence_refs existed and returns how many it
 // looked at.
 func (s *Service) classifyTurns(ctx context.Context, db *storage.Store) (int, error) {
-	rows, err := db.Reader().Query(`SELECT id, body FROM turn_log WHERE evidence_state=0 LIMIT 300`)
+	rows, err := db.Reader().Query(someUnclassifiedTurns)
 	if err != nil {
 		return 0, err
 	}

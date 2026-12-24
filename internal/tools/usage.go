@@ -199,7 +199,7 @@ func (u *Usage) reserveTx(tx *sql.Tx, day string, now time.Time, tool string, li
 
 // Today returns the day's total calls per tool.
 func (u *Usage) Today(day string) (map[string]int, error) {
-	rs, err := u.db.DB.Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope='all'`, day)
+	rs, err := u.db.Reader().Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope='all'`, day)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (u *Usage) Bump(day, scope, name string, now time.Time) error {
 
 // Counts returns the day's counters under scope.
 func (u *Usage) Counts(day, scope string) (map[string]int, error) {
-	rs, err := u.db.DB.Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope=? AND subject=''`, day, scope)
+	rs, err := u.db.Reader().Query(`SELECT tool, n FROM tool_usage WHERE day=? AND scope=? AND subject=''`, day, scope)
 	if err != nil {
 		return nil, err
 	}

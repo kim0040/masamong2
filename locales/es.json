@@ -43,6 +43,7 @@
   "alerts.cannot_send": "Ahora no se pueden enviar avisos a los operadores. Comprueba que haya operadores configurados y que Discord esté conectado.",
   "alerts.unreachable": "No se pudo avisar a ningún operador. Los detalles están en el registro del servicio.",
   "memory.not_ready": "La memoria aún no está lista. Termina la configuración y revisa los modelos de memoria en Ajustes.",
+  "memory.upgrade_copy": "El bot acaba de actualizarse y primero está guardando una copia de sus datos. Después volverá a funcionar la búsqueda en la memoria. Inténtalo de nuevo en unos minutos.",
   "memory.failed": "No se pudo completar el paso de memoria. Los detalles están en el registro del servicio.",
   "memory.piece_gone": "Este fragmento de memoria ya no existe: se borraron sus mensajes o la memoria se volvió a crear.",
   "lab.over_budget": "No se inició: queda muy poco del presupuesto del mes. «Léxico + vectorial» no llama al modelo de reranking y sigue funcionando.",

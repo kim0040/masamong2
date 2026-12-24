@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { libURL, loadLib } from './lib-load.mjs'
 
-const p = await loadLib('palette.ts', [["from './rooms'", `from "${libURL('rooms.ts')}"`]])
+const p = await loadLib('palette.ts', [["from './rooms'", `from "${libURL('rooms.ts', [["from './find'", `from "${libURL('find.ts')}"`]])}"`]])
 const w = { hidden: (t) => `hidden …${t}`, room: (t) => `room …${t}`, server: (t) => `server …${t}`, kakao: 'Kakao' }
 const list = {
   guilds: [{ id: '900000000000000001', name: 'Sunday Climbers' }, { id: '900000000000000002', name: '900000000000000002' }],

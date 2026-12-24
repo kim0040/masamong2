@@ -1544,14 +1544,14 @@ func (s *Service) updatePoll(id string, fn func(poll.Poll) (poll.Poll, error)) (
 
 func (s *Service) loadPoll(id string) (poll.Poll, error) {
 	var raw string
-	if err := s.Store.DB.QueryRow(`SELECT state FROM polls WHERE id=?`, id).Scan(&raw); err != nil {
+	if err := s.Store.Reader().QueryRow(`SELECT state FROM polls WHERE id=?`, id).Scan(&raw); err != nil {
 		return poll.Poll{}, err
 	}
 	return poll.Unmarshal([]byte(raw))
 }
 
 func (s *Service) listPolls() ([]map[string]any, error) {
-	rows, err := s.Store.DB.Query(s.Store.ListPollsQuery())
+	rows, err := s.Store.Reader().Query(s.Store.ListPollsQuery())
 	if err != nil {
 		return nil, err
 	}

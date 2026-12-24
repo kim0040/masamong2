@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -128,5 +129,18 @@ func TestLiveKeychain(t *testing.T) {
 	}
 	if err := KeychainDelete(acct); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInstanceAccountFitsTheKeychain(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"masamong": "masamong/x", "my bot": "my-bot/x", "a  &  b": "a-b/x", "bot_2.test": "bot_2.test/x",
+		"우리 봇": "masamong/x", "": "masamong/x", ".hidden": "masamong/x", strings.Repeat("a", 200): "masamong/x",
+	} {
+		got := InstanceAccount(name, "x")
+		if got != want || !ValidAccount(got) {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
 	}
 }

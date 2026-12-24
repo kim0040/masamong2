@@ -262,8 +262,9 @@ func (s *Store) WithWriterContext(ctx context.Context, fn func(*sql.Tx) error) e
 	return tx.Commit()
 }
 
+// Ping asks whether the database can be read. It does not wait for a write.
 func (s *Store) Ping(ctx context.Context) error {
-	return s.DB.PingContext(ctx)
+	return s.Reader().PingContext(ctx)
 }
 
 func (s *Store) UpsertRevision(tx *sql.Tx, revision int, status, hash, content string, baseRevision int, createdAt string) error {

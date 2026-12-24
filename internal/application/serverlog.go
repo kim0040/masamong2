@@ -160,7 +160,7 @@ func (s *Service) storedMessages(ids []string) map[string]DeletedMessage {
 	}
 	raw, _ := json.Marshal(ids)
 	q := func(sql string, each func(id, a, b string)) {
-		rows, err := s.Store.DB.Query(sql, string(raw))
+		rows, err := s.Store.Reader().Query(sql, string(raw))
 		if err != nil {
 			return
 		}

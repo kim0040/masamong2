@@ -235,7 +235,7 @@ func (r *newsRun) people(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	rows, err := db.DB.Query(`SELECT user_id FROM user_prefs WHERE update_news=1 ORDER BY user_id`)
+	rows, err := db.Reader().Query(`SELECT user_id FROM user_prefs WHERE update_news=1 ORDER BY user_id`)
 	if err != nil {
 		return false
 	}

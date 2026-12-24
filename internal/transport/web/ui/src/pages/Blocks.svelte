@@ -33,6 +33,7 @@
   import ExtractMemory from '../components/ExtractMemory.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
+  import { finds } from '../lib/find'
   const names = useRooms()
 
   useConfig()
@@ -58,7 +59,7 @@
   const shown = $derived(
     withData
       .filter((b) => filter === 'all' || (filter === 'kakao' && isKakao(b)) || (filter === 'discord' && !isKakao(b)) || (filter === 'todo' && ['needs_prep', 'partial', 'failed'].includes(blockState(b))) || (filter === 'ready' && blockState(b) === 'ready'))
-      .filter((b) => !q || `${b.label} ${b.note ?? ''} ${b.source_room}`.toLowerCase().includes(q.toLowerCase()))
+      .filter((b) => finds(q, names.block(b), b.label, b.note, b.source_room, b.own_channel?.guild_name))
       .sort((a, b) => Number(blockState(b) === 'preparing') - Number(blockState(a) === 'preparing') || (b.message_count ?? 0) - (a.message_count ?? 0)),
   )
   const counts = $derived({

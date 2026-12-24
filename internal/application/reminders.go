@@ -181,7 +181,7 @@ func (s *Service) reminderByID(id string) (reminder, bool) {
 	if err != nil {
 		return reminder{}, false
 	}
-	r, err := scanReminder(db.DB.QueryRow(`SELECT `+reminderCols+` FROM reminders WHERE id=?`, id))
+	r, err := scanReminder(db.Reader().QueryRow(`SELECT `+reminderCols+` FROM reminders WHERE id=?`, id))
 	return r, err == nil
 }
 
@@ -360,7 +360,7 @@ func (s *Service) activeReminders(userID string) int {
 		return 0
 	}
 	var n int
-	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND `+reminderLive, userID).Scan(&n)
+	_ = db.Reader().QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND `+reminderLive, userID).Scan(&n)
 	return n
 }
 
@@ -803,7 +803,7 @@ func (s *Service) listReminders(where string, args []any, limit int) ([]reminder
 		q += ` WHERE ` + where
 	}
 	q += ` ORDER BY CASE WHEN due_at='' THEN created_at ELSE due_at END LIMIT ?`
-	rows, err := db.DB.Query(q, append(args, limit)...)
+	rows, err := db.Reader().Query(q, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -891,7 +891,7 @@ func (s *Service) reminderOffer(id string) (reminderOfferRow, bool) {
 	}
 	var o reminderOfferRow
 	var cands, exp string
-	err = db.DB.QueryRow(`SELECT id, guild_id, channel_id, content, original_text, timezone, candidates, precision, expires_at FROM reminder_offers WHERE id=?`, id).
+	err = db.Reader().QueryRow(`SELECT id, guild_id, channel_id, content, original_text, timezone, candidates, precision, expires_at FROM reminder_offers WHERE id=?`, id).
 		Scan(&o.id, &o.guild, &o.channel, &o.content, &o.original, &o.timezone, &cands, &o.precision, &exp)
 	if err != nil {
 		return o, false
@@ -1090,7 +1090,7 @@ func (s *Service) tellDMClosed(ctx context.Context, r reminder, req action.Reque
 	}
 	var told int
 	since := s.Clock.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND channel_id=? AND id<>? AND error='dm_closed' AND updated_at>=?`,
+	if err := db.Reader().QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND channel_id=? AND id<>? AND error='dm_closed' AND updated_at>=?`,
 		r.OwnerID, r.ChannelID, r.ID, since).Scan(&told); err != nil || told > 0 {
 		return
 	}

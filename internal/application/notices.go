@@ -150,7 +150,7 @@ func (s *Service) noticeSub(userID, kind string) (noticeSub, bool) {
 	}
 	var profile, sources string
 	var active int
-	err = db.DB.QueryRow(`SELECT profile, sources, delivery_time, active, last_delivery, created_at FROM notice_subs WHERE user_id=? AND kind=?`, userID, kind).
+	err = db.Reader().QueryRow(`SELECT profile, sources, delivery_time, active, last_delivery, created_at FROM notice_subs WHERE user_id=? AND kind=?`, userID, kind).
 		Scan(&profile, &sources, &sub.DeliveryTime, &active, &sub.LastDelivery, &sub.CreatedAt)
 	if err != nil {
 		return sub, false
@@ -186,7 +186,7 @@ func (s *Service) neededSources(c *notices.Catalog) map[string]bool {
 	if err != nil {
 		return need
 	}
-	rows, err := db.DB.Query(`SELECT user_id, kind, profile, sources FROM notice_subs WHERE active=1`)
+	rows, err := db.Reader().Query(`SELECT user_id, kind, profile, sources FROM notice_subs WHERE active=1`)
 	if err != nil {
 		return need
 	}
@@ -280,7 +280,7 @@ func (s *Service) collectNotices(ctx context.Context, only []string) (CollectRep
 		for _, it := range items {
 			key := it.SourceID + "|" + it.ExternalID
 			var fp string
-			found := db.DB.QueryRow(`SELECT fingerprint FROM notice_items WHERE item_key=?`, key).Scan(&fp) == nil
+			found := db.Reader().QueryRow(`SELECT fingerprint FROM notice_items WHERE item_key=?`, key).Scan(&fp) == nil
 			switch {
 			case !found:
 				newN++
@@ -297,7 +297,7 @@ func (s *Service) collectNotices(ctx context.Context, only []string) (CollectRep
 		}
 		// the notice pages of what is new or changed, within the run's budget
 		if src.Kind == notices.KindSchool || len(src.Detail.BodySelectors) > 0 {
-			rows, qerr := db.DB.Query(`SELECT item_key, url, title FROM notice_items WHERE source_id=? AND detail_at='' ORDER BY changed_at DESC LIMIT ?`, src.ID, max(0, details-rep.Details))
+			rows, qerr := db.Reader().Query(`SELECT item_key, url, title FROM notice_items WHERE source_id=? AND detail_at='' ORDER BY changed_at DESC LIMIT ?`, src.ID, max(0, details-rep.Details))
 			type pending struct{ key, url, title string }
 			var todo []pending
 			if qerr == nil {
@@ -395,7 +395,7 @@ func (s *Service) candidates(c *notices.Catalog, sub noticeSub, includeSent bool
 		args = append(args, id)
 	}
 	args = append(args, since)
-	rows, err := db.DB.Query(`SELECT item_key, source_id, title, url, published, pinned, fingerprint, body, signals FROM notice_items
+	rows, err := db.Reader().Query(`SELECT item_key, source_id, title, url, published, pinned, fingerprint, body, signals FROM notice_items
 		WHERE source_id IN (`+ph+`) AND changed_at >= ? ORDER BY changed_at DESC LIMIT 200`, args...)
 	if err != nil {
 		return nil
@@ -414,7 +414,7 @@ func (s *Service) candidates(c *notices.Catalog, sub noticeSub, includeSent bool
 	rows.Close()
 	sent := map[string]string{}
 	if !includeSent {
-		if drows, err := db.DB.Query(`SELECT item_key, fingerprint FROM notice_delivered WHERE user_id=?`, sub.UserID); err == nil {
+		if drows, err := db.Reader().Query(`SELECT item_key, fingerprint FROM notice_delivered WHERE user_id=?`, sub.UserID); err == nil {
 			for drows.Next() {
 				var k, fp string
 				if drows.Scan(&k, &fp) == nil {
@@ -566,7 +566,7 @@ func (s *Service) deliverNotices(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	rows, err := db.DB.Query(`SELECT user_id, kind FROM notice_subs WHERE active=1`)
+	rows, err := db.Reader().Query(`SELECT user_id, kind FROM notice_subs WHERE active=1`)
 	if err != nil {
 		return
 	}
@@ -606,7 +606,7 @@ func (s *Service) deliverNotices(ctx context.Context) {
 		if len(list) > 0 {
 			stamp := s.Clock.Now().UTC().Format(time.RFC3339)
 			state, updated := "", ""
-			if err := db.DB.QueryRow(`SELECT state, updated_at FROM notice_delivery_outcomes WHERE user_id=? AND kind=? AND delivery_date=?`, k.user, k.kind, date).Scan(&state, &updated); err == nil {
+			if err := db.Reader().QueryRow(`SELECT state, updated_at FROM notice_delivery_outcomes WHERE user_id=? AND kind=? AND delivery_date=?`, k.user, k.kind, date).Scan(&state, &updated); err == nil {
 				if state == "sending" {
 					at, err := time.Parse(time.RFC3339, updated)
 					if err == nil && s.Clock.Now().UTC().Before(at.Add(time.Minute)) {
@@ -814,7 +814,7 @@ func (s *Service) boardStatusCard(req action.Request, c *notices.Catalog, sub no
 		}
 		var last, errText string
 		var ok, items int
-		if db.DB.QueryRow(`SELECT last_run, ok, error, items FROM notice_state WHERE source_id=?`, src.ID).Scan(&last, &ok, &errText, &items) != nil {
+		if db.Reader().QueryRow(`SELECT last_run, ok, error, items FROM notice_state WHERE source_id=?`, src.ID).Scan(&last, &ok, &errText, &items) != nil {
 			card.Fields = append(card.Fields, action.CardField{Name: name, Value: s.msg(req, "notices.not_read_yet")})
 			continue
 		}
@@ -837,7 +837,7 @@ func (s *Service) noticesConsole(req action.Request, c *notices.Catalog, origin 
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
 	state := map[string]map[string]any{}
-	if rows, err := db.DB.Query(`SELECT source_id, last_run, ok, error, items, new_items, warnings FROM notice_state`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT source_id, last_run, ok, error, items, new_items, warnings FROM notice_state`); err == nil {
 		for rows.Next() {
 			var id, last, e, w string
 			var ok, items, newN int
@@ -858,7 +858,7 @@ func (s *Service) noticesConsole(req action.Request, c *notices.Catalog, origin 
 		boards = append(boards, b)
 	}
 	counts := map[string]int{}
-	if rows, err := db.DB.Query(`SELECT kind, COUNT(*) FROM notice_subs WHERE active=1 GROUP BY kind`); err == nil {
+	if rows, err := db.Reader().Query(`SELECT kind, COUNT(*) FROM notice_subs WHERE active=1 GROUP BY kind`); err == nil {
 		for rows.Next() {
 			var k string
 			var n int
@@ -1138,7 +1138,7 @@ func (s *Service) noticesSubscribeConsole(ctx context.Context, req action.Reques
 		}
 		return action.OK(req, map[string]any{"user_id": userID, "kind": kind, "op": op})
 	}
-	rows, err := db.DB.Query(`SELECT user_id, kind, delivery_time, active, last_delivery, updated_at FROM notice_subs ORDER BY updated_at DESC LIMIT 500`)
+	rows, err := db.Reader().Query(`SELECT user_id, kind, delivery_time, active, last_delivery, updated_at FROM notice_subs ORDER BY updated_at DESC LIMIT 500`)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
@@ -1190,7 +1190,7 @@ func (s *Service) transferRecent(req action.Request) action.Result {
 	}
 	q += ` ORDER BY CASE WHEN published='' THEN changed_at ELSE published END DESC LIMIT ?`
 	args = append(args, min(25, max(1, intVal(in, "limit", 10))))
-	rows, err := db.DB.Query(q, args...)
+	rows, err := db.Reader().Query(q, args...)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}

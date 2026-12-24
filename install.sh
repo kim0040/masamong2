@@ -59,10 +59,26 @@ darwin | linux | freebsd) ;;
 *) die "unsupported system $os; on Windows use install.ps1" ;;
 esac
 
+# what the installed program knows of the service: running, no-console (it runs with its console turned off, so
+# commands cannot reach it), starting, stopped, or unknown
+service_state() {
+	case "$("$bindir/masamong" status --output json 2>/dev/null || true)" in
+	*'"console":false'*) echo no-console ;;
+	*'"running":true'*) echo running ;;
+	*'"starting":true'*) echo starting ;;
+	*'"starting":false'*) echo stopped ;;
+	*) echo unknown ;; # an older version calls a service that is still starting "not running"
+	esac
+}
+
 if [ "$uninstall" = 1 ]; then
 	if [ -x "$bindir/masamong" ]; then
 		"$bindir/masamong" autostart off --output json >/dev/null 2>&1 || true
 		"$bindir/masamong" stop --output json >/dev/null 2>&1 || true
+		case "$(service_state)" in
+		running | starting | no-console)
+			die "the service is still running, so nothing was removed. Stop it where it was started (masamong stop, its service manager such as systemctl, or Ctrl+C in its terminal), then run this again" ;;
+		esac
 	fi
 	rm -f "$bindir/masamong" "$bindir/masamongd"
 	rm -rf "$docdir"
@@ -135,18 +151,6 @@ fi
 # asked with a data folder that does not exist: an older release opens the default one for this question,
 # and a program that is not installed yet must not migrate the live database
 MASAMONG_DATA_ROOT="$tmp/no-data" "$tmp/masamong" version --output json >/dev/null 2>&1 || die "the new masamong does not run on this computer"
-
-# what the installed program knows of the service: running, no-console (it runs with its console turned off, so
-# commands cannot reach it), starting, stopped, or unknown
-service_state() {
-	case "$("$bindir/masamong" status --output json 2>/dev/null || true)" in
-	*'"console":false'*) echo no-console ;;
-	*'"running":true'*) echo running ;;
-	*'"starting":true'*) echo starting ;;
-	*'"starting":false'*) echo stopped ;;
-	*) echo unknown ;; # an older version calls a service that is still starting "not running"
-	esac
-}
 
 # an update keeps the running service alive: new files replace the old ones by rename, then it restarts
 service=stopped

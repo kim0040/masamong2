@@ -28,6 +28,7 @@
   import Segmented from '../components/Segmented.svelte'
   import ChangeList from '../components/ChangeList.svelte'
   import * as I from '../lib/icons'
+  import { finds } from '../lib/find'
 
   useConfig()
   let tab = $state(route.query.get('tab') ?? 'form')
@@ -198,7 +199,7 @@
     ([...(audit.data?.entries ?? []), ...older] as any[])
       .filter((e) => hResult === 'all' || (hResult === 'ok') === !!e.ok)
       .filter((e) => hKind === 'all' || e.revision_after !== e.revision_before)
-      .filter((e) => !hQuery || `${e.action} ${actionLabel(e.action)} ${e.summary} ${e.actor} ${e.actor_id} ${e.guild_id}`.toLowerCase().includes(hQuery.toLowerCase())),
+      .filter((e) => finds(hQuery, e.action, actionLabel(e.action), e.summary, e.actor, e.actor_id, e.guild_id)),
   )
   const byDay = $derived.by(() => {
     const m = new Map<string, any[]>()
