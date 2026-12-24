@@ -355,7 +355,7 @@ func (s *Store) CountsIn(space string) (counts map[string]int, inSpace int, err 
 			continue // an archived recipe, or one whose build has not ended (activeLeaves)
 		}
 		counts["leaves"] += g.n
-		if g.closed {
+		if g.closed == 1 {
 			counts["leaves_closed"] += g.n
 		}
 		if g.summarized {
@@ -383,9 +383,10 @@ func (s *Store) CountsIn(space string) (counts map[string]int, inSpace int, err 
 
 // leafGroup is a number of leaves that are alike in all that Rooms and CountsIn count.
 type leafGroup struct {
-	room, recipe, space          string
-	closed, embedded, summarized bool
-	n                            int
+	room, recipe, space  string
+	closed               int // 1 or 0, but nothing in the table says so
+	embedded, summarized bool
+	n                    int
 }
 
 // leafGroupsSQL has the terms of idx_memory_leaves_count, letter by letter: with any other the pass reads the rows, and
