@@ -55,7 +55,7 @@ The programs are not signed yet, so Windows or an antivirus can stop or remove t
 
 **Where one program cannot be allowed:** with Smart App Control on, with Windows in S mode, or on a computer that a school or company manages. Use another computer, or ask the person who manages this one.
 
-**"Windows protected your PC"** appears only when you double-click a file you downloaded yourself. Press **More info**, then **Run anyway**.
+**"Open File - Security Warning"** and **"Windows protected your PC"** appear only when you double-click a file you downloaded yourself. In the first press **Run**; in the second press **More info**, then **Run anyway**.
 
 ## The bot does not answer
 

@@ -48,7 +48,7 @@
 
 3. 1~2분 기다리면 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 같은 창에 `masamong open`을 입력합니다.
 
-글자를 입력하지 않고 설치하려면 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)을 내려받습니다(ARM 프로세서를 쓰는 컴퓨터는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지의 `masamong_windows_arm64.zip`). 파일을 마우스 오른쪽 단추로 눌러 **압축 풀기**를 하고, 새로 생긴 폴더와 그 안의 폴더를 차례로 연 뒤 **Install Masamong**을 두 번 클릭합니다. Windows가 경고하면 **추가 정보**를 누르고 **실행**을 누릅니다.
+글자를 입력하지 않고 설치하려면 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)을 내려받습니다(ARM 프로세서를 쓰는 컴퓨터는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지의 `masamong_windows_arm64.zip`). 파일을 마우스 오른쪽 단추로 눌러 **압축 풀기**를 하고, 새로 생긴 폴더와 그 안의 폴더를 차례로 연 뒤 **Install Masamong**을 두 번 클릭합니다. 인터넷에서 받은 파일이라 Windows가 먼저 물을 수 있습니다. "보안 경고" 창에서는 **실행**을, "Windows의 PC 보호" 창에서는 **추가 정보**를 누른 뒤 **실행**을 누릅니다.
 
 Windows나 백신 프로그램이 막아서 설치되지 않았다면 [Windows가 마사몽을 막을 때](https://github.com/kim0040/masamong2/wiki/문제-해결#windows가-마사몽을-막을-때)를 보세요.
 

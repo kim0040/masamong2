@@ -34,7 +34,9 @@ The window then says `Masamong is installed`, and the Start menu has a new entry
 1. Open the [latest release](https://github.com/kim0040/masamong2/releases/latest) and download `masamong_windows_amd64.zip`. For a computer with an ARM processor, download `masamong_windows_arm64.zip`. The direct address for most computers is `https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip`.
 2. Right-click the downloaded file and choose **Extract All**.
 3. Open the new folder. If it holds one more folder with the same name, open that one too.
-4. Double-click **Install Masamong**. If Windows says "Windows protected your PC", press **More info**, then **Run anyway**.
+4. Double-click **Install Masamong**. Windows may ask first, because the file came from the internet:
+   - "Open File - Security Warning": press **Run**.
+   - "Windows protected your PC": press **More info**, then **Run anyway**.
 5. The setup page opens in your browser. Press any key to close the black window.
 
 ### Mac (macOS 13 or later)
@@ -225,7 +227,7 @@ What happens during an update, and if it is interrupted: [How an update replaces
 
 The release files are not code-signed yet, so your system may warn you.
 
-- **Windows:** if the installer says that Windows or your antivirus did not let a program start, see [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong). The warning "Windows protected your PC" appears only after a double-click on a downloaded file: press **More info**, then **Run anyway**.
+- **Windows:** if the installer says that Windows or your antivirus did not let a program start, see [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong). "Open File - Security Warning" and "Windows protected your PC" appear only after a double-click on a downloaded file. In the first press **Run**; in the second press **More info**, then **Run anyway**.
 - **Mac:** for an "unidentified developer" warning, press **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine <folder>` once on the folder with the programs.
 
 Both install scripts compare what they download with the release's `SHA256SUMS` themselves. A checksum shows that a file arrived undamaged; it does not prove who published it.

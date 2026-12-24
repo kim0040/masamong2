@@ -48,7 +48,7 @@ Masamong本体は無料です。まず見てみたいときは、キーもDiscor
 
 3. 1～2分待つと、ブラウザに初回セットアップの画面が開きます。開かないときは、同じ画面で`masamong open`と入力します。
 
-入力したくないときは、[masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)をダウンロードします（ARMプロセッサーのパソコンは[Releases](https://github.com/kim0040/masamong2/releases/latest)ページの`masamong_windows_arm64.zip`）。ファイルを右クリックして**すべて展開**を選び、できたフォルダと、その中のフォルダを順に開いて**Install Masamong**をダブルクリックします。Windowsが警告（「Windows によって PC が保護されました」）を出したら、**詳細情報**、続いて**実行**を押します。
+入力したくないときは、[masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)をダウンロードします（ARMプロセッサーのパソコンは[Releases](https://github.com/kim0040/masamong2/releases/latest)ページの`masamong_windows_arm64.zip`）。ファイルを右クリックして**すべて展開**を選び、できたフォルダと、その中のフォルダを順に開いて**Install Masamong**をダブルクリックします。インターネットから入手したファイルなので、Windowsが先に確認することがあります。「セキュリティの警告」では**実行**を、「Windows によって PC が保護されました」では**詳細情報**、続いて**実行**を押します。
 
 Windowsやウイルス対策ソフトに止められて何もインストールされなかったときは、[Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong)（英語）を見てください。
 

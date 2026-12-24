@@ -48,7 +48,7 @@ Follow the part for the computer that will run the bot. You need no Git, no Go a
 
 3. Wait a minute or two. The setup page opens in your browser. If it does not, type `masamong open` in the same window.
 
-Rather not type? Download [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip) (for a computer with an ARM processor, `masamong_windows_arm64.zip` from the [Releases](https://github.com/kim0040/masamong2/releases/latest) page), right-click it, choose **Extract All**, open the new folder and the folder inside it, and double-click **Install Masamong**. When Windows warns ("Windows protected your PC"), press **More info**, then **Run anyway**.
+Rather not type? Download [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip) (for a computer with an ARM processor, `masamong_windows_arm64.zip` from the [Releases](https://github.com/kim0040/masamong2/releases/latest) page), right-click it, choose **Extract All**, open the new folder and the folder inside it, and double-click **Install Masamong**. Windows may ask first, because the file came from the internet: in "Open File - Security Warning" press **Run**, in "Windows protected your PC" press **More info** and then **Run anyway**.
 
 Nothing installed because Windows or an antivirus program stopped it? See [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong).
 
