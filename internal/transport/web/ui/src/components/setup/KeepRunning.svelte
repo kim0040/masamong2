@@ -14,7 +14,7 @@
   <h2>{t('setup.keep.title')}</h2>
   <p class="small">{t(onServer ? 'setup.keep.on_server' : 'setup.keep.on')}</p>
   {#if a?.supported}
-    <AutostartSwitch {autostart} />
+    <AutostartSwitch {autostart} quiet />
     {#if !a.enabled}<p class="xs muted">{t('setup.keep.off_note')}</p>{/if}
   {/if}
   <p class="small">{onServer ? t('setup.keep.back_server') : t('setup.keep.back', { tray: tp('platform.tray') })}</p>

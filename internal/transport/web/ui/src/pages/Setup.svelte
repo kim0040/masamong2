@@ -10,6 +10,7 @@
   import { checkBot as askBot, makeInvite as fetchInvite, discordPatches, DISCORD_PORTAL } from '../lib/discord'
   import { navigate, route } from '../lib/router.svelte'
   import { tp } from '../lib/platform'
+  import { unfold } from '../lib/unfold'
   import { latest } from '../lib/seqload'
   import { setupKeyStatus } from '../lib/connections'
   import { roomChoices, stillBlocked, onlyConnecting, namesWith, goesOnAt } from '../lib/setup'
@@ -19,13 +20,12 @@
   import { prefs, setPrefs, loadPrefs, motionAllowed } from '../lib/prefs.svelte'
   import { cfg, loadConfig, patchConfig } from '../lib/config.svelte'
   import { startOverview } from '../lib/overview.svelte'
+  import { guide, type GuidePage } from '../lib/guide'
   import { noteLifecycle, onLive } from '../lib/live.svelte'
-  import { toast } from '../lib/toast.svelte'
   import Button from '../components/Button.svelte'
   import Input from '../components/Input.svelte'
   import Field from '../components/Field.svelte'
-  import Segmented from '../components/Segmented.svelte'
-  import Select from '../components/Select.svelte'
+    import Select from '../components/Select.svelte'
   import Status from '../components/Status.svelte'
   import CopyButton from '../components/CopyButton.svelte'
   import UseRecommended from '../components/setup/UseRecommended.svelte'
@@ -38,6 +38,7 @@
   const steps = ['welcome', 'model', 'discord', 'room', 'test'] as const
   type Step = (typeof steps)[number]
   const art: Record<string, string> = { welcome: 'setup-data-folder', model: 'setup-model-key', discord: 'setup-discord', room: 'setup-first-room', test: 'setup-test-chat' }
+  const guides: Partial<Record<Step, GuidePage>> = { model: 'start', discord: 'discord' }
   let step = $state(Math.min(steps.length - 1, Math.max(0, route.query.get('tour') ? 0 : (prefs.tutorial?.step ?? 0))))
   let dir = $state(1)
   const d = $derived(motionAllowed() ? 1 : 0)
@@ -89,9 +90,12 @@
   const responseHost = $derived(modelProviderCaps[responseProvider]?.host ?? '')
   const keyTarget = $derived(host?.id === responseHost ? responseProvider : (host?.id ?? ''))
   let hostTouched = $state(false)
+  let savingKey = $state(false)
   const customResponseAccount = $derived(!!responseProvider && !responseHost)
   const embedReady = $derived(providerRows.some((p: any) => p.id === cfg.doc?.models?.embed?.provider && p.configured))
-  const keySettled = $derived(modelStatus === 'ready' || (!busy && (modelStatus === 'checking' || modelStatus === 'unknown')))
+  const keyWorks = $derived(modelStatus === 'ready' || modelStatus === 'verified_unassigned')
+  // the form is put away while a saved key is looked at and once one works, but never under somebody who uses it
+  const keyFormOpen = $derived(editKey || savingKey || !(keyWorks || modelStatus === 'checking' || modelStatus === 'unknown'))
   const CREDIT = 'https://openrouter.ai/settings/credits'
   const keyChecks = latest()
   const keySaves = latest()
@@ -149,6 +153,10 @@
     await loadConfig(true)
     const r = await call('providers.list')
     if (!live()) return newest
+    if (!r.ok && modelStatus === 'unknown') {
+      modelStatus = 'check_failed'
+      keyProblem = r.error?.message ?? ''
+    }
     hosts = r.output?.hosts ?? []
     providerRows = r.output?.providers ?? []
     modelProviderCaps = r.output?.model_providers ?? {}
@@ -158,7 +166,7 @@
     if (known && !hostTouched) hostId = known.id
     const id = hostTouched ? keyTarget : pid
     // A refresh never overwrites an active check or a fresh result; only the blank states retry.
-    if (!busy && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
+    if (r.ok && !savingKey && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
     discordEnabled = !!cfg.doc?.discord?.enabled
     const ch = await call('channels.list')
     if (!live()) return newest
@@ -195,6 +203,10 @@
     document.getElementById('step-title')?.focus()
   }
   const goTo = (s: Step) => go(steps.indexOf(s))
+  // the card may be longer than the window: what went wrong is brought into view
+  $effect(() => {
+    if (err || gates.length) void tick().then(() => document.querySelector('.form [data-see]')?.scrollIntoView({ block: 'nearest' }))
+  })
   // Leaving while the key, the bot or the room is missing keeps the place: Home offers to go on there.
   function leave() {
     const at = goesOnAt(steps, done)
@@ -229,10 +241,11 @@
   async function showHosts() {
     otherHosts = true
     await tick() // the button is replaced by the choice it opens
-    document.querySelector<HTMLInputElement>('#hosts input:checked')?.focus()
+    document.getElementById('host')?.focus()
   }
-  function changeHost() {
-    hostTouched = true
+  function changeHost(id: string) {
+    hostId = id
+    hostTouched = editKey = true
     keyChecks.cancel()
     keySaves.cancel()
     apiKey = ''
@@ -240,6 +253,11 @@
     keyProblem = ''
     keyInfo = null
     checkConfiguredKey(keyTarget)
+  }
+  function checkAgain() {
+    if (hosts.length) return void checkKey(keyTarget)
+    modelStatus = 'unknown'
+    void refresh()
   }
   async function checkKey(id = modelProvider()) {
     const hostAtStart = hostId
@@ -271,7 +289,7 @@
     // save belongs to the host/account/key the operator saw when they pressed the button.
     const chosen = host
     const target = keyTarget
-    busy = true
+    busy = savingKey = true
     err = errKey = ''
     const live = keySaves.start()
     const onTarget = () => live() && keyTarget === target
@@ -309,18 +327,21 @@
       // Saving a key never reroutes a model. Ready means exactly two things: the key is proven and the
       // response role already names this account; any other verified key is offered its host's models.
       await checkKey(target)
-      if (onTarget() && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')) {
-        editKey = false
-        toast('ok', t('setup.model.saved'))
-      }
+      if (onTarget() && keyWorks) editKey = false
+      keyInUse()
     } finally {
-      busy = false
+      busy = savingKey = false
     }
   }
   // the roles now use the models of this key
   async function rolesChanged() {
     await refresh()
     await checkKey(keyTarget)
+    keyInUse()
+  }
+  // the bot answers with this key: the company was chosen, and the form can go
+  function keyInUse() {
+    if (modelStatus === 'ready') hostTouched = editKey = false
   }
   async function makeInvite() {
     const r = await fetchInvite()
@@ -352,6 +373,7 @@
       await applyDiscord()
     } finally {
       busy = false
+      lookIfAsked()
     }
   }
   async function applyDiscord() {
@@ -363,9 +385,13 @@
     await refresh()
     if (needsRestart && !inUse && !practice.on) await restartForDiscord()
   }
-  // After a look at the portal: the switch there may be on now. A look that fails leaves what was known.
+  // After a look at the portal: the switch there may be on now. A look that fails leaves what was known. While the
+  // bot restarts the wish is kept: whoever comes back from the portal meanwhile does not have to ask twice.
+  let askedAgain = $state(false)
+  const lookIfAsked = () => askedAgain && !busy && !restarting && !left && void lookAgain()
   async function lookAgain() {
-    if (busy || restarting) return
+    if (busy || restarting) return void (askedAgain = true)
+    askedAgain = false
     busy = true
     const known = bot
     try {
@@ -374,6 +400,7 @@
       if (bot?.message_content_portal) await applyDiscord()
     } finally {
       busy = false
+      lookIfAsked()
     }
   }
   async function restartForDiscord() {
@@ -401,12 +428,14 @@
     if (left) return
     await refresh()
     restarting = false
+    lookIfAsked()
     if (cur === 'discord' && done.discord && rooms.choices.length) void goTo('room')
   }
   async function checkBot() {
     botErr = ''
     botReason = ''
     const checked = await askBot()
+    await loadConfig(true) // the token and the bot's ID were written there
     bot = checked.bot
     botReason = checked.reason
     if (checked.message !== undefined) botErr = checked.message
@@ -429,13 +458,13 @@
     try {
       const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond, memory_use: 'on' })
       if (!r.ok) return (err = r.error?.message ?? '')
+      await loadConfig(true)
       const list = names.split(',').map((x) => x.trim()).filter(Boolean)
       if (readsRooms && list.length && list.join() !== (cfg.doc?.instance?.bot_names ?? []).join()) {
         const n = await patchConfig([{ path: ['instance', 'bot_names'], value: list }], { quiet: true })
         if (!n.ok) return (err = n.error?.message ?? '')
       }
       await refresh()
-      toast('ok', t('setup.room.saved'))
       if (await roomIsOpen()) void goTo('test')
     } finally {
       busy = connecting = false
@@ -499,7 +528,7 @@
 
 {#snippet failure()}
   {#if err}
-    <div class="failure">
+    <div class="failure" data-see>
       <p class="err" role="alert">{err}</p>
       {#if errKey === 'chat.fail.credit' && responseHost === 'openrouter'}<Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button>
       {:else if aboutKey.has(errKey)}<Button size="sm" onclick={() => goTo('model')}>{t('setup.test.to_key')}</Button>{/if}
@@ -508,13 +537,13 @@
 {/snippet}
 
 {#snippet keyState()}
-  <div><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
+  <div><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'verified_unassigned' ? 'info' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
   {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
-  {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
+  {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
   {#if modelStatus === 'unverified'}<p class="err" role="alert">{t('setup.model.unverified_body')}</p>{/if}
-  {#if keyInfo?.never_paid && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')}
+  {#if keyInfo?.never_paid && keyWorks}
     <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.never_paid')}</span>
-      <div class="row wrap"><Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div></div></div>
+      <div class="row wrap"><Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>
   {/if}
   {#if keyInfo?.expires}<p class="small">{t('setup.model.expires', { date: dateIn(keyInfo.expires) })}</p>{/if}
   {#if modelStatus === 'verified_unassigned'}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/if}
@@ -522,8 +551,9 @@
 
 {#snippet keyForm()}
   {#if otherHosts || hostId !== 'openrouter'}
-    <div id="hosts"><Segmented label={t('setup.model.host')} bind:value={hostId} onchange={changeHost} options={hosts.map((h) => ({ value: h.id, label: h.name }))} /></div>
-    <p class="small muted">{t(`setup.model.host_note.${hostId}`)}</p>
+    <Field id="host" label={t('setup.model.host')} hint={t(`setup.model.host_note.${hostId}`)}>
+      {#snippet children({ id, describedby })}<Select {id} value={hostId} aria-describedby={describedby} onchange={(e) => changeHost((e.currentTarget as HTMLSelectElement).value)} options={hosts.map((h) => ({ value: h.id, label: h.name }))} />{/snippet}
+    </Field>
   {:else if hosts.length > 1}
     <div class="choice"><p class="small">{t('setup.model.host_note.openrouter')}</p><Button size="sm" variant="ghost" onclick={showHosts}>{t('setup.model.other_host')}</Button></div>
   {/if}
@@ -574,7 +604,7 @@
 <div class="setup">
   <aside class="rail">
     <a class="brand" href="/"><img src="/brand/logo-mark.svg" alt="" width="32" height="32" /><strong>{t('app.name')}</strong></a>
-    <p class="muted small">{t('setup.rail_lead')}</p>
+    <p class="muted small lead-in">{t('setup.rail_lead')}</p>
     <ol class="steps">
       {#each steps as s, i}
         <li class:cur={i === step} class:done={done[s]}>
@@ -587,7 +617,7 @@
       {/each}
     </ol>
     {#if session.value?.ready}<Button variant="ghost" size="sm" onclick={leave}>{t('setup.skip_all')}</Button>{/if}
-    <div class="practice-cta">
+    <div class="practice-cta" class:started={step > 0}>
       <p class="xs muted">{t('setup.practice_hint')}</p>
       <Button size="sm" variant="secondary" icon={I.FlaskConical} onclick={() => setPractice(true)}>{t('practice.enter')}</Button>
     </div>
@@ -600,12 +630,12 @@
           <img class="art" src={brand(`tutorial/${art[cur]}.webp`)} alt="" width="640" height="400" />
           <p class="kicker">{t('setup.step_of', { n: step + 1, total: steps.length })}</p>
           <h1 id="step-title" tabindex="-1">{t(`setup.${cur}.title`)}</h1>
-          <p class="lead">{t(`setup.${cur}.body`)}</p>
+          <p class="lead">{t(`setup.${cur}.body`)}{#if guides[cur]}{' '}<a href={guide(guides[cur], i18n.lang)} target="_blank" rel="noopener">{t('setup.guide')}</a>{/if}</p>
         </header>
 
         <form class="form" onsubmit={submitStep} novalidate>
           {#if cur === 'welcome'}
-            <div>
+            <div class="need">
               <p class="small"><strong>{t('setup.welcome.need')}</strong></p>
               <ul class="facts">
                 <li><I.Bot size={18} aria-hidden="true" /><span>{t('setup.welcome.need_discord')}</span></li>
@@ -640,14 +670,14 @@
           {:else if cur === 'model'}
             {#if modelStatus !== 'missing'}{@render keyState()}{/if}
             {#if modelStatus === 'ready' && cfg.doc?.limits?.monthly_budget_usd > 0}<p class="small">{t('setup.model.budget', { usd: usd(cfg.doc.limits.monthly_budget_usd, 0) })}</p>{/if}
-            {#if editKey || !keySettled}{@render keyForm()}
-            {:else if modelStatus === 'ready'}<div><Button size="sm" onclick={async () => { editKey = true; await tick(); document.getElementById('key')?.focus() }}>{t('setup.model.change_key')}</Button></div>{/if}
+            {#if keyFormOpen}{@render keyForm()}
+            {:else if keyWorks}<div><Button size="sm" onclick={async () => { editKey = true; await tick(); document.getElementById('key')?.focus() }}>{t('setup.model.change_key')}</Button></div>{/if}
           {:else if cur === 'discord'}
             {#if bot}
               <div><Status tone={gateway.live ? 'ok' : 'info'} label={t(gateway.live ? 'setup.discord.live' : 'setup.discord.found', { name: bot.bot_name })} /></div>
               {#if !bot.message_content_portal}
                 <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t(bot.message_content_blocked ? 'setup.discord.content_blocked' : 'setup.discord.content_off')}</span>
-                  <div class="row wrap"><Button size="sm" href={bot.portal_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('conn.intent_portal')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} loading={busy && !restarting} onclick={lookAgain}>{t('setup.model.check_retry')}</Button></div>
+                  <div class="row wrap"><Button size="sm" href={bot.portal_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('conn.intent_portal')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} loading={askedAgain || (busy && !restarting)} onclick={lookAgain}>{t('setup.model.check_retry')}</Button></div>
                   {#if botErr}<span class="xs muted">{botErr}</span>{/if}</div></div>
               {/if}
               {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span>{t('setup.discord.restarting')}</span></div>
@@ -682,7 +712,7 @@
               <div class="callout"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t('setup.room.invite_first')}</span>{@render inviteLink()}</div></div>
             {/if}
             {#if rooms.hidden}<p class="xs muted">{t('setup.room.hidden', { n: rooms.hidden })}</p>{/if}
-            <details class="more" open={!!idErr || (!!channelId && !rooms.choices.some((c) => c.value === channelId))}>
+            <details class="more" use:unfold={!!idErr || (!!channelId && !rooms.choices.some((c) => c.value === channelId))}>
               <summary class="small">{t('setup.room.by_id')}</summary>
               <div class="inside">{@render roomIds()}</div>
             </details>
@@ -700,7 +730,7 @@
             <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Hash}>{t('setup.room.save')}</Button></div>
             {#if connecting}<p class="small muted" role="status">{t('setup.room.connecting')}</p>{/if}
             {#if gates.length}
-              <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body">
+              <div class="callout warn" role="status" data-see><span class="ic"><I.TriangleAlert size={16} /></span><div class="body">
                 <strong>{t('setup.room.blocked')}</strong>
                 <ul class="gates">{#each gates as g (g.key)}<li><span>{gateText(g)}</span> {#if stepOf[g.key]}<button type="button" class="link" onclick={() => goTo(stepOf[g.key])}>{t('why.go')}</button>{:else}<a href={g.route}>{t('why.go')}</a>{/if}</li>{/each}</ul>
                 <div><Button size="sm" icon={I.RotateCcw} loading={busy} onclick={lookAtRoom}>{t('setup.model.check_retry')}</Button></div>
@@ -718,7 +748,7 @@
             {:else}
               <div class="callout warn"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t('setup.try.no_room')}</span><div><Button size="sm" onclick={() => goTo('room')}>{t('setup.try.to_room')}</Button></div></div></div>
             {/if}
-            <details class="more" open={!done.room || practice.on}>
+            <details class="more" use:unfold={cfg.loaded && (!done.room || practice.on)}>
               <summary class="small">{t('setup.try.here')}</summary>
               <div class="inside">
                 <Field id="msg" label={t('lab.message')} hint={t('setup.test.cost_note')}>
@@ -865,7 +895,7 @@
     display: block;
     width: auto;
     max-width: 100%;
-    height: clamp(96px, 22dvh, 200px);
+    height: clamp(72px, 15dvh, 132px);
     object-fit: contain;
     margin: 0 auto var(--s-2);
   }
@@ -894,6 +924,10 @@
     border-radius: var(--r-xl);
     background: var(--surface);
     box-shadow: var(--shadow-border);
+  }
+  .need {
+    display: grid;
+    gap: var(--s-3);
   }
   .kv {
     display: flex;
@@ -1037,11 +1071,27 @@
   @media (max-width: 900px) {
     .setup {
       grid-template-columns: minmax(0, 1fr); /* the scrolling step row must not widen the page */
+      grid-template-rows: auto 1fr;
     }
     .rail {
       min-width: 0;
-      padding: var(--s-4);
+      gap: var(--s-3);
+      padding: var(--s-3) var(--s-4);
       box-shadow: inset 0 -1px 0 var(--border);
+    }
+    /* the step itself should be on the first screen: what is only said once stays on the first page */
+    .rail .muted.lead-in,
+    .practice-cta.started {
+      display: none;
+    }
+    .practice-cta {
+      margin-top: 0;
+    }
+    .art {
+      height: 72px;
+    }
+    .lead {
+      min-height: 0;
     }
     .steps {
       position: relative; /* keeps the buttons' screen-reader text inside the scrolling row */

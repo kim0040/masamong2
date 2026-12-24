@@ -114,6 +114,10 @@
 :root:lang(ja) {
   --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', Meiryo, 'Noto Sans JP', system-ui, sans-serif;
 }
+/* a Japanese heading breaks between phrases, not inside a word, where the browser can tell them apart */
+:root:lang(ja) :is(h1, h2, h3) {
+  word-break: auto-phrase;
+}
 :root:lang(zh) {
   --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
 }

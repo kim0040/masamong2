@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { t, i18n } from '../lib/i18n.svelte'
+  import { guide } from '../lib/guide'
   import { session, practice, setPractice, can } from '../lib/api.svelte'
   import { setPaused, allPaused, PAUSE_ALL } from '../lib/pause'
   import { live } from '../lib/live.svelte'
@@ -166,6 +167,7 @@
           </button>
           <button type="button" onclick={() => { close(); navigate('/display') }}><I.SlidersHorizontal size={16} aria-hidden="true" />{t('topbar.display_page')}</button>
           <button type="button" onclick={() => { close(); navigate('/setup?tour=1') }}><I.BookOpen size={16} aria-hidden="true" />{t('topbar.tutorial')}</button>
+          <a href={guide('home', i18n.lang)} target="_blank" rel="noopener" data-native><I.CircleHelp size={16} aria-hidden="true" />{t('topbar.help')}</a>
           <a href="/lite" data-native><I.ExternalLink size={16} aria-hidden="true" />{t('nav.lite')}</a>
           <button type="button" onclick={() => { close(); logoutOpen = true }}><I.LogOut size={16} aria-hidden="true" />{t('topbar.logout')}</button>
         </div>

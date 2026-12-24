@@ -7,7 +7,7 @@
   import Switch from './Switch.svelte'
   import * as I from '../lib/icons'
 
-  let { autostart }: { autostart: Resource<any> } = $props() // runtime.autostart
+  let { autostart, quiet = false }: { /** runtime.autostart */ autostart: Resource<any>; /** the switch itself says that it worked */ quiet?: boolean } = $props()
   const a = $derived(autostart.data?.autostart)
   let busy = $state(false)
   let failed = $state('') // stays on the page: it can hold a line to copy
@@ -16,8 +16,8 @@
     failed = ''
     const r = await call('runtime.autostart.set', { enabled: on })
     busy = false
-    if (r.ok) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
-    else failed = r.error?.message || t('common.failed')
+    if (!r.ok) failed = r.error?.message || t('common.failed')
+    else if (!quiet) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
     void autostart.refresh()
   }
 </script>
