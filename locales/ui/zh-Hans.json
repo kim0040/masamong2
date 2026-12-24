@@ -4448,7 +4448,7 @@
   "conv.d.thread.skip_backoff": "暂停中：最近的提议被忽略",
   "conv.reply_length": "回复长度",
   "conv.reply_length.hint": "选择“简短”后，会多给模型一行指示：闲聊用一两句话，回答问题时先说结论、总共三句左右。如果有人要求详细说明，仍会写得较长。",
-  "conv.reply_length.persona": "由人设决定（默认）",
+  "conv.reply_length.persona": "由人格决定（默认）",
   "conv.reply_length.short": "简短",
   "conv.name_off_count": "最近 {days} 天，有 {n} 条消息提到机器人的名字但没有标记它，因此没有回复。没有判断这些消息是否在叫机器人。",
   "conv.reply_start": "何时开始发送回复",

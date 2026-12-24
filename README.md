@@ -19,7 +19,7 @@ In short:
 
 ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png)
 
-Version: `1.12.2`
+Version: `1.13.0`
 
 **Contents**: [What you need](#what-you-need) · [Getting started](#getting-started) · [If something does not work](#if-something-does-not-work) · [What it does](#what-it-does) · [Screenshots](#screenshots) · [Using it in Discord](#using-it-in-discord) · [Costs and outside services](#costs-and-outside-services) · [Update and uninstall](#update-and-uninstall) · [Docs](#docs) · [For developers](#for-developers) · [Install with AI](#install-with-an-ai-coding-agent) · [License](#license) · [Disclaimer](#disclaimer)
 
@@ -166,12 +166,12 @@ To open the console again, use Masamong in the Start menu (Windows), in the appl
 | First setup | Home |
 |---|---|
 | ![First setup: basics, AI key, Discord, first room, say hello](docs/images/readme/en/setup.png) | ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png) |
-| **Answer lab** — ask with a room's settings, see the evidence, cost and timing | **Memory explorer** — search what the bot remembers, correct or exclude it |
-| ![Answer lab](docs/images/readme/en/lab.png) | ![Memory explorer](docs/images/readme/en/memory.png) |
+| **Answer lab** — ask with a room's settings, see the evidence, cost and timing | **Memory** — search what the bot remembers, correct or exclude it |
+| ![Answer lab](docs/images/readme/en/lab.png) | ![Memory](docs/images/readme/en/memory.png) |
 | **Room settings** — when to reply, persona, extra rules, test before saving | **Tools** — weather, alerts, stocks, FX, search, places: on/off and limits |
 | ![Room settings](docs/images/readme/en/room.png) | ![Tools](docs/images/readme/en/tools.png) |
 
-All screenshots are from **practice mode** (a sample chat between four made-up people, an offline mock model). No real person's conversation is shown. See the [five-language screenshot gallery](docs/images/readme/README.md) for every localized view.
+All screenshots are from **practice mode** (a sample chat between four made-up people, invented numbers, an offline mock model). No real person's conversation is shown. See the [five-language screenshot gallery](docs/images/readme/README.md) for every localized view.
 
 ## Add memory (optional)
 

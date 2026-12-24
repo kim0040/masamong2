@@ -36,8 +36,8 @@ Automated checks use a fake Discord and fake models. Problems that only real Dis
 
 - Home notifications and operator DMs: anything new?
 - **Conversations**: error and no-reply rates. Is every no-reply explained (no mention, limit, pause, …)?
-- **Costs**: is the daily cost in the expected range?
-- **Logs → Uptime**: any crashes, and why?
+- **Stats & costs**: is the daily cost in the expected range?
+- **Logs & diagnostics → Uptime**: any crashes, and why?
 
 ### Things to try on purpose
 
@@ -73,7 +73,7 @@ Before a release, on computers that have no Masamong yet (the update row: on one
 | One line on a Mac | The same in Terminal | The setup page opens; `~/.local/bin/masamong open` works in the same window |
 | One line on a Linux desktop | The same in a terminal | The setup page opens; Masamong is in the applications menu |
 | One line on a server | Over SSH: the line, `start`, `autostart on`; log out; then `masamong connect` from another computer | The bot is still running, and the console of the server opens, signed in |
-| The ZIP with a double-click | Download the Windows ZIP with a browser, Extract All, double-click **Install Masamong** | After the Windows warning (More info, Run anyway) it installs and the setup page opens |
+| The ZIP with a double-click | Download the Windows ZIP with a browser, Extract All, double-click **Install Masamong** | Windows may ask first (**Run**, or **More info** and then **Run anyway**). Then it installs and the setup page opens |
 | Start menu entry and small Mac app | Click each | The console opens, signed in |
 | Restart and login | Turn on start at login, restart the computer, log in | The bot is back and no window stays open |
 | Update with the line | Run the install line over the previous version while the bot runs | The bot comes back with the new version; settings and memory are there |
@@ -92,7 +92,7 @@ Before a release, on computers that have no Masamong yet (the update row: on one
 
 ## 4. Upgrading the real instance, and going back
 
-1. **Back up first**: Maintenance → Backup (or `masamong backup create`) → verify.
+1. **Back up first**: Maintenance → Backups (or `masamong backup create`) → verify.
 2. **Maintenance → Update now** (or run the new version's install script → `masamong restart`) → `masamong doctor`.
 3. Check there are no new notifications on Home and that the bot answers in a test room.
 4. After the install script, wait until the backup list shows the backup of kind *New version*. The new version makes it while it runs, and the upgrade is not finished before that.

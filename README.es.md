@@ -18,7 +18,7 @@ En resumen:
 
 ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, gasto de este mes](docs/images/readme/es/home.png)
 
-Versión: `1.12.2`
+Versión: `1.13.0`
 
 **Contenido**: [Qué necesitas](#qué-necesitas) · [Primeros pasos](#primeros-pasos) · [Si algo no funciona](#si-algo-no-funciona) · [Qué hace](#qué-hace) · [Capturas de pantalla](#capturas-de-pantalla) · [Usar el bot en Discord](#usar-el-bot-en-discord) · [Costos y servicios externos](#costos-y-servicios-externos) · [Actualizar y desinstalar](#actualizar-y-desinstalar) · [Documentación](#documentación) · [Para desarrolladores](#para-desarrolladores) · [Instalar con IA](#instalar-con-un-agente-de-ia) · [Licencia](#licencia) · [Aviso legal](#aviso-legal)
 
@@ -165,12 +165,12 @@ Para volver a abrir la consola, abre Masamong desde el menú Inicio (Windows), e
 | Primera configuración | Inicio |
 |---|---|
 | ![Primera configuración: lo básico, clave de IA, Discord, primera sala, saludar al bot](docs/images/readme/es/setup.png) | ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, gasto de este mes](docs/images/readme/es/home.png) |
-| **Laboratorio de respuestas** — pregunta con los ajustes de una sala y consulta la evidencia, el costo y el tiempo de respuesta | **Explorador de memoria** — busca lo que el bot recuerda, corrígelo o exclúyelo |
-| ![Laboratorio de respuestas](docs/images/readme/es/lab.png) | ![Explorador de memoria](docs/images/readme/es/memory.png) |
+| **Laboratorio de respuestas** — pregunta con los ajustes de una sala y consulta la evidencia, el costo y el tiempo de respuesta | **Memoria** — busca lo que el bot recuerda, corrígelo o exclúyelo |
+| ![Laboratorio de respuestas](docs/images/readme/es/lab.png) | ![Memoria](docs/images/readme/es/memory.png) |
 | **Ajustes de sala** — cuándo responder, personalidad, reglas adicionales, probar antes de guardar | **Herramientas** — tiempo, alertas, bolsa, divisas, búsqueda, lugares: activación y límites |
 | ![Ajustes de sala](docs/images/readme/es/room.png) | ![Herramientas](docs/images/readme/es/tools.png) |
 
-Todas las capturas son del **modo de práctica** (un chat de ejemplo entre cuatro personas inventadas, con un modelo simulado sin conexión). No se muestra la conversación de ninguna persona real. Consulta las capturas de los demás idiomas en la [galería de capturas por idioma](docs/images/readme/README.md).
+Todas las capturas son del **modo de práctica** (un chat de ejemplo entre cuatro personas inventadas, cifras inventadas y un modelo simulado sin conexión). No se muestra la conversación de ninguna persona real. Consulta las capturas de los demás idiomas en la [galería de capturas por idioma](docs/images/readme/README.md).
 
 ## Añadir memoria (opcional)
 
