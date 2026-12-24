@@ -27,7 +27,7 @@
 | 16 | 낮음 | 요약 | 요약 생성 중 원문이 바뀌면 저장하지 않지만, 이미 진행 중인 요청의 사람에게는 그 요약이 한 번 전달될 수 있습니다 | 저장 전 원문 변경은 막습니다. 전달 전에도 다시 만들지 여부는 개인정보 정책 결정이 필요합니다 |
 | 18 | 정보 | 의존성 | 이전 `govulncheck` 결과는 도달 가능한 취약점 0건이었고, GO-2026-5932는 미사용 `golang.org/x/crypto/openpgp` 패키지를 가리킨다고 기록했습니다 | 현재 `go.mod`는 `golang.org/x/crypto v0.57.0`입니다. advisory의 현재 영향은 이번 작업에서 재검사하지 않아 확인 필요 |
 | 19 | 낮음 | 기억 검색 | raw `config.patch`로 임베딩 너비를 올리면 재색인 전까지 검색 결과가 비어 있습니다 | 너비 변경은 콘솔의 `models.embed_width` Action으로 적용해야 재색인 계획과 확인을 거칩니다. 세부 한계는 [BACKLOG](BACKLOG.md) §0 |
-| 20 | 낮음 | 저사양 | 100,000개 메시지 첫 색인은 1코어에서 약 7초 동안 검색 색인이 준비되지 않고, 방별 블록 목록 첫 호출도 대기 메시지 집계에 5–7초 걸릴 수 있습니다 | 2026-10-12 x86·`GOMAXPROCS=1` 측정. Raspberry Pi·SD 카드·512MB 실기기 확인은 안 했습니다. [BACKLOG](BACKLOG.md) §0·1 |
+| 20 | 낮음 | 저사양 | 100,000개 메시지 첫 색인은 1코어에서 약 7초 동안 검색 색인이 준비되지 않습니다 | 2026-10-12 x86·`GOMAXPROCS=1` 측정. Raspberry Pi·SD 카드·512MB 실기기 확인은 안 했습니다. [BACKLOG](BACKLOG.md) §0·1 |
 | 21 | 낮음 | 기억 검색 | `channels.attachments.add/remove`로 저장한 채널 참조 파일은 현재 답변 경로에서 읽지 않습니다 | 휴면 기능입니다. 답변에 연결할지 정하는 작업은 남았습니다 |
 | 22 | 정보 | 개인정보 | 동의를 철회한 회원이 그 뒤 봇 스레드에서 다시 말하면, 저장되지 않는 메모리 전용 참여자로 다시 들어갑니다 | 철회 시점의 기존 참여 기록은 메모리와 DB에서 지워집니다(`TestThreadParticipantWriteCannotFollowWithdrawal`, `TestThreadReadCannotPublishAfterPrivacyChange`). 재참여를 막을지는 운영자 결정입니다(`TestThreadParticipantAfterWithdrawalStaysInMemoryOnly`) |
 | 23 | 정보 | 참여 기록 | 참여 상태 행 수가 설정된 512 상한을 넘을 수 있습니다 | 상한이 실제 상태 전체에 강제되는지와 오래된 행 정리 방식을 보완할지 확인 필요 |
