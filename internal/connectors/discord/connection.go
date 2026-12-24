@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/gorilla/websocket"
 
 	"masamong/internal/application"
 	"masamong/internal/crash"
@@ -158,7 +159,7 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		if errors.Is(err, discordgo.ErrWSAlreadyOpen) {
 			// The loss was reported late, after the connection was back. What was said on it until then is not known
 			// any more: it ends, and its session goes on with the next one.
-			g.closeSession()
+			g.closeConnection()
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
 		if g.refusedForGood(err) {
@@ -230,7 +231,7 @@ func (g *Gateway) holds(ctx context.Context, lost <-chan struct{}) bool {
 	case <-ctx.Done():
 	case <-long.C:
 		if !g.connected.Load() {
-			g.closeSession()
+			g.closeConnection()
 		}
 	}
 	c.mu.Lock()
@@ -256,8 +257,16 @@ func (g *Gateway) noteOutage(since time.Time) {
 	g.svc.NoteDiscordOutage(back.Add(-back.Sub(since)), back)
 }
 
+// closeSession ends the connection for good, and Discord ends the session with it.
 func (g *Gateway) closeSession() {
 	if g.sess != nil {
 		_ = g.sess.Close()
+	}
+}
+
+// closeConnection makes room for the next connection. With this close code Discord keeps the session for it.
+func (g *Gateway) closeConnection() {
+	if g.sess != nil {
+		_ = g.sess.CloseWithCode(websocket.CloseServiceRestart)
 	}
 }

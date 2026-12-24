@@ -22,7 +22,8 @@ import (
 )
 
 // localGateway is Discord's gateway on this machine. It begins the session "one" for whoever identifies, goes on with
-// it for whoever resumes, and answers heartbeats. A test takes it down, cuts connections or has it end each one.
+// it for whoever resumes, and answers heartbeats. A session whose connection the bot closed with the codes for "done" is
+// over, as at Discord. A test takes the gateway down, cuts connections or has it end each one.
 type localGateway struct {
 	url string
 
@@ -30,8 +31,12 @@ type localGateway struct {
 	refuse   int               // how many of the next connections are refused
 	end      map[string]string // what is sent instead of READY and RESUMED: a packet, or "close <code>"
 	conns    []*websocket.Conn
-	sessions []string // how each connection began: "identify" or "resume <session> <sequence>"
+	sessions []string // each identify and each "resume <session> <sequence>" that came
+	over     bool     // the session cannot be resumed any more
 }
+
+// invalidSession is what Discord answers who resumes a session that is over; DiscordGo then identifies.
+const invalidSession = `{"op":9,"d":false}`
 
 func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
 	t.Helper()
@@ -63,21 +68,49 @@ func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
 
 func (gw *localGateway) serve(c *websocket.Conn) {
 	hello(c, 45*time.Second)
-	var first struct {
-		Op int `json:"op"`
-		D  struct {
+	for {
+		var p struct {
+			Op int             `json:"op"`
+			D  json.RawMessage `json:"d"`
+		}
+		if err := c.ReadJSON(&p); err != nil {
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				gw.mu.Lock()
+				gw.over = true
+				gw.mu.Unlock()
+			}
+			return
+		}
+		switch p.Op {
+		case 1:
+			if c.WriteMessage(websocket.TextMessage, []byte(`{"op":11}`)) != nil {
+				return
+			}
+		case 2, 6:
+			if !gw.begin(c, p.Op, p.D) {
+				return
+			}
+		}
+	}
+}
+
+// begin answers an identify (2) or a resume (6). It returns false when that was the end of the connection.
+func (gw *localGateway) begin(c *websocket.Conn, op int, data []byte) bool {
+	began, answer := "identify", readyEvent("one")
+	gw.mu.Lock()
+	if op == 6 {
+		var d struct {
 			Session  string `json:"session_id"`
 			Sequence int    `json:"seq"`
-		} `json:"d"`
+		}
+		_ = json.Unmarshal(data, &d)
+		began, answer = fmt.Sprintf("resume %s %d", d.Session, d.Sequence), dispatchEvent(d.Sequence+1, "RESUMED", `{}`)
+		if gw.over {
+			answer = invalidSession
+		}
+	} else {
+		gw.over = false
 	}
-	if c.ReadJSON(&first) != nil {
-		return
-	}
-	began, answer := "identify", readyEvent("one")
-	if first.Op == 6 {
-		began, answer = fmt.Sprintf("resume %s %d", first.D.Session, first.D.Sequence), dispatchEvent(first.D.Sequence+1, "RESUMED", `{}`)
-	}
-	gw.mu.Lock()
 	gw.conns = append(gw.conns, c)
 	gw.sessions = append(gw.sessions, began)
 	if instead, ok := gw.end[strings.Fields(began)[0]]; ok {
@@ -88,27 +121,14 @@ func (gw *localGateway) serve(c *websocket.Conn) {
 		var n int
 		_, _ = fmt.Sscan(code, &n)
 		_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(n, "ended"), time.Now().Add(time.Second))
-		return
+		return false
 	}
 	for _, packet := range strings.Split(answer, "\n") {
-		if packet == "cut" {
-			return
-		}
-		if c.WriteMessage(websocket.TextMessage, []byte(packet)) != nil {
-			return
+		if packet == "cut" || c.WriteMessage(websocket.TextMessage, []byte(packet)) != nil {
+			return false
 		}
 	}
-	for {
-		var p struct {
-			Op int `json:"op"`
-		}
-		if c.ReadJSON(&p) != nil {
-			return
-		}
-		if p.Op == 1 && c.WriteMessage(websocket.TextMessage, []byte(`{"op":11}`)) != nil {
-			return
-		}
-	}
+	return true
 }
 
 // goDown refuses the next n connections and cuts the ones that are open.
@@ -408,6 +428,23 @@ func TestAConnectionWithoutASessionIsTriedAgain(t *testing.T) {
 	testutil.WaitFor(t, 10*time.Second, "the first attempt", func() bool { return len(gw.began()) == 1 })
 	gw.answer("identify", "")
 	testutil.WaitFor(t, 20*time.Second, "a session", g.Connected)
+}
+
+// Discord may not answer a resume (it happens during its own outages, too). The connection is ended after a while, but not
+// the session: the next connection goes on with it.
+func TestAResumeWithoutAnAnswerKeepsTheSession(t *testing.T) {
+	t.Parallel()
+	g, gw, _, _ := reconnectingGateway(t, 300*time.Millisecond)
+	connectAndWait(t, g)
+	testutil.WaitFor(t, 5*time.Second, "the connection to hold", func() bool { return !g.conn.busy() })
+	gw.answer("resume", dispatchEvent(1, "NOTHING_WE_KNOW", `{}`))
+	gw.goDown(0)
+	testutil.WaitFor(t, 20*time.Second, "the resume", func() bool { return len(gw.began()) == 2 })
+	gw.answer("resume", "")
+	testutil.WaitFor(t, 20*time.Second, "the bot to be connected", g.Connected)
+	if began := gw.began(); !slices.Equal(began, []string{"identify", "resume one 1", "resume one 1"}) {
+		t.Errorf("the sessions began with %v", began)
+	}
 }
 
 // An outage is over once the connection holds. One that comes back for a moment only is still the same outage.
