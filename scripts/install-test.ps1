@@ -1,6 +1,6 @@
 # Checks install.ps1's helpers without touching the real user PATH, install folder or services.
 #   powershell -ExecutionPolicy Bypass -File scripts\install-test.ps1
-# CI runs it on windows-latest. It exits 1 on the first failed check.
+# CI runs it on windows-latest. It exits 1 when a check failed.
 $ErrorActionPreference = 'Stop'
 $processPathBefore = $env:Path
 $realEnvKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)
@@ -16,6 +16,13 @@ $root = Split-Path -Parent $PSScriptRoot
 $failures = 0
 function Check([bool]$Condition, [string]$Message) {
   if ($Condition) { Write-Host "ok   $Message" } else { Write-Host "FAIL $Message"; $script:failures++ }
+}
+
+# A program that writes down what it was asked, and in which folder, and ends with a code.
+function New-FakeProgram([string]$Dir, [int]$ExitCode) {
+  $path = Join-Path $Dir 'masamong.cmd'
+  [IO.File]::WriteAllText($path, "@echo %* in %CD%>`"%~dp0asked.txt`"`r`n@exit $ExitCode`r`n")
+  return $path
 }
 
 $env:MASAMONG_INSTALL_LIBRARY = '1'
@@ -260,7 +267,8 @@ try {
     $multiRoots = New-Object 'System.Collections.Generic.List[string]'
     $script:installTestCalls = New-Object 'System.Collections.Generic.List[string]'
     Set-Item Function:\Stop-InstalledPrograms -Value $oldStop
-    Stop-InstalledPrograms $multiDir $multiRoots
+    $told = @(Stop-InstalledPrograms $multiDir $multiRoots 6>&1 | ForEach-Object { "$_" })
+    Check (($told -join '|') -eq 'Stopping the running bot. This can take up to a minute.') "a person hears that the running bot is stopped (told: $($told -join ' | '))"
     Check ($multiRoots.Count -eq 2 -and $multiRoots.Contains($rootOne) -and $multiRoots.Contains($rootTwo)) "the stop snapshot contains both running custom roots (got: $($multiRoots -join ', '))"
     Check (($script:installTestCalls | Where-Object { $_ -match '--data-root .* stop$' }).Count -eq 2) "each custom root receives its own graceful stop (calls: $($script:installTestCalls -join ' | '))"
     $script:installTestCalls.Clear()
@@ -348,7 +356,8 @@ try {
     Check ((Get-SettledStatus $olderCli $rootTwo 1).output.running -eq $false) 'the service of another data folder is not waited for'
 
     Reset-InstallTest @($icon, $supervisor) @('{"running":false}')
-    Stop-InstalledPrograms $slowDir $olderRoots -GraceSeconds 1
+    $told = @(Stop-InstalledPrograms $slowDir $olderRoots -GraceSeconds 1 6>&1)
+    Check ($told.Count -eq 0) 'nothing is said about a bot that does not run'
     Check ($olderRoots.Count -eq 0 -and ($script:installTestEnded -join ',') -eq '42,40' -and (Get-InstallTestStops) -eq 0) "an icon without a service, or a supervisor between two starts, does not hold an update up (calls: $($script:installTestCalls -join ' | '))"
 
     # --- by force ends only what was asked to stop ---
@@ -601,8 +610,64 @@ try {
   $owned = $true
   try { Assert-InstallDirectory $foreignDir } catch { $owned = $false }
   Check $owned 'a folder with nothing but our own files is ours without a manifest'
+  # an update that adds a file was cut off before it wrote its manifest
+  Set-Content -LiteralPath (Join-Path $foreignDir $script:ManifestName) -Value $goodManifest
+  Set-Content -LiteralPath (Join-Path $foreignDir 'masamong.ico.new') -Value 'x'
+  Set-Content -LiteralPath (Join-Path $foreignDir $script:WriteTestName) -Value 'x'
   $null = Remove-ManagedFiles $foreignDir
   Check (-not (Test-Path -LiteralPath $foreignDir)) 'a removal takes what an interrupted installation left with it'
+
+  # --- the end of an installation: the setup page opens where somebody sees it ---
+  $endDir = Join-Path $tmp "it's installed"
+  New-Item -ItemType Directory -Path $endDir | Out-Null
+  Check (Test-FirstInstall $endDir) 'a folder without the program is a first installation'
+  Set-Content -LiteralPath (Join-Path $endDir 'masamong.exe.old') -Value 'x'
+  Check (-not (Test-FirstInstall $endDir)) 'a program that an interrupted update set aside is no first installation'
+  Set-Content -LiteralPath (Join-Path $endDir 'masamong.exe') -Value 'x'
+  Remove-Item -LiteralPath (Join-Path $endDir 'masamong.exe.old')
+  Check (-not (Test-FirstInstall $endDir)) 'an installed program is no first installation'
+  $realRedirected = (Get-Item Function:\Test-OutputRedirected).ScriptBlock
+  $endSettings = @{ SSH_CONNECTION = $env:SSH_CONNECTION; MASAMONG_NO_BROWSER = $env:MASAMONG_NO_BROWSER }
+  $asked = Join-Path $endDir 'asked.txt'
+  $endings = @(
+    @{ Case = 'a first installation in a window'; Opens = $true; First = $true },
+    @{ Case = 'a first installation by the piped line'; Opens = $true; First = $true; Piped = $true },
+    @{ Case = 'an update'; First = $false },
+    @{ Case = 'an update by the piped line'; First = $false; Piped = $true },
+    @{ Case = 'a first installation whose output a program reads'; First = $true; Redirected = $true },
+    @{ Case = 'a first installation by the piped line whose output a program reads'; First = $true; Redirected = $true; Piped = $true; Short = $true },
+    @{ Case = 'a first installation over SSH'; First = $true; Variable = 'SSH_CONNECTION' },
+    @{ Case = 'a first installation with MASAMONG_NO_BROWSER'; First = $true; Variable = 'MASAMONG_NO_BROWSER' },
+    @{ Case = 'a first installation with -NoOpen'; First = $true; NoOpen = $true })
+  try {
+    foreach ($name in $endSettings.Keys) { Set-Item "Env:$name" '' }
+    foreach ($end in $endings) {
+      $program = New-FakeProgram $endDir 0
+      Remove-Item -LiteralPath $asked -ErrorAction SilentlyContinue
+      $script:installTestRedirected = [bool]$end.Redirected
+      Set-Item Function:\Test-OutputRedirected -Value { return $script:installTestRedirected }
+      if ($end.Variable) { Set-Item "Env:$($end.Variable)" '1' }
+      $said = @(Show-NextStep $program ([bool]$end.First) ([bool]$end.NoOpen) ([bool]$end.Piped) 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
+      if ($end.Variable) { Set-Item "Env:$($end.Variable)" '' }
+      if ($end.Opens) {
+        $line = if (Test-Path -LiteralPath $asked) { (Get-Content -LiteralPath $asked -Raw).Trim() } else { '' }
+        Check ($line -like 'open in *' -and (Test-SamePath $line.Substring(8) $endDir) -and $said -match 'setup page opens in your browser now' -and $said -notmatch 'Next:') "$($end.Case) opens the setup page ($line)"
+      } else {
+        $long = $said.Contains("& '" + $program.Replace("'", "''") + "' open")
+        Check (-not (Test-Path -LiteralPath $asked) -and $said -match 'Next:' -and $said -match 'masamong open' -and $long -ne [bool]$end.Short) "$($end.Case) opens nothing and names the command"
+      }
+    }
+    $script:installTestRedirected = $false
+    $program = New-FakeProgram $endDir 1
+    $said = @(Show-NextStep $program $true $false $false 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check ($said -match 'did not open \(exit code 1\)' -and $said.Contains("& '" + $program.Replace("'", "''") + "' open")) 'a setup page that does not open is a warning with the command'
+    Remove-Item -LiteralPath $program
+    $said = @(Show-NextStep $program $true $false $false 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check ($said -match 'the setup page did not open') 'a program that is gone at the end is a warning too'
+  } finally {
+    Set-Item Function:\Test-OutputRedirected -Value $realRedirected
+    foreach ($name in $endSettings.Keys) { Set-Item "Env:$name" "$($endSettings[$name])" }
+  }
 
   # --- the entry in the Start menu belongs to one installation ---
   Check ((Test-ShortcutWanted '' 'C:\Apps\Masamong' $false) -and (Test-ShortcutWanted 'c:\apps\masamong\' 'C:\Apps\Masamong' $false)) 'an installation in a folder of its own takes a free entry, or keeps its own'
@@ -641,6 +706,68 @@ try {
   try { Get-Content -LiteralPath (Join-Path $root 'install.ps1') -Raw | Invoke-Expression } catch { $piped = $false; Write-Host $_.Exception.Message }
   Remove-Item Env:MASAMONG_INSTALL_LIBRARY
   Check $piped 'install.ps1 loads through iex (no script path needed)'
+  # --- the whole script with programs that only answer: install, repair what was cut off, remove ---
+  if ($PSVersionTable.PSVersion.Major -gt 5) { Write-Host 'skip the whole script: only Windows PowerShell 5.1 builds the programs for it' } else {
+    $package = Join-Path $tmp 'unpacked zip'
+    New-Item -ItemType Directory -Path $package | Out-Null
+    Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $package 'masamong.exe') -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+static class Program {
+  static int Main(string[] args) {
+    File.AppendAllText(Environment.GetEnvironmentVariable("MASAMONG_TEST_LOG"), string.Join(" ", args) + "\n");
+    string root = (Environment.GetEnvironmentVariable("MASAMONG_DATA_ROOT") ?? "").Replace("\\", "\\\\");
+    byte[] answer = new UTF8Encoding(false).GetBytes("{\"ok\":true,\"output\":{\"version\":\"9.9.9\",\"running\":false,\"starting\":false,\"data_root\":\"" + root + "\"}}\n");
+    using (Stream stdout = Console.OpenStandardOutput()) { stdout.Write(answer, 0, answer.Length); }
+    return 0;
+  }
+}
+'@
+    Copy-Item -LiteralPath (Join-Path $package 'masamong.exe') -Destination (Join-Path $package 'masamongd.exe')
+    Copy-Item -LiteralPath (Join-Path $root 'install.ps1'), (Join-Path $root 'LICENSE') -Destination $package
+    Copy-Item -LiteralPath (Join-Path $root 'assets\brand\app\app-icon.ico') -Destination (Join-Path $package 'masamong.ico')
+    $wholeBefore = @{}
+    foreach ($name in @('APPDATA', 'LOCALAPPDATA', 'MASAMONG_DATA_ROOT', 'MASAMONG_TEST_LOG')) { $wholeBefore[$name] = [Environment]::GetEnvironmentVariable($name) }
+    function Invoke-WholeScript([string[]]$Switches) {
+      $ErrorActionPreference = 'Continue'
+      $text = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $package 'install.ps1') @Switches 2>&1 | Out-String -Width 400
+      return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $text }
+    }
+    try {
+      $env:APPDATA = Join-Path $tmp 'whole\appdata'
+      $env:LOCALAPPDATA = Join-Path $tmp 'whole\localappdata'
+      $env:MASAMONG_DATA_ROOT = Join-Path $tmp ('whole\' + [char]0xD64D + [char]0xAE38 + [char]0xB3D9)
+      $env:MASAMONG_TEST_LOG = Join-Path $tmp 'whole\asked.txt'
+      New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA, $env:MASAMONG_DATA_ROOT | Out-Null
+      $installed = Join-Path $env:LOCALAPPDATA 'Programs\Masamong'
+      $wholeNames = 'LICENSE masamong.exe masamong.ico masamongd.exe'
+      function Get-WholeNames { return (@(Get-ChildItem -LiteralPath $installed -Force | Where-Object { $_.Name -ne $script:ManifestName } | Sort-Object Name | ForEach-Object { $_.Name }) -join ' ') }
+
+      $run = Invoke-WholeScript @()
+      Check ($run.Code -eq 0 -and (Get-WholeNames) -eq $wholeNames -and @(Read-InstallManifest $installed) -contains 'masamong.ico') "a first installation from the unpacked ZIP ($(Get-WholeNames); $($run.Text))"
+      Check ($run.Text -match 'Next:' -and @(Get-Content -LiteralPath $env:MASAMONG_TEST_LOG) -notcontains 'open') 'the setup page is not opened where a program reads the output'
+      Check (Test-SamePath (Get-ShortcutFolder (Get-StartMenuPath)) $installed) 'the first installation is in the Start menu'
+      Check (Has-PathEntry (Get-UserPath).Value $installed) 'the first installation is in the user PATH'
+
+      # an update that was cut off between the two programs
+      Rename-Item -LiteralPath (Join-Path $installed 'masamong.exe') -NewName 'masamong.exe.old'
+      Rename-Item -LiteralPath (Join-Path $installed $script:ManifestName) -NewName ($script:ManifestName + '.old')
+      Set-Content -LiteralPath (Join-Path $installed 'masamongd.exe.new') -Value 'half'
+      $run = Invoke-WholeScript @()
+      Check ($run.Code -eq 0 -and (Get-WholeNames) -eq $wholeNames -and $null -ne (Read-InstallManifest $installed)) "the next run after an interrupted one installs ($(Get-WholeNames); $($run.Text))"
+
+      Set-Content -LiteralPath (Join-Path $env:MASAMONG_DATA_ROOT 'config.yaml') -Value 'x'
+      $run = Invoke-WholeScript @('-Uninstall')
+      Check ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $installed) -and -not (Test-Path -LiteralPath (Get-StartMenuPath)) -and -not (Has-PathEntry (Get-UserPath).Value $installed)) "a removal takes the programs, the Start menu entry and the PATH entry ($($run.Text))"
+      Check ($run.Text -match 'Your data folder was kept: ' -and $run.Text -match 'Your backups are inside it' -and (Test-Path -LiteralPath (Join-Path $env:MASAMONG_DATA_ROOT 'config.yaml'))) 'a removal keeps the data folder and says where it is'
+      $asks = @(Get-Content -LiteralPath $env:MASAMONG_TEST_LOG -Encoding UTF8)
+      Check (@($asks | Where-Object { $_ -like "*--data-root $(Normalize-PathEntry $env:MASAMONG_DATA_ROOT) autostart off" }).Count -eq 1) 'a data folder with a Korean name is handed back to the program as it is'
+    } finally {
+      foreach ($name in $wholeBefore.Keys) { Set-Item "Env:$name" "$($wholeBefore[$name])" }
+    }
+  }
+
   # --- WIN-11: start-test.ps1 -Reset deletes only a folder the script made ---
   $docs = Join-Path $tmp 'Documents'
   New-Item -ItemType Directory -Path $docs | Out-Null

@@ -5,17 +5,20 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall -RemoveKeys
 #   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
 # An install folder with other files in it is refused; -Force, or $env:MASAMONG_FORCE = '1' for the piped line, uses it.
+# The first installation opens the setup page in the browser; -NoOpen, or $env:MASAMONG_NO_BROWSER = '1', leaves that out.
 # -RemoveKeys also deletes the API keys Masamong saved in Windows Credential Manager (masamong/...).
 param(
   [switch]$Uninstall,
   [switch]$RemoveKeys,
   [switch]$Force,
+  [switch]$NoOpen,
   [string]$Prefix
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = 'kim0040/masamong2'
 $script:ManifestName = '.masamong-manifest.json'
+$script:WriteTestName = '.masamong-write-test' # there for a moment, to see whether the folder can be written
 $script:ProgramNames = @('masamong.exe', 'masamongd.exe')
 $script:KnownInstallFiles = @($script:ProgramNames) + @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'masamong.ico')
 # Windows PowerShell 5.1 offers TLS 1.0/1.1 by default; GitHub needs 1.2.
@@ -76,10 +79,12 @@ function Read-InstallManifest([string]$Dir, [string]$Suffix = '') {
 
 function Get-ManagedFiles([string]$Dir) {
   $files = Read-InstallManifest $Dir
-  if ($null -eq $files) { $files = @($script:KnownInstallFiles) }
+  # the manifest does not name yet what an interrupted update added
+  if ($null -eq $files -or (Test-OnlyOwnFiles $Dir)) { $files = @($script:KnownInstallFiles) }
   $all = New-Object 'System.Collections.Generic.List[string]'
   foreach ($name in $files) { if (-not $all.Contains([string]$name)) { $all.Add([string]$name) } }
   $all.Add($script:ManifestName)
+  $all.Add($script:WriteTestName)
   return @($all)
 }
 
@@ -102,7 +107,7 @@ function Remove-ManagedFiles([string]$Dir) {
 # Whether everything in a folder has a name that this script gives, also in the middle of an installation. An
 # installation that was cut off before it wrote its manifest leaves such a folder.
 function Test-OnlyOwnFiles([string]$Dir) {
-  $own = @($script:KnownInstallFiles) + $script:ManifestName
+  $own = @($script:KnownInstallFiles) + $script:ManifestName + $script:WriteTestName
   foreach ($item in @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop)) {
     if ($item.PSIsContainer -or $own -notcontains ($item.Name -replace '\.(?:new|old)$', '')) { return $false }
   }
@@ -361,6 +366,7 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
       if (-not $RunningRoots.Contains($root)) { $RunningRoots.Add($root) }
     }
 
+    if ($asked.Count -gt 0) { Write-Host 'Stopping the running bot. This can take up to a minute.' }
     foreach ($root in $roots) {
       if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
       if ($RemoveAutostart) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'autostart', 'off') }
@@ -417,7 +423,7 @@ function Assert-Copy([string]$Source, [string]$Destination) {
 
 # Proves the install folder can be written (creating it when it is missing) before anything is stopped.
 function Assert-Writable([string]$Dir) {
-  $probe = Join-Path $Dir ('.masamong-write-test-' + [guid]::NewGuid().ToString('N'))
+  $probe = Join-Path $Dir $script:WriteTestName
   try {
     New-Item -ItemType Directory -Force -Path $Dir -ErrorAction Stop | Out-Null
     Set-Content -LiteralPath $probe -Value 'x' -ErrorAction Stop
@@ -696,6 +702,7 @@ function Resolve-LatestTag {
 }
 
 function Get-ReleaseBinaries([string]$OutputDir) {
+  $ProgressPreference = 'SilentlyContinue' # in here only: drawing the bar makes Windows PowerShell 5.1 download many times slower
   $archName = $env:PROCESSOR_ARCHITEW6432
   if ([string]::IsNullOrWhiteSpace($archName)) { $archName = $env:PROCESSOR_ARCHITECTURE }
   switch -Regex ($archName) {
@@ -715,10 +722,12 @@ function Get-ReleaseBinaries([string]$OutputDir) {
   # two different releases
   $base = "https://github.com/$repo/releases/download/$([Uri]::EscapeDataString($tag))"
 
+  Write-Host 'Downloading Masamong. This can take a minute or two.'
   $zipPath = Join-Path $OutputDir $archiveName
   $sumsPath = Join-Path $OutputDir 'SHA256SUMS'
   Invoke-WebRequest -UseBasicParsing -Uri "$base/$archiveName" -OutFile $zipPath -Headers @{ 'User-Agent' = 'Masamong-Installer' }
   Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sumsPath -Headers @{ 'User-Agent' = 'Masamong-Installer' }
+  Write-Host 'Checking the download.'
   $sumLine = Get-Content -LiteralPath $sumsPath | Where-Object { $_ -match ('^([0-9a-fA-F]{64})\s+\*?' + [regex]::Escape($archiveName) + '\s*$') } | Select-Object -First 1
   if (-not $sumLine) { throw "SHA256SUMS has no checksum for $archiveName." }
   $expectedHash = ([regex]::Match($sumLine, '^([0-9a-fA-F]{64})')).Groups[1].Value.ToUpperInvariant()
@@ -735,6 +744,45 @@ function Get-ReleaseBinaries([string]$OutputDir) {
     Assert-Copy (Join-Path $releaseDir $name) (Join-Path $OutputDir $name)
   }
   return $releaseDir
+}
+
+# Whether no installation is in the folder yet. A program that an interrupted update set aside counts as one.
+function Test-FirstInstall([string]$Dir) {
+  $cli = Join-Path $Dir 'masamong.exe'
+  return -not ((Test-Path -LiteralPath $cli -PathType Leaf) -or (Test-Path -LiteralPath ($cli + '.old') -PathType Leaf))
+}
+
+function Test-OutputRedirected { try { return [Console]::IsOutputRedirected } catch { return $true } }
+
+# The setup page opens by itself only for somebody who sits in front of this window.
+function Test-OpenAfterInstall([bool]$First, [bool]$NoOpen, [bool]$Redirected) {
+  return ($First -and -not $NoOpen -and -not $Redirected -and [string]::IsNullOrWhiteSpace($env:SSH_CONNECTION) -and [string]::IsNullOrWhiteSpace($env:MASAMONG_NO_BROWSER))
+}
+
+# The end of an installation: the setup page, or the command that opens it. The window of the piped script knows the
+# new PATH already; the window that started a script file does not.
+function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Piped) {
+  $command = "& '" + $ExePath.Replace("'", "''") + "' open"
+  Write-Host ''
+  if (Test-OpenAfterInstall $First $NoOpen (Test-OutputRedirected)) {
+    Write-Host 'Masamong is installed. The setup page opens in your browser now. You can close this window: the bot keeps running.'
+    $ErrorActionPreference = 'Continue' # in here only: a line on standard error is no failure
+    $problem = ''
+    Push-Location -LiteralPath (Split-Path -Parent $ExePath) # the service keeps its working folder in use: not the unpacked ZIP
+    try {
+      & $ExePath open
+      if ($LASTEXITCODE -ne 0) { $problem = "exit code $LASTEXITCODE" }
+    } catch { $problem = $_.Exception.Message } finally { Pop-Location }
+    if ($problem) { Write-Warning "Masamong is installed, but the setup page did not open ($problem). To open it, run: $command" }
+    return
+  }
+  Write-Host 'Next:'
+  if ($First -and $Piped) {
+    Write-Host '  masamong open'
+    return
+  }
+  Write-Host "  Same window: $command"
+  Write-Host '  New terminal: masamong open'
 }
 
 function Test-SamePath([string]$One, [string]$Other) {
@@ -916,9 +964,11 @@ try {
 
   # Everything that can fail without touching the running install happens before it is stopped: the
   # folder is proven writable and the new programs/notices are staged beside the old ones.
+  Write-Host 'Installing.'
   Assert-Writable $dest
   # an older release has no masamong.ico
   $noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
+  $firstInstall = Test-FirstInstall $dest
   Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
   foreach ($name in $exeNames) { Assert-Copy (Join-Path $tmp $name) ((Join-Path $dest $name) + '.new') }
@@ -954,9 +1004,4 @@ try {
 Write-Host "Installed and verified Masamong in $dest."
 if ($runningRoots.Count -gt 0) { Write-Host 'Restarted every previously running service with the new version.' }
 Add-StartMenuShortcut $dest (Test-SamePath $dest $defaultPrefix)
-$exePath = Join-Path $dest 'masamong.exe'
-$quotedExe = "'" + $exePath.Replace("'", "''") + "'"
-Write-Host ''
-Write-Host 'Next:'
-Write-Host "  Same window: & $quotedExe open"
-Write-Host '  New terminal: masamong open'
+Show-NextStep (Join-Path $dest 'masamong.exe') $firstInstall $NoOpen (-not $here)
