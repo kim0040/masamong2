@@ -27,15 +27,20 @@ export type Prefs = {
 
 const defaults: Prefs = { theme: 'system', density: 'normal', motion: 'system', sidebar: 'expanded', tips: {}, tutorial: {}, home_hidden: [], home_order: [], attention_read: {} }
 
-function cached(): Partial<Prefs> {
+function kept(key: string): Partial<Prefs> {
   try {
-    return JSON.parse(localStorage.getItem('masamong.ui') || '{}')
+    return JSON.parse(localStorage.getItem(key) || '{}')
   } catch {
     return {}
   }
 }
 
-export const prefs = $state<Prefs>({ ...defaults, ...cached() })
+/** Changes the server does not have yet. Before setup there is no instance to store them in: the browser keeps them
+ *  (under this key), so that a reload does not ask again what was chosen or show a tour that was closed. */
+const waitingKey = 'masamong.ui.waiting'
+let pending: Partial<Prefs> = kept(waitingKey)
+
+export const prefs = $state<Prefs>({ ...defaults, ...kept('masamong.ui'), ...pending })
 prefs.density = normalizeDensity(prefs.density)
 
 const media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -80,7 +85,16 @@ function applyDOM() {
 dark.addEventListener('change', () => prefs.theme === 'system' && applyDOM())
 
 let timer: ReturnType<typeof setTimeout> | undefined
-let pending: Partial<Prefs> = {}
+
+/** What is to be sent now; from here on it is the server's. */
+function takePending(): Partial<Prefs> {
+  const body = pending
+  pending = {}
+  try {
+    localStorage.removeItem(waitingKey)
+  } catch {}
+  return body
+}
 
 /** Updates preferences now and saves them to the server shortly after (batched). */
 export function setPrefs(patch: Partial<Prefs>) {
@@ -88,22 +102,18 @@ export function setPrefs(patch: Partial<Prefs>) {
   applyDOM()
   pending = { ...pending, ...patch }
   clearTimeout(timer)
-  // before setup there is no instance to store preferences in; they are sent once it exists
-  if (!session.value?.ready) return
-  timer = setTimeout(() => {
-    const body = pending
-    pending = {}
-    void call('admin.prefs.set', { prefs: body })
-  }, 400)
+  if (!session.value?.ready) {
+    try {
+      localStorage.setItem(waitingKey, JSON.stringify(pending))
+    } catch {}
+    return // loadPrefs sends them once there is an instance
+  }
+  timer = setTimeout(() => void call('admin.prefs.set', { prefs: takePending() }), 400)
 }
 
 export async function loadPrefs() {
   if (!session.value?.ready) return applyDOM()
-  if (Object.keys(pending).length) {
-    const body = pending
-    pending = {}
-    await call('admin.prefs.set', { prefs: body })
-  }
+  if (Object.keys(pending).length) await call('admin.prefs.set', { prefs: takePending() })
   const r = await call<{ prefs: Partial<Prefs> }>('admin.prefs')
   if (r.ok && r.output) Object.assign(prefs, defaults, r.output.prefs)
   prefs.density = normalizeDensity(prefs.density)
