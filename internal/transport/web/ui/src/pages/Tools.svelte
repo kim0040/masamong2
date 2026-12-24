@@ -88,6 +88,11 @@
   async function setProgress(v: Progress) {
     await patchConfig([v === 'deep' ? { path: ['chat', 'progress'], op: 'unset' } : { path: ['chat', 'progress'], value: v }], { success: t('tools.progress.saved') })
   }
+  // model calls sent before the turn is sure of them (config chat.prepare_ahead); on is the default and is stored as unset
+  const aheadOn = $derived(cfg.doc?.chat?.prepare_ahead !== 'off')
+  async function setAhead(v: boolean) {
+    await patchConfig([v ? { path: ['chat', 'prepare_ahead'], op: 'unset' } : { path: ['chat', 'prepare_ahead'], value: 'off' }], { success: t('tools.ahead.saved') })
+  }
   // the instance feature switches (config features.*): unset = on; each gates the tools listed with it
   // (the Feature field of every built-in in internal/tools/tools.go)
   const FEATURES: [string, string[]][] = [
@@ -155,6 +160,13 @@
           { value: 'planner', label: t('tools.model.v.planner') }, { value: 'response', label: t('tools.model.v.response') }]} /></div>
       </div>
     {/if}
+    <div class="model">
+      <div class="mode-text">
+        <h3 id="tool-ahead-title" class="gt">{t('tools.ahead.title')}</h3>
+        <p class="xs muted">{t(`tools.ahead.hint.${aheadOn ? 'on' : 'off'}`)}</p>
+      </div>
+      <Switch checked={aheadOn} onchange={setAhead} label={t('tools.ahead.switch')} />
+    </div>
     <div class="model">
       <div class="mode-text">
         <h3 id="tool-vision-title" class="gt">{t('tools.vision.title')}</h3>

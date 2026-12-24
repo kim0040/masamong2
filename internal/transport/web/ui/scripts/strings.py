@@ -2895,6 +2895,8 @@ add("cfg", {
     "chat.progress": ("“찾아보는 중” 한마디", "The “still looking” line"),
     "chat.progress.v.slow": ("느릴 때도", "Also when slow"), "chat.progress.v.deep": ("깊은 검색만 (기본)", "Deep search only (default)"), "chat.progress.v.off": ("끔", "Off"),
     "chat.progress.hint": ("깊게 검색할 때 올렸다가 답 전에 지우는 한 줄입니다. '느릴 때도'를 고르면 평범한 검색이 몇 초 넘게 걸릴 때도 올립니다. 도구 화면에서도 바꿀 수 있습니다.", "A line put up during a deep search and deleted before the answer. With 'Also when slow' it also appears when an ordinary search takes more than a few seconds. Also on the Tools page."),
+    "chat.prepare_ahead": ("답을 미리 준비하기", "Prepare replies ahead"),
+    "chat.prepare_ahead.hint": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 제공자에게 갔을 수 있습니다. 하루 한도가 있는 제공자와 이 컴퓨터나 내부 네트워크의 모델 서버에는 쓰지 않습니다. 기본은 켬입니다. 도구 화면에서도 바꿀 수 있습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider. Never used with a provider that has a daily limit, or with a model server on this computer or your own network. On by default. Also on the Tools page."),
     "chat.vision": ("이미지 이해", "Image understanding"),
     "chat.vision.v.auto": ("자동 (기본)", "Auto (default)"), "chat.vision.v.off": ("끔", "Off"),
     "chat.vision.hint": ("봇을 부를 때 첨부한 사진만 읽습니다. 도구 화면에서도 바꿀 수 있습니다.", "Only pictures attached when someone calls the bot are read. Also on the Tools page."),
@@ -2903,6 +2905,11 @@ add("cfg", {
 })
 # image understanding (chat.vision): the Tools page switch, the call ledger role and the turn detail
 add("tools", {
+    "ahead.title": ("답을 미리 준비하기", "Prepare replies ahead"),
+    "ahead.hint.on": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 제공자에게 갔을 수 있습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider."),
+    "ahead.hint.off": ("한 단계가 끝난 뒤에 다음 단계를 부릅니다. 답이 평균 2초쯤 늦어집니다.", "Each step waits for the one before it. Replies take about 2 seconds longer on average."),
+    "ahead.switch": ("필요한 호출을 먼저 보내기", "Send the needed calls early"),
+    "ahead.saved": ("답을 미리 준비하는 설정을 바꿨습니다", "Preparing replies ahead changed"),
     "vision.title": ("이미지 이해", "Image understanding"),
     "vision.hint.on": ("봇을 부를 때 함께 보낸 사진(답장한 메시지와 전달한 메시지의 사진 포함)만 읽습니다. 방에 올라온 다른 사진은 보지 않고, 사진은 저장하지 않습니다. 답변 모델이 사진을 받지 않으면 다른 대화 모델이 먼저 짧게 설명합니다.",
                        "Reads only the pictures sent when someone calls the bot (including those on the message they reply to or forward). Other pictures in a room are never looked at, and pictures are not stored. If the answer model takes no pictures, another chat model describes them briefly first."),

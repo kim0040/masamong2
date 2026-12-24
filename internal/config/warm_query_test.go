@@ -47,3 +47,30 @@ func TestWarmQuerySwitch(t *testing.T) {
 		}
 	}
 }
+
+// chat.prepare_ahead reads the same way.
+func TestPrepareAheadSwitch(t *testing.T) {
+	d := Default("a", "/tmp/x")
+	if b, err := Marshal(d); err != nil || !d.Chat.PrepareAheadOn() || strings.Contains(string(b), "prepare_ahead") {
+		t.Fatalf("the default document: %v\n%s", err, b)
+	}
+	for value, wantOn := range map[string]bool{"": true, "on": true, "off": false} {
+		d.Chat.PrepareAhead = value
+		b, err := Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Parse(b)
+		if err != nil || got.Chat.PrepareAhead != value || got.Chat.PrepareAheadOn() != wantOn {
+			t.Fatalf("%q read back as %q, on=%v (%v)", value, got.Chat.PrepareAhead, got.Chat.PrepareAheadOn(), err)
+		}
+	}
+	d.Chat.PrepareAhead = "true"
+	b, err := Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(b); err == nil || !strings.Contains(err.Error(), "chat.prepare_ahead must be on or off") {
+		t.Fatalf("it was not refused as expected: %v", err)
+	}
+}

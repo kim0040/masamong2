@@ -1152,7 +1152,8 @@ type MemoryFlags struct {
 	MessageVectors *bool `yaml:"message_vectors,omitempty" json:"message_vectors,omitempty"`
 }
 
-// OnOff are the values of the memory.episodes, memory.state, memory.cards, memory.people and memory.warm_query switches.
+// OnOff are the values of the memory.episodes, memory.state, memory.cards, memory.people, memory.warm_query and
+// chat.prepare_ahead switches.
 var OnOff = []string{"on", "off"}
 
 // LeafSplitModes are the values of memory.leaf_split; the first is the default.
@@ -1258,12 +1259,15 @@ type ChatSettings struct {
 	// so the prompt's cached prefix stays put. Cheap once the provider's prompt cache hits; the minimum
 	// line count is not configurable.
 	TranscriptChars TranscriptChars `yaml:"transcript_chars,omitempty" json:"transcript_chars,omitempty"`
-	// PrepareAhead is whether a turn makes model calls it will almost certainly need before it is sure of it ("on",
-	// the default, or "off"): replies come sooner, and now and then a small call is paid for nothing.
+	// PrepareAhead lets a turn make the model calls it will almost certainly need before it is sure of them: while the
+	// message is still held for the rest of the request, and beside the call before them. Replies come sooner; now and
+	// then a small call is paid for nothing, and a message deleted right after it was sent may have reached the model's
+	// provider already. on | off, empty = on (see PrepareAheadOn).
 	PrepareAhead string `yaml:"prepare_ahead,omitempty" json:"prepare_ahead,omitempty"`
 }
 
-// PrepareAheadOn is the effective chat.prepare_ahead.
+// PrepareAheadOn is the effective chat.prepare_ahead. A provider with a daily_limit and a model server of the
+// operator's own are never asked ahead, whatever it says.
 func (c ChatSettings) PrepareAheadOn() bool { return c.PrepareAhead != "off" }
 
 // TranscriptChars is a present-only value: when the key is written it must be an integer 1000–20000.

@@ -129,6 +129,10 @@
     "strict": "chat.loop_final must be one of [tools search off]",
     "lenient": "chat.loop_final must be one of [tools search off]"
   },
+  "chat.prepare_ahead": {
+    "strict": "chat.prepare_ahead must be on or off",
+    "lenient": "chat.prepare_ahead must be on or off"
+  },
   "chat.progress": {
     "strict": "chat.progress must be one of [slow deep off]",
     "lenient": "chat.progress must be one of [slow deep off]"

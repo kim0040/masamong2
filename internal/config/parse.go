@@ -465,6 +465,9 @@ func (p *parser) chat() error {
 	if d.Chat.Progress != "" && !slices.Contains(ProgressModes, d.Chat.Progress) {
 		return fmt.Errorf("chat.progress must be one of %v", ProgressModes)
 	}
+	if d.Chat.PrepareAhead != "" && !slices.Contains(OnOff, d.Chat.PrepareAhead) {
+		return errors.New("chat.prepare_ahead must be on or off")
+	}
 	// a key written at all must be an integer 1000–20000; absence means the default
 	// (TranscriptChars.UnmarshalYAML refuses non-integers before this runs)
 	if _, set := p.keys.Chat["transcript_chars"]; set {

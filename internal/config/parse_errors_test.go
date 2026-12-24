@@ -153,6 +153,7 @@ func parseFaults() []fault {
 		top("chat.tool_mode", "bogus", "chat", "tool_mode"),
 		top("chat.vision", "bogus", "chat", "vision"),
 		top("chat.progress", "bogus", "chat", "progress"),
+		top("chat.prepare_ahead", "bogus", "chat", "prepare_ahead"),
 		top("chat.transcript_chars", 999, "chat", "transcript_chars"),
 		top("web_search.read_pages", 11, "web_search", "read_pages"),
 		top("web_search.deep_pages", 11, "web_search", "deep_pages"),
