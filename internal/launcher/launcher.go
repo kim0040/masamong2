@@ -16,6 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -478,6 +480,8 @@ func OpenBrowser(url string) error {
 // ConnectOptions control Connect.
 type ConnectOptions struct {
 	Host           string // user@host, as ssh understands it
+	Key            string // the key file of ssh -i; empty = as ssh is set up
+	SSHPort        int    // the port of ssh -p; 0 = as ssh is set up
 	RemoteDataRoot string // empty = the remote default
 	RemoteCommand  string // masamong on the remote side (default "masamong")
 	LocalPort      int    // 0 = pick a free one
@@ -520,6 +524,22 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 			fmt.Fprintln(o.Log, text(key, args...))
 		}
 	}
+	if o.LocalPort != 0 {
+		// whatever has the port would answer for the server: another Masamong here looks just like it
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", o.LocalPort))
+		if err != nil {
+			return errors.New(text("connect.port_taken", "port", o.LocalPort))
+		}
+		_ = l.Close()
+	}
+	var login []string
+	if o.Key != "" {
+		login = append(login, "-i", o.Key)
+	}
+	if o.SSHPort != 0 {
+		login = append(login, "-p", strconv.Itoa(o.SSHPort))
+	}
+	login = append(login, o.Host)
 	remote := []string{o.RemoteCommand}
 	if o.RemoteDataRoot != "" {
 		remote = append(remote, "--data-root", shellQuote(o.RemoteDataRoot))
@@ -527,7 +547,7 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 	remote = append(remote, "open", "--no-browser", "--output", "json")
 	sayText("connect.asking", "host", o.Host)
 	var errOut strings.Builder
-	cmd := exec.CommandContext(ctx, "ssh", o.Host, strings.Join(remote, " "))
+	cmd := exec.CommandContext(ctx, "ssh", append(slices.Clone(login), strings.Join(remote, " "))...)
 	cmd.Stderr = &errOut
 	if o.Log != nil {
 		cmd.Stderr = o.Log // at once: the remote command says there why it waits, and that can take minutes
@@ -575,8 +595,8 @@ func Connect(ctx context.Context, o ConnectOptions) error {
 		_ = l.Close()
 	}
 	sayText("connect.again")
-	tunnel := exec.CommandContext(ctx, "ssh", "-N", "-o", "ExitOnForwardFailure=yes",
-		"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%s", lport, rport), o.Host)
+	tunnel := exec.CommandContext(ctx, "ssh", append([]string{"-N", "-o", "ExitOnForwardFailure=yes",
+		"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%s", lport, rport)}, login...)...)
 	tunnel.Stderr = o.Log
 	if err := tunnel.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os/user"
 	"strings"
 	"testing"
 
@@ -28,14 +29,25 @@ func TestAddressNotes(t *testing.T) {
 	}
 	info.PortTaken = ""
 	write()
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("SSH_CONNECTION", "192.0.2.7 50000 192.0.2.1 22")
 	// start and status print the hint too, not only open
-	want := `masamong connect <user>@<server address> --remote_data_root "` + root + `"`
-	if got := addressNotes(root, "en"); !strings.Contains(got, want) || strings.Contains(got, "192.0.2") {
-		t.Errorf("over SSH: %q", got)
+	want := "masamong connect " + me.Username + `@192.0.2.1 --remote_data_root "` + root + `"`
+	if got := addressNotes(root, "en"); !strings.HasSuffix(got, want) {
+		t.Errorf("over SSH: %q, want %q", got, want)
 	}
 	t.Setenv("MASAMONG_DATA_ROOT", root)
-	if got := addressNotes(root, "en"); !strings.HasSuffix(got, "masamong connect <user>@<server address>") {
-		t.Errorf("the server's own folder needs no option: %q", got)
+	for ssh, want := range map[string]string{
+		"192.0.2.7 50000 192.0.2.1 22":       "masamong connect " + me.Username + "@192.0.2.1",
+		"2001:db8::7 50000 2001:db8::1 2222": "masamong connect -p 2222 " + me.Username + "@2001:db8::1",
+		"something else":                     "masamong connect <user>@<server address>",
+	} {
+		t.Setenv("SSH_CONNECTION", ssh)
+		if got := addressNotes(root, "en"); !strings.HasSuffix(got, ": "+want) {
+			t.Errorf("SSH_CONNECTION=%q: %q, want %q at the end", ssh, got, want)
+		}
 	}
 }

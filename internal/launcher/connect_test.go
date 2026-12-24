@@ -203,7 +203,7 @@ func TestConnectTunnelNeverAnswers(t *testing.T) {
 	var log lockedBuffer
 	start := time.Now()
 	err := Connect(context.Background(), ConnectOptions{Host: "u@h", Log: &log, Locale: "en"})
-	if err == nil || err.Error() != "SSH is connected, but the console on u@h does not answer." {
+	if err == nil || err.Error() != "The console on u@h did not answer in time. If SSH was still asking for your password, run the same command again." {
 		t.Fatalf("err %v", err)
 	}
 	if took := time.Since(start); took > 10*time.Second {
@@ -244,6 +244,44 @@ func TestConnectRemoteExitCodes(t *testing.T) {
 				t.Fatalf("err %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A key file and a port reach both ssh calls as arguments of their own: a path may hold spaces.
+func TestConnectGivesSSHItsKeyAndPort(t *testing.T) {
+	o := ConnectOptions{Host: "u@h", Key: "/keys/my key", SSHPort: 2222, Log: &lockedBuffer{}, Locale: "en"}
+	for name, env := range map[string]map[string]string{
+		"asking the server": {"FAKE_SSH_OPEN_EXIT": "255"},
+		"the tunnel":        {"FAKE_SSH_TUNNEL_MODE": "exit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeSSH(t, env)
+			if err := Connect(context.Background(), o); err == nil {
+				t.Fatal("the stand-in ssh failed, Connect did not")
+			}
+			args, err := os.ReadFile(os.Getenv("FAKE_SSH_ARGS"))
+			if err != nil || !strings.Contains(string(args), "-i\n/keys/my key\n-p\n2222\nu@h\n") {
+				t.Fatalf("ssh got %q, %v", args, err)
+			}
+		})
+	}
+}
+
+// A console of this computer on the wanted port would be taken for the server's: Connect says so before it asks ssh.
+func TestConnectRefusesAPortInUse(t *testing.T) {
+	fakeSSH(t, map[string]string{"FAKE_SSH_TUNNEL_MODE": "hang"})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	port := l.Addr().(*net.TCPAddr).Port
+	err = Connect(context.Background(), ConnectOptions{Host: "u@h", LocalPort: port, Log: &lockedBuffer{}, Locale: "en"})
+	if err == nil || !strings.HasPrefix(err.Error(), "Port "+strconv.Itoa(port)+" is already in use on this computer") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(os.Getenv("FAKE_SSH_ARGS")); !os.IsNotExist(err) {
+		t.Fatalf("ssh was called: %v", err)
 	}
 }
 

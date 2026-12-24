@@ -72,6 +72,9 @@ func ParseArgs(args []string) (Options, string, json.RawMessage, error) {
 			continue
 		}
 		name, value, given := strings.Cut(args[i], "=")
+		if long := asForSSH[name]; long != "" && !given && len(words) > 0 && words[0] == "connect" {
+			name = long
+		}
 		o := typedOption{typed: name, name: optionName(name), value: value, bare: !given}
 		// a yes or no of the program never takes the next word: that is the command
 		if set := programSwitch(&opt, kv, &words, &help, o); set != nil {
@@ -277,11 +280,15 @@ func programSwitch(opt *Options, kv map[string]any, words *[]string, help *bool,
 	return nil
 }
 
+// asForSSH are the two options people add to ssh to reach a server. After `masamong connect` they mean the same.
+var asForSSH = map[string]string{"-i": "--ssh_key", "-p": "--ssh_port"}
+
 // ownCommands are the commands that have no Action, with their inputs.
 var ownCommands = map[string][]catalog.Input{
 	"launcher.open": nil, "launcher.start": nil, "launcher.restart": nil, "launcher.stop": nil, "launcher.status": nil, "launcher.tray": nil,
-	"launcher.connect": {{Name: "host"}, {Name: "port", Kind: catalog.Whole}, {Name: "remote_data_root"}, {Name: "remote_command"}},
-	"admin.open":       nil, "admin.url": nil, "admin.token": nil, "admin.token.rotate": nil,
+	"launcher.connect": {{Name: "host"}, {Name: "ssh_key"}, {Name: "ssh_port", Kind: catalog.Whole}, {Name: "port", Kind: catalog.Whole},
+		{Name: "remote_data_root"}, {Name: "remote_command"}},
+	"admin.open": nil, "admin.url": nil, "admin.token": nil, "admin.token.rotate": nil,
 }
 
 // commandInputs are the inputs of a command, and whether there is such a command.

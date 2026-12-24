@@ -43,7 +43,7 @@ func TestAutostartMessagesAndNotices(t *testing.T) {
 	inWSL = func() bool { return true }
 	both := s.autostartResult(req, launcher.Autostart{Enabled: true, Method: "systemd", Linger: "off"})
 	notice, _ := both.Output["notice"].(string)
-	if !strings.Contains(notice, text.T("en", "autostart.wsl")) || !strings.Contains(notice, "loginctl enable-linger") {
+	if !strings.Contains(notice, text.T("en", "autostart.wsl")) || !strings.Contains(notice, "loginctl enable-linger $USER") {
 		t.Errorf("both notices: %q", notice)
 	}
 	off := s.autostartResult(req, launcher.Autostart{Enabled: false, Method: "systemd"})

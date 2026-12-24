@@ -91,6 +91,12 @@ func desktopSession() bool {
 	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_CURRENT_DESKTOP") != ""
 }
 
+// desktopLogin reports whether somebody logs in to a desktop here, so that what starts with the desktop will start.
+// `ssh -X` sets DISPLAY on a server that has none.
+func desktopLogin() bool {
+	return desktopSession() && (os.Getenv("SSH_CONNECTION") == "" || os.Getenv("XDG_CURRENT_DESKTOP") != "")
+}
+
 // autostartCommand is what runs at login.
 func autostartCommand(dataRoot string, desktop bool) ([]string, error) {
 	cli, daemon, err := Binaries()
@@ -109,6 +115,8 @@ func home() string {
 	return h
 }
 
+// autostartPath is the entry this instance is registered with, whatever kind of login asks: what was switched on at
+// the desktop is seen, and can be switched off, over SSH. Without one it is the entry that fits this login.
 func autostartPath(dataRoot string) (string, string) {
 	id := instanceID(dataRoot)
 	switch runtime.GOOS {
@@ -117,21 +125,60 @@ func autostartPath(dataRoot string) (string, string) {
 	case "windows":
 		return `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Masamong-` + id, "registry"
 	}
-	if desktopSession() {
-		cfg := os.Getenv("XDG_CONFIG_HOME")
-		if cfg == "" {
-			cfg = filepath.Join(home(), ".config")
-		}
-		return filepath.Join(cfg, "autostart", "masamong-"+id+".desktop"), "xdg"
-	}
-	if runtime.GOOS != "linux" {
-		return "", "unsupported" // a headless BSD has no systemd; use rc.d or cron @reboot
-	}
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	if cfg == "" {
 		cfg = filepath.Join(home(), ".config")
 	}
-	return filepath.Join(cfg, "systemd", "user", "masamong-"+id+".service"), "systemd"
+	entry := filepath.Join(cfg, "autostart", "masamong-"+id+".desktop")
+	unit := filepath.Join(cfg, "systemd", "user", "masamong-"+id+".service")
+	linux := runtime.GOOS == "linux" // a headless BSD has no systemd; use rc.d or cron @reboot
+	switch {
+	case registered(entry, "xdg"):
+		return entry, "xdg"
+	case linux && registered(unit, "systemd"):
+		return unit, "systemd"
+	case desktopLogin():
+		return entry, "xdg"
+	case linux:
+		return unit, "systemd"
+	}
+	return "", "unsupported"
+}
+
+// registered reports whether the entry at path starts Masamong at login.
+func registered(path, method string) bool {
+	switch method {
+	case "registry":
+		name := filepath.Base(path)
+		out, err := reg("query", filepath.Dir(path), "/v", name).CombinedOutput()
+		return err == nil && strings.Contains(string(out), name)
+	case "systemd":
+		if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
+			path = systemdLink(path) // without the link the unit does not start
+		}
+	}
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// unregister removes the entry at path.
+func unregister(path, method string) error {
+	switch method {
+	case "registry":
+		_ = reg("delete", filepath.Dir(path), "/v", filepath.Base(path), "/f").Run()
+		return nil
+	case "systemd":
+		if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
+			_ = exec.Command("systemctl", "--user", "disable", filepath.Base(path)).Run()
+		}
+		if err := os.Remove(systemdLink(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // lingerDir has one file per user whose services run without a login (systemd-logind; tests point it elsewhere).
@@ -184,24 +231,7 @@ func AutostartStatus(dataRoot string) Autostart {
 	if method == "unsupported" {
 		return Autostart{Method: method, Note: "start at login needs a desktop session or systemd on " + runtime.GOOS + "; run `masamong start` from rc.d or cron @reboot"}
 	}
-	st := Autostart{Supported: true, Method: method, Path: path}
-	switch method {
-	case "registry":
-		key, name := filepath.Dir(path), filepath.Base(path)
-		out, err := reg("query", key, "/v", name).CombinedOutput()
-		st.Enabled = err == nil && strings.Contains(string(out), name)
-	case "systemd":
-		if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") != "" {
-			_, err := os.Stat(path)
-			st.Enabled = err == nil
-		} else {
-			_, err := os.Lstat(systemdLink(path))
-			st.Enabled = err == nil
-		}
-	default:
-		_, err := os.Stat(path)
-		st.Enabled = err == nil
-	}
+	st := Autostart{Supported: true, Method: method, Path: path, Enabled: registered(path, method)}
 	if method == "systemd" {
 		st.Linger = lingerState()
 	}
@@ -224,25 +254,17 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 		return st, &AutostartError{Reason: "no_systemd", Detail: st.Note, Command: autostartCrontabLine(dataRoot)}
 	}
 	if !enabled {
-		switch method {
-		case "registry":
-			_ = reg("delete", filepath.Dir(path), "/v", filepath.Base(path), "/f").Run()
-		case "systemd":
-			if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
-				_ = exec.Command("systemctl", "--user", "disable", filepath.Base(path)).Run()
-			}
-			if err := os.Remove(systemdLink(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		for {
+			if err := unregister(path, method); err != nil {
 				return AutostartStatus(dataRoot), err
 			}
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return AutostartStatus(dataRoot), err
+			// it may have been switched on once at the desktop and once over SSH
+			next, nextMethod := autostartPath(dataRoot)
+			if next == path || !registered(next, nextMethod) {
+				return AutostartStatus(dataRoot), nil
 			}
-		default:
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return AutostartStatus(dataRoot), err
-			}
+			path, method = next, nextMethod
 		}
-		return AutostartStatus(dataRoot), nil
 	}
 	cmd, err := autostartCommand(dataRoot, method != "systemd")
 	if err != nil {

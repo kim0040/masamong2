@@ -27,6 +27,7 @@ func TestAutostartWritesAndRemovesUserEntry(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("DISPLAY", ":0") // desktop session on Linux
+	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("MASAMONG_AUTOSTART_NO_EXEC", "1")
 	root := filepath.Join(t.TempDir(), "data folder")
 	if st := AutostartStatus(root); st.Enabled {
@@ -130,6 +131,7 @@ func linuxSystemdTest(t *testing.T) (root, bin string) {
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
+	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("MASAMONG_AUTOSTART_NO_EXEC", "")
 	t.Setenv("MASAMONG_DATA_ROOT", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
@@ -229,6 +231,76 @@ func TestSystemdAutostartNeedsTheWantedByLink(t *testing.T) {
 	t.Setenv("MASAMONG_AUTOSTART_NO_EXEC", "")
 	if st := AutostartStatus(root); st.Enabled {
 		t.Fatal("without no-exec the unit file alone must not count")
+	}
+}
+
+// ssh -X sets DISPLAY on a server where nobody logs in to a desktop: an entry of the desktop would never run there.
+func TestAutostartOverSSHIsForTheServer(t *testing.T) {
+	root, _ := linuxSystemdTest(t)
+	for _, tc := range []struct{ display, ssh, desktop, want string }{
+		{"", "", "", "systemd"},
+		{":0", "", "", "xdg"},
+		{"localhost:10.0", "192.0.2.7 50000 192.0.2.1 22", "", "systemd"},
+		{":0", "192.0.2.7 50000 192.0.2.1 22", "GNOME", "xdg"}, // a desktop that was started from an SSH login
+	} {
+		t.Setenv("DISPLAY", tc.display)
+		t.Setenv("SSH_CONNECTION", tc.ssh)
+		t.Setenv("XDG_CURRENT_DESKTOP", tc.desktop)
+		if st := AutostartStatus(root); st.Method != tc.want || st.Enabled {
+			t.Errorf("DISPLAY=%q SSH_CONNECTION=%q XDG_CURRENT_DESKTOP=%q: %s, enabled %v, want %s", tc.display, tc.ssh, tc.desktop, st.Method, st.Enabled, tc.want)
+		}
+	}
+}
+
+// What was switched on at the desktop is seen and switched off over SSH, and the other way round.
+func TestAutostartIsFoundFromAnyLogin(t *testing.T) {
+	root, _ := linuxSystemdTest(t)
+	t.Setenv("MASAMONG_AUTOSTART_NO_EXEC", "1")
+	atDesktop := func() { t.Setenv("DISPLAY", ":0") }
+	overSSH := func() { t.Setenv("DISPLAY", "") }
+	entries := func() (n int) {
+		for _, dir := range []string{"autostart", filepath.Join("systemd", "user")} {
+			files, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), dir, "masamong-*"))
+			n += len(files)
+		}
+		return n
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second func()
+		method        string
+	}{{"on at the desktop", atDesktop, overSSH, "xdg"}, {"on over SSH", overSSH, atDesktop, "systemd"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.first()
+			if st, err := SetAutostart(root, true); err != nil || !st.Enabled || st.Method != tc.method {
+				t.Fatalf("on: %+v, %v", st, err)
+			}
+			tc.second()
+			if st, err := SetAutostart(root, true); err != nil || !st.Enabled || st.Method != tc.method || entries() != 1 {
+				t.Fatalf("seen from the other login: %+v, %v, %d entries", st, err, entries())
+			}
+			if st, err := SetAutostart(root, false); err != nil || st.Enabled || entries() != 0 {
+				t.Fatalf("off: %+v, %v, %d entries", st, err, entries())
+			}
+		})
+	}
+	// an older version looked only at the login and could register both
+	atDesktop()
+	for _, dir := range []string{"autostart", filepath.Join("systemd", "user")} {
+		name := map[string]string{"autostart": ".desktop"}[dir]
+		if name == "" {
+			name = ".service"
+		}
+		path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), dir, "masamong-"+instanceID(root)+name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, err := SetAutostart(root, false); err != nil || st.Enabled || entries() != 0 {
+		t.Fatalf("both off: %+v, %v, %d entries", st, err, entries())
 	}
 }
 

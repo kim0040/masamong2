@@ -351,6 +351,26 @@ func TestProgramSwitchesNeverTakeTheNextWord(t *testing.T) {
 }
 
 // The inputs the console sends as objects and lists can be written on the command line, as JSON.
+// After connect, -i and -p are ssh's own: people type what they type after ssh. Elsewhere -i still asks for the prompts.
+func TestConnectReadsTheOptionsOfSSH(t *testing.T) {
+	for _, line := range [][]string{
+		{"connect", "-i", "~/keys/my key", "-p", "2222", "u@h"},
+		{"connect", "u@h", "-p", "2222", "-i", "~/keys/my key"},
+		{"connect", "u@h", "--ssh-key", "~/keys/my key", "--ssh_port=2222"},
+	} {
+		opt, act, raw, err := ParseArgs(line)
+		if want := `{"host":"u@h","ssh_key":"~/keys/my key","ssh_port":2222}`; err != nil || act != "launcher.connect" || string(raw) != want || opt.Interactive {
+			t.Errorf("%q: %s %s, interactive %v, %v", line, act, raw, opt.Interactive, err)
+		}
+	}
+	if _, _, _, err := ParseArgs([]string{"connect", "u@h", "-p", "22x"}); err == nil {
+		t.Error("a port that is not a number was taken")
+	}
+	if opt, _, _, err := ParseArgs([]string{"-i", "status"}); err != nil || !opt.Interactive {
+		t.Errorf("-i before a command: %+v, %v", opt, err)
+	}
+}
+
 func TestObjectsAndListsAreWrittenAsJSON(t *testing.T) {
 	for _, tc := range []struct{ args, want string }{
 		{`channels configure --guild_id 100100000000000101 --id 100100000000000102 --watch_level {"목포시":4}`,

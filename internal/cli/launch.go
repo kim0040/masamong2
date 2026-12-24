@@ -102,12 +102,10 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 	if act == "launcher.connect" {
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 		defer stop()
-		port := 0
-		if v, ok := in["port"].(float64); ok {
-			port = int(v)
-		}
-		if err := launcher.Connect(ctx, launcher.ConnectOptions{Host: str("host"), RemoteDataRoot: str("remote_data_root"),
-			RemoteCommand: str("remote_command"), LocalPort: port, Log: stderr, Locale: opt.Locale}); err != nil && ctx.Err() == nil {
+		number := func(k string) int { v, _ := in[k].(float64); return int(v) }
+		if err := launcher.Connect(ctx, launcher.ConnectOptions{Host: str("host"), Key: str("ssh_key"), SSHPort: number("ssh_port"),
+			RemoteDataRoot: str("remote_data_root"), RemoteCommand: str("remote_command"), LocalPort: number("port"),
+			Log: stderr, Locale: opt.Locale}); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(stderr, "masamong connect:", err)
 			return 1
 		}

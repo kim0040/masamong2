@@ -549,7 +549,7 @@ func (s *Service) autostartResult(req action.Request, st launcher.Autostart) act
 	if st.Enabled {
 		switch st.Linger {
 		case "off":
-			notices = append(notices, c.T(locale, "maint.autostart_linger")+" loginctl enable-linger")
+			notices = append(notices, c.T(locale, "maint.autostart_linger")+" loginctl enable-linger $USER")
 		case "unknown":
 			notices = append(notices, c.T(locale, "maint.autostart_linger_unknown")+" loginctl show-user --property=Linger $USER")
 		}
