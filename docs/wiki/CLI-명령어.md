@@ -12,10 +12,13 @@
 |---|---|
 | `--data-root DIR` | 사용할 데이터 폴더 (인스턴스 선택) |
 | `--output json` | 자동화용 JSON 출력. 파이프·`CI`·`NO_COLOR` 환경에서는 자동으로 JSON |
+| `--locale ko` | 메시지 언어: `en`, `ko`, `ja`, `zh-Hans`, `es` (아래) |
 | `--name value` | 명령 입력. 이름 자리에는 입력 이름을, 값 자리에는 그 값을 씀: `--dry_run true`, `--guild_id 123`. `--name=value`로 써도 되고, 이름 속 `-`와 `_`는 같은 뜻(`--dry-run`). 예/아니요 입력은 값을 빼면 `true` |
 | `--input-file FILE` | `masamong tools test` 전용: JSON 객체를 파일에서 읽음. `--input-file -`는 표준 입력에서 읽음 |
 
 `masamong <명령> --help`는 그 명령의 옵션을 보여 줍니다.
+
+터미널에서는 메시지가 내 컴퓨터의 언어로 나옵니다. 한국어, 일본어, 중국어 간체, 스페인어이며 그 밖에는 영어입니다. `--locale en`처럼 바꿀 수 있습니다. 파이프와 `--output json`, `NO_COLOR`, `CI`에서는 영어라서 스크립트는 어디서나 같은 글을 읽습니다. `masamong help`의 명령 목록은 항상 영어입니다.
 
 ### 명령을 잘못 썼을 때
 
@@ -55,15 +58,15 @@ echo '{"region":"Seoul"}' | masamong tools test --id weather.query --input-file 
 
 | 명령 | 하는 일 |
 |---|---|
-| `masamong open` | 데몬을 시작(또는 재사용)하고 브라우저로 콘솔 열기. 서비스가 이미 시작하는 중이면 콘솔이 답할 때까지 기다림(최대 10분). SSH로 접속한 서버에서 실행하면 내 컴퓨터에서 쓸 `masamong connect` 명령을 함께 알려 줌 |
-| `masamong setup` | 콘솔 없이 처음 설정하고, 고른 언어·시간대·재난 알림을 알려 줌. 옵션이 없으면 영어·UTC에 재난 알림은 꺼짐. 한국어 봇은 `masamong --locale ko setup --timezone Asia/Seoul --instance 이름` |
-| `masamong start` | 데몬만 시작 (서버용). `open`처럼 콘솔이 답할 때까지 기다림. 설정한 포트를 다른 프로그램이 쓰고 있으면 바뀐 포트와 이유를 알려 줌(`open`·`status`도 같음) |
-| `masamong status` | 실행 상태 (서비스 PID와 감시 프로세스 PID `supervisor_pid`). 유지보수 모드의 JSON에는 `maintenance:true`와 한 줄 `message`가 들어가고, 일반 출력도 같은 문구를 보여 줌. 서비스가 시작하거나 끝내는 중이라 콘솔이 답하지 않으면 그렇게 알려 줌(JSON에서는 `running:false`와 함께 `starting:true`와 한 줄 `message`). 서비스가 연달아 멈춰 더는 스스로 켜지지 않으면 몇 번, 왜 멈췄는지와 쓸 명령을 한 문장으로 알려 줌(JSON에서는 `message`와 `crash`) |
+| `masamong open` | 서비스가 꺼져 있으면 켜고, 로그인된 관리 화면을 브라우저로 엽니다. 서비스가 이미 시작하는 중이면 화면이 답할 때까지 기다립니다(최대 10분). 브라우저를 열 수 없으면 주소를 알려 주고, SSH로 접속한 서버에서는 내 컴퓨터에서 쓸 `masamong connect` 명령도 알려 줍니다 |
+| `masamong setup` | 관리 화면 없이 처음 설정을 하고, 고른 언어·시간대·재난 알림을 알려 줍니다. 봇의 언어는 터미널의 언어입니다(위 참고). `--timezone`이 없으면 한국어 봇은 Asia/Seoul에 재난 알림이 켜지고, 그 밖에는 UTC에 꺼집니다. 예: `masamong --locale ko setup --timezone Asia/Seoul --instance 이름` |
+| `masamong start` | 브라우저를 열지 않고 서비스를 켭니다(서버용. 화면이 있는 컴퓨터에서는 아이콘도 함께 뜹니다). `open`처럼 관리 화면이 답할 때까지 기다린 뒤 어느 주소에서 도는지 알려 줍니다. 설정한 포트를 다른 프로그램이 쓰고 있으면 바뀐 포트와 이유를 알려 줍니다(`open`·`status`도 같음) |
+| `masamong status` | 실행 상태(서비스 PID와 감시 프로세스 PID `supervisor_pid`), 꺼져 있으면 켜는 방법. 유지보수 모드의 JSON에는 `maintenance:true`와 한 줄 `message`가 들어가고, 일반 출력도 같은 문구를 보여 줍니다. 서비스가 시작하거나 끝내는 중이라 관리 화면이 답하지 않으면 그렇게 알려 줍니다(JSON에서는 `running:false`와 함께 `starting:true`와 한 줄 `message`). 서비스가 연달아 멈춰 더는 스스로 켜지지 않으면 몇 번, 왜 멈췄는지와 쓸 명령을 한 문장으로 알려 줍니다(JSON에서는 `message`와 `crash`). 데이터 폴더를 읽을 수 없는 계정에는 "꺼져 있다"고 하지 않고 그 사정을 알려 줍니다 |
 | `masamong restart` | 재시작 |
 | `masamong stop` | 중지 (진행 중인 답변·작업을 마무리하고 프로세스가 끝날 때까지 기다림, 최대 40초). Windows에서는 이 데이터 폴더의 트레이 아이콘도 닫으며, 트레이를 닫지 못해도 경고를 남기고 서비스는 중지함. 서비스가 아직 시작하는 중이면 지금은 끌 수 없다고 알리고 종료 코드 1로 끝남. 콘솔을 꺼 둔 채 실행 중인 서비스는 명령을 받지 못하므로 그렇게 알리고 역시 종료 코드 1로 끝남. 이때는 켠 곳에서 끔(서비스 관리자, 또는 그 터미널에서 `Ctrl+C`). `masamong status`와 트레이 아이콘은 이런 서비스를 실행 중으로 보여 줌(JSON에서는 주소 없이 `running:true`와 `console:false`) |
-| `masamong connect user@host` | 원격 서버의 콘솔을 SSH 터널로 열기 |
+| `masamong connect user@host` | 원격 서버의 관리 화면을 SSH 터널로 엽니다. 서버에서 마사몽이 꺼져 있으면 켭니다. SSH가 비밀번호를 두 번 물을 수 있습니다. 관리 화면을 약 100초까지 기다리고, 터널을 못 만들었거나 서버에서 마사몽을 찾지 못하면 이유를 알려 줍니다. `Ctrl+C`는 터널만 닫습니다. 옵션 `--port`, `--remote_command`, `--remote_data_root`([관리 콘솔](https://github.com/kim0040/masamong2/wiki/관리-콘솔#원격-서버의-콘솔-열기-처음이라면-여기부터)) |
 | `masamong tray` | 메뉴 막대·알림 영역 아이콘 |
-| `masamong autostart on` / `off` | 로그인·부팅 시 자동 시작. 리눅스 서버에서 로그아웃하면 봇이 멈추는 상태면 `loginctl enable-linger`를 실행하라고 알려 줌(JSON에서는 `notice`) |
+| `masamong autostart on` / `off` | 로그인할 때(서버는 부팅할 때) 자동으로 켭니다. `masamong autostart`만 치면 지금 켜져 있는지 알려 줍니다. 할 수 없는 곳에서는 실패하고(종료 코드 1) 할 일을 알려 줍니다. systemd가 없는 시스템에서는 `crontab -e`에 넣을 줄을 보여 주고, `su`나 `sudo -i` 뒤에서는 그 사용자로 직접 로그인하라고 합니다. 로그아웃하면 봇이 멈추는 Linux 서버에서는 `loginctl enable-linger`를 실행하라고 알려 주고(JSON에서는 `notice`), WSL에서는 창을 모두 닫으면 WSL이 멈춘다고 알려 줍니다 |
 | `masamong doctor` | 진단 (키, 공급자, Discord, 권한, 저장소, 시간대). 터미널에서는 확인할 문제를 심각한 것부터 문장으로 보여 주고, `--all`을 붙이면 점검 표 전체도 보여 줍니다. JSON에는 모든 항목과 같은 문제 목록 `problems`가 들어갑니다. Discord 시작 중에는 READY/RESUMED 전까지 `pending / gateway_connecting`을 표시합니다. 연결하지 못해 다시 시도하는 중이면 시도 횟수·마지막 오류·다음 시각을 보여 주고, 거절된 토큰 같은 영구 오류는 재시도하지 않습니다. 데이터 폴더 문제는 `data_folder_warnings`와 `data_folder` 확인 필요 항목에 나옵니다. 복원·초기화·업데이트가 끝나지 못한 상태에서는 무슨 일이 있었는지와 쓸 수 있는 명령을 하는 일과 함께 보여 줍니다(JSON에서는 아래의 복구 필드). 서비스가 꺼져 있을 때 한 복원은 `masamong start`가 백업을 불러올 때까지 `waiting_for_start:true`로 나옵니다 |
 | `masamong admin open` | 실행 중인 콘솔에 2분 안에 한 번만 로그인할 수 있는 링크 출력. 브라우저를 열거나 마사몽을 켜지는 않습니다(둘 다 하려면 `masamong open`) |
 | `masamong admin token` | 콘솔 로그인 토큰 출력 (데이터 폴더의 `admin/web-token` 파일) |
