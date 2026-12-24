@@ -35,6 +35,7 @@ type ChatInput struct
   field Addressed func()
   field ChannelID string
   field Deliver func(ctx context.Context, res masamong/internal/chat.Result) string
+  field DeliverFirst func(ctx context.Context, res masamong/internal/chat.Result) string
   field DraftRules *string
   field DraftStyle *string
   field DryRun bool

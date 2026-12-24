@@ -495,6 +495,44 @@ func TestAStopBeforeTheRestIsPosted(t *testing.T) {
 	}
 }
 
+// What the person does to their message while the rest is being written counts as during any turn: an edit keeps the new
+// words in the conversation and not the reply made from the old ones, a deletion keeps neither.
+func TestAMessageThatChangesWhileTheRestIsWritten(t *testing.T) {
+	t.Parallel()
+	const fixed = "어제는 어땠어?"
+	for name, c := range map[string]struct {
+		change func(*application.Service) error
+		kept   []string
+	}{
+		"edited":  {func(svc *application.Service) error { return svc.MessageEdited("g", "c", "m1", fixed, time.Now()) }, []string{"user:" + fixed}},
+		"deleted": {func(svc *application.Service) error { return svc.MessagesDeleted("g", "c", []string{"m1"}) }, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newPoster(t)
+			var svc *application.Service
+			host := newWritingHost(t, func(_ int, _ hostRequest, w answerWriter) {
+				w.say(firstWords + "\n\n둘")
+				p.isThere()
+				if err := c.change(svc); err != nil {
+					t.Error(err)
+				}
+				w.say(strings.TrimPrefix(otherWords, "둘"))
+				w.end()
+			})
+			svc = earlySvc(t, host, config.ChannelConversation{})
+			if _, err := svc.ChatTurn(context.Background(), p.input()); err != nil {
+				t.Fatal(err)
+			}
+			drain(t, svc)
+			p.gave([]string{firstWords}, []string{otherWords})
+			if got := keptTurns(t, svc); !slices.Equal(got, c.kept) {
+				t.Fatalf("kept: %q, want %q", got, c.kept)
+			}
+		})
+	}
+}
+
 // A model that refuses in the middle of its answer is not asked for the rest: what went out stays.
 func TestARefusalInTheMiddleEndsTheAnswer(t *testing.T) {
 	t.Parallel()

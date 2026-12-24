@@ -40,15 +40,15 @@ type roomEvent struct {
 }
 
 func (r *roomView) RoundTrip(req *http.Request) (*http.Response, error) {
-	if err := req.Context().Err(); err != nil {
-		return nil, err
-	}
 	raw := []byte(nil)
 	if req.Body != nil {
 		raw, _ = io.ReadAll(req.Body)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := req.Context().Err(); err != nil { // taken back before it got here
+		return nil, err
+	}
 	status, body := http.StatusOK, `{"id":"1"}`
 	switch {
 	case strings.HasSuffix(req.URL.Path, "/typing"):
@@ -111,16 +111,38 @@ func (r *roomView) texts() []string {
 	return out
 }
 
+// first is the ID of the first message, "" as long as there is none.
+func (r *roomView) first() string {
+	if posts := r.messages(); len(posts) > 0 {
+		return posts[0].id
+	}
+	return ""
+}
+
+// soon waits until cond holds, five seconds at most. A fake model runs in a goroutine of its own, where a test must not
+// be ended: it says what is wrong and goes on.
+func soon(cond func() bool) bool {
+	for deadline := time.Now().Add(5 * time.Second); !cond(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+	return true
+}
+
+// types reports that the newest thing in the room is "typing …".
+func (r *roomView) types() bool {
+	seen := r.events()
+	return len(seen) > 0 && seen[len(seen)-1].what == "typing"
+}
+
 // shows waits until text stands in the room.
 func (r *roomView) shows(t *testing.T, text string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !slices.ContainsFunc(r.messages(), func(ev roomEvent) bool { return ev.text == text }) {
-		if time.Now().After(deadline) {
-			t.Errorf("the room does not show %q while the model writes: %q", text, r.texts())
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+	if !soon(func() bool {
+		return slices.ContainsFunc(r.messages(), func(ev roomEvent) bool { return ev.text == text })
+	}) {
+		t.Errorf("the room does not show %q while the model writes: %q", text, r.texts())
 	}
 }
 
@@ -206,20 +228,22 @@ func TestThePersonReadsWhileTheModelWrites(t *testing.T) {
 	var g *Gateway
 	var written time.Time
 	g = roomGateway(t, room, func(w http.ResponseWriter, _ *http.Request) {
+		if !soon(room.types) {
+			t.Error("the bot does not type while the model thinks")
+		}
 		for _, piece := range []string{"안녕! ", "오늘은 ", "좋았어.", "\n", "\n점심엔 ", "국수를 먹었고"} {
 			writes(w, piece)
 			time.Sleep(10 * time.Millisecond)
 		}
 		// the model goes on when the first message can be read, and a reaction to it counts
 		room.shows(t, "안녕! 오늘은 좋았어.")
-		testutil.WaitFor(t, 5*time.Second, "the first message to be known as a reply", func() bool {
-			first := room.messages()
-			if len(first) == 0 {
-				return false
-			}
-			_, ok := g.svc.ReplyTurn(first[0].id)
-			return ok
-		})
+		if !soon(func() bool { _, ok := g.svc.ReplyTurn(room.first()); return ok }) {
+			t.Error("the first message is not known as a reply")
+		}
+		g.svc.ReactionFeedback("g", room.first(), "u2", "👍", true)
+		if !soon(room.types) {
+			t.Error("the bot does not type again while the rest is being written")
+		}
 		time.Sleep(10 * time.Millisecond)
 		writes(w, ", 저녁엔 걸었어.\n너는?")
 		written = time.Now()
@@ -273,6 +297,10 @@ func TestThePersonReadsWhileTheModelWrites(t *testing.T) {
 			t.Errorf("message %d is not known as a reply", i)
 		}
 	}
+	rated, _ := json.Marshal(g.svc.Execute(context.Background(), action.Request{Action: "feedback.summary", Locale: "en"}).Output)
+	if !strings.Contains(string(rated), `"good":1`) {
+		t.Errorf("the reaction to the first message did not count: %s", rated)
+	}
 	if at, err := time.Parse(time.RFC3339Nano, turns[1].SpokenAt); err != nil || at.UnixMilli() != posts[0].at.UnixMilli() {
 		t.Errorf("spoken at %s, the first message is of %v", turns[1].SpokenAt, posts[0].at)
 	}
@@ -299,13 +327,16 @@ func TestARoomThatWantsWholeRepliesWaits(t *testing.T) {
 	}
 }
 
-// openTurn is a turn whose answer the test hands over itself.
-func openTurn(t *testing.T, room *roomView) *answerTurn {
+// openTurn is a turn of g whose answer the test hands over itself, in a room of its own.
+func openTurn(t *testing.T, g *Gateway, room *roomView) *answerTurn {
 	t.Helper()
-	g := answerGateway(t, &answerModels{}, &posting{})
-	g.sess.Client = &http.Client{Transport: room}
-	turn := &answerTurn{g: g, s: g.sess, m: answerMessage("@bot 안녕")}
-	turn.typing = newTypingKeepalive(g.sess, "c", g.log)
+	sess, err := discordgo.New("Bot test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.Client = &http.Client{Transport: room}
+	turn := &answerTurn{g: g, s: sess, m: answerMessage("@bot 안녕")}
+	turn.typing = newTypingKeepalive(sess, "c", g.log)
 	t.Cleanup(func() { turn.typing.stop() })
 	turn.typing.start(context.Background())
 	return turn
@@ -315,6 +346,7 @@ func openTurn(t *testing.T, room *roomView) *answerTurn {
 // for one message.
 func TestTheRestHasTheMessagesTheFirstPartLeaves(t *testing.T) {
 	quickBubbles(t, time.Millisecond)
+	g := answerGateway(t, &answerModels{}, &posting{})
 	long := strings.Repeat("이 문단은 아주 길어서 한 메시지에 다 들어가지 않아. ", 90)
 	for name, c := range map[string]struct {
 		first, rest string
@@ -330,7 +362,7 @@ func TestTheRestHasTheMessagesTheFirstPartLeaves(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			room := &roomView{}
-			turn := openTurn(t, room)
+			turn := openTurn(t, g, room)
 			said := turn.deliverFirst(context.Background(), chat.Result{TurnID: "turn_1", Answer: c.first})
 			all := turn.deliver(context.Background(), chat.Result{TurnID: "turn_1", Answer: c.rest})
 			if got := room.texts(); !slices.Equal(got, c.want) {
@@ -351,15 +383,16 @@ func TestTheRestHasTheMessagesTheFirstPartLeaves(t *testing.T) {
 
 // The pause before the rest counts from the first part: a model that took longer than that has no more to wait for.
 func TestThePauseCountsFromTheFirstPart(t *testing.T) {
-	const pause = 400 * time.Millisecond
+	const pause = 800 * time.Millisecond
 	quickBubbles(t, pause)
+	g := answerGateway(t, &answerModels{}, &posting{})
 	for name, c := range map[string]struct {
 		writes        time.Duration
 		atLeast, most time.Duration
 	}{"at once": {0, pause, time.Hour}, "later": {pause + 20*time.Millisecond, pause, 2*pause - 40*time.Millisecond}} {
 		t.Run(name, func(t *testing.T) {
 			room := &roomView{}
-			turn := openTurn(t, room)
+			turn := openTurn(t, g, room)
 			turn.deliverFirst(context.Background(), chat.Result{TurnID: "turn_1", Answer: "안녕!"})
 			time.Sleep(c.writes)
 			turn.deliver(context.Background(), chat.Result{TurnID: "turn_1", Answer: "잘 지냈어?"})
@@ -375,7 +408,7 @@ func TestThePauseCountsFromTheFirstPart(t *testing.T) {
 func TestTheToolsPostsComeBeforeTheFirstPart(t *testing.T) {
 	quickBubbles(t, time.Millisecond)
 	room := &roomView{}
-	turn := openTurn(t, room)
+	turn := openTurn(t, answerGateway(t, &answerModels{}, &posting{}), room)
 	turn.still = turn.g.newInterim(context.Background(), turn.s, turn.m)
 	turn.still.mode = "deep"
 	turn.still.show(chat.Progress{Stage: chat.ProgressDeep, Round: 1, Searches: 1})
@@ -485,7 +518,7 @@ func TestATurnThatEndsLeavesTheFirstPart(t *testing.T) {
 // Whatever ends the model's answer after the first part, no failure line stands behind it: the person has an answer.
 func TestNoFailureLineAfterAFirstPart(t *testing.T) {
 	room := &roomView{}
-	turn := openTurn(t, room)
+	turn := openTurn(t, answerGateway(t, &answerModels{}, &posting{}), room)
 	turn.addressed.Store(true)
 	turn.deliverFirst(context.Background(), chat.Result{TurnID: "turn_1", Answer: "하나."})
 	turn.deliver(context.Background(), chat.Result{TurnID: "turn_1"})
@@ -501,7 +534,7 @@ func TestNoFailureLineAfterAFirstPart(t *testing.T) {
 func TestTypingComesBackForTheRestAndEnds(t *testing.T) {
 	quickBubbles(t, time.Millisecond)
 	room := &roomView{}
-	turn := openTurn(t, room)
+	turn := openTurn(t, answerGateway(t, &answerModels{}, &posting{}), room)
 	first := turn.typing
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -509,10 +542,7 @@ func TestTypingComesBackForTheRestAndEnds(t *testing.T) {
 	if turn.typing == first || !first.done {
 		t.Fatal("the first indicator goes on")
 	}
-	testutil.WaitFor(t, 5*time.Second, "typing after the first part", func() bool {
-		seen := room.events()
-		return seen[len(seen)-1].what == "typing"
-	})
+	testutil.WaitFor(t, 5*time.Second, "typing after the first part", room.types)
 	second := turn.typing
 	cancel() // the turn is over, however it ended
 	testutil.WaitFor(t, 5*time.Second, "the second indicator to end with the turn", func() bool {
