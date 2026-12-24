@@ -251,7 +251,7 @@ func TestStartupIsConnectingUntilReady(t *testing.T) {
 func TestConnectIsCountedAndReadyIsIgnoredAfterShutdown(t *testing.T) {
 	svc := svcForTest(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	g := &Gateway{svc: svc, ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t"}
+	g := &Gateway{svc: svc, ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)), token: "t", sess: &discordgo.Session{}}
 	opening, release := make(chan struct{}), make(chan struct{})
 	g.open = func() error { close(opening); <-release; return nil }
 	g.startConnect()

@@ -3,6 +3,7 @@ package websearch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"masamong/internal/providers"
 	"masamong/internal/providers/decode"
+	"masamong/internal/providers/kakao"
 )
 
 // termServer answers every request of a service kind with results named after the query it was sent
@@ -326,12 +328,20 @@ func TestMaybeCharged(t *testing.T) {
 
 // A request that panicked may have been sent and answered before it did: it counts as maybe charged.
 func TestKakaoBlogPanicIsAnError(t *testing.T) {
-	d := &daum{}
-	res, err := d.deepMain(context.Background(), Query{Text: "x", Depth: DepthDeep}, true) // no adapter: both requests fail
-	if err == nil {
-		t.Fatalf("expected an error, got %+v", res)
+	c, cred := fetchClient(t)
+	c.HTTP = &http.Client{Transport: panics{}}
+	d := &daum{a: kakao.New(c, "http://127.0.0.1:1", cred)}
+	res, err := d.deepMain(context.Background(), Query{Text: "x", Depth: DepthDeep}, true)
+	if !errors.Is(err, errPanic) {
+		t.Fatalf("expected the error of a request that panicked, got %+v %v", res, err)
 	}
 }
+
+// panics is a connection whose answers nobody can read. It says so in words: a nil pointer in its place kills the whole
+// process on Windows computers of some kinds (golang/go#81238).
+type panics struct{}
+
+func (panics) RoundTrip(*http.Request) (*http.Response, error) { panic("parser met something new") }
 
 func TestMaybeChargedErrPanic(t *testing.T) {
 	if !MaybeCharged(errPanic) {

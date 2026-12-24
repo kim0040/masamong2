@@ -106,7 +106,12 @@ func TestRedactHandlerStringerAndNilPointer(t *testing.T) {
 
 type stringerPtr struct{ s string }
 
-func (p *stringerPtr) String() string { return p.s }
+func (p *stringerPtr) String() string {
+	if p == nil {
+		panic("no value") // in words: using the pointer would kill the process on some Windows computers (golang/go#81238)
+	}
+	return p.s
+}
 
 func TestFanoutAndMinLevel(t *testing.T) {
 	var all, errs bytes.Buffer
