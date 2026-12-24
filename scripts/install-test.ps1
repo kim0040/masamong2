@@ -564,9 +564,10 @@ try {
       New-Item -ItemType Directory -Path $cutDir | Out-Null
       foreach ($file in $cut.Files.Keys) { Set-Content -LiteralPath (Join-Path $cutDir $file) -Value $cut.Files[$file] }
       $said = ''
+      $repairs = @()
       try {
         Assert-InstallDirectory $cutDir
-        Repair-InterruptedInstall $cutDir $installFiles $tmp
+        $repairs = @((Repair-InterruptedInstall $cutDir $installFiles $tmp), (Repair-InterruptedInstall $cutDir $installFiles $tmp))
         Assert-NoInstallRecoveryFiles $cutDir $installFiles
       } catch { $said = $_.Exception.Message }
       $pair = (@(foreach ($file in $script:ProgramNames) {
@@ -575,17 +576,20 @@ try {
       }) -join ' ')
       $lost = @($cut.Files.Keys | Where-Object { $_ -like '*.old' -and -not (Test-Path -LiteralPath (Join-Path $cutDir ($_ -replace '\.old$', ''))) })
       Check ($said -eq '' -and $pair -eq $cut.Want -and $lost.Count -eq 0) "cut off $($cut.Case): the next run goes on with '$pair' ($said)"
+      Check (($repairs -join ' ') -eq 'True False') "cut off $($cut.Case): the next run knows that there was something to put in order, and the one after it that there is nothing"
       if ($cut.Files.ContainsKey('.masamong-manifest.json.old')) { Check ($null -ne (Read-InstallManifest $cutDir)) "cut off $($cut.Case): the manifest is whole again" }
     }
 
     # a file that a program holds: nothing can be put in order, and the person is told what helps
     $heldDir = Join-Path $tmp 'cut-held'
     New-Item -ItemType Directory -Path $heldDir | Out-Null
-    foreach ($file in @('masamong.exe', 'masamongd.exe', 'masamong.exe.old')) { Set-Content -LiteralPath (Join-Path $heldDir $file) -Value 'v2' }
-    $holder = [IO.File]::Open((Join-Path $heldDir 'masamong.exe.old'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-    $heldMessage = ''
-    try { Repair-InterruptedInstall $heldDir $installFiles $tmp } catch { $heldMessage = $_.Exception.Message } finally { $holder.Close() }
-    Check ($heldMessage -match 'earlier installation was interrupted' -and $heldMessage.Contains("delete the folder $heldDir") -and $heldMessage.Contains('%APPDATA%\Masamong and stays')) "a leftover that a program holds is named with what helps ($heldMessage)"
+    foreach ($held in @(@{ File = 'masamong.exe.old'; Pair = 'v2' }, @{ File = 'masamong.exe'; Pair = 'broken' }, @{ File = 'masamongd.exe.new'; Pair = 'v2' })) {
+      foreach ($file in @('masamong.exe', 'masamongd.exe', 'masamong.exe.old', $held.File)) { Set-Content -LiteralPath (Join-Path $heldDir $file) -Value $held.Pair }
+      $holder = [IO.File]::Open((Join-Path $heldDir $held.File), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+      $heldMessage = ''
+      try { $null = Repair-InterruptedInstall $heldDir $installFiles $tmp } catch { $heldMessage = $_.Exception.Message } finally { $holder.Close() }
+      Check ($heldMessage.Contains("the file $(Join-Path $heldDir $held.File) is still in use") -and $heldMessage -match 'or restart the computer, then run the same line again' -and $heldMessage -notmatch 'delete') "a leftover that a program holds is named with what helps ($heldMessage)"
+    }
   } finally { Set-Item Function:\Invoke-Masamong -Value $realInvoke }
 
   # --- whose folder it is: only our own names, or MASAMONG_FORCE for the piped script ---
@@ -668,6 +672,8 @@ try {
         Check (-not (Test-Path -LiteralPath $asked) -and $said -match 'Next:' -and $said -match 'masamong open' -and $long -ne [bool]$end.Short) "$($end.Case) opens nothing and names the command"
       }
     }
+    $said = @(Show-NextStep $program $false $false $true $true 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check ($said -match 'The bot may be off, .* To start it:' -and $said -notmatch 'Next:' -and $said.Contains("& '" + $program.Replace("'", "''") + "' open") -and $said -match 'masamong open') 'after an interrupted update a person hears that the bot may be off and how to start it'
     $script:installTestRedirected = $false
     $program = New-FakeProgram $endDir 1
     $said = @(Show-NextStep $program $true $false $false 3>&1 6>&1 | ForEach-Object { "$_" }) -join "`n"
@@ -767,6 +773,7 @@ static class Program {
       Set-Content -LiteralPath (Join-Path $installed 'masamongd.exe.new') -Value 'half'
       $run = Invoke-WholeScript @()
       Check ($run.Code -eq 0 -and (Get-WholeNames) -eq $wholeNames -and $null -ne (Read-InstallManifest $installed)) "the next run after an interrupted one installs ($(Get-WholeNames); $($run.Text))"
+      Check ($run.Text -match 'The bot may be off') 'the next run after an interrupted one says that the bot may be off'
 
       Set-Content -LiteralPath (Join-Path $env:MASAMONG_DATA_ROOT 'config.yaml') -Value 'x'
       $run = Invoke-WholeScript @('-Uninstall')

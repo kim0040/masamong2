@@ -591,11 +591,16 @@ function Assert-NoInstallRecoveryFiles([string]$Dir, [string[]]$Names, [switch]$
 # Clears what an installation left that was cut off by a closed window or a power cut, where nothing could undo it.
 # The staged files (.new) are only copies. The files set aside (.old) go back over the programs when these are no whole
 # pair: the swap, or its undoing, stopped halfway. Else the new pair was complete, and they are deleted.
+# Returns whether there was anything to clear.
 function Repair-InterruptedInstall([string]$Dir, [string[]]$Names, [string]$ScratchDir) {
+  $found = $false
+  $file = ''
   try {
     foreach ($name in @($Names) + $script:ManifestName) {
-      $staged = (Join-Path $Dir $name) + '.new'
-      if (Test-Path -LiteralPath $staged -PathType Leaf) { Remove-Item -LiteralPath $staged -Force -ErrorAction Stop }
+      $file = (Join-Path $Dir $name) + '.new'
+      if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+      $found = $true
+      Remove-Item -LiteralPath $file -Force -ErrorAction Stop
     }
     $restore = $false
     if (@($script:ProgramNames | Where-Object { Test-Path -LiteralPath ((Join-Path $Dir $_) + '.old') -PathType Leaf }).Count -gt 0) {
@@ -605,16 +610,23 @@ function Repair-InterruptedInstall([string]$Dir, [string[]]$Names, [string]$Scra
       $path = Join-Path $Dir $name
       $backup = $path + '.old'
       if (-not (Test-Path -LiteralPath $backup -PathType Leaf)) { continue }
+      $found = $true
+      $file = $backup
       $back = -not (Test-Path -LiteralPath $path -PathType Leaf)
       if ($script:ProgramNames -contains $name) { $back = $back -or $restore }
       if ($name -eq $script:ManifestName) { $back = $null -eq (Read-InstallManifest $Dir) }
       if (-not $back) { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop; continue }
-      if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+      if (Test-Path -LiteralPath $path -PathType Leaf) {
+        $file = $path
+        Remove-Item -LiteralPath $path -Force -ErrorAction Stop
+        $file = $backup
+      }
       Move-Item -LiteralPath $backup -Destination $path -Force -ErrorAction Stop
     }
   } catch {
-    throw "An earlier installation was interrupted. Close Masamong (icon next to the clock, Stop Masamong), delete the folder $Dir and run the same line again. Your data is in %APPDATA%\Masamong and stays. ($($_.Exception.Message))"
+    throw "An earlier installation was interrupted, and the file $file is still in use. Close Masamong (icon next to the clock, Stop Masamong) or restart the computer, then run the same line again. ($($_.Exception.Message))"
   }
+  return $found
 }
 
 # One recovery boundary covers the stop, file swap, PATH update, and health checks. The caller stages
@@ -766,8 +778,9 @@ function Test-OpenAfterInstall([bool]$First, [bool]$NoOpen, [bool]$Redirected) {
 }
 
 # The end of an installation: the setup page, or the command that opens it. The window of the piped script knows the
-# new PATH already; the window that started a script file does not.
-function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Piped) {
+# new PATH already; the window that started a script file does not. MaybeOff: an interrupted update can have stopped
+# the bot, and nothing on the disk tells whether it ran.
+function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Piped, [bool]$MaybeOff = $false) {
   $command = "& '" + $ExePath.Replace("'", "''") + "' open"
   Write-Host ''
   if (Test-OpenAfterInstall $First $NoOpen (Test-OutputRedirected)) {
@@ -782,7 +795,8 @@ function Show-NextStep([string]$ExePath, [bool]$First, [bool]$NoOpen, [bool]$Pip
     if ($problem) { Write-Warning "Masamong is installed, but the setup page did not open ($problem). To open it, run: $command" }
     return
   }
-  Write-Host 'Next:'
+  if ($MaybeOff) { Write-Host 'The bot may be off, because the installation before this one was interrupted. To start it:' }
+  else { Write-Host 'Next:' }
   if ($First -and $Piped) {
     Write-Host '  masamong open'
     return
@@ -975,7 +989,7 @@ try {
   # an older release has no masamong.ico
   $noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
   $firstInstall = Test-FirstInstall $dest
-  Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
+  $repaired = Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
   foreach ($name in $exeNames) { Assert-Copy (Join-Path $tmp $name) ((Join-Path $dest $name) + '.new') }
   foreach ($notice in $noticeNames) {
@@ -1011,4 +1025,4 @@ try {
 Write-Host "Installed and verified Masamong in $dest."
 if ($runningRoots.Count -gt 0) { Write-Host 'Restarted every previously running service with the new version.' }
 Add-StartMenuShortcut $dest (Test-SamePath $dest $defaultPrefix)
-Show-NextStep (Join-Path $dest 'masamong.exe') $firstInstall ([bool]$NoOpen) (-not $here)
+Show-NextStep (Join-Path $dest 'masamong.exe') $firstInstall ([bool]$NoOpen) (-not $here) ($repaired -and -not $firstInstall -and $runningRoots.Count -eq 0)
