@@ -311,8 +311,8 @@ func TestInviteAsksOnlyForWhatTheBotUses(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 	u := r.Output["url"].(string)
-	// view, send, embed, attach, history, create threads, threads, polls — never Administrator (8)
-	if !strings.Contains(u, "permissions=563259191184384") || !strings.Contains(u, "client_id=900000000000000009") {
+	// view, send, embed, attach, history, reactions, create threads, threads, polls — never Administrator (8)
+	if !strings.Contains(u, "permissions=563259191184448") || !strings.Contains(u, "client_id=900000000000000009") {
 		t.Fatalf("invite: %s", u)
 	}
 	if !strings.Contains(u, "guild_id="+oldServer+"&disable_guild_select=true") {

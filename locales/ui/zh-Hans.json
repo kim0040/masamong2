@@ -2215,6 +2215,8 @@
   "perm.view_channel": "查看频道",
   "perm.create_public_threads": "创建公开子区",
   "perm.create_public_threads_why": "用于“转到子区”的建议按钮。",
+  "perm.add_reactions": "添加反应",
+  "perm.add_reactions_why": "用表情代替文字回应时需要。",
   "persona.applied": "{n} 个房间现在使用 {name}",
   "persona.apply": "应用到房间",
   "persona.apply_already": "已在使用",

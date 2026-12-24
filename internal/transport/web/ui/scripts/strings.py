@@ -1769,6 +1769,7 @@ add("perm", {
     "embed_links": ("링크 첨부", "Embed links"), "read_message_history": ("메시지 기록 보기", "Read message history"),
     "attach_files": ("파일 첨부", "Attach files"), "attach_files_why": ("이미지 생성 결과를 올릴 때 필요합니다.", "Needed to post generated pictures."),
     "send_polls": ("투표 만들기", "Create polls"), "send_polls_why": ("/투표 명령에 필요합니다.", "Needed for /poll."),
+    "add_reactions": ("반응 추가하기", "Add reactions"), "add_reactions_why": ("말 대신 이모지로 반응할 때 필요합니다.", "Needed when the bot answers with an emoji instead of words."),
     "send_messages_in_threads": ("스레드에서 메시지 보내기", "Send messages in threads"), "send_messages_in_threads_why": ("스레드 안에서 답할 때 필요합니다.", "Needed to answer inside threads."),
     "create_public_threads": ("공개 스레드 만들기", "Create public threads"), "create_public_threads_why": ("스레드 열기 제안 버튼에 필요합니다.", "Needed for the offer to move a chat into a thread."),
 })

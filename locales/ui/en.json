@@ -2703,6 +2703,8 @@
   "people.withdraw_keeps": "Use and automatic messages stop; saved settings stay. Only this person can consent again, in Discord.",
   "people.withdraw_title": "Withdraw consent for {scope}?",
   "people.withdrawn_toast": "Recorded the withdrawal for {scope}",
+  "perm.add_reactions": "Add reactions",
+  "perm.add_reactions_why": "Needed when the bot answers with an emoji instead of words.",
   "perm.attach_files": "Attach files",
   "perm.attach_files_why": "Needed to post generated pictures.",
   "perm.create_public_threads": "Create public threads",

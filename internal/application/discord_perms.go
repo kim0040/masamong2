@@ -18,13 +18,14 @@ var requiredPerms = []struct {
 }
 
 // recommendedPerms are needed by some features only: a generated picture (attach files), /poll
-// (send polls) and the bot's threads (make a public thread, answer inside it). A room without them
-// still gets text answers.
+// (send polls), an emoji instead of words (add reactions) and the bot's threads (make a public thread,
+// answer inside it). A room without them still gets text answers.
 var recommendedPerms = []struct {
 	Key string
 	Bit int64
 }{
-	{"attach_files", 1 << 15}, {"send_polls", 1 << 49}, {"create_public_threads", 1 << 35}, {"send_messages_in_threads", 1 << 38},
+	{"attach_files", 1 << 15}, {"send_polls", 1 << 49}, {"add_reactions", 1 << 6}, {"create_public_threads", 1 << 35},
+	{"send_messages_in_threads", 1 << 38},
 }
 
 // threadPerms are what the bot's own threads (conversation.thread other than off) need.

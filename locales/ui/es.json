@@ -2215,6 +2215,8 @@
   "perm.view_channel": "Ver canal",
   "perm.create_public_threads": "Crear hilos públicos",
   "perm.create_public_threads_why": "Necesario para el botón que propone pasar la charla a un hilo.",
+  "perm.add_reactions": "Añadir reacciones",
+  "perm.add_reactions_why": "Necesario cuando el bot responde con un emoji en vez de palabras.",
   "persona.applied": "{name} ahora se usa en {n|# sala|# salas}",
   "persona.apply": "Aplicar a salas",
   "persona.apply_already": "Ya lo usa",

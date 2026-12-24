@@ -2215,6 +2215,8 @@
   "perm.view_channel": "チャンネルを表示",
   "perm.create_public_threads": "公開スレッドを作成",
   "perm.create_public_threads_why": "会話をスレッドに移す提案ボタンに必要です。",
+  "perm.add_reactions": "リアクションの追加",
+  "perm.add_reactions_why": "言葉の代わりに絵文字で反応するときに必要です。",
   "persona.applied": "{name} を {n} ルームで使用するようになりました",
   "persona.apply": "ルームに適用",
   "persona.apply_already": "すでに使用中",
