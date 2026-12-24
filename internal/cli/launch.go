@@ -248,7 +248,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				}
 			}
 		}
-		human += addressNotes(root, opt.Locale, act == "launcher.open")
+		human += addressNotes(root, opt.Locale)
 		return emit(out, human)
 	case "launcher.status":
 		info, ok := launcher.ReadInfo(root)
@@ -285,7 +285,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				if out["paused"] == true {
 					human += " — replies are paused"
 				}
-				human += addressNotes(root, opt.Locale, false)
+				human += addressNotes(root, opt.Locale)
 			}
 		} else if info, off := launcher.WithoutConsole(root); off {
 			// nothing answers for it, but it runs: "not running" would make somebody start a second one
