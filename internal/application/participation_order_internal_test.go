@@ -80,7 +80,7 @@ func TestObserveMovesTheRoomOnBeforeItReadsTheStore(t *testing.T) {
 			if cand == nil {
 				t.Fatal("precondition: the question is a candidate")
 			}
-			release := takeWriter(t, s)
+			release := holdReaders(t, s)
 			observed := make(chan struct{})
 			go func() {
 				defer close(observed)
@@ -120,7 +120,7 @@ func TestObserveDecidesInTheOrderMessagesCame(t *testing.T) {
 	withdrawMemory(t, s, "no-memory")
 	withdrawMemory(t, s, "no-memory-2")
 	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "u0", AuthorName: "u0", Content: "안녕", At: clk.t})
-	release := takeWriter(t, s)
+	release := holdReaders(t, s)
 	observed := make(chan struct{}, 2)
 	say := func(id, author, text string) {
 		go func() {
@@ -262,14 +262,15 @@ func TestAFinalCheckFailsOnceAHeldCallSetsTheAfterCallPause(t *testing.T) {
 	s.part.mu.Lock()
 	s.partChannel("g:a").backoffLoaded = true // as a concurrent restore would
 	s.part.mu.Unlock()
-	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.t})
+	// the question that came after the call is judged and drafted now; Observe's own reads for it would wait here too
+	question := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.t}
+	arrived := s.arriveObserved("g:a", question)
 	s.part.mu.Lock()
-	c := s.part.chans["g:a"]
-	cand := c.pending
-	c.pending = nil // considerCandidate took it: it is judged and drafted now
+	cand := &partCandidate{key: "g:a", guild: "g", channel: "a", kind: "question", version: arrived.version, gen: arrived.gen,
+		lastCall: s.part.chans["g:a"].lastCall, msg: partMsg{id: "m2", author: "u2", name: "u2", text: partQuestion, at: clk.t}}
 	s.part.mu.Unlock()
-	if cand == nil {
-		t.Fatal("precondition: the question is a candidate")
+	if !s.stillCurrent(cand) {
+		t.Fatal("precondition: nothing speaks against the draft before the call is handled")
 	}
 	release()
 	<-called
