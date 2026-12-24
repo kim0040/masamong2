@@ -14,28 +14,30 @@ func TestWhichRepliesBeginEarly(t *testing.T) {
 	t.Parallel()
 	post := func(context.Context, chat.Result) string { return "" }
 	for name, c := range map[string]struct {
-		want bool
-		set  func(*Service, *ChatInput, *config.ChannelPolicy)
+		want, practice bool
+		set            func(*ChatInput, *config.ChannelPolicy)
 	}{
-		"a call":           {true, func(*Service, *ChatInput, *config.ChannelPolicy) {}},
-		"a message to it":  {true, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.GuildID = "" }},
-		"a follow-up":      {true, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.FollowUp = true }},
-		"early by name":    {true, func(_ *Service, _ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyStart = "early" }},
-		"whole":            {false, func(_ *Service, _ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyStart = "whole" }},
-		"plain":            {false, func(_ *Service, _ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyShape = "plain" }},
-		"trim":             {false, func(_ *Service, _ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyShape = "trim" }},
-		"a console test":   {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.DryRun = true }},
-		"the practice bot": {false, func(s *Service, _ *ChatInput, _ *config.ChannelPolicy) { s.practice = true }},
-		"a remark":         {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.Proactive = true }},
-		"banter":           {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.banter = true }},
-		"pictures":         {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.Images = make([]vision.Ref, 1) }},
-		"nobody posts":     {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.Deliver = nil }},
-		"in one go":        {false, func(_ *Service, in *ChatInput, _ *config.ChannelPolicy) { in.DeliverFirst = nil }},
+		"a call":           {want: true},
+		"a message to it":  {want: true, set: func(in *ChatInput, _ *config.ChannelPolicy) { in.GuildID = "" }},
+		"a follow-up":      {want: true, set: func(in *ChatInput, _ *config.ChannelPolicy) { in.FollowUp = true }},
+		"early by name":    {want: true, set: func(_ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyStart = "early" }},
+		"whole":            {set: func(_ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyStart = "whole" }},
+		"plain":            {set: func(_ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyShape = "plain" }},
+		"trim":             {set: func(_ *ChatInput, p *config.ChannelPolicy) { p.Conversation.ReplyShape = "trim" }},
+		"a console test":   {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.DryRun = true }},
+		"the practice bot": {practice: true},
+		"a remark":         {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.Proactive = true }},
+		"banter":           {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.banter = true }},
+		"pictures":         {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.Images = make([]vision.Ref, 1) }},
+		"nobody posts":     {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.Deliver = nil }},
+		"in one go":        {set: func(in *ChatInput, _ *config.ChannelPolicy) { in.DeliverFirst = nil }},
 	} {
-		s, in := &Service{}, ChatInput{GuildID: "g", ChannelID: "c", Deliver: post, DeliverFirst: post}
+		in := ChatInput{GuildID: "g", ChannelID: "c", Deliver: post, DeliverFirst: post}
 		pol := config.NormalizeChannelPolicy(config.DefaultChannelPolicy())
-		c.set(s, &in, &pol)
-		if got := s.repliesEarly(in, pol); got != c.want {
+		if c.set != nil {
+			c.set(&in, &pol)
+		}
+		if got := repliesEarly(in, pol, c.practice); got != c.want {
 			t.Errorf("%s: early %v, want %v", name, got, c.want)
 		}
 	}

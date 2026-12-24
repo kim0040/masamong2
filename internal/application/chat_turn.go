@@ -264,7 +264,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		posting, _ = withFirstSend(ctx)
 	}
 	var early *earlyReply
-	if s.repliesEarly(in, t.pol) {
+	if repliesEarly(in, t.pol, s.practice) {
 		early = &earlyReply{s: s, ctx: posting, in: in, safe: safe}
 		defer early.wait() // on every way out: the post must not outlive the turn
 	}

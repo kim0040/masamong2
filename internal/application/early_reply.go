@@ -32,9 +32,9 @@ type earlyReply struct {
 // repliesEarly reports whether the first part of a turn's reply may go out before the rest: in a conversation, in a room
 // where a reply may be several messages (in the other shapes it is one, or its rest waits behind a button). What the
 // bot says of its own accord is a line or two, and what a picture's turn has to say about the pictures comes first and
-// is known at the end only.
-func (s *Service) repliesEarly(in ChatInput, pol config.ChannelPolicy) bool {
-	return in.Deliver != nil && in.DeliverFirst != nil && !in.DryRun && !s.practice && !in.Proactive && !in.banter &&
+// is known at the end only. practice is the bot of the practice mode, whose replies the console shows.
+func repliesEarly(in ChatInput, pol config.ChannelPolicy, practice bool) bool {
+	return in.Deliver != nil && in.DeliverFirst != nil && !in.DryRun && !practice && !in.Proactive && !in.banter &&
 		len(in.Images) == 0 && pol.Conversation.ReplyShape == "bubbles" && pol.Conversation.ReplyStart != "whole"
 }
 
