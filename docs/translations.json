@@ -2,11 +2,11 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "766fc8bc16a8c907",
-      "README.ja.md": "1d1024938a24db9c",
-      "README.ko.md": "b2e76901abb4a4b8",
-      "README.md": "305eec00f8a52358",
-      "README.zh-Hans.md": "4ce504f726d6ab87"
+      "README.es.md": "14efbdefe1f0c6f3",
+      "README.ja.md": "5273efe88f21e719",
+      "README.ko.md": "2a86dd7f2f82bd7f",
+      "README.md": "c188a4acd9acd1a8",
+      "README.zh-Hans.md": "3223eaa671bc9f73"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "214d534b8ea7fd35",
