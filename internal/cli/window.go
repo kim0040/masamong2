@@ -22,8 +22,11 @@ var (
 	serviceBeside              = daemonBeside
 )
 
-// doubleClicked reports that masamong was started by itself: without a word, and alone in its console window.
-func doubleClicked(args []string, processes int) bool { return len(args) == 0 && processes == 1 }
+// doubleClicked reports that masamong was started by itself: without a word, alone in its console window, and with that
+// window as its output. A program that reads the output can have given it a console of its own, too.
+func doubleClicked(args []string, processes int, stdoutTTY bool) bool {
+	return len(args) == 0 && processes == 1 && stdoutTTY
+}
 
 // openFromDesktop is `masamong open` for a double click. When it cannot open, the window waits until the reason was read.
 func openFromDesktop(ctx context.Context, stdout, stderr io.Writer, stdoutTTY bool) int {

@@ -228,7 +228,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild 
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild, stdoutTTY bool) int {
-	if doubleClicked(args, consoleProcesses()) {
+	if doubleClicked(args, consoleProcesses(), stdoutTTY) {
 		return openFromDesktop(ctx, stdout, stderr, stdoutTTY)
 	}
 	opt, act, input, err := ParseArgs(args)

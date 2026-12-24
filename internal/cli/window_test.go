@@ -18,15 +18,17 @@ func TestADoubleClickIsAProgramAloneInItsWindow(t *testing.T) {
 		name      string
 		args      []string
 		processes int
+		stdoutTTY bool
 		want      bool
 	}{
-		{"a double click", nil, 1, true},
-		{"typed in a terminal", nil, 2, false},
-		{"no window: a pipe, a service, another system", nil, 0, false},
-		{"a shortcut with a command", []string{"open"}, 1, false},
-		{"a shortcut with an option", []string{"--data-root", "x"}, 1, false},
+		{"a double click", nil, 1, true, true},
+		{"a program that reads the output and gave it a console of its own", nil, 1, false, false},
+		{"typed in a terminal", nil, 2, true, false},
+		{"no window: a pipe, a service, another system", nil, 0, true, false},
+		{"a shortcut with a command", []string{"open"}, 1, true, false},
+		{"a shortcut with an option", []string{"--data-root", "x"}, 1, true, false},
 	} {
-		if got := doubleClicked(tc.args, tc.processes); got != tc.want {
+		if got := doubleClicked(tc.args, tc.processes, tc.stdoutTTY); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -75,15 +77,18 @@ func TestADoubleClickThatCannotOpenSaysWhyAndWaits(t *testing.T) {
 	}
 }
 
-func TestWithoutWordsATerminalGetsTheUsage(t *testing.T) {
-	for _, processes := range []int{0, 2} {
-		input := inWindow(t, processes, false)
+func TestWithoutWordsATerminalAndAProgramGetTheUsage(t *testing.T) {
+	for _, tc := range []struct {
+		processes int
+		stdoutTTY bool
+	}{{0, true}, {2, true}, {1, false}} {
+		input := inWindow(t, tc.processes, false)
 		var out, errb strings.Builder
-		if code := run(context.Background(), nil, &out, &errb, true, true); code != 0 || !strings.Contains(out.String(), "masamong open") || errb.Len() > 0 {
-			t.Errorf("%d programs in the window: exit code %d, %q, %q", processes, code, out.String(), errb.String())
+		if code := run(context.Background(), nil, &out, &errb, true, tc.stdoutTTY); code != 0 || !strings.Contains(out.String(), "masamong open") || errb.Len() > 0 {
+			t.Errorf("%+v: exit code %d, %q, %q", tc, code, out.String(), errb.String())
 		}
 		if input.Len() == 0 {
-			t.Error("a terminal does not have to press Enter")
+			t.Errorf("%+v: nobody has to press Enter there", tc)
 		}
 	}
 }
