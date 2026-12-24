@@ -65,8 +65,8 @@
       "docs/architecture/system.md": "3d3c1b2d68bce5fe"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "fc86333f97a956f1",
-      "docs/wiki/CLI-명령어.md": "51dfb915da5e4462"
+      "docs/wiki/CLI-Commands.md": "7c07f75f83044c6c",
+      "docs/wiki/CLI-명령어.md": "98c6dc7dc8320b41"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "77857f7f517e91f7",
@@ -81,8 +81,8 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "77f8f0310f8cb256",
-      "docs/wiki/관리-콘솔.md": "4fdbfd5b1f82d9dd"
+      "docs/wiki/Admin-Console.md": "e5b568dcfd5d7b6e",
+      "docs/wiki/관리-콘솔.md": "8d8b7dd4c25961be"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
@@ -97,8 +97,8 @@
       "docs/wiki/동시-처리와-성능.md": "3654a00b8665ee52"
     },
     "wiki/릴리스-체크리스트": {
-      "docs/wiki/Release-Checklist.md": "241734ed0f4f3034",
-      "docs/wiki/릴리스-체크리스트.md": "c7c052db62cffdc6"
+      "docs/wiki/Release-Checklist.md": "9ca398d452a1b1cd",
+      "docs/wiki/릴리스-체크리스트.md": "aecc4ff38cb0b490"
     },
     "wiki/문제-해결": {
       "docs/wiki/Troubleshooting.md": "50c84842cf5551ad",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "1a22029eafeaf57a",
-      "docs/wiki/보안과-개인정보.md": "97fb1bfd642e4c2b"
+      "docs/wiki/Security-and-Privacy.md": "a6f3e83ca7cd1212",
+      "docs/wiki/보안과-개인정보.md": "20ba20a6a093e145"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
@@ -125,16 +125,16 @@
       "docs/wiki/설정-레퍼런스.md": "4007896a40f56033"
     },
     "wiki/설치": {
-      "docs/wiki/Installation.md": "974abc41f22b5efa",
-      "docs/wiki/설치.md": "b86c38ebd2c2adc9"
+      "docs/wiki/Installation.md": "366ef91a95b5057d",
+      "docs/wiki/설치.md": "72f90ed3d14942b8"
     },
     "wiki/언어-설정": {
       "docs/wiki/Languages.md": "6c01de7b0276a86d",
       "docs/wiki/언어-설정.md": "d9c228fa6f4ed4bf"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "528036e99ae76f45",
-      "docs/wiki/저장소와-백업.md": "16bd1d4eedd3327d"
+      "docs/wiki/Storage-and-Backup.md": "b7b839beeb9eb367",
+      "docs/wiki/저장소와-백업.md": "72848d9394c89831"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",
