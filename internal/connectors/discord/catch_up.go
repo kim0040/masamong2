@@ -12,6 +12,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/crash"
 	"masamong/internal/errclass"
+	"masamong/internal/memory/store"
 )
 
 // guildSettle is how long a new session waits before it reads missed messages back: the guild state fills in first.
@@ -99,6 +100,15 @@ func (g *Gateway) note(write func(ctx context.Context)) {
 			write(ctx)
 		}
 	}()
+}
+
+// lossNoted lets a live message wait until the losses before its session are noted. Where the catch-up reads on from is
+// the newest message stored at the loss, and a live message that is stored first can pass for it: the clocks that tell
+// them apart are Discord's and this computer's. The wait is over at once unless a connection was lost just now.
+func (g *Gateway) lossNoted() {
+	ctx, cancel := context.WithTimeout(g.runCtx(), store.ChangeWait)
+	defer cancel()
+	g.session.settled(ctx)
 }
 
 // Session implements application.DiscordSession.
