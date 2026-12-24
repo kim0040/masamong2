@@ -21,6 +21,7 @@ type aheadLLM struct {
 	loops   [][]LoopMsg
 	tools   [][]ToolSpec
 	planned [][]Msg
+	price   float64 // of an answer (AnswerCost)
 
 	amu     sync.Mutex
 	answers []answerAsked
@@ -48,6 +49,8 @@ func (f *aheadLLM) ChatTools(ctx context.Context, role string, msgs []LoopMsg, t
 	f.amu.Unlock()
 	return f.latencyLLM.ChatTools(ctx, role, msgs, tools, max)
 }
+
+func (f *aheadLLM) AnswerCost(string, []Msg, int) float64 { return f.price }
 
 func (f *aheadLLM) ChatDetailed(ctx context.Context, model string, msgs []Msg, max int, temp float64) (Completion, error) {
 	return f.ChatHeard(ctx, model, msgs, max, temp, nil)
@@ -325,11 +328,12 @@ func TestAnswerAheadThatPanics(t *testing.T) {
 	})
 }
 
-// It is not asked for when the turn has spent more than half of its money, when the member sent pictures, or when the
-// loop has no further question.
+// It is not asked for when more than a quarter of the turn's money would be gone with it, when the member sent pictures,
+// or when the loop has no further question.
 func TestAnswerAheadIsNotAskedForEverywhere(t *testing.T) {
 	for name, change := range map[string]func(*Request, *aheadLLM){
-		"money":    func(r *Request, _ *aheadLLM) { r.Guard.Spend(0.0151) },
+		"money":    func(r *Request, _ *aheadLLM) { r.Guard.Spend(r.Guard.MaxUSD/4 + 0.0001) },
+		"price":    func(r *Request, l *aheadLLM) { l.price = r.Guard.MaxUSD/4 + 0.0001 },
 		"pictures": func(r *Request, _ *aheadLLM) { r.Images = []Image{{MIME: "image/png"}} },
 		"shadow":   func(r *Request, _ *aheadLLM) { r.ToolMode = ToolModeShadow },
 		"final": func(r *Request, l *aheadLLM) {
@@ -361,6 +365,20 @@ func TestAnswerAheadIsNotAskedForEverywhere(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The money of a turn is for what it needs: at most a quarter of it goes to what it may not need.
+func TestGuardCanLose(t *testing.T) {
+	g := &Guard{MaxUSD: 0.04}
+	g.Spend(0.004)
+	for usd, want := range map[float64]bool{0: true, 0.005: true, 0.0061: false} {
+		if g.canLose(usd) != want {
+			t.Errorf("%v more of %v: %v", usd, g.MaxUSD, !want)
+		}
+	}
+	if !(*Guard)(nil).canLose(1) || !(&Guard{}).canLose(1) {
+		t.Error("a turn without a limit may not lose anything")
 	}
 }
 

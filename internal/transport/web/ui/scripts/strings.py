@@ -1932,7 +1932,7 @@ add("blocks", {
     "stop.provider_not_configured": ("임베딩 모델 API 키가 설정되지 않았습니다.", "No embedding model key."),
     "stop.cancelled": ("작업이 취소되었습니다. 이미 생성된 색인 데이터는 안전하게 보존됩니다.", "Task cancelled. Already indexed data has been safely preserved."),
     "stop.index_incomplete": ("일부 데이터만 색인되었습니다. 작업을 다시 실행해 주세요.", "Only a portion was indexed. Please run the preparation task again."),
-    "stop.store_error": ("저장소 쓰기 오류로 중단되었습니다. 스토리지 상태를 점검하면 다음 주기에서 이어서 처리됩니다.", "Could not write to storage. Once storage is reachable, the next pass continues."),
+    "stop.store_error": ("저장소에 쓰지 못해 중단되었습니다. 저장소를 확인한 뒤 다시 실행해 주세요.", "Could not write to storage. Check it, then run this again."),
     "set.prepare": ("블록 색인 방식", "How blocks are prepared"),
     "set.prepare_desc": ("모든 기억 블록에 공통 적용됩니다. 설정을 변경하면 다음 색인 작업부터 새 방식이 적용됩니다.", "Applies to every block, from the next preparation on."),
     "set.budget": ("색인 예산 (USD)", "Indexing budget (USD)"), "set.budget_hint": ("자동 색인은 24시간 동안 이 금액까지만 써요. 블록을 직접 준비할 때는 한 번의 기본 예산이고, 블록마다 따로 정할 수도 있어요.", "Automatic indexing spends at most this in 24 hours. For a block you prepare yourself it is the default for one run, and each block can set its own."),
@@ -2274,7 +2274,7 @@ add("conn", {
 
 add("blocks", {
     "stop.settings_changed": ("설정이 바뀌어 중단되었습니다. 다시 실행하면 남은 분량부터 이어서 진행합니다.", "Stopped because the settings changed. Run it again to go on with what is left."),
-    "stop.interrupted": ("서비스 종료로 인해 색인이 중단되었습니다. 작업을 다시 실행하면 중단된 부분부터 이어서 진행합니다.", "Interrupted when the service stopped. Prepare again to continue."),
+    "stop.interrupted": ("서비스가 종료되어 작업이 중단되었습니다. 다시 실행하면 남은 분량부터 이어서 진행합니다.", "Interrupted when the service stopped. Run it again to go on with what is left."),
     "est.approx": ("약 {d}", "about {d}"),
 })
 
@@ -2897,7 +2897,7 @@ add("cfg", {
     "chat.progress.v.slow": ("느릴 때도", "Also when slow"), "chat.progress.v.deep": ("깊은 검색만 (기본)", "Deep search only (default)"), "chat.progress.v.off": ("끔", "Off"),
     "chat.progress.hint": ("깊게 검색할 때 올렸다가 답 전에 지우는 한 줄입니다. '느릴 때도'를 고르면 평범한 검색이 몇 초 넘게 걸릴 때도 올립니다. 도구 화면에서도 바꿀 수 있습니다.", "A line put up during a deep search and deleted before the answer. With 'Also when slow' it also appears when an ordinary search takes more than a few seconds. Also on the Tools page."),
     "chat.prepare_ahead": ("답을 미리 준비하기", "Prepare replies ahead"),
-    "chat.prepare_ahead.hint": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 제공자에게 갔을 수 있습니다. 하루 한도가 있는 제공자와 이 컴퓨터나 내부 네트워크의 모델 서버에는 쓰지 않습니다. 기본은 켬입니다. 도구 화면에서도 바꿀 수 있습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider. Never used with a provider that has a daily limit, or with a model server on this computer or your own network. On by default. Also on the Tools page."),
+    "chat.prepare_ahead.hint": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 공급자에게 갔을 수 있습니다. 하루 한도가 있는 공급자와 이 컴퓨터나 내부 네트워크의 모델 서버에는 쓰지 않습니다. 기본은 켬입니다. 도구 화면에서도 바꿀 수 있습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider. Never used with a provider that has a daily limit, or with a model server on this computer or your own network. On by default. Also on the Tools page."),
     "chat.vision": ("이미지 이해", "Image understanding"),
     "chat.vision.v.auto": ("자동 (기본)", "Auto (default)"), "chat.vision.v.off": ("끔", "Off"),
     "chat.vision.hint": ("봇을 부를 때 첨부한 사진만 읽습니다. 도구 화면에서도 바꿀 수 있습니다.", "Only pictures attached when someone calls the bot are read. Also on the Tools page."),
@@ -2907,8 +2907,8 @@ add("cfg", {
 # image understanding (chat.vision): the Tools page switch, the call ledger role and the turn detail
 add("tools", {
     "ahead.title": ("답을 미리 준비하기", "Prepare replies ahead"),
-    "ahead.hint.on": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 제공자에게 갔을 수 있습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider."),
-    "ahead.hint.off": ("한 단계가 끝난 뒤에 다음 단계를 부릅니다. 답이 평균 2초쯤 늦어집니다.", "Each step waits for the one before it. Replies take about 2 seconds longer on average."),
+    "ahead.hint.on": ("봇을 부르면 답이 더 빨리 옵니다. 말이 더 이어지는지 1.5초 기다리는 동안, 그리고 앞 단계가 끝나기 전에, 거의 확실히 필요한 모델 호출을 먼저 보내 둡니다. 가끔 쓰이지 않는 호출의 비용이 조금 듭니다. 보낸 직후에 지운 메시지도 이미 모델 공급자에게 갔을 수 있습니다. 하루 한도가 있는 공급자와 이 컴퓨터나 내부 네트워크의 모델 서버에는 쓰지 않습니다.", "Replies come sooner. Model calls that are almost certainly needed go out early: while the bot waits 1.5 seconds for more of the message, and before the step before them has finished. Now and then such a call is not used and costs a little. A message deleted right after it was sent may already have reached the model provider. Never used with a provider that has a daily limit, or with a model server on this computer or your own network."),
+    "ahead.hint.off": ("한 단계가 끝난 뒤에 다음 단계를 부릅니다. 답이 그만큼 늦어질 수 있습니다(기록으로 계산하면 평균 2초쯤).", "Each step waits for the one before it. Replies can take that much longer (about 2 seconds on average, worked out from the record of a live bot)."),
     "ahead.switch": ("필요한 호출을 먼저 보내기", "Send the needed calls early"),
     "ahead.saved": ("답을 미리 준비하는 설정을 바꿨습니다", "Preparing replies ahead changed"),
     "vision.title": ("이미지 이해", "Image understanding"),

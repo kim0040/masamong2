@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "5dd07297b482d6a9",
-      "docs/architecture/decisions.md": "d7ca4ccfa876f8a7"
+      "docs/architecture/decisions.en.md": "61d8c8badbf60e8f",
+      "docs/architecture/decisions.md": "10c71b19eba3fce7"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "9728bbbab66c523a",
-      "docs/architecture/message-flow.md": "74d63587801f8fa0"
+      "docs/architecture/message-flow.en.md": "85a9eb373be0b15f",
+      "docs/architecture/message-flow.md": "fa46e61f10f1dad4"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
@@ -93,8 +93,8 @@
       "docs/wiki/도구와-한도.md": "5d9149906afad951"
     },
     "wiki/동시-처리와-성능": {
-      "docs/wiki/Concurrency-and-Performance.md": "5c2d24b504028222",
-      "docs/wiki/동시-처리와-성능.md": "e2a55606afd3935e"
+      "docs/wiki/Concurrency-and-Performance.md": "3132f07fb2fc8254",
+      "docs/wiki/동시-처리와-성능.md": "bab60b13df2060f6"
     },
     "wiki/릴리스-체크리스트": {
       "docs/wiki/Release-Checklist.md": "3f43f2af13582612",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "d2551cf133ea5433",
-      "docs/wiki/설정-레퍼런스.md": "331ceeac1b4e4240"
+      "docs/wiki/Configuration-Reference.md": "3625ffd06b80aa3b",
+      "docs/wiki/설정-레퍼런스.md": "469cb22be9a73822"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "1a07403260d477b9",

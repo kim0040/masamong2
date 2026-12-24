@@ -24,28 +24,41 @@ type Preparation struct {
 	turnID string // the turn's, so that the books have its calls together
 	calls  aheadCalls
 
-	mu   sync.Mutex
-	at   time.Time          // when the last run began: the time in what it asked
-	stop context.CancelFunc // ends that run
-	over bool               // no run begins any more
+	mu     sync.Mutex
+	at     time.Time          // when the last run began: the time in what it asked
+	stop   context.CancelFunc // ends that run
+	over   bool               // no run begins any more
+	unused func()             // hears that calls were made and no turn came
+	runs   int                // the runs that had a place
+	places int                // the ones that have it now; together it is one (Service.preparing)
 }
 
-// preparedFor is how old the time in a turn's prompts may be: they give it to the second, for what is asked in days,
-// hours and minutes. A turn that waited longer for its place is asked anew.
-const preparedFor = 10 * time.Second
+const (
+	// preparedFor is how old the time in a turn's prompts may be: they give it to the second, for what is asked in days,
+	// hours and minutes. A turn that waited longer for its place is asked anew.
+	preparedFor = 10 * time.Second
+	// preparedRuns is how many times one turn is made ready: again for each further message of a request, which loses
+	// the calls made without it.
+	preparedRuns = 3
+	// unusedPerDay is how many preparations without a turn a person gets in a day. Those cost something and count against
+	// no limit on replies, so somebody who takes back each call right after sending it could have calls made all day.
+	unusedPerDay = 5
+)
 
 func NewPreparation() *Preparation { return &Preparation{turnID: newID("turn_")} }
 
-// begin starts a run, which takes the place of the one before it. false when the turn has begun, or never will.
-func (p *Preparation) begin(ctx context.Context) (context.Context, time.Time, bool) {
+// begin starts a run, which takes the place of the one before it. false when the turn has begun, or never will, and
+// after preparedRuns. unused is called once if it all was for nothing.
+func (p *Preparation) begin(ctx context.Context, unused func()) (context.Context, time.Time, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.over {
+	if p.stop != nil {
+		p.stop() // what it asks is no longer the whole request
+	}
+	if p.over || p.runs == preparedRuns {
 		return nil, time.Time{}, false
 	}
-	if p.stop != nil {
-		p.stop()
-	}
+	p.unused = unused
 	ctx, p.stop = context.WithCancel(ctx)
 	p.at = time.Now()
 	return ctx, p.at, true
@@ -58,6 +71,16 @@ func (p *Preparation) End() {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.over {
+		return
+	}
+	p.endLocked()
+	if p.unused != nil && p.calls.any() {
+		p.unused()
+	}
+}
+
+func (p *Preparation) endLocked() {
 	if p.over = true; p.stop != nil {
 		p.stop()
 	}
@@ -72,31 +95,73 @@ func (p *Preparation) id() string {
 }
 
 // handOver ends the preparation for the turn that begins now, and gives it the calls and the time they were made with,
-// when that is recent enough.
-func (p *Preparation) handOver(now time.Time) (*aheadCalls, time.Time) {
-	p.End()
+// when that is recent enough and still the same day in tz.
+func (p *Preparation) handOver(now time.Time, tz *time.Location) (*aheadCalls, time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.at.IsZero() || now.Sub(p.at) > preparedFor {
+	p.endLocked()
+	if !p.calls.any() || now.Sub(p.at) > preparedFor || p.at.In(tz).Day() != now.In(tz).Day() {
 		return &p.calls, now
 	}
 	return &p.calls, p.at
 }
 
+// takePlace gives a run one of the service's places, of which there are as many as turns may be answered at once. The
+// runs of one preparation share theirs. leavePlace gives it back.
+func (p *Preparation) takePlace(s *Service) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.places == 0 && int(s.preparing.Add(1)) > s.Doc().Limits.ConcurrentTurns() {
+		s.preparing.Add(-1)
+		return false
+	}
+	p.runs++
+	p.places++
+	return true
+}
+
+func (p *Preparation) leavePlace(s *Service) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.places--; p.places == 0 {
+		s.preparing.Add(-1)
+	}
+}
+
+// unusedPreparations counts the ones no turn came of, by person, for one day.
+type unusedPreparations struct {
+	mu  sync.Mutex
+	day string
+	of  map[string]int
+}
+
+func (u *unusedPreparations) add(day, person string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.day != day {
+		u.day, u.of = day, map[string]int{}
+	}
+	u.of[person]++
+}
+
+func (u *unusedPreparations) left(day, person string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.day != day || u.of[person] < unusedPerDay
+}
+
 // PrepareTurn makes the calls the turn for in would begin with. in is what the connector would call ChatTurn with if no
-// more came, without its callbacks. It returns when all of them are on their way, or at once where no turn is prepared.
+// more came, without its callbacks. It returns when all of them have ended or the turn has begun, and at once where no
+// turn is prepared.
 func (s *Service) PrepareTurn(ctx context.Context, p *Preparation, in ChatInput) {
-	if !s.preparesTurns(ctx, in) {
+	ctx, now, ok := p.begin(observability.WithTurn(ctx, p.turnID), func() {
+		day, _ := s.toolDay()
+		s.unusedPreps.add(day, in.SpeakerID)
+	})
+	if !ok || !s.preparesTurns(ctx, in) || !p.takePlace(s) {
 		return
 	}
-	defer s.preparing.Add(-1)
-	if int(s.preparing.Add(1)) > s.Doc().Limits.ConcurrentTurns() {
-		return // as many as may be answered at once
-	}
-	ctx, now, ok := p.begin(observability.WithTurn(ctx, p.turnID))
-	if !ok {
-		return
-	}
+	defer p.leavePlace(s)
 	in.turnID, in.now, in.started, in.clockStart = p.turnID, now, now, s.Clock.Now()
 	in.sourceRefs, in.context = &[]string{}, map[string]any{}
 	t, err := s.openTurn(&in)
@@ -107,6 +172,7 @@ func (s *Service) PrepareTurn(ctx context.Context, p *Preparation, in ChatInput)
 	s.turnTools(in, t)
 	s.readTurnContext(ctx, &in, t)
 	s.firstCallsAhead(ctx, in, t)
+	p.calls.ended(ctx)
 }
 
 // preparesTurns reports whether a turn for in would be answered at the moment, and right away. It counts nothing.
@@ -121,7 +187,8 @@ func (s *Service) preparesTurns(ctx context.Context, in ChatInput) bool {
 	if !store.AwaitChanges(ctx, s.Store, 0, s.turnReads(in.GuildID, in.ChannelID)) {
 		return false
 	}
-	return s.chatOpen(in) == nil && s.replyLeft(in)
+	day, _ := s.toolDay()
+	return s.unusedPreps.left(day, in.SpeakerID) && s.chatOpen(in) == nil && s.replyLeft(in)
 }
 
 // replyLeft reports whether the limits on replies leave one for this person here.

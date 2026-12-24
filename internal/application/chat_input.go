@@ -151,6 +151,7 @@ func (r chatRoute) callEffort() string {
 type chatLLM struct {
 	s      *Service
 	routes map[string]chatRoute
+	rev    int         // the revision of the configuration they are from
 	ahead  *aheadCalls // the calls made ahead for this turn (ahead.go); nil for none
 	leads  bool        // calls through it are themselves made ahead, for the turn to come (prepare.go)
 }
@@ -289,7 +290,7 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 	if res.CostUSD != nil {
 		cost = *res.CostUSD
 	} else if err != nil && errors.Is(context.Cause(ctx), chat.ErrGivenUp) {
-		cost = c.s.givenUpCost(r, msgs, maxTokens)
+		cost = c.s.answerCost(r, msgs, maxTokens)
 	}
 	// a failed call counts as a call even when the provider reported no cost (a timed-out call may
 	// still be billed; its cost is not known here)

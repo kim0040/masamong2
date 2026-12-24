@@ -143,9 +143,9 @@ Code: [`internal/chat/runtime.go`](../../internal/chat/runtime.go) `Runtime.Answ
 
 **Calls made early** (`chat.prepare_ahead`, on by default, [E-14](decisions.en.md#e-14)). Three places do not wait for the step before them.
 
-- In the 1.5 seconds in which messages are held ([`prepare.go`](../../internal/application/prepare.go)): the context is read, and the classifier, the planner, the first round of the tool loop and the query embedding are asked. When more of the message comes, they are asked again with it.
+- In the 1.5 seconds in which messages are held ([`prepare.go`](../../internal/application/prepare.go)): the context is read, and the classifier, the planner, the first round of the tool loop and the query embedding are asked. When more of the message comes, they are asked again with it, three times a turn at most. Preparations that no turn came of are limited to five a day for each person.
 - While the classifier picks lines of other conversations ([`internal/application/ahead.go`](../../internal/application/ahead.go)): the planner and the loop's first round, as they are when it picks none.
-- While a loop that ran tools asks whether more is needed ([`internal/chat/ahead.go`](../../internal/chat/ahead.go)): the answer from what is there. It is dropped when the loop calls another tool.
+- While a loop that ran tools asks whether more is needed ([`internal/chat/ahead.go`](../../internal/chat/ahead.go)): the answer from what is there. It is ended and dropped when the loop calls another tool, and not asked for when it would take the turn past a quarter of its budget.
 
 A result is used only when everything that goes to the model is the same to the last character. Otherwise the call is made anew, so what the answer says stays the same. The dropped calls are on the books too, and `ahead` in the turn record has how many were made, how many were used and what the dropped ones cost.
 
@@ -164,7 +164,7 @@ Code: [`internal/chat/toolloop.go`](../../internal/chat/toolloop.go) `ToolLoop.D
 - **A missing value is not filled in.** It is left as `needs_input` and the reply asks for it.
 - **Calls of one round run at the same time.** A search holds the most it may cost for its depth before it starts.
 - **Tools that end the loop**: a short message answered by a place search asks for no further round (`chat.loop_final`).
-- **Told that it is wrong**: when somebody says that a fact in the bot's answer is wrong, or doubts it, that fact is looked up again. Teasing and complaints about the tone start no search ([E-15](decisions.en.md#e-15)).
+- **Told that it is wrong**: when somebody says that the bot's answer is wrong, or doubts it, a fact that is on the web is looked up again. Things about the people in the room, teasing and complaints about the tone start no search ([E-15](decisions.en.md#e-15)).
 - **Tool results are fenced.** They sit between markers made new for each turn, and chat-template tokens are removed, so the text of a web page cannot read as an instruction ([`untrusted.go`](../../internal/chat/untrusted.go)).
 - **Deep searches**: when a search runs long, the bot posts a quiet "still looking" line and deletes it before the answer (`chat.progress`).
 

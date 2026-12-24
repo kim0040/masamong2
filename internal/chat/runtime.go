@@ -47,6 +47,11 @@ type StreamingLLM interface {
 	ChatHeard(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64, sink TextSink) (Completion, error)
 }
 
+// PricedLLM is optional too: about what an answer costs, known before it is asked for; 0 when the model's price is not.
+type PricedLLM interface {
+	AnswerCost(model string, msgs []Msg, maxTokens int) float64
+}
+
 // Memory is the channel memory port.
 type Memory interface {
 	Search(ctx context.Context, req engine.SearchRequest) (search.Result, error)

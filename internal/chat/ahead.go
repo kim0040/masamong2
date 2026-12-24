@@ -184,7 +184,7 @@ type answerAhead struct {
 // the turn has at this moment, on a copy of the turn: only the answer that is taken over (answer) leaves something behind.
 func (t *turn) startAnswer(ctx context.Context, n *loopNews, p turnPlan, plan Plan, assessed Assessment) {
 	so := n.waiting()
-	if so == nil || !t.req.Guard.halfLeft() {
+	if so == nil {
 		return
 	}
 	e := *t
@@ -197,7 +197,15 @@ func (t *turn) startAnswer(ctx context.Context, n *loopNews, p turnPlan, plan Pl
 		mem = t.pf.early.mem // it has ended (awaitLoop)
 	}
 	e.takeMemory(&p, mem, searched)
-	a := &answerAhead{prompt: e.answerPrompt(&p, nil), began: time.Now(), done: make(chan struct{})}
+	a := &answerAhead{prompt: e.answerPrompt(&p, nil), done: make(chan struct{})}
+	costs := 0.0
+	if priced, ok := t.rt.LLM.(PricedLLM); ok {
+		costs = priced.AnswerCost(t.req.ResponseModel, a.prompt.msgs, a.prompt.budget)
+	}
+	if !t.req.Guard.canLose(costs) {
+		return
+	}
+	a.began = time.Now()
 	if t.req.First != nil {
 		a.held = &heldSink{}
 	}

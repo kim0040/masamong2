@@ -109,6 +109,64 @@ func TestMoreOfTheRequestComes(t *testing.T) {
 	turnCostsItsCalls(t, svc, res, 7)
 }
 
+// Somebody who goes on and on: the turn is made ready three times at most, and answers all of it.
+func TestATurnIsNotMadeReadyWithoutEnd(t *testing.T) {
+	t.Parallel()
+	h := &aheadHost{}
+	svc, in := aheadSvc(t, h, nil)
+	p := application.NewPreparation()
+	for _, more := range []string{"", "\n그리고", "\n비행기는", "\n비싸겠지", "\n그치?"} {
+		in.Message += more
+		svc.PrepareTurn(context.Background(), p, in)
+	}
+	if got := h.calls("plan"); len(got) != 3 {
+		t.Fatalf("made ready %d times", len(got))
+	}
+	in.Held = application.Held{Messages: 5, Prepared: p}
+	if _, err := svc.ChatTurn(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.calls("answer"); len(got) != 1 || !strings.Contains(got[0], "그치?") {
+		t.Fatalf("the answer was asked for with:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// Calls that are taken back right after they were sent count against no limit on replies. Five a day are made ready for
+// one person all the same, and then none: the person is answered as before, only later.
+func TestCallsTakenBackAreNotMadeReadyAllDay(t *testing.T) {
+	t.Parallel()
+	h := &aheadHost{}
+	svc, in := aheadSvc(t, h, func(d *config.Document) {
+		d.Tools["chat.respond"] = tools.Settings{Limits: tools.Limits{PerUserPerDay: 3}}
+	})
+	takenBack := func(in application.ChatInput) (asked bool) {
+		before, p := len(h.calls("plan")), application.NewPreparation()
+		svc.PrepareTurn(context.Background(), p, in)
+		p.End()
+		return len(h.calls("plan")) > before
+	}
+	if _, err := svc.ChatTurn(context.Background(), ready(svc, in)); err != nil { // a turn that came counts for nothing
+		t.Fatal(err)
+	}
+	for i := range 7 {
+		if asked := takenBack(in); asked != (i < 5) {
+			t.Fatalf("taken back for time %d: asked %v", i+1, asked)
+		}
+	}
+	other := in
+	other.Speaker, other.SpeakerID = "Dana", "ud"
+	if !takenBack(other) {
+		t.Fatal("somebody else's call is not made ready")
+	}
+	before := len(h.calls("plan"))
+	if _, err := svc.ChatTurn(context.Background(), ready(svc, in)); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(h.calls("plan")); got != before+1 {
+		t.Fatalf("the planner was asked %d times for a call that was not made ready", got-before)
+	}
+}
+
 // A message that was taken back, or a turn that has begun: nothing more is asked.
 func TestNothingIsMadeReadyAfterTheEnd(t *testing.T) {
 	t.Parallel()

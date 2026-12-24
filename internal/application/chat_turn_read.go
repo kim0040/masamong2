@@ -120,9 +120,9 @@ func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &turnRun{doc: doc, rev: cur.rev, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes}, tz: s.instanceZone(),
+	t := &turnRun{doc: doc, rev: cur.rev, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes, rev: cur.rev}, tz: s.instanceZone(),
 		key: blocks.ChannelKey(in.GuildID, in.ChannelID), room: engine.RoomKey(in.GuildID, in.ChannelID)}
-	if s.callsAhead(doc, *in, routes, "planner", doc.Chat.LoopRole()) {
+	if s.callsAhead(doc, *in, routes) {
 		t.llm.ahead = &aheadCalls{}
 	}
 	return t, nil
@@ -346,7 +346,7 @@ func (s *Service) turnRequest(in ChatInput, t *turnRun, images []chat.Image) cha
 	req.Rooms, req.Ranking, req.BudgetUSD = s.channelRooms(in.GuildID, in.ChannelID), rankingFor(in.Ranking, s.retrieveMode()), parseUSD(doc.Memory.TurnBudgetUSD, 0.05)
 	req.Guard = &chat.Guard{MaxUSD: parseUSD(doc.Limits.PerRequestBudgetUSD, 0), MaxCalls: doc.Limits.MaxExternalAttempts}
 	req.LoopFinal, req.RoomMemory, req.People, req.Images = doc.Chat.LoopFinalMode(), t.roomMemory, t.people, images
-	req.AnswerAhead = s.callsAhead(doc, in, t.llm.routes, "response")
+	req.AnswerAhead = s.callsAhead(doc, in, t.llm.routes)
 	req.TurnStart = in.started
 	req.OnProgress = in.OnProgress // nil-safe in the runtime; a lab or dry-run turn passes it on when set
 	return req

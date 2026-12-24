@@ -251,6 +251,20 @@ func TestNothingIsAskedAheadWhereItIsNotWanted(t *testing.T) {
 			p.DailyLimit = 100
 			d.Providers["openrouter"] = p
 		}},
+		"a counted provider that stands in": {doc: func(d *config.Document) {
+			p := d.Providers["openrouter"]
+			p.DailyLimit = 100
+			d.Providers["counted"] = p
+			m := d.Models["planner"]
+			m.Fallbacks = []config.ModelFallback{{Provider: "counted", Model: "fake/other"}}
+			d.Models["planner"] = m
+		}},
+		"a counted provider for the answers": {doc: func(d *config.Document) {
+			p := d.Providers["openrouter"]
+			p.DailyLimit = 100
+			d.Providers["counted"] = p
+			d.Models["response"] = config.Model{Provider: "counted", Model: "fake/response"}
+		}},
 		"a remark of its own": {in: func(in *application.ChatInput) { in.Proactive = true }},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -405,8 +419,8 @@ func TestOwnServer(t *testing.T) {
 	t.Parallel()
 	for url, want := range map[string]bool{
 		"http://127.0.0.1:11434/v1": true, "http://localhost:1234/v1": true, "http://[::1]:8080": true, "http://192.168.0.7:8000/v1": true, "http://10.1.2.3": true,
-		"http://ollama:11434/v1": true, "http://box.local:8080/v1": true, "http://model.lan/v1": true, "http://host.docker.internal:11434/v1": true, "http://0.0.0.0:9": true,
-		"https://openrouter.ai/api/v1": false, "https://api.anthropic.com": false, "https://8.8.8.8/v1": false, "": false, "::": false,
+		"http://ollama:11434/v1": true, "http://box.local:8080/v1": true, "http://model.lan/v1": true, "http://100.101.102.103:8000/v1": true, "http://gpu.tail1234.ts.net:8000/v1": true, "http://host.docker.internal:11434/v1": true, "http://0.0.0.0:9": true,
+		"https://openrouter.ai/api/v1": false, "https://api.anthropic.com": false, "https://8.8.8.8/v1": false, "https://100.128.0.1/v1": false, "": false, "::": false,
 	} {
 		if got := application.OwnServerForTest(url); got != want {
 			t.Errorf("%q: %v", url, got)

@@ -170,6 +170,7 @@ type Service struct {
 	autoSpent    autoSpends   // what the background index passes paid lately (index_guard.go)
 	turns        turnGate     // chat turn concurrency (turns.go)
 	preparing    atomic.Int32 // turns being made ready while their messages are held (prepare.go)
+	unusedPreps  unusedPreparations
 	delivering   sync.Map     // active turn ID -> *atomic.Bool: a post registration failed
 	imgq         imageQueue   // pictures asked for in chat, drawn in the background (imagequeue.go)
 	imgDrops     atomic.Int64 // jobs of imgq dropped for policy, deletion or shutdown (tests wait on it)

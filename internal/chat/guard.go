@@ -385,15 +385,15 @@ func (g *Guard) Totals() (calls int, usd float64, skipped []string) {
 	return g.calls, g.spent, append([]string(nil), g.skipped...)
 }
 
-// halfLeft reports whether the turn has spent no more than half of its money, so that a call it may turn out not to need
-// (ahead.go) cannot take what a tool still to come needs.
-func (g *Guard) halfLeft() bool {
+// canLose reports whether the turn may spend usd on a call it may turn out not to need (ahead.go): with that at most a
+// quarter of its money is gone, so that no tool still to come is refused for it.
+func (g *Guard) canLose(usd float64) bool {
 	if g == nil {
 		return true
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.MaxUSD <= 0 || 2*(g.spent+g.held) <= g.MaxUSD
+	return g.MaxUSD <= 0 || 4*(g.spent+g.held+usd) <= g.MaxUSD
 }
 
 type guardKey struct{}

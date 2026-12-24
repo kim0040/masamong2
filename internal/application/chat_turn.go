@@ -46,6 +46,7 @@ func toolsetHas(ts chat.Toolset, id string) (chat.ToolInfo, bool) {
 // ChatTurn answers one message and records the outcome in the turn log (answered, refused and failed
 // turns alike, recordChatTurn), so the console can show what the bot did and why.
 func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, error) {
+	defer in.Held.Prepared.End() // of a turn that is not answered
 	ctx, done, ok := s.beginWork(ctx)
 	if !ok {
 		return chat.Result{}, errors.New("service closed")
@@ -64,7 +65,6 @@ func (s *Service) ChatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	started := time.Now()
 	in.clockStart = s.Clock.Now() // the ordering stamp of liveToBot is on the same clock as RevisedAt, taken where started was
 	in.turnID = in.Held.Prepared.id()
-	defer in.Held.Prepared.End() // of a turn that is not answered
 	in.turnEnded = make(chan struct{})
 	defer close(in.turnEnded) // a picture the turn queued is posted after its reply (imagequeue.go)
 	in.started = started
@@ -237,7 +237,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 		return chat.Result{}, err
 	}
 	if p := in.Held.Prepared; p != nil && t.llm.ahead != nil {
-		t.llm.ahead, in.now = p.handOver(in.now)
+		t.llm.ahead, in.now = p.handOver(in.now, t.tz)
 	}
 	if err := s.awaitTurnChanges(ctx, in, &changeWait); err != nil { // again: a name call was judged by a model since
 		return chat.Result{}, err
