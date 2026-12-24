@@ -542,6 +542,35 @@ func TestSecretGoesToKeychainAndReplacesOldFile(t *testing.T) {
 	}
 }
 
+// Two bots on one computer do not share a key because their names come out the same in the keychain. A key an earlier
+// version filed is replaced where it is.
+func TestAKeyGoesToTheInstancesOwnPlace(t *testing.T) {
+	store := map[string]string{"masamong/finnhub": "another bot's", "masamong/tavily": "from before"}
+	t.Cleanup(secrets.UseFakeKeychain(store))
+	t.Setenv("MASAMONG_SECRET_STORE", "")
+	s, ts := testServer(t)
+	if res := s.svc.Execute(context.Background(), action.Request{Action: "config.patch", Input: json.RawMessage(`{"ops":[
+		{"path":["instance","id"],"value":"우리 봇"},
+		{"path":["providers","tavily"],"value":{"kind":"tavily","credential_ref":"keychain:masamong/tavily"}}]}`)}); !res.OK {
+		t.Fatalf("settings: %+v", res.Error)
+	}
+	c := client()
+	csrf := signIn(t, s, ts, c)
+	own := secrets.InstanceAccounts("우리 봇", "finnhub")[0]
+	for id, account := range map[string]string{"finnhub": own, "tavily": "masamong/tavily"} {
+		if code, out, _ := do(t, c, "POST", ts.URL+"/api/secret", map[string]any{"target": "provider", "id": id, "value": "new " + id},
+			map[string]string{"X-CSRF-Token": csrf}); code != 200 {
+			t.Fatalf("%s: %d %v", id, code, out)
+		}
+		if ref := s.svc.Doc().Providers[id].CredentialRef; ref != "keychain:"+account || store[account] != "new "+id {
+			t.Errorf("%s: %s holds %q, want %s", id, ref, store[account], account)
+		}
+	}
+	if store["masamong/finnhub"] != "another bot's" || len(store) != 3 {
+		t.Errorf("the other bot's key: %q, %d entries", store["masamong/finnhub"], len(store))
+	}
+}
+
 // The console never listens on a network interface; remote access is an SSH tunnel.
 func TestConsoleBindsLoopbackOnly(t *testing.T) {
 	for in, want := range map[string]string{

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"masamong/internal/action"
@@ -84,7 +85,11 @@ func (s *Server) storeSecret(id, value, previousRef string) (storedSecret, error
 	}
 	fallbackNote := ""
 	if secrets.KeychainSupported() {
-		acct := secrets.InstanceAccount(s.svc.Doc().Instance.ID, id)
+		accounts := secrets.InstanceAccounts(s.svc.Doc().Instance.ID, id)
+		acct := accounts[0]
+		if was, _ := strings.CutPrefix(previousRef, "keychain:"); slices.Contains(accounts, was) {
+			acct = was // the new key takes the old one's place, also where an earlier version put it
+		}
 		old, readErr := secrets.KeychainRead(acct)
 		if err := secrets.KeychainWrite(acct, value); err == nil {
 			ref := "keychain:" + acct

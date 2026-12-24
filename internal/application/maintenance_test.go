@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -427,17 +428,19 @@ func TestResetDeletesTheKeysOfServicesOnlyANewerVersionKnows(t *testing.T) {
 	}
 }
 
-// The console files a key under the instance's name made to fit (secrets.InstanceAccount). A reset that deletes the keys
-// finds it by the same rule, whatever the instance is called.
+// The console files a key under the instance's name made to fit (secrets.InstanceAccounts). A reset that deletes the keys
+// finds it by the same rule, whatever the instance is called and whichever version filed it, and leaves another's alone.
 func TestResetDeletesTheKeysOfAnInstanceWithAnyName(t *testing.T) {
 	// sequential: it swaps the package's keychain
 	for _, name := range []string{"masamong", "my bot", "우리 봇", "bot-2.test"} {
-		account := secrets.InstanceAccount(name, "tavily")
+		accounts, others := secrets.InstanceAccounts(name, "tavily"), secrets.InstanceAccounts("다른 봇", "tavily")[0]
 		root := committedByAnotherVersion(t, func(tree map[string]any) {
 			tree["instance"].(map[string]any)["id"] = name
-			tree["providers"].(map[string]any)["tavily"] = map[string]any{"kind": config.KindTavily, "credential_ref": "keychain:" + account}
+			for i, account := range accounts {
+				tree["providers"].(map[string]any)["tavily"+strconv.Itoa(i)] = map[string]any{"kind": config.KindTavily, "credential_ref": "keychain:" + account}
+			}
 		})
-		keys := map[string]string{account: "made up", "another-instance/tavily": "made up"}
+		keys := map[string]string{others: "made up", accounts[0]: "made up", accounts[len(accounts)-1]: "made up"}
 		restore := secrets.UseFakeKeychain(keys)
 		s, err := Open(root, nil, false)
 		if err != nil {
@@ -450,7 +453,7 @@ func TestResetDeletesTheKeysOfAnInstanceWithAnyName(t *testing.T) {
 			t.Fatal(err)
 		}
 		restore()
-		if _, left := keys[account]; left || len(keys) != 1 {
+		if keys[others] == "" || len(keys) != 1 {
 			t.Errorf("%s: the keys that are left: %v", name, slices.Sorted(maps.Keys(keys)))
 		}
 	}

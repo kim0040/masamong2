@@ -76,14 +76,13 @@ func (s *Service) instanceReset(ctx context.Context, req action.Request) action.
 	j.Targets = resetTargets(j.Root, j.DBPath, deleteKeys)
 	if deleteKeys {
 		doc := s.Doc()
-		own := secrets.InstanceAccount(doc.Instance.ID, "")
 		refs := []string{doc.Discord.TokenRef}
 		for _, p := range doc.Providers {
 			refs = append(refs, p.CredentialRef)
 		}
 		for _, ref := range append(refs, s.savedKeyRefs()...) {
 			acct, ok := strings.CutPrefix(ref, "keychain:")
-			if ok && strings.HasPrefix(acct, own) && acct != own && !slices.Contains(j.KeyAccounts, acct) {
+			if ok && secrets.OfInstance(doc.Instance.ID, acct) && !slices.Contains(j.KeyAccounts, acct) {
 				j.KeyAccounts = append(j.KeyAccounts, acct)
 			}
 		}

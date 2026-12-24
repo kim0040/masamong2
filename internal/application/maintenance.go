@@ -241,9 +241,8 @@ func validateMaintenance(j *maintenanceJournal) error {
 		if len(j.KeyAccounts) > 0 && !j.DeleteKeys {
 			return fmt.Errorf("invalid key deletion plan")
 		}
-		own := secrets.InstanceAccount(j.Instance, "")
 		for _, acct := range j.KeyAccounts {
-			if j.Instance == "" || !strings.HasPrefix(acct, own) || acct == own || !secrets.ValidAccount(acct) {
+			if j.Instance == "" || !secrets.OfInstance(j.Instance, acct) || !secrets.ValidAccount(acct) {
 				return fmt.Errorf("invalid key account")
 			}
 		}

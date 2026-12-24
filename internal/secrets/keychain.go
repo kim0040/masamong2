@@ -3,12 +3,14 @@ package secrets
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -73,14 +75,27 @@ func ValidAccount(name string) bool { return accountRe.MatchString(name) }
 
 var notInAccount = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// InstanceAccount is the account of one key of an instance, <instance>/<id>, so two instances on one computer do not
-// share an item. The instance's name is made to fit: an account takes neither spaces nor letters like 한.
-func InstanceAccount(instance, id string) string {
-	inst := notInAccount.ReplaceAllString(instance, "-")
-	if !ValidAccount(inst) {
-		inst = "masamong"
+// InstanceAccounts are the accounts one key of an instance can have, <instance>/<id>, so that two instances on one computer
+// do not share an item. The instance's name is made to fit, because an account takes neither spaces nor letters like 한. A
+// name that had to change gets a mark, for another one can come out the same. The first account is the one for a new key.
+// Earlier versions left the mark out.
+func InstanceAccounts(instance, id string) []string {
+	fits := notInAccount.ReplaceAllString(instance, "-")
+	if !ValidAccount(fits) {
+		fits = "masamong"
 	}
-	return inst + "/" + id
+	if fits == instance {
+		return []string{fits + "/" + id}
+	}
+	mark := sha256.Sum256([]byte(instance))
+	return []string{fmt.Sprintf("%s-%x/%s", fits, mark[:4], id), fits + "/" + id}
+}
+
+// OfInstance reports whether an account can hold a key of the instance.
+func OfInstance(instance, account string) bool {
+	return slices.ContainsFunc(InstanceAccounts(instance, ""), func(own string) bool {
+		return strings.HasPrefix(account, own) && account != own
+	})
 }
 
 // A short cache keeps chat turns from starting a process for every key lookup. Writes and deletes

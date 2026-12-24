@@ -132,15 +132,25 @@ func TestLiveKeychain(t *testing.T) {
 	}
 }
 
-func TestInstanceAccountFitsTheKeychain(t *testing.T) {
+func TestInstanceAccountsFitTheKeychainAndAreTheirOwn(t *testing.T) {
 	t.Parallel()
-	for name, want := range map[string]string{
-		"masamong": "masamong/x", "my bot": "my-bot/x", "a  &  b": "a-b/x", "bot_2.test": "bot_2.test/x",
-		"우리 봇": "masamong/x", "": "masamong/x", ".hidden": "masamong/x", strings.Repeat("a", 200): "masamong/x",
+	owner := map[string]string{}
+	for name, before := range map[string]string{ // how earlier versions named the account
+		"masamong": "masamong/x", "bot_2.test": "bot_2.test/x", "my-bot": "my-bot/x", "my bot": "my-bot/x", "a  &  b": "a-b/x",
+		"우리 봇": "masamong/x", "시험 봇": "masamong/x", "": "masamong/x", ".hidden": "masamong/x", strings.Repeat("a", 200): "masamong/x",
 	} {
-		got := InstanceAccount(name, "x")
-		if got != want || !ValidAccount(got) {
-			t.Errorf("%q: %q, want %q", name, got, want)
+		accounts := InstanceAccounts(name, "x")
+		if first := accounts[0]; owner[first] != "" || !ValidAccount(first) {
+			t.Errorf("%q has the account %q, which is %q's or not valid", name, first, owner[first])
+		}
+		owner[accounts[0]] = "«" + name + "»"
+		if last := accounts[len(accounts)-1]; last != before || (len(accounts) == 1) != (name+"/x" == before) {
+			t.Errorf("%q: %q, want an earlier version's %q at the end", name, accounts, before)
+		}
+		for account, own := range map[string]bool{accounts[0]: true, before: true, "another/x": false, strings.TrimSuffix(before, "x"): false} {
+			if OfInstance(name, account) != own {
+				t.Errorf("%q: %q is taken for its own: %v", name, account, !own)
+			}
 		}
 	}
 }
