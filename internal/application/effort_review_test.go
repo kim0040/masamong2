@@ -16,9 +16,6 @@ import (
 	"masamong/internal/config"
 	"masamong/internal/memory/corpus"
 	"masamong/internal/memory/engine"
-	"masamong/internal/providers"
-	"masamong/internal/providers/openai"
-	"masamong/internal/testutil"
 	"masamong/internal/tools"
 )
 
@@ -124,14 +121,12 @@ func TestAnthropicToolLoopKeepsToolsAndSystem(t *testing.T) {
 func TestMRLCatalogUpgradeKeepsStoredMessageWidth(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)
-	svc.SetEnvForTest(t, "MASAMONG_OPENROUTER_KEY", "synthetic-test-key")
-	applyDoc(t, svc, func(d *config.Document) {
-		m := d.Models["embed"]
-		m.Model, m.Dimensions = "gemini-embedding-2", 0
-		d.Models["embed"] = m
-	})
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost { // the price list
+			http.NotFound(w, r)
+			return
+		}
 		calls.Add(1)
 		var req struct {
 			Input []string `json:"input"`
@@ -147,17 +142,18 @@ func TestMRLCatalogUpgradeKeepsStoredMessageWidth(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	svc.SetEnvForTest(t, "MESSAGE_VECTOR_FAKE_KEY", "synthetic")
-	cred, err := svc.CredentialForTest("env:MESSAGE_VECTOR_FAKE_KEY")
-	if err != nil {
-		t.Fatal(err)
-	}
+	applyDoc(t, svc, func(d *config.Document) {
+		d.Providers["embed-host"] = config.Provider{Kind: config.KindOpenAI, BaseURL: srv.URL, CredentialRef: "env:MESSAGE_VECTOR_FAKE_KEY"}
+		m := d.Models["embed"]
+		m.Provider, m.Model, m.Dimensions = "embed-host", "gemini-embedding-2", 0
+		d.Models["embed"] = m
+		d.Memory.Summaries = false
+	})
 	old, err := svc.MemoryEngine()
 	if err != nil {
 		t.Fatal(err)
 	}
 	old.Models.EmbedTruncatable = false // the catalog before: the model kept its full width everywhere
-	old.LLM = openai.New(providers.NewClient(5*time.Second, nil), srv.URL, cred)
-	old.Settings.Summaries = false
 	for _, room := range []string{"synthetic:a", "synthetic:b"} {
 		if _, err := old.Store.InsertObservations([]corpus.Observation{{ObservationID: room + "#0", Platform: "discord", Collection: "synthetic", SourceRoom: room, ActorLabel: "synthetic",
 			Content: "synthetic message for the width upgrade", ParsedTime: time.Now().Add(-48 * time.Hour).UTC().Format(time.RFC3339), RecordKind: corpus.HumanText}}, nil); err != nil {
@@ -184,13 +180,6 @@ func TestMRLCatalogUpgradeKeepsStoredMessageWidth(t *testing.T) {
 	if eng == old || !eng.Models.EmbedTruncatable {
 		t.Fatalf("a new engine with the new catalog: %+v", eng.Models)
 	}
-	// its index is loaded in the background: only when that is over may a test set its fields
-	testutil.WaitFor(t, 30*time.Second, "the new engine's index", func() bool { return eng.LastReload() > 0 })
-	if _, err := eng.Refresh(); err != nil {
-		t.Fatal(err)
-	}
-	eng.LLM = openai.New(providers.NewClient(5*time.Second, nil), srv.URL, cred)
-	eng.Settings.Summaries = false
 	before := calls.Load()
 	if _, err := eng.IndexRooms(ctx, engine.IndexOptions{}, nil); err != nil {
 		t.Fatal(err)
