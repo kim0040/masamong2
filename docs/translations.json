@@ -2,27 +2,27 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "bf4a289c8a79a75e",
-      "README.ja.md": "bcca8d49aa0f1c90",
-      "README.ko.md": "0c51934971b781eb",
-      "README.md": "822c17970b58d6e7",
-      "README.zh-Hans.md": "76723ba44575641d"
+      "README.es.md": "766fc8bc16a8c907",
+      "README.ja.md": "1d1024938a24db9c",
+      "README.ko.md": "b2e76901abb4a4b8",
+      "README.md": "305eec00f8a52358",
+      "README.zh-Hans.md": "4ce504f726d6ab87"
     },
     "docs/architecture/README": {
-      "docs/architecture/README.en.md": "169f4a1a7057dd91",
-      "docs/architecture/README.md": "1654e007a101bbef"
+      "docs/architecture/README.en.md": "214d534b8ea7fd35",
+      "docs/architecture/README.md": "cea2921823a12c45"
     },
     "docs/architecture/console-and-ops": {
-      "docs/architecture/console-and-ops.en.md": "6d01575545715e0a",
-      "docs/architecture/console-and-ops.md": "682783bc8fc29b78"
+      "docs/architecture/console-and-ops.en.md": "6ad77d8f3b7ff2aa",
+      "docs/architecture/console-and-ops.md": "e05cf23d881433c7"
     },
     "docs/architecture/data-model": {
-      "docs/architecture/data-model.en.md": "f99d5f655cac49f7",
-      "docs/architecture/data-model.md": "19a29b7c898e73ee"
+      "docs/architecture/data-model.en.md": "ab63918b1c8bfd13",
+      "docs/architecture/data-model.md": "5ce7140470fb1b32"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "109d632c0f0c0296",
-      "docs/architecture/decisions.md": "9718c440a18273a5"
+      "docs/architecture/decisions.en.md": "c6ead6dd4141c6d6",
+      "docs/architecture/decisions.md": "c1c7681a6c98fc2b"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -45,24 +45,24 @@
       "docs/architecture/diagrams/overview.en.d2": "e36644e0a1f34350"
     },
     "docs/architecture/glossary": {
-      "docs/architecture/glossary.en.md": "757357d5b74cfdac",
-      "docs/architecture/glossary.md": "fa1248d45f8162a4"
+      "docs/architecture/glossary.en.md": "4a761d7284cb518b",
+      "docs/architecture/glossary.md": "2a8204bde2060c07"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "cbbf4ccd849658bf",
-      "docs/architecture/memory.md": "b85947b6a847a9b2"
+      "docs/architecture/memory.en.md": "caf4525a8fd8b9ef",
+      "docs/architecture/memory.md": "40d61d1315788ac2"
     },
     "docs/architecture/message-flow": {
       "docs/architecture/message-flow.en.md": "ac516c3f1333784b",
       "docs/architecture/message-flow.md": "8ed8d873f3d77b61"
     },
     "docs/architecture/providers-and-tools": {
-      "docs/architecture/providers-and-tools.en.md": "d57e18a9f5896e6f",
-      "docs/architecture/providers-and-tools.md": "6f28acea4e0b7d29"
+      "docs/architecture/providers-and-tools.en.md": "553c672211354649",
+      "docs/architecture/providers-and-tools.md": "01564d2e7c9a25cc"
     },
     "docs/architecture/system": {
-      "docs/architecture/system.en.md": "03f03c8ce5dc01e7",
-      "docs/architecture/system.md": "6db4a3d1d318ae87"
+      "docs/architecture/system.en.md": "4ba6eae471594c6a",
+      "docs/architecture/system.md": "e31d88fda4dc8f0e"
     },
     "wiki/CLI-명령어": {
       "docs/wiki/CLI-Commands.md": "cb73bc42cb7cc1b4",
@@ -73,8 +73,8 @@
       "docs/wiki/Discord-연결.md": "57e4344111b82d6f"
     },
     "wiki/Home": {
-      "docs/wiki/English.md": "3cae8911479e93aa",
-      "docs/wiki/Home.md": "68f0882ddf8c7c43"
+      "docs/wiki/English.md": "0de52af02f6b42ab",
+      "docs/wiki/Home.md": "ba85dd1e88bd2021"
     },
     "wiki/개발-가이드": {
       "docs/wiki/Development-Guide.md": "915529245675d0fa",
