@@ -17,6 +17,8 @@ type BackfillReport struct
   field Stored int
   field Trigger string
 func CancelMaintenance(dataRoot string) error
+type CardPoster interface
+  method PostCard(ctx context.Context, channelID string, nonce string, card *masamong/internal/action.Card) (string, error)
 type ChannelEditor interface
   method EditChannel(ctx context.Context, channelID string, messageID string, card *masamong/internal/action.Card) error
 type ChannelInfo struct
@@ -81,6 +83,7 @@ type CommandHint struct
 type DMLimited struct
   field Scope string
   method (DMLimited) Error() string
+func DamagedAnswer(ctx context.Context, dataRoot string, req masamong/internal/action.Request, err error) (res masamong/internal/action.Result, ok bool)
 type DeletedMessage struct
   field AuthorBot bool
   field AuthorID string
@@ -99,6 +102,8 @@ type DiscordHealthReporter interface
   method GatewayHealth() GatewayHealth
 type DiscordHistory interface
   method History(ctx context.Context, channelID string, afterID string, limit int) ([]HistoryMessage, error)
+type DiscordHistoryBefore interface
+  method HistoryBefore(ctx context.Context, channelID string, beforeID string, limit int) ([]HistoryMessage, error)
 type DiscordInfo interface
   method BotUser() (id string, name string)
   method Channels(guildID string) []ChannelInfo
@@ -107,6 +112,9 @@ type DiscordInfo interface
   method Permissions(guildID string, channelID string) (int64, bool)
 type DiscordMembership interface
   method SharedGuildMember(context.Context, string) bool
+type DiscordOutage struct
+  field From time.Time
+  field To time.Time
 type DiscordReconciliationReporter interface
   method ReconciliationBlocked() int
 type DiscordSender interface
@@ -274,6 +282,7 @@ func ResetPractice(dataRoot string) error
 type RestoreResult struct
   field At string
   field Error string
+  field Kept string
   field Method string
   field Name string
   field OK bool
@@ -353,6 +362,7 @@ type Service struct
   method (*Service) NoteDelivery(turnID string, guildID string, channelID string, rep DeliveryReport)
   method (*Service) NoteDeliveryProblem(guildID string, channelID string, class masamong/internal/errclass.Class)
   method (*Service) NoteDirectCall(guildID string, channelID string, authorID string)
+  method (*Service) NoteDiscordOutage(from time.Time, to time.Time)
   method (*Service) NoteReplyContinuation(guildID string, channelID string, headID string, said string, ids []string, ends ...int) error
   method (*Service) NoteReplyMessages(turnID string, guildID string, channelID string, messageIDs []string, ends ...int)
   method (*Service) NoteStop(restart bool)
@@ -368,6 +378,7 @@ type Service struct
   method (*Service) Ready() bool
   method (*Service) Registry() *Registry
   method (*Service) ReplyTurn(messageID string) (string, bool)
+  method (*Service) RestartStuckDiscord()
   method (*Service) ResumeJobs(ctx context.Context)
   method (*Service) Revision() int
   method (*Service) RoomMsg(guildID string, channelID string, locale string, key string) string

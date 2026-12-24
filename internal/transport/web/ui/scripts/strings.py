@@ -815,6 +815,7 @@ add("conn", {
     "gw.event_hint": ("조용한 서버에서는 오래 걸려도 정상입니다. 참고용 수치입니다.", "A quiet server can go long without events. For reference only."),
     "gw.ago": ("{when} 전", "{when} ago"), "gw.secs": ("{n}초", "{n}s"), "gw.none": ("없음", "none"),
     "gw.sessions": ("연결 기록", "Connection history"), "gw.sessions_v": ("새 연결 {ready}회 · 재개 {resumed}회 · 끊김 {down}회", "{ready} new · {resumed} resumed · {down} dropped"),
+    "gw.outage": ("마지막 긴 끊김", "Last long outage"), "gw.outage_v": ("{at}부터 {long} 동안", "from {at}, for {long}"),
     "ov.services": ("검색·데이터", "Search & data"), "ov.services_on": ("{n}개 사용 중", "{n} in use"), "ov.services_on.one": ("{n}개 사용 중", "{n} in use"),
     "ov.services_wait": ("{n}개는 키를 넣으면 추가", "{n} more with a key"), "ov.services_wait.one": ("{n}개는 키를 넣으면 추가", "{n} more with a key"),
     "services": ("검색·데이터 서비스", "Search & data services"),
@@ -1230,6 +1231,8 @@ add("maint", {
     "restore_failed": ("복원에 실패했습니다", "Unable to restore"), "restore_pending": ("복원 준비가 완료되었습니다. 서비스를 재시작하면 변경 사항이 적용됩니다.", "A restore is staged and applies at the next start."),
     "last_restore_ok": ("'{name}' 백업으로 복원되었습니다 ({when}).", "Restored {name} ({when})."),
     "last_restore_fail": ("'{name}' 복원 실패: {error}. 안전 백업 '{safety}'이(가) 유지되었습니다.", "Restoring {name} failed: {error}. Safety backup {safety} is kept."),
+    "last_restore_kept": ("손상된 데이터베이스 파일은 지우지 않고 {folder}에 남겨 뒀습니다. 대화 내용이 들어 있으니 필요 없어지면 직접 지우세요.",
+                          "The damaged database files were not deleted; they are in {folder}. They hold conversations: delete them once you no longer need them."),
     "delete_title": ("백업을 삭제할까요?", "Delete this backup?"), "delete_body": ("'{name}' 백업을 삭제합니다. 이 작업은 되돌릴 수 없습니다.", "Deletes {name}. This cannot be undone."),
     "delete_named": ("'{name}' 삭제", "Delete {name}"), "deleted": ("'{name}' 백업을 삭제했습니다", "Deleted {name}"),
     "copy_folder": ("'{name}' 백업 폴더의 경로 복사", "Copy the folder path of {name}"),
@@ -2438,6 +2441,13 @@ add("attention", {
                                 "Checking KMA for {check} has been failing since {since}. New {check} are not announced until it works again. The bot keeps trying, so waiting is usually enough. If it lasts, check the KMA key and the internet connection."),
     "disaster_checks_back": ("기상청 확인이 {at}부터 다시 되고 있어요. 그 사이에 난 지진이나 아직 발효 중인 특보가 있으면 이어서 알려요.",
                              "Checking KMA works again since {at}. Any earthquake from the gap and any warning still in force is announced now."),
+})
+# told once Discord can be reached again; {from} and {to} are clock times, with the date when it was another day
+add("attention", {
+    "discord_outage": ("봇이 {from}부터 {to}까지 Discord에 연결되어 있지 않았어요. 지금은 다시 연결됐어요.",
+                       "The bot was not connected to Discord from {from} to {to}. It is connected again now."),
+    "discord_stuck": ("Discord 연결이 10분 넘게 멈춰 있어서 {at}에 서비스가 스스로 다시 시작했어요. 멈춘 동안에는 봇이 답하지 못했어요.",
+                      "The connection to Discord hung for more than ten minutes, so the service restarted itself at {at}. The bot could not answer while it hung."),
 })
 add("attention.fix", {"disaster_checks_failing": ("확인 상태 보기", "See the checks")})
 add("attention.check", {

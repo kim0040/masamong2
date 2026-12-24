@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"masamong/internal/application"
-	"masamong/internal/clock"
 	"masamong/internal/config"
 	"masamong/internal/launcher"
 )
@@ -17,11 +16,10 @@ func alertSvc(t *testing.T) (*application.Service, *dmGateway, func(time.Duratio
 	svc := setupSvc(t)
 	gw := &dmGateway{}
 	svc.SetDiscord(gw)
-	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: now}
+	now := &stepClock{t: time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)} // the service reads the time in the background too
+	svc.Clock = now
 	applyDoc(t, svc, func(d *config.Document) { d.Access.Operators = []string{"op1", "op2"}; d.I18n.DefaultLocale = "ko" })
-	advance := func(d time.Duration) { now = now.Add(d); svc.Clock = clock.Fixed{T: now} }
-	return svc, gw, advance
+	return svc, gw, now.Advance
 }
 
 func (d *dmGateway) take() ([]string, []string) {

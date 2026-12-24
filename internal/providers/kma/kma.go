@@ -255,19 +255,28 @@ func precipName(code int) string {
 // 지진통보 (earthquake notices) — typ02 JSON
 // ---------------------------------------------------------------------------
 
+// Earthquake is one notice, or an earthquake put together from its notices (earthquakes.go). The alerts keep it in the
+// database under these names.
 type Earthquake struct {
-	NoticeTime       string    // tmFc raw
-	EventTime        time.Time // tmEqk parsed (KST)
-	Location         string
-	Lat, Lon         *float64
-	Magnitude        *float64
-	DepthKM          *float64
-	Remark           string
-	Domestic         bool
-	Sequence         string
-	NoDomesticImpact bool
+	NoticeTime       string    `json:"notice_time,omitempty"` // tmFc raw
+	EventTime        time.Time `json:"time"`                  // tmEqk parsed (KST)
+	Location         string    `json:"place"`
+	Lat              *float64  `json:"lat,omitempty"`
+	Lon              *float64  `json:"lon,omitempty"`
+	Magnitude        *float64  `json:"magnitude,omitempty"`
+	DepthKM          *float64  `json:"depth_km,omitempty"`
+	Remark           string    `json:"remark,omitempty"`
+	Correction       string    `json:"correction,omitempty"` // cor: what a later notice corrected, in KMA's words
+	Domestic         bool      `json:"domestic,omitempty"`
+	Kind             int       `json:"kind,omitempty"`     // fcTp
+	Sequence         string    `json:"sequence,omitempty"` // tmSeq: the notice's number in its month
+	NoDomesticImpact bool      `json:"no_domestic_impact,omitempty"`
+	// First is the first notice of an earthquake that has several.
+	First *Earthquake `json:"first,omitempty"`
 }
 
+// Earthquakes is what KMA has published in the last days, newest first. Each earthquake is in it once, whatever the
+// number of its notices.
 func (a *Adapter) Earthquakes(ctx context.Context, days int) ([]Earthquake, error) {
 	if !a.Configured() {
 		return nil, ErrNoCredential
@@ -287,11 +296,12 @@ func (a *Adapter) Earthquakes(ctx context.Context, days int) ([]Earthquake, erro
 	if err != nil {
 		return nil, err
 	}
-	return ParseEarthquakes(resp.ContentType, resp.Body)
+	notices, err := ParseEarthquakes(resp.ContentType, resp.Body)
+	return earthquakes(notices), err
 }
 
-// ParseEarthquakes validates getEqkMsg items. An empty list (NO_DATA) is returned as (nil, nil):
-// "no notices" is a valid answer and distinct from a transport error.
+// ParseEarthquakes validates getEqkMsg items: the notices as KMA lists them. An empty list (NO_DATA) is
+// returned as (nil, nil): "no notices" is a valid answer and distinct from a transport error.
 func ParseEarthquakes(contentType string, body []byte) ([]Earthquake, error) {
 	env, err := decode.KMAJSON(contentType, body)
 	if errors.Is(err, decode.ErrKMANoData) {
@@ -306,6 +316,7 @@ func ParseEarthquakes(contentType string, body []byte) ([]Earthquake, error) {
 			NoticeTime: decode.FieldStr(it, "tmFc"),
 			Location:   strings.Join(strings.Fields(decode.FieldStr(it, "loc")), " "),
 			Remark:     decode.FieldStr(it, "rem"),
+			Correction: decode.FieldStr(it, "cor"),
 			Sequence:   decode.FieldStr(it, "tmSeq"),
 		}
 		raw := decode.FieldStr(it, "tmEqk")
@@ -325,6 +336,9 @@ func ParseEarthquakes(contentType string, body []byte) ([]Earthquake, error) {
 		}
 		if v, ok := decode.FieldNum(it, "dep"); ok {
 			e.DepthKM = &v
+		}
+		if v, ok := decode.FieldNum(it, "fcTp"); ok {
+			e.Kind = int(v)
 		}
 		e.NoDomesticImpact = strings.Contains(e.Remark, "국내영향없음")
 		e.Domestic = isDomestic(e)

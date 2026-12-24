@@ -95,6 +95,8 @@ type Gateway struct {
 	merge merger
 	// health is the gateway diagnostic state (health.go)
 	health gatewayHealth
+	// conn brings the connection up and back (connection.go)
+	conn connection
 	// session is which session delivers the messages (catch_up.go); catchUpWait shortens guildSettle in tests
 	session     gatewaySession
 	catchUpWait time.Duration
@@ -145,8 +147,8 @@ const (
 	interactionAckTimeout = 2500 * time.Millisecond
 )
 
-// Start resolves the token, returns the gateway, and retries transient initial Open failures in the
-// background. A missing token is reported as ErrNoToken so the daemon can keep serving everything else.
+// Start resolves the token, returns the gateway, and connects in the background, again after every lost
+// connection. A missing token is reported as ErrNoToken so the daemon can keep serving everything else.
 func Start(ctx context.Context, svc *application.Service, cfg config.Discord, log *slog.Logger) (*Gateway, error) {
 	if log == nil {
 		log = slog.Default()
@@ -169,7 +171,7 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 	// console must not wait on a store that may be slow or still failing, and the connection waits a moment
 	// only (startConnect).
 	g.recon.pending.Store(true)
-	g.recon.wake = make(chan struct{}, 1)
+	g.recon.wake, g.recon.edits = make(chan struct{}, 1), make(chan struct{}, 1)
 	g.startReconciliationDrain(ctx)
 	g.merge.fire = g.answerHeld
 	g.merge.forget = g.forgetFollow
@@ -209,72 +211,6 @@ func Start(ctx context.Context, svc *application.Service, cfg config.Discord, lo
 	return g, nil
 }
 
-// startConnect begins the first connection attempt in the background. The attempt is counted, so
-// shutdown waits for a handshake in progress before the database closes, and doctor reports
-// "connecting" instead of a disconnect until the first attempt has an outcome.
-func (g *Gateway) startConnect() {
-	g.setStartupStatus(application.DiscordStartupStatus{Connecting: true})
-	lost := g.session.drop(time.Now())
-	g.work(func(ctx context.Context) {
-		// before the connection opens: after it, the newest stored message may be a live one
-		g.svc.MarkDiscordGap(ctx, lost)
-		// and nobody may be answered from a message whose edit or deletion was put aside at the last stop
-		g.recon.awaitFirstPass(ctx)
-		g.connect()
-	})
-}
-
-// connect retries transient failures from the first gateway Open. DiscordGo owns reconnects after
-// Open succeeds; this loop only owns the initial connection attempt.
-func (g *Gateway) connect() {
-	ctx := g.runCtx()
-	attempt := 0
-	delay := startupRetryInitial
-	for ctx.Err() == nil {
-		attempt++
-		err := g.open()
-		if err == nil {
-			if ctx.Err() != nil {
-				_ = g.sess.Close()
-				return
-			}
-			// READY may land just before or just after Open returns; whichever comes second clears it
-			g.startupMu.Lock()
-			g.startup = application.DiscordStartupStatus{Attempts: attempt, Connecting: !g.connected.Load()}
-			g.startupMu.Unlock()
-			g.svc.DiscordChanged()
-			return
-		}
-		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
-		if permanentOpenError(err) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error()})
-			g.log.Error("discord: gateway startup failed", "attempt", attempt, "err", err)
-			return
-		}
-		jitter := g.retryJitter
-		if jitter == nil {
-			jitter = jittered
-		}
-		wait := jitter(delay)
-		next := time.Now().Add(wait).UTC().Format(time.RFC3339Nano)
-		g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error(), NextRetry: next})
-		g.log.Warn("discord: gateway open failed; retrying", "attempt", attempt, "next_retry", next, "err", err)
-		waitForRetry := g.retryWait
-		if waitForRetry == nil {
-			waitForRetry = waitContext
-		}
-		if !waitForRetry(ctx, wait) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: attempt, LastError: err.Error()})
-			return
-		}
-		if delay < startupRetryMax/2 {
-			delay *= 2
-		} else {
-			delay = startupRetryMax
-		}
-	}
-}
-
 // noteConnected records READY or RESUMED: the gateway is up, so the first connection is no longer pending. The event
 // loop calls it, as it does connectionLost: from the handlers' own goroutines a late "lost" would undo a newer "back".
 func (g *Gateway) noteConnected() {
@@ -282,6 +218,9 @@ func (g *Gateway) noteConnected() {
 		return // the daemon is stopping
 	}
 	defer g.inflight.Done()
+	g.conn.mu.Lock()
+	g.conn.back = time.Now()
+	g.conn.mu.Unlock()
 	g.startupMu.Lock()
 	g.connected.Store(true)
 	g.startup.Connecting = false
@@ -354,6 +293,7 @@ func (g *Gateway) shutdown(sess *discordgo.Session) {
 	g.draining = true
 	drainDone := g.recon.done
 	g.workMu.Unlock()
+	g.conn.halt()
 	g.stopping.Store(true)
 	done := make(chan struct{})
 	go func() {
@@ -427,6 +367,7 @@ func (g *Gateway) Wait(timeout time.Duration) bool {
 	if cancelDrain != nil {
 		cancelDrain()
 	}
+	g.conn.halt()
 
 	done := make(chan struct{})
 	go func() {
@@ -685,12 +626,21 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 // message it cannot decode. A message that cannot be read keeps its place, with only its ID if it has one, so a
 // full page still counts as full: a shorter one ends the catch-up.
 func (g *Gateway) History(ctx context.Context, channelID, afterID string, limit int) ([]application.HistoryMessage, error) {
+	return g.historyPage(ctx, channelID, "after", afterID, limit)
+}
+
+// HistoryBefore reads the messages before beforeID in the same way (application.DiscordHistoryBefore).
+func (g *Gateway) HistoryBefore(ctx context.Context, channelID, beforeID string, limit int) ([]application.HistoryMessage, error) {
+	return g.historyPage(ctx, channelID, "before", beforeID, limit)
+}
+
+func (g *Gateway) historyPage(ctx context.Context, channelID, side, id string, limit int) ([]application.HistoryMessage, error) {
 	query := url.Values{}
 	if limit > 0 {
 		query.Set("limit", strconv.Itoa(limit))
 	}
-	if afterID != "" {
-		query.Set("after", afterID)
+	if id != "" {
+		query.Set(side, id)
 	}
 	endpoint := discordgo.EndpointChannelMessages(channelID)
 	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint+"?"+query.Encode(), nil, endpoint, discordgo.WithContext(ctx))
@@ -736,7 +686,7 @@ func historyName(m *discordgo.Message) string {
 func (g *Gateway) onDisconnect(s *discordgo.Session, d *discordgo.Disconnect) {
 	g.health.disconnects.Add(1)
 	g.svc.DiscordChanged()
-	g.log.Warn("discord disconnected; discordgo will resume automatically")
+	g.log.Warn("discord disconnected; connecting again unless the bot stops")
 }
 
 // syncCommands bulk-overwrites the slash commands, once per payload hash, per configured guild (or globally).
@@ -1187,6 +1137,17 @@ func (g *Gateway) PostPicture(ctx context.Context, channelID, replyTo string, ca
 	return sent.ID, nil
 }
 
+// PostCard is PostChannel for a card that is posted again when it did not get through (application.CardPoster).
+func (g *Gateway) PostCard(ctx context.Context, channelID, nonce string, card *action.Card) (string, error) {
+	r := renderCard(*card, false)
+	msg := &discordgo.MessageSend{AllowedMentions: noMentions, Embeds: r.Embeds(), Components: r.Components}
+	sent, err := g.postWithNonce(ctx, channelID, msg, nonce, false)
+	if err != nil {
+		return "", sendError(err)
+	}
+	return sent.ID, nil
+}
+
 // postRetrying posts one message on the bot's own initiative with a nonce, retrying a transient failure
 // (5xx, timeout, one rate limit) like replies do; a reference to a deleted message is dropped. The nonce
 // makes a retry of a post whose answer was lost come back as the first post, not a second copy.
@@ -1197,7 +1158,10 @@ func (g *Gateway) postRetrying(ctx context.Context, channelID string, msg *disco
 // postRetryingRef is postRetrying; with strictRef a reference to a deleted message is an error
 // (application.ErrReplyTargetGone) instead of being dropped.
 func (g *Gateway) postRetryingRef(ctx context.Context, channelID string, msg *discordgo.MessageSend, strictRef bool) (*discordgo.Message, error) {
-	nonce := newNonce()
+	return g.postWithNonce(ctx, channelID, msg, newNonce(), strictRef)
+}
+
+func (g *Gateway) postWithNonce(ctx context.Context, channelID string, msg *discordgo.MessageSend, nonce string, strictRef bool) (*discordgo.Message, error) {
 	limited := false
 	for attempt := 0; ; attempt++ {
 		sent, err := postReply(ctx, g.sess, channelID, msg, nonce)

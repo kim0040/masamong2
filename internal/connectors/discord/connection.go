@@ -1,0 +1,263 @@
+package discord
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/bwmarrin/discordgo"
+
+	"masamong/internal/application"
+	"masamong/internal/crash"
+)
+
+const (
+	// connectionHolds is how long a connection has to last until it counts as back. One that ends sooner belongs to the
+	// same outage, and the waits between the attempts go on growing.
+	connectionHolds = time.Minute
+	// sessionRetryMax is the longest wait instead of startupRetryMax while Discord takes the connections and ends them
+	// again: each of them may cost a new session, and a bot that starts more than 1,000 in a day loses its token. With
+	// waits of one to two minutes there are fewer.
+	sessionRetryMax = 2 * time.Minute
+)
+
+// errNotHeld is what the doctor says while Discord ends each connection soon after it was opened.
+var errNotHeld = errors.New("discord: the connection ended again soon after it was opened")
+
+// connection is who keeps the gateway connected: one goroutine at a time, which opens the connection and stays with it
+// until it holds. DiscordGo's own way back doubles its waits up to ten minutes, so the bot stayed away long after
+// Discord was back.
+type connection struct {
+	mu      sync.Mutex
+	lost    chan struct{}      // tells the goroutine that the connection was lost (again); nil when none runs
+	cancel  context.CancelFunc // ends the goroutine
+	back    time.Time          // when the newest session began or went on
+	holdFor time.Duration      // tests; zero = connectionHolds
+	// lookEvery is how often watchSession looks. Tests; zero = stuckLook.
+	lookEvery time.Duration
+}
+
+// tries are the attempts to connect since the connection was lost.
+type tries struct {
+	n    int
+	wait time.Duration // the most the next one waits; 0 = it does not wait
+	err  error         // why the last one failed; nil before the first
+}
+
+// failed notes why the last attempt was not enough and doubles the next wait, up to most.
+func (t *tries) failed(err error, most time.Duration) {
+	t.err, t.wait = err, min(max(2*t.wait, startupRetryInitial), most)
+}
+
+// startConnect begins the first connection attempt in the background. The attempt is counted, so
+// shutdown waits for a handshake in progress before the database closes, and doctor reports
+// "connecting" instead of a disconnect until the first attempt has an outcome.
+func (g *Gateway) startConnect() {
+	g.setStartupStatus(application.DiscordStartupStatus{Connecting: true})
+	lost := g.session.drop(time.Now())
+	g.keepConnected(lost, func(ctx context.Context) {
+		// before the connection opens: after it, the newest stored message may be a live one
+		g.svc.MarkDiscordGap(ctx, lost)
+		// and nobody may be answered from a message whose edit or deletion was put aside at the last stop
+		g.recon.awaitFirstPass(ctx)
+	})
+}
+
+// keepConnected brings the connection up in the background and stays until it holds. The event loop calls it for every
+// lost connection and does not wait: a connection that is lost while the goroutine runs is that goroutine's business,
+// so there is never more than one attempt at a time. since is when the bot's absence began. before runs ahead of the
+// first connection, whose first attempt does not wait. Nothing starts while the bot stops.
+func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context)) {
+	if g.open == nil {
+		return // a gateway without a connection of its own (tests)
+	}
+	c := &g.conn
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lost != nil {
+		select {
+		case c.lost <- struct{}{}:
+		default: // the goroutine has not looked at the last one yet
+		}
+		return
+	}
+	work, ok := g.beginWork()
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithCancel(g.runCtx())
+	lost := make(chan struct{}, 1)
+	c.lost, c.cancel = lost, cancel
+	leave := sync.OnceFunc(g.inflight.Done)
+	if g.sess != nil {
+		go g.watchSession(ctx, leave)
+	}
+	go func() {
+		defer leave()
+		defer cancel()
+		defer c.done(lost)
+		defer crash.Recover(g.log, "discord connection")
+		t := tries{wait: startupRetryInitial}
+		if before != nil {
+			t.wait = 0
+			before(work)
+		}
+		for g.connect(ctx, lost, &t) {
+			if g.holds(ctx, lost) {
+				g.noteOutage(since)
+				return
+			}
+			t.failed(errNotHeld, sessionRetryMax)
+		}
+	}()
+}
+
+// done is the end of the goroutine that lost belongs to: the next lost connection starts another one.
+func (c *connection) done(lost chan struct{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lost == lost {
+		c.lost = nil
+	}
+}
+
+// halt ends the waits of the goroutine, if one runs: the bot stops. An attempt that is under way ends by itself.
+func (c *connection) halt() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cancel != nil {
+		c.cancel()
+	}
+}
+
+// connect opens the connection and tries again until it is open. It returns false when ctx ended, or when Discord
+// refused for good. DiscordGo keeps the session's ID and its place in it, so a session that can go on does.
+func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) bool {
+	for g.waitForTry(ctx, t) {
+		select {
+		case <-lost: // what was lost until now is what this attempt brings back
+		default:
+		}
+		t.n++
+		started := time.Now()
+		err := g.open()
+		if err == nil {
+			if ctx.Err() != nil {
+				g.closeSession()
+				return false
+			}
+			// READY may land just before or just after Open returns; whichever comes second clears it
+			g.startupMu.Lock()
+			g.startup = application.DiscordStartupStatus{Attempts: t.n, Connecting: !g.connected.Load()}
+			g.startupMu.Unlock()
+			g.svc.DiscordChanged()
+			return true
+		}
+		if errors.Is(err, discordgo.ErrWSAlreadyOpen) {
+			// The loss was reported late, after the connection was back. What was said on it until then is not known
+			// any more: it ends, and its session goes on with the next one.
+			g.closeSession()
+		}
+		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
+		if g.refusedForGood(err) {
+			g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
+			g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
+			return false
+		}
+		most := startupRetryMax
+		if lastAck(g.sess).After(started) { // Discord said hello: this one was taken
+			most = sessionRetryMax
+		}
+		t.failed(err, most)
+	}
+	return false
+}
+
+// waitForTry waits before the next attempt, if there is something to wait for, and says so to the doctor. It returns
+// false when ctx ends first.
+func (g *Gateway) waitForTry(ctx context.Context, t *tries) bool {
+	if t.wait == 0 {
+		return ctx.Err() == nil
+	}
+	jitter, pause := g.retryJitter, g.retryWait
+	if jitter == nil {
+		jitter = jittered
+	}
+	if pause == nil {
+		pause = waitContext
+	}
+	wait := max(jitter(t.wait), startupRetryInitial)
+	status := application.DiscordStartupStatus{Attempts: t.n, Connecting: t.err == nil}
+	if t.err != nil {
+		next := time.Now().Add(wait).UTC().Format(time.RFC3339Nano)
+		status.LastError, status.NextRetry = t.err.Error(), next
+		if t.n <= 10 || t.n%20 == 0 { // in a long outage one line about every eight minutes is enough
+			g.log.Warn("discord: gateway open failed; retrying", "attempt", t.n, "next_retry", next, "err", t.err)
+		}
+	}
+	g.setStartupStatus(status)
+	if pause(ctx, wait) {
+		return true
+	}
+	status.NextRetry = ""
+	g.setStartupStatus(status)
+	return false
+}
+
+// refusedForGood is permanentOpenError for this gateway. The address of the gateway is asked for without the token:
+// once a session has begun, a 401 or 403 there comes from something in between (the login page of a network, a proxy)
+// and says nothing about the bot.
+func (g *Gateway) refusedForGood(err error) bool {
+	if !permanentOpenError(err) {
+		return false
+	}
+	var rest *discordgo.RESTError
+	since, _ := g.Session()
+	return since.IsZero() || !errors.As(err, &rest)
+}
+
+// holds waits until the connection has lasted long enough to count as back, or the bot stops. It returns false when the
+// connection was lost before. An open connection on which Discord has not begun a session by then is ended as well.
+func (g *Gateway) holds(ctx context.Context, lost <-chan struct{}) bool {
+	c := &g.conn
+	long := time.NewTimer(durationOr(c.holdFor, connectionHolds))
+	defer long.Stop()
+	select {
+	case <-lost:
+		return false
+	case <-ctx.Done():
+	case <-long.C:
+		if !g.connected.Load() {
+			g.closeSession()
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case <-lost:
+		return false
+	default:
+		c.lost = nil // from here on a lost connection starts the next goroutine
+		return true
+	}
+}
+
+// noteOutage writes down that the bot was away since then, now that it is back.
+func (g *Gateway) noteOutage(since time.Time) {
+	if !g.connected.Load() {
+		return
+	}
+	g.conn.mu.Lock()
+	back := g.conn.back
+	g.conn.mu.Unlock()
+	// the time that passed is what counts: a clock that was set right meanwhile (at the start of a small board) is no outage
+	g.svc.NoteDiscordOutage(back.Add(-back.Sub(since)), back)
+}
+
+func (g *Gateway) closeSession() {
+	if g.sess != nil {
+		_ = g.sess.Close()
+	}
+}

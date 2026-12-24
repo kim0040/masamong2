@@ -26,7 +26,8 @@ import (
 // alertFlap is not sent again; a danger item still open after alertRepeat is sent once more. For an item the
 // operators can only wait out, its end is sent as well (alertEnd). Things that happen once (the service
 // restarting after a crash) are queued (alerts:queue) and go out with the next message, after Discord
-// connects. Nothing is sent in practice mode or while alerts.discord is off.
+// connects. The end of a long Discord outage is one of them; a connection that keeps failing sends at most
+// one such message in alertFlap. Nothing is sent in practice mode or while alerts.discord is off.
 //
 // No process lock is held while the store or Discord works: the queue is changed in write transactions
 // (kvUpdate), and a tick removes from it only the events its message carried, so an event queued while
@@ -47,10 +48,13 @@ const (
 	alertCrash        = "crash_restarted"
 	alertMemoryScope  = "memory_scope"
 	alertDeliveryPerm = "delivery_permission" // a reply could not be posted: the bot lacks a right in a channel
+	alertOutage       = "discord_outage"      // Discord could not be reached for a while; sent when it is over
+	alertStuck        = "discord_stuck"       // the service restarted because its connection to Discord hung
 )
 
 // Attention items not worth a message: the operator did them on purpose, Discord itself is the
-// problem (no message could arrive), or nothing is wrong (the backup of a new version is being made).
+// problem (no message could arrive; its end is told, alertOutage), or nothing is wrong (the backup of a new
+// version is being made).
 var alertSkip = map[string]bool{
 	"paused": true, "restart_pending": true, "restore_pending": true, "restore_done": true,
 	"discord_down": true, "discord_disabled": true, "upgrade_backup_running": true,
@@ -321,15 +325,29 @@ func (s *Service) alertTick(ctx context.Context) {
 		danger = danger || a.Severity == "danger"
 		sent[fp] = alertSent{At: now.UTC().Format(time.RFC3339)}
 	}
+	var carried []alertEvent // the events of the queue that go out now
+	var over []string        // what is over
+	outageTold, _ := time.Parse(time.RFC3339, sent[alertOutage].At)
 	for _, e := range queue {
 		key := e.Key
+		if key == alertOutage {
+			if now.Sub(outageTold) < alertFlap {
+				continue // it waits: a connection that comes and goes is no news every time
+			}
+			over = append(over, alertText(locale, key, e.Args))
+			sent[key] = alertSent{At: now.UTC().Format(time.RFC3339)}
+			carried = append(carried, e)
+			continue
+		}
 		if key == alertCrash && e.Args["gave_up"] == true {
 			key = "crash_gave_up"
 		}
 		lines = append(lines, alertText(locale, key, e.Args))
+		carried = append(carried, e)
 		danger = true
 	}
 	good := len(lines) == 0 // only good news, if any
+	lines = append(lines, over...)
 	for fp, v := range sent {
 		if current[fp] {
 			continue
@@ -362,7 +380,7 @@ func (s *Service) alertTick(ctx context.Context) {
 		return // nobody reached for a passing reason: the same items go out next time
 	}
 	_ = s.kvSet("alerts:sent", sent)
-	if err := s.dropSentAlerts(queue); err != nil && s.Log != nil {
+	if err := s.dropSentAlerts(carried); err != nil && s.Log != nil {
 		s.Log.Warn("sent alerts left in the queue", "err", err) // they go out once more with the next message
 	}
 }

@@ -133,7 +133,7 @@ Code: [`cmd/masamongd/supervise.go`](../../cmd/masamongd/supervise.go) `runSuper
 
 - The icon, `masamong open` and `masamong start` launch the service as `masamongd --supervise`. The supervisor runs the real service as its child.
 - When the child ends with a non-zero code it is started again, after 1 second at first and up to 1 minute. Ten minutes of running well resets the interval.
-- Five abnormal exits within ten minutes stop the restarts. The reason goes to `logs/crash.json` and reaches the uptime history and the operator alert at the next start.
+- Five abnormal exits within ten minutes stop the restarts. The reason goes to `logs/crash.json`: `masamong status` shows it, and it reaches the uptime history and the operator alert at the next start.
 - A normal stop ends the supervisor too. A restart the operator asked for comes back on the same address at once.
 - Before each child is started, the program replacement journal is settled.
 - On a Linux server the systemd unit runs the service directly, without the supervisor.
@@ -184,7 +184,7 @@ The procedures are in [STORAGE.md](../STORAGE.md) (Korean) and the wiki's [stora
 <summary><b>Diagnosis, alerts, records</b></summary>
 
 - **Diagnosis** (`runtime.doctor`, [`doctor.go`](../../internal/application/doctor.go)): one run of a list of named checks reports the Discord connection, providers, the index state, tools that still hold a key written in directly, and more.
-- **Operator alerts** ([`alerts.go`](../../internal/application/alerts.go)): what needs attention is sent to the operators by Discord direct message.
+- **Operator alerts** ([`alerts.go`](../../internal/application/alerts.go)): what needs attention is sent to the operators by Discord direct message. A Discord outage of more than five minutes is told once, when it is over.
 - **Server log channel** ([`serverlog.go`](../../internal/application/serverlog.go)): opt-in per server.
 - **Logs**: a rotating file log and the console's live log. Both mask keys. Message text and IDs are not written to logs.
 - **Turn records**: the console shows each turn's reasons, cost and time step by step. The operator can mark a turn right, wrong or out of date.

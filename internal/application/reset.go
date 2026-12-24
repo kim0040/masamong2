@@ -143,7 +143,7 @@ var dataRootEntries = map[string]string{
 	"masamong.db": "erase", "config.yaml": "erase", storage.SettingsName: "erase", "imports": "erase",
 	"rag_staging": "erase", "rag": "erase", "memory": "erase", "images": "erase", "notices": "erase",
 	"practice": "erase", restorePending: "erase", restoreResult: "erase",
-	pendingEvents: "erase", discordQueue: "erase", discordQueueFile: "erase",
+	pendingEvents: "erase", discordQueue: "erase", discordQueueFile: "erase", damagedFiles: "erase",
 	// erased only with delete_keys
 	"secrets": "erase-with-keys",
 	// kept: backups are how a reset is undone; logs and the console sign-in are not instance data
@@ -174,7 +174,8 @@ func resetTargets(root, dbPath string, deleteKeys bool) []string {
 	for _, name := range []string{"rag", "notices"} {
 		targets = append(targets, filepath.Join(root, name))
 	}
-	return append(targets, filepath.Join(filepath.Dir(dbPath), pendingEvents), filepath.Join(root, discordQueue), filepath.Join(root, discordQueueFile))
+	return append(targets, filepath.Join(filepath.Dir(dbPath), pendingEvents), filepath.Join(root, discordQueue), filepath.Join(root, discordQueueFile),
+		filepath.Join(filepath.Dir(dbPath), damagedFiles), filepath.Join(root, damagedFiles))
 }
 
 // eraseTarget removes one entry of the plan. RemoveAll does not follow a directory symlink; linked source files outside

@@ -49,14 +49,15 @@ type DiscordInfo interface {
 	Permissions(guildID, channelID string) (int64, bool)
 }
 
-// DiscordStartupStatus reports initial gateway connection retries to doctor. LastError is sanitized
-// by the connector before publishing it; NextRetry is empty when no retry is scheduled.
+// DiscordStartupStatus reports the gateway's attempts to connect to doctor, at the start and after a lost
+// connection. LastError is sanitized by the connector before publishing it; NextRetry is empty when no
+// retry is scheduled.
 type DiscordStartupStatus struct {
 	Attempts  int    `json:"attempts"`
 	LastError string `json:"last_error,omitempty"`
 	NextRetry string `json:"next_retry,omitempty"`
-	// Connecting is true from the start of the first connection attempt until the gateway is READY, so
-	// doctor shows "connecting" instead of a disconnect.
+	// Connecting is true from the start of the first attempt until the gateway is READY or RESUMED, or the
+	// attempt failed, so doctor shows "connecting" instead of a disconnect.
 	Connecting bool `json:"connecting,omitempty"`
 }
 
@@ -89,6 +90,12 @@ type ChannelPoster interface {
 // incident's message as aftershocks come).
 type ChannelEditor interface {
 	EditChannel(ctx context.Context, channelID, messageID string, card *action.Card) error
+}
+
+// CardPoster is implemented by a gateway that can be asked for the same post again. For some minutes a repeated nonce (at
+// most 25 characters) returns the message that is there already instead of posting a second one.
+type CardPoster interface {
+	PostCard(ctx context.Context, channelID, nonce string, card *action.Card) (string, error)
 }
 
 type GuildInfo struct {
@@ -311,12 +318,10 @@ func OpenLogged(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logge
 	return openService(dataRoot, clk, webBuild, true, log, nil)
 }
 
-func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
+// newService is a service without its database, which openService opens.
+func newService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) *Service {
 	if clk == nil {
 		clk = clock.Real{}
-	}
-	if dataRoot == "" {
-		return nil, fmt.Errorf("data-root required")
 	}
 	s := &Service{
 		DataRoot: dataRoot,
@@ -337,6 +342,14 @@ func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *s
 	reg := buildRegistryWith(config.Default("", dataRoot), s.Log, s.Clock.Now, s.credential)
 	reg.hooks = &s.hooks
 	s.cfg.Store(&configSnapshot{doc: config.Document{}, reg: reg})
+	return s
+}
+
+func openService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) (*Service, error) {
+	if dataRoot == "" {
+		return nil, fmt.Errorf("data-root required")
+	}
+	s := newService(dataRoot, clk, webBuild, daemon, log, hook)
 	opened := false
 	defer func() {
 		if !opened {

@@ -361,6 +361,9 @@ func SaveOfferForTest(s *Service, guildID, channelID, text string) (string, erro
 func (s *Service) AlertTickForTest(ctx context.Context) { s.alertTick(ctx) }
 func (s *Service) NoteStartForTest()                    { s.noteUptime("start", "") }
 
+// QueueAlertForTest keeps a one-time event for the operators' next message.
+func (s *Service) QueueAlertForTest(key string, args map[string]any) { s.queueAlert(key, args) }
+
 // SchedulerMinutesForTest returns a function that runs one minute of the scheduler of a daemon that has
 // been up for that long. onStep runs at the start of each step, inside the step's guard.
 func SchedulerMinutesForTest(s *Service, up time.Duration, onStep func(step string)) func() {

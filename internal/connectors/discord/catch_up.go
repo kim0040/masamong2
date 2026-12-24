@@ -130,13 +130,14 @@ func (g *Gateway) sessionBegun(s *discordgo.Session, r *discordgo.Ready) {
 	go g.onReady(s, r)
 }
 
-// connectionLost notes, before the next session can deliver anything, from where every channel may miss messages. At
-// shutdown nothing is noted (no work is taken on): the next start does it.
+// connectionLost notes, before the next session can deliver anything, from where every channel may miss messages, and
+// has the connection brought back. At shutdown neither happens (no work is taken on): the next start does it.
 func (g *Gateway) connectionLost(s *discordgo.Session, d *discordgo.Disconnect) {
 	lost := g.session.drop(time.Now())
 	g.connected.Store(false)
 	go g.onDisconnect(s, d)
 	g.note(func(ctx context.Context) { g.svc.MarkDiscordGap(ctx, lost) })
+	g.keepConnected(lost, nil)
 }
 
 func (g *Gateway) sessionResumed(s *discordgo.Session, r *discordgo.Resumed) {

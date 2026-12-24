@@ -37,7 +37,8 @@ masamong --data-root DIR storage status --counts false   # 행 수를 세지 않
 - **새 버전 첫 시작 백업**은 서비스가 도는 동안 스케줄러가 만든다([`upgrade_backup.go`](../internal/application/upgrade_backup.go)). 콘솔에서 설치한 버전은 직전에 *업데이트 전* 백업을 만들었으므로 만들지 않는다. Discord·콘솔·상태 확인 주소는 기다리지 않는다. 이전 버전의 행을 지우거나 고치는 일(보관 기간 정리, 한 번 하는 채우기와 정리)과 기억 색인·기억 준비는 복사가 끝날 때까지 기다린다. 이런 일을 새로 만들면 `afterUpgradeCopy`를 먼저 부른다. `runtime:version`은 검증을 통과한 뒤에만 적는다. 실패하면 기다리던 일은 그대로 시작하고, 한 시간마다와 다음 시작 때 다시 만든다.
 - **이전 버전이 쓴 내용을 지우거나 고치는 마이그레이션이 있는 릴리스는 DB를 열기 전에 스스로 사본을 만들고 검증해야 한다.** 새 버전 첫 시작 백업은 DB를 연 *뒤에* 뜨는 사본이라 마이그레이션이 이미 바꾼 내용은 담지 못한다. 지금까지는 마이그레이션이 표와 열을 덧붙이기만 해서 괜찮았다. 사본을 만들지 못하면 DB를 열지 않고 멈춘다.
 - **복원·초기화·프로그램 교체**는 같은 저널 형식(`maintenance-operation.json`, 설치 폴더의 `.masamong-update.json`)과 복구 엔진을 쓴다. DB를 열기 전에 마무리하고, 못 끝내면 봇을 띄우지 않은 채 현지화된 복구 안내를 제공합니다. `masamong open`과 트레이의 열기로 안내를 볼 수 있고 `masamong stop`으로 데몬을 멈출 수 있습니다. 안내와 `masamongd --maintenance status`는 현재 상태에서 쓸 수 있는 명령만 보여 줍니다. 자세한 단계와 명령은 [저장소와 백업](wiki/저장소와-백업.md), [CLI 명령어](wiki/CLI-명령어.md).
-- **초기화**는 현재 DB와 `imports/`, `rag_staging/`, `memory/`, `rag/`, `images/`, `notices/`, `practice/`, 설정·복원 표식을 지운다. `backups/`, `logs/`, `admin/`, `sessions.json`, 데몬·잠금 메타데이터는 유지한다. 키 파일과 현재 인스턴스의 자격 증명 관리자 항목은 별도 삭제 옵션을 켰을 때만 지운다.
+- **손상된 DB를 백업으로 바꿀 때**([`damaged_database.go`](../internal/application/damaged_database.go))는 안전 백업을 만들 수 없으므로, 복원이 치워 둔 옛 파일을 지우지 않고 DB 옆 `damaged/<시각>/`에 본래 이름으로 남긴다. SQLite가 파일이 깨졌다고 답한 오류(`storage.IsDamaged`: SQLITE_CORRUPT, SQLITE_NOTADB)일 때만 그렇게 하고, 잠김·권한·디스크 부족 같은 오류에는 아무것도 옮기지 않는다. 이 폴더는 초기화만 지운다.
+- **초기화**는 현재 DB와 `imports/`, `rag_staging/`, `memory/`, `rag/`, `images/`, `notices/`, `practice/`, `damaged/`, 설정·복원 표식을 지운다. `backups/`, `logs/`, `admin/`, `sessions.json`, 데몬·잠금 메타데이터는 유지한다. 키 파일과 현재 인스턴스의 자격 증명 관리자 항목은 별도 삭제 옵션을 켰을 때만 지운다.
 
 ## 이전 봇 개인 설정 가져오기 (`migration.apply`)
 

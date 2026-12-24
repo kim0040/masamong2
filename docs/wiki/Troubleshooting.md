@@ -23,7 +23,7 @@ If that does not explain it, go through this list in order:
 
 | Check | Cause and fix |
 |---|---|
-| Discord gateway | **Connections → Discord** should say "connected". If not, `masamong doctor` tells the cases apart. During startup, `discord: pending` with `gateway_connecting` means it is waiting for READY/RESUMED. `gateway_retrying` (and a `discord_startup` block with attempt count, last error and next try) means Discord or the network was unreachable: the first connection retries by itself, from 1 second up to 30 seconds apart. A rejected token or missing Message Content Intent (close code 4014) stops retries and shows `discord: error` with `gateway_start_failed`; fix the token or turn on the intent, then restart. A later disconnect is resumed by itself, and reminders, fortunes, notices and alerts carry on without a restart. If it says connected but the bot never answers, open the "Connection check" under **Connections → Discord**: when no heartbeat reply has arrived for about two minutes it shows "Needs a look", and `masamong doctor` raises a `discord: degraded` (`gateway_stale`) warning. If it stays that way for a few minutes, restart the bot. The last-event age is only a hint, and a long gap on a quiet server is normal. The check is read-only and never reconnects by itself (DiscordGo owns reconnecting). |
+| Discord gateway | **Connections → Discord** should say "connected". If not, `masamong doctor` tells the cases apart. During startup, `discord: pending` with `gateway_connecting` means it is waiting for READY/RESUMED. `gateway_retrying` (and a `discord_startup` block with attempt count, last error and next try) means Discord or the network cannot be reached: the bot keeps trying by itself, from 1 second up to 30 seconds apart (up to two minutes while Discord takes each connection and ends it again). A rejected token or missing Message Content Intent (close code 4014) stops retries and shows `discord: error` with `gateway_start_failed`; fix the token or turn on the intent, then restart. A connection that drops later is brought back the same way, and reminders, fortunes, notices and alerts carry on without a restart. After more than five minutes away the operators get one message once it is over, and the "Connection check" shows it as the last long outage. If it says connected but the bot never answers, open the "Connection check" under **Connections → Discord**: when no heartbeat reply has arrived for about two minutes it shows "Needs a look", and `masamong doctor` raises a `discord: degraded` (`gateway_stale`) warning. If it stays that way for a few minutes, restart the bot. The last-event age is only a hint, and a long gap on a quiet server is normal. The check only shows the state. The bot itself ends a connection on which nothing at all arrives for 100 seconds and connects again. |
 | Reading messages | Mentions, `!` commands and memory collection need `discord.message_content: true` **and** **Message Content Intent** on in the Developer Portal. (Slash commands work without it.) |
 | Room reply mode | Under **Servers & rooms**, the room should be `mention` or `always`. With `command` or `off`, ordinary chat gets no reply. |
 | Calling it | In `mention` mode it answers only to a name in `instance.bot_names`, an @mention, or a reply to its own message. |
@@ -114,11 +114,27 @@ Two daemons are trying to use the same data folder. Check the running daemon's P
 
 A service started from the icon, `masamong open` or `masamong start` runs under a supervisor (`masamongd --supervise`). After an abnormal exit the supervisor restarts it after 1 second and then longer intervals, and the next start records "crash" and the reason (`exit status 2`, `signal: killed`, …) under **Logs → Uptime**. With operator alerts on, a Discord DM arrives too.
 
-After 5 crashes within 10 minutes it assumes the same cause keeps failing and stops restarting. Then:
+After 5 crashes within 10 minutes it assumes the same cause keeps failing and stops restarting. `masamong status` then says in one sentence how often the service stopped, why, and which command helps. If it says that the database is damaged, go on [below](#the-database-is-damaged-and-does-not-open). For another cause:
 
 1. Look at the end of `logs/daemon.out` for `supervisor:` lines and the `panic:` / `fatal error:` lines before them.
 2. If it started right after a settings change, roll back with **Settings → Change history** or `masamong config rollback`.
 3. Start it again with `masamong start`; the reason it stopped is reported once more as an alert.
+
+## The database is damaged and does not open
+
+When a power cut or a failing disk damages the database file, the service does not start. `masamong doctor` says so, and so does `masamong status` once the supervisor has stopped trying. The backups can still be listed, and one of them can take its place.
+
+```bash
+masamong backup list                                        # the backups, and the command that restores the newest one (--output json shows long names in full)
+masamong backup verify --name <backup>                      # check that the backup is intact
+masamong backup restore --name <backup> --confirm <backup>  # restore it (the name is repeated to confirm)
+masamong start
+```
+
+- **The damaged files are not deleted.** The database and the settings of that moment move to `damaged/<time>/` in the data folder, and the answer says where that is. They hold conversations: do not share them, and delete them yourself once the bot runs well and you do not need them. A reset erases them too.
+- Conversations and settings saved after that backup was made are not in it.
+- A file that another program has locked, that you may not read, or a full disk is not damage. Nothing is moved then, and you see the original error.
+- On a server that runs the service with systemd, stop the service before you restore: systemd keeps starting it again.
 
 ## "Conflict" when saving settings
 

@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+
+	"masamong/internal/action"
 )
 
 // lostAckTransport posts a message once per nonce and can drop the answer to the first post.
@@ -68,5 +71,26 @@ func TestMoreRetryDoesNotRepostAfterALostAcknowledgement(t *testing.T) {
 	press("two")
 	if len(transport.visible) != 1 {
 		t.Fatalf("two copies of the continuation are visible after retry: %d POSTs with new nonces", len(transport.visible))
+	}
+}
+
+// An alert that is posted again because its answer was lost is the message that is there, not a second one.
+func TestACardPostedAgainIsTheSameMessage(t *testing.T) {
+	g, fake := gatewayWithFakeDiscord(t)
+	transport := &lostAckTransport{next: fake, visible: map[string]string{}, loseFirstAck: true}
+	g.sess.Client = &http.Client{Transport: transport}
+	post := func(nonce string, within time.Duration) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), within)
+		defer cancel()
+		return g.PostCard(ctx, "c1", nonce, &action.Card{Title: "Earthquake", Text: "Magnitude 4.5"})
+	}
+	if id, err := post("first", 40*time.Millisecond); err == nil {
+		t.Fatalf("a post without an answer came back as %q", id)
+	}
+	if id, err := post("first", 5*time.Second); err != nil || id != "200" {
+		t.Fatalf("posted again: %q, %v", id, err)
+	}
+	if id, err := post("second", 5*time.Second); err != nil || id != "201" || len(transport.visible) != 2 {
+		t.Fatalf("another card: %q, %v with %d messages in the channel", id, err, len(transport.visible))
 	}
 }

@@ -435,7 +435,7 @@ func TestDisasterAlertsIdleChecksWriteNothingButStatusStaysFresh(t *testing.T) {
 	}
 	tick(time.Minute) // the starting point: what is in force now is recorded
 	before := stamps()
-	if before["disaster:wrn_active"] == "" || before["disaster:eqk_mark"] == "" {
+	if before["disaster:wrn_active"] == "" || before["disaster:earthquakes"] == "" {
 		t.Fatalf("the first check should store its starting point: %v", before)
 	}
 	for i := 0; i < 4; i++ {

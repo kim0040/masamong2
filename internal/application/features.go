@@ -397,10 +397,14 @@ func (s *Service) disasters(ctx context.Context, req action.Request) action.Resu
 		if (q.Domestic && mag < minDomestic) || (!q.Domestic && mag < minOverseas) {
 			continue
 		}
-		events = append(events, map[string]any{
+		event := map[string]any{
 			"kind": "earthquake", "time": q.EventTime.Format(time.RFC3339), "location": q.Location,
 			"magnitude": fptr(q.Magnitude), "depth_km": fptr(q.DepthKM), "domestic": q.Domestic, "remark": q.Remark,
-		})
+		}
+		if q.First != nil && q.First.Magnitude != nil && *q.First.Magnitude != mag {
+			event["first_reported_magnitude"] = *q.First.Magnitude // KMA corrected it
+		}
+		events = append(events, event)
 	}
 	out["earthquakes"] = events
 	if qerr != nil {

@@ -1,0 +1,342 @@
+package application_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"masamong/internal/action"
+	"masamong/internal/application"
+	"masamong/internal/clock"
+	"masamong/internal/config"
+	"masamong/internal/providers/kma"
+)
+
+// eqkNotice is an item of KMA's earthquake list, published at the minute fc about an earthquake at at.
+func eqkNotice(kind int, fc, at, place string, lat, lon, magnitude float64, depth string) string {
+	return fmt.Sprintf(`{"tmFc":%q,"tmSeq":1,"tmEqk":%q,"loc":%q,"lat":%v,"lon":%v,"mt":%v,"dep":%q,"rem":"","cor":"","fcTp":%d}`, fc, at, place, lat, lon, magnitude, depth, kind)
+}
+
+// quakeGateway is a Discord on which posts and edits can fail. arrived says that the failed posts got there all the same:
+// a post with the same nonce then returns the message that is there.
+type quakeGateway struct {
+	postingGateway
+	failPosts, failEdits int
+	arrived              bool
+	nonces               []string // of every attempt to post
+	there                map[string]string
+	before               func() // runs ahead of each post
+}
+
+func (g *quakeGateway) PostChannel(ctx context.Context, channelID, _, _ string, card *action.Card) (string, error) {
+	return g.PostCard(ctx, channelID, "", card)
+}
+
+func (g *quakeGateway) PostCard(ctx context.Context, channelID, nonce string, card *action.Card) (string, error) {
+	if g.before != nil {
+		g.before()
+	}
+	g.nonces = append(g.nonces, nonce)
+	if id := g.there[nonce]; id != "" && nonce != "" {
+		return id, nil
+	}
+	failed := g.failPosts > 0
+	if failed {
+		if g.failPosts--; !g.arrived {
+			return "", application.ErrNotDelivered
+		}
+	}
+	id, err := g.postingGateway.PostChannel(ctx, channelID, "", "", card)
+	if g.there == nil {
+		g.there = map[string]string{}
+	}
+	if g.there[nonce] = id; failed {
+		return "", errors.New("no answer")
+	}
+	return id, err
+}
+
+func (g *quakeGateway) EditChannel(ctx context.Context, channelID, messageID string, card *action.Card) error {
+	if g.failEdits > 0 {
+		g.failEdits--
+		return errors.New("no answer")
+	}
+	return g.postingGateway.EditChannel(ctx, channelID, messageID, card)
+}
+
+// quakeWatch is a bot that watches a KMA of the test for its rooms.
+type quakeWatch struct {
+	t    *testing.T
+	svc  *application.Service
+	feed *kmaFeed
+	gw   *quakeGateway
+	now  time.Time
+}
+
+func watchQuakes(t *testing.T, rooms ...string) *quakeWatch {
+	t.Helper()
+	w := &quakeWatch{t: t, svc: setupSvc(t), feed: &kmaFeed{}, gw: &quakeGateway{}, now: time.Date(2026, 10, 1, 2, 30, 0, 0, kma.KST)}
+	pointAt(t, w.svc, "kma", w.feed.server(t).URL, "KMA_TEST_KEY", "k")
+	for _, room := range rooms {
+		if r := exec(w.svc, "channels.configure", map[string]any{"id": room, "guild_id": "g1", "respond": "mention"}); !r.OK {
+			t.Fatal(r.Error)
+		}
+	}
+	applyDoc(t, w.svc, func(d *config.Document) {
+		g := d.Guilds["g1"]
+		g.Locale = "en"
+		d.Guilds["g1"] = g
+	})
+	w.svc.SetDiscord(w.gw)
+	return w
+}
+
+// check lets the check run at that time of the day with KMA's list as it is then. It returns what the rooms got, one line
+// for each post or edit.
+func (w *quakeWatch) check(at string, list ...string) string {
+	w.t.Helper()
+	clockTime, err := time.Parse("15:04", at)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.now = time.Date(w.now.Year(), w.now.Month(), w.now.Day(), clockTime.Hour(), clockTime.Minute(), 0, 0, kma.KST)
+	w.svc.Clock = clock.Fixed{T: w.now}
+	w.feed.mu.Lock()
+	w.feed.quakes = list
+	w.feed.mu.Unlock()
+	posts, edits := len(w.gw.posts), len(w.gw.edits)
+	application.DisasterTickForTest(w.svc, context.Background())
+	var got []string
+	for _, p := range w.gw.posts[posts:] {
+		got = append(got, "post "+p)
+	}
+	for _, e := range w.gw.edits[edits:] {
+		got = append(got, "edit "+e)
+	}
+	return strings.ReplaceAll(strings.Join(got, "\n"), "🌏 ", "")
+}
+
+// expect compares the first line of each message, and how many earthquakes it says there were.
+func (w *quakeWatch) expect(step, got string, want ...string) {
+	w.t.Helper()
+	var lines []string
+	for _, l := range strings.Split(got, "\n") {
+		if strings.HasPrefix(l, "post ") || strings.HasPrefix(l, "edit ") || strings.Contains(l, "earthquakes in the same area") {
+			lines = append(lines, l)
+		}
+	}
+	if !slices.Equal(lines, want) {
+		w.t.Errorf("%s:\n got %q\nwant %q", step, lines, want)
+	}
+}
+
+var (
+	rapid   = eqkNotice(14, "202610010236", "20261001023535", "Chungju N21", 37.13, 127.75, 4.2, "")
+	checked = eqkNotice(3, "202610010241", "20261001023537", "Chungju N20", 37.12, 127.74, 3.1, "9")
+)
+
+// KMA publishes an earthquake within seconds and again once an analyst has looked at it. The rooms get one card, and it is
+// corrected.
+func TestACorrectedEarthquakeStaysOneCard(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1", "c2")
+	w.expect("nothing yet", w.check("02:30"))
+	w.expect("the rapid notice", w.check("02:36", rapid),
+		"post c1|Earthquake in Korea|**Magnitude 4.2 · Chungju N21 · 10-01 02:35**", "post c2|Earthquake in Korea|**Magnitude 4.2 · Chungju N21 · 10-01 02:35**")
+	w.expect("the same list", w.check("02:37", rapid))
+	const now = "|Earthquake in Korea|**Magnitude 3.1 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**"
+	w.expect("the checked notice", w.check("02:41", checked, rapid), "edit c1|m1"+now, "edit c2|m2"+now)
+	w.expect("the same list again", w.check("02:42", checked, rapid))
+	w.expect("the rapid notice has left the list", w.check("02:43", checked))
+	reissued := eqkNotice(5, "202610010300", "20261001023537", "Chungju N20", 37.12, 127.74, 3.2, "12")
+	const later = "|Earthquake in Korea|**Magnitude 3.2 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 12 km**"
+	w.expect("a correction of it", w.check("03:00", reissued, checked), "edit c1|m1"+later, "edit c2|m2"+later)
+	if len(w.gw.plain) != 0 {
+		t.Errorf("times Discord does not know as times: %v", w.gw.plain)
+	}
+}
+
+// Two earthquakes can be published in the wrong order. Neither is lost.
+func TestAnEarthquakePublishedLateIsAnnounced(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	second := eqkNotice(3, "202610010310", "20261001030500", "Gyeongju", 35.78, 129.17, 4.5, "12")
+	first := eqkNotice(3, "202610010312", "20261001030300", "Jeju", 33.20, 126.30, 4.1, "10")
+	near := eqkNotice(3, "202610010314", "20261001030100", "Pohang", 36.00, 129.30, 4.3, "11")
+	w.expect("the second one", w.check("03:10", second), "post c1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**")
+	w.expect("the first one, far from it", w.check("03:12", first, second), "post c1|Earthquake in Korea|**Magnitude 4.1 · Jeju · 10-01 03:03 · depth 10 km**")
+	w.expect("an earlier one next to the second", w.check("03:14", near, first, second),
+		"edit c1|m1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**", "2 earthquakes in the same area (latest first)")
+	w.expect("all of them again", w.check("03:15", near, first, second))
+}
+
+// An aftershock within two minutes is an earthquake of its own, not a correction of the one before.
+func TestAnAftershockIsNoCorrection(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	main := eqkNotice(3, "202610010310", "20261001030500", "Gyeongju", 35.78, 129.17, 4.5, "12")
+	after := eqkNotice(3, "202610010311", "20261001030630", "Gyeongju", 35.78, 129.17, 4.0, "12")
+	w.expect("the first", w.check("03:10", main), "post c1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**")
+	w.expect("90 seconds later", w.check("03:11", after, main),
+		"edit c1|m1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**", "2 earthquakes in the same area (latest first)")
+}
+
+// The magnitude an earthquake turns out to have decides, not the one it had at first. A limit that is lowered later makes
+// no news of what was already there.
+func TestAnEarthquakeThatTurnsOutStrongerIsAnnounced(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	weak := eqkNotice(14, "202610010306", "20261001030500", "Gyeongju", 35.78, 129.17, 3.8, "")
+	other := eqkNotice(3, "202610010307", "20261001030100", "Jeju", 33.20, 126.30, 3.7, "10")
+	w.expect("below the limit", w.check("03:07", other, weak))
+	strong := eqkNotice(3, "202610010310", "20261001030501", "Gyeongju", 35.78, 129.17, 4.1, "12")
+	w.expect("stronger than reported", w.check("03:10", strong, other, weak),
+		"post c1|Earthquake in Korea|**Magnitude 4.1 (first reported as 3.8) · Gyeongju · 10-01 03:05 · depth 12 km**")
+	applyDoc(t, w.svc, func(d *config.Document) { d.DisasterAlerts.EarthquakeMinDomestic = 3 })
+	w.expect("a lower limit", w.check("03:11", strong, other, weak))
+}
+
+// A card that did not get through is tried again twice while the earthquake is news, with the same nonce: when the first
+// one did arrive, Discord does not post a second one.
+func TestAnEarthquakePostIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	list := []string{eqkNotice(3, "202610010305", "20261001030500", "Gyeongju", 35.78, 129.17, 4.5, "12")}
+	stronger := []string{eqkNotice(5, "202610010306", "20261001030500", "Gyeongju", 35.78, 129.17, 4.7, "12"), list[0]}
+	const card, corrected = "c1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**",
+		"c1|m1|Earthquake in Korea|**Magnitude 4.7 (first reported as 4.5) · Gyeongju · 10-01 03:05 · depth 12 km**"
+	start := func(t *testing.T, fail int) *quakeWatch {
+		w := watchQuakes(t, "c1")
+		w.check("02:30")
+		w.gw.failPosts = fail
+		return w
+	}
+	tries := func(t *testing.T, w *quakeWatch, want int) {
+		t.Helper()
+		if n := len(w.gw.nonces); n != want || n > 0 && (w.gw.nonces[0] == "" || len(w.gw.nonces[0]) > 25 || len(slices.Compact(slices.Clone(w.gw.nonces))) != 1) {
+			t.Errorf("posted with the nonces %q, want one nonce %d times", w.gw.nonces, want)
+		}
+	}
+	t.Run("the next check delivers it", func(t *testing.T) {
+		w := start(t, 1)
+		w.expect("a failed post", w.check("03:06", list...))
+		w.expect("the next check", w.check("03:07", list...), "post "+card)
+		w.expect("the one after it", w.check("03:08", list...))
+		tries(t, w, 2)
+	})
+	t.Run("given up after two more", func(t *testing.T) {
+		w := start(t, 10)
+		for _, at := range []string{"03:06", "03:07", "03:08", "03:09", "03:10"} {
+			w.expect(at, w.check(at, list...))
+		}
+		tries(t, w, 3)
+	})
+	t.Run("no news any more", func(t *testing.T) {
+		w := start(t, 1)
+		w.expect("a failed post", w.check("03:34", list...))
+		w.expect("30 minutes after the earthquake", w.check("03:35", list...))
+		tries(t, w, 1)
+	})
+	t.Run("the first one had arrived", func(t *testing.T) {
+		w := start(t, 1)
+		w.gw.arrived = true
+		w.expect("no answer", w.check("03:06", list...), "post "+card)
+		w.expect("the next check", w.check("03:07", list...))
+		w.expect("a correction of it", w.check("03:08", stronger...), "edit "+corrected)
+		tries(t, w, 2)
+	})
+	t.Run("corrected before it was tried again", func(t *testing.T) {
+		w := start(t, 1)
+		w.gw.arrived = true
+		w.expect("no answer", w.check("03:06", list...), "post "+card)
+		w.expect("the next check", w.check("03:07", stronger...), "edit "+corrected)
+		tries(t, w, 2)
+	})
+	t.Run("a correction", func(t *testing.T) {
+		w := start(t, 0)
+		w.expect("the post", w.check("03:06", list...), "post "+card)
+		w.gw.failEdits = 1
+		w.expect("a failed edit", w.check("03:40", stronger...))
+		w.expect("the next check", w.check("03:41", stronger...), "edit "+corrected)
+		w.expect("the one after it", w.check("03:42", stronger...))
+		tries(t, w, 1)
+	})
+}
+
+// A bot that dies while it posts does not post the earthquake once more when it is back.
+func TestAnEarthquakeIsNotRepeatedAfterACrash(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	w.gw.before = func() { panic("the bot dies here") }
+	func() {
+		defer func() { _ = recover() }()
+		w.check("02:36", rapid)
+	}()
+	w.gw.before = nil
+	if err := w.svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := application.ReopenForTest(w.svc, clock.Fixed{T: w.now}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	again.SetDiscord(w.gw)
+	w.svc = again
+	w.expect("after the restart", w.check("02:37", rapid))
+	w.expect("a new one", w.check("03:06", eqkNotice(3, "202610010305", "20261001030500", "Jeju", 33.20, 126.30, 4.5, "12"), rapid),
+		"post c1|Earthquake in Korea|**Magnitude 4.5 · Jeju · 10-01 03:05 · depth 12 km**")
+}
+
+// The version before remembered the time of the newest earthquake and the messages. What it had announced is not announced
+// or edited again, and its messages go on.
+func TestEarthquakesOfAnOlderVersion(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	at := func(s string) time.Time {
+		v, err := time.ParseInLocation("20060102150405", s, kma.KST)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for key, value := range map[string]string{
+		"disaster:eqk_mark": `"` + at("20261001023535").UTC().Format(time.RFC3339) + `"`,
+		"disaster:eqk_msgs": fmt.Sprintf(`{"%d:c1":"old1","%d:c1":"gone"}`, at("20261001023535").Unix(), at("20260928010000").Unix()),
+	} {
+		if _, err := w.svc.Store.DB.Exec(`INSERT INTO admin_state(k,v,updated_at) VALUES(?,?,?)`, key, value, w.now.Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missed := eqkNotice(3, "202610010240", "20261001020000", "Jeju", 33.20, 126.30, 4.4, "10") // it came out late, so the old version left it out
+	list := []string{missed, checked, rapid}
+	w.expect("the first check", w.check("02:42", list...))
+	w.expect("the second", w.check("02:43", list...))
+	reissued := eqkNotice(5, "202610010300", "20261001023537", "Chungju N20", 37.12, 127.74, 3.4, "9")
+	w.expect("a correction", w.check("03:00", append([]string{reissued}, list...)...),
+		"edit c1|old1|Earthquake in Korea|**Magnitude 3.4 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**")
+	after := eqkNotice(3, "202610010310", "20261001030500", "Chungju N19", 37.11, 127.74, 4.0, "10")
+	w.expect("an aftershock", w.check("03:10", append([]string{after, reissued}, list...)...),
+		"edit c1|old1|Earthquake in Korea|**Magnitude 4.0 · Chungju N19 · 10-01 03:05 · depth 10 km**", "2 earthquakes in the same area (latest first)")
+}
+
+// A person who asks hears of each earthquake once as well.
+func TestTheEarthquakeAnswerNamesEachOnce(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:42", checked, rapid)
+	quakes, _ := out(t, w.svc, "disasters.query", nil)["earthquakes"].([]any)
+	if len(quakes) != 1 {
+		t.Fatalf("%d earthquakes: %v", len(quakes), quakes)
+	}
+	if q := quakes[0].(map[string]any); q["magnitude"] != 3.1 || q["first_reported_magnitude"] != 4.2 || q["location"] != "Chungju N20" {
+		t.Errorf("the earthquake is %v", q)
+	}
+}

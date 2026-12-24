@@ -3,9 +3,6 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"masamong/internal/errclass"
-	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -14,6 +11,7 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/config"
+	"masamong/internal/errclass"
 	"masamong/internal/providers/kma"
 )
 
@@ -21,13 +19,13 @@ import (
 // what it finds in the channels it answers in, as the previous bot did. Earthquakes are checked every
 // minute; weather warnings every five, and after a failure the next minute (disaster_checks.go).
 //
-//   - Earthquakes: notices KMA marks 국내영향없음 are skipped, then the magnitude floors
-//     (disaster_alerts.earthquake_min_domestic / _overseas, 4.0 and 7.0). Events within 72 hours and
-//     150 km of an incident's first event are one incident: its message in each channel is edited as
-//     aftershocks come, a new incident gets a new message. A watermark (the newest event announced) is
-//     kept in the database and advanced before sending, so a restart or a failed channel never
-//     announces an event twice. The first check only sets the watermark: what was already published
-//     before the bot started watching is not announced.
+//   - Earthquakes (disaster_earthquakes.go): notices KMA marks 국내영향없음 are skipped, then the magnitude
+//     floors (disaster_alerts.earthquake_min_domestic / _overseas, 4.0 and 7.0). Earthquakes within 72 hours
+//     and 150 km of an incident's first one are one incident: its message in each channel is edited as
+//     aftershocks come and when KMA corrects its numbers, a new incident gets a new message. What KMA has
+//     listed is remembered and stored before sending, so a restart or a failed channel never announces an
+//     earthquake twice. The first check only remembers: what was already published before the bot started
+//     watching is not announced.
 //   - Weather warnings: each room selects its watch level by KMA area; sea areas also require
 //     disaster_alerts.marine. A warning that appears is announced as issued, one that
 //     disappears as lifted. A rise in level for the same area and kind is one upgrade. The first check only
@@ -36,12 +34,7 @@ import (
 // disaster_alerts.enabled / .warnings switch them off for the instance, a channel's disaster_alerts:
 // off for that channel; the scheduler skips everything while the bot is paused.
 
-const (
-	eqkWindow      = 72 * time.Hour
-	eqkRadiusKM    = 150.0
-	eqkShownEvents = 6
-	warningEvery   = 5 * time.Minute
-)
+const warningEvery = 5 * time.Minute
 
 // disasterChannel is one channel announcements go to, with its server's language.
 type disasterChannel struct {
@@ -129,182 +122,6 @@ func (s *Service) disasterTick(ctx context.Context) {
 	if cfg.WarningsOn() && s.disasterState().Warning.due(now) {
 		s.runDisasterCheck(ctx, now, warningCheck, func() (int, error) { return s.warningTick(ctx, poster, channels, doc) })
 	}
-}
-
-// ---------------------------------------------------------------------------
-// Earthquakes
-// ---------------------------------------------------------------------------
-
-// earthquakeTick announces new earthquakes; it returns how many channel messages it sent or edited.
-func (s *Service) earthquakeTick(ctx context.Context, poster ChannelPoster, channels []disasterChannel, cfg config.DisasterAlerts) (int, error) {
-	r := s.Registry()
-	if err := r.reserve(r.kmaID); err != nil {
-		return 0, err
-	}
-	asked := time.Now()
-	all, err := r.kmaForChecks().Earthquakes(ctx, 3)
-	s.noteKMA(ctx, kmaEarthquakes, time.Since(asked), err)
-	s.noteProvider(r.kmaID, err)
-	if err != nil {
-		return 0, err
-	}
-	var events []kma.Earthquake
-	for _, e := range all {
-		if e.NoDomesticImpact || e.EventTime.IsZero() || e.Magnitude == nil || *e.Magnitude < cfg.MinMagnitude(e.Domestic) {
-			continue
-		}
-		events = append(events, e)
-	}
-	sort.Slice(events, func(i, j int) bool { return events[i].EventTime.Before(events[j].EventTime) })
-	var markRaw string
-	seen, _ := s.kvGet("disaster:eqk_mark", &markRaw)
-	if !seen {
-		// first check: what KMA already published is the starting point, not news
-		mark := s.Clock.Now()
-		if len(events) > 0 {
-			mark = events[len(events)-1].EventTime
-		}
-		return 0, s.kvSet("disaster:eqk_mark", mark.UTC().Format(time.RFC3339))
-	}
-	mark, err := time.Parse(time.RFC3339, markRaw)
-	if err != nil {
-		mark = s.Clock.Now()
-	}
-	newest := mark
-	for _, e := range events {
-		if e.EventTime.After(newest) {
-			newest = e.EventTime
-		}
-	}
-	if !newest.After(mark) {
-		return 0, nil
-	}
-	// the watermark moves before anything is sent: a crash or a failed channel never repeats an event
-	if err := s.kvSet("disaster:eqk_mark", newest.UTC().Format(time.RFC3339)); err != nil {
-		return 0, err
-	}
-	msgs := map[string]string{}
-	_, _ = s.kvGet("disaster:eqk_msgs", &msgs)
-	sent := 0
-	for _, inc := range earthquakeIncidents(events) {
-		fresh := false
-		for _, e := range inc {
-			fresh = fresh || e.EventTime.After(mark)
-		}
-		if !fresh {
-			continue
-		}
-		key := fmt.Sprint(inc[0].EventTime.Unix())
-		for _, ch := range channels {
-			card := s.earthquakeCard(ch.Locale, inc)
-			id := msgs[key+":"+ch.Channel]
-			if id != "" {
-				if ed, ok := poster.(ChannelEditor); ok {
-					if err := ed.EditChannel(ctx, ch.Channel, id, &card); err == nil {
-						sent++
-						continue
-					}
-				}
-			}
-			newID, err := poster.PostChannel(ctx, ch.Channel, "", "", &card)
-			if err != nil {
-				s.Log.Warn("disaster alerts: earthquake post failed", "channel", ch.Channel, "err", err)
-				s.LogProblem(ch.Guild, ch.Channel, logDisasterFailed, "", errclass.Of(err))
-				continue
-			}
-			msgs[key+":"+ch.Channel] = newID
-			sent++
-		}
-	}
-	// incidents older than the window no longer get aftershocks
-	cutoff := s.Clock.Now().Add(-eqkWindow - 24*time.Hour).Unix()
-	for k := range msgs {
-		var at int64
-		if _, err := fmt.Sscan(strings.SplitN(k, ":", 2)[0], &at); err == nil && at < cutoff {
-			delete(msgs, k)
-		}
-	}
-	_ = s.kvSet("disaster:eqk_msgs", msgs)
-	return sent, nil
-}
-
-// earthquakeIncidents groups events (oldest first) into incidents: an event within 72 hours and 150 km
-// of an incident's first event belongs to it. Without coordinates the place name has to match.
-func earthquakeIncidents(events []kma.Earthquake) [][]kma.Earthquake {
-	var out [][]kma.Earthquake
-	for _, e := range events {
-		placed := false
-		for i, inc := range out {
-			first := inc[0]
-			if e.EventTime.Sub(first.EventTime) > eqkWindow {
-				continue
-			}
-			near := first.Location == e.Location
-			if first.Lat != nil && first.Lon != nil && e.Lat != nil && e.Lon != nil {
-				near = haversineKM(*first.Lat, *first.Lon, *e.Lat, *e.Lon) <= eqkRadiusKM
-			}
-			if near {
-				out[i] = append(out[i], e)
-				placed = true
-				break
-			}
-		}
-		if !placed {
-			out = append(out, []kma.Earthquake{e})
-		}
-	}
-	return out
-}
-
-func haversineKM(lat1, lon1, lat2, lon2 float64) float64 {
-	const r = 6371.0
-	toRad := func(d float64) float64 { return d * math.Pi / 180 }
-	dLat, dLon := toRad(lat2-lat1), toRad(lon2-lon1)
-	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(toRad(lat1))*math.Cos(toRad(lat2))*math.Sin(dLon/2)*math.Sin(dLon/2)
-	return 2 * r * math.Asin(math.Sqrt(a))
-}
-
-// earthquakeCard is an incident's message: its strongest event first, then the latest ones.
-func (s *Service) earthquakeCard(locale string, inc []kma.Earthquake) action.Card {
-	t := func(key string, args ...any) string { return s.I18n.T(locale, key, args...) }
-	strongest := inc[0]
-	for _, e := range inc {
-		if *e.Magnitude > *strongest.Magnitude {
-			strongest = e
-		}
-	}
-	card := action.Card{Title: t("disaster.eqk.title_overseas"), Tone: "quake", Footer: t("disaster.footer", "time", s.Clock.Now().In(kma.KST).Format("01-02 15:04"))}
-	line := func(e kma.Earthquake) string {
-		l := t("disaster.eqk.line", "mag", fmt.Sprintf("%.1f", *e.Magnitude), "place", e.Location, "time", card.At(e.EventTime.In(kma.KST).Format("01-02 15:04"), e.EventTime))
-		if e.DepthKM != nil {
-			l += t("disaster.eqk.depth", "km", fmt.Sprintf("%.0f", *e.DepthKM))
-		}
-		return l
-	}
-	var lines []string
-	lines = append(lines, "**"+line(strongest)+"**")
-	if rem := strings.TrimSpace(strongest.Remark); rem != "" {
-		lines = append(lines, clip(rem, 300))
-	}
-	if len(inc) > 1 {
-		lines = append(lines, "", t("disaster.eqk.sequence", "n", len(inc)))
-		shown := 0
-		for i := len(inc) - 1; i >= 0 && shown < eqkShownEvents; i-- {
-			if inc[i].EventTime.Equal(strongest.EventTime) && inc[i].Location == strongest.Location {
-				continue
-			}
-			lines = append(lines, "- "+line(inc[i]))
-			shown++
-		}
-		if rest := len(inc) - 1 - shown; rest > 0 {
-			lines = append(lines, t("disaster.eqk.more", "n", rest))
-		}
-	}
-	if strongest.Domestic {
-		card.Title = t("disaster.eqk.title_domestic")
-	}
-	card.Text = strings.Join(lines, "\n")
-	return card
 }
 
 // ---------------------------------------------------------------------------

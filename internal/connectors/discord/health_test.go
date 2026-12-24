@@ -149,7 +149,7 @@ func TestTheConsoleHearsWhatChangesInDiscord(t *testing.T) {
 		"the connection is lost": {func() { g.onDisconnect(g.sess, &discordgo.Disconnect{}) }, 1},
 		"Discord refuses the token": {func() {
 			g.open = func() error { return errors.New("authentication failed: invalid token") }
-			g.connect()
+			g.connect(g.runCtx(), nil, &tries{})
 		}, 1},
 		"a room is renamed":         {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "CHANNEL_UPDATE"}) }, 1},
 		"the bot gets a role":       {func() { g.onGatewayEvent(nil, &discordgo.Event{Type: "GUILD_MEMBER_UPDATE", Struct: member(id)}) }, 1},

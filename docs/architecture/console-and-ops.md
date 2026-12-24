@@ -133,7 +133,7 @@ flowchart TB
 
 - 아이콘·`masamong open`·`masamong start`는 서비스를 `masamongd --supervise`로 띄운다. 감시 프로세스가 실제 서비스를 자식으로 돌린다.
 - 0이 아닌 코드로 끝나면 1초부터 최대 1분까지 간격을 늘려 다시 켠다. 10분 넘게 잘 돌면 간격을 처음으로 돌린다.
-- 10분 안에 5번 비정상 종료하면 다시 켜기를 멈춘다. 이유는 `logs/crash.json`에 남고 다음 시작 때 가동 이력과 운영자 알림으로 전달된다.
+- 10분 안에 5번 비정상 종료하면 다시 켜기를 멈춘다. 이유는 `logs/crash.json`에 남아 `masamong status`가 보여 주고, 다음 시작 때 가동 이력과 운영자 알림으로 전달된다.
 - 정상 종료는 감시 프로세스도 함께 끝낸다. 운영자가 요청한 재시작은 같은 주소로 바로 다시 띄운다.
 - 다음 자식을 띄우기 전에 프로그램 교체 저널을 먼저 정리한다.
 - Linux 서버의 systemd 유닛은 감시 프로세스 없이 서비스를 직접 돌린다.
@@ -184,7 +184,7 @@ flowchart TB
 <summary><b>진단, 알림, 기록</b></summary>
 
 - **진단**(`runtime.doctor`, [`doctor.go`](../../internal/application/doctor.go)): 이름 붙인 검사 목록을 한 번에 돌려 Discord 연결, 공급자, 색인 상태, 키가 직접 적힌 도구 등을 알려 준다.
-- **운영자 알림**([`alerts.go`](../../internal/application/alerts.go)): 주의가 필요한 일을 운영자에게 Discord DM으로 보낸다.
+- **운영자 알림**([`alerts.go`](../../internal/application/alerts.go)): 주의가 필요한 일을 운영자에게 Discord DM으로 보낸다. 5분 넘게 Discord에 닿지 못했으면 끝난 뒤에 한 번 알린다.
 - **서버 로그 채널**([`serverlog.go`](../../internal/application/serverlog.go)): 서버마다 선택해서 켠다.
 - **로그**: 회전하는 파일 로그와 콘솔의 실시간 로그. 둘 다 키를 가린다. 본문과 ID는 로그에 쓰지 않는다.
 - **턴 기록**: 콘솔에서 턴마다 단계별 이유·비용·시간을 본다. 운영자는 맞음·틀림·오래됨 표시를 남길 수 있다.

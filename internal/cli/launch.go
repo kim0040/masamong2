@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"masamong/internal/action"
@@ -55,6 +56,19 @@ func lockedOut(dataRoot string) bool {
 		}
 	}
 	return false
+}
+
+// gaveUp says why the service stopped for good, and which command helps.
+func gaveUp(n launcher.CrashNote, dataRoot, locale string) string {
+	args := []string{"count", strconv.Itoa(n.Restarts)}
+	if n.Damaged {
+		return fill(locale, complaint{"daemon.gave_up_damaged", append(args, "command", launcher.CommandFor(dataRoot, "backup list"))})
+	}
+	reason := n.Detail
+	if reason == "" {
+		reason = n.Reason
+	}
+	return fill(locale, complaint{"daemon.gave_up", append(args, "reason", reason, "command", launcher.CommandFor(dataRoot, "doctor"))})
 }
 
 // onceLink makes a link that signs in to the console at bind once, within two minutes.
@@ -284,6 +298,9 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 			// "not running" would make somebody start it again, or end it in the middle of a migration
 			human = i18n.New().T(opt.Locale, "daemon.starting")
 			out["starting"], out["message"] = true, human
+		} else if note, ok := launcher.ReadCrashNote(root); ok && note.GaveUp && !note.Mended {
+			human = gaveUp(note, root, opt.Locale)
+			out["crash"], out["message"] = note, human
 		}
 		return emit(action.Result{OK: true, Action: act, Output: out}, human)
 	case "launcher.tray":
