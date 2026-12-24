@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -199,7 +200,7 @@ func (s *Server) Listen(ctx context.Context) error {
 		s.addr = loopbackBind(s.addr)
 	}
 	ln, err := net.Listen("tcp", s.Bind())
-	if err != nil && errors.Is(err, syscall.EADDRINUSE) && isLoopback(s.Bind()) {
+	if err != nil && portUnavailable(err) && isLoopback(s.Bind()) {
 		// Another program (or another instance) holds the port: take a free loopback port instead of
 		// failing, and say so. The launcher finds the real address in daemon.json.
 		s.log.Warn("console port in use; using a free port", "wanted", s.Bind())
@@ -240,6 +241,20 @@ func (s *Server) Listen(ctx context.Context) error {
 		return nil
 	}
 	return err
+}
+
+// portUnavailable says that a listener was refused because the port is taken.
+func portUnavailable(err error) bool {
+	var number syscall.Errno
+	if !errors.As(err, &number) {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		// Windows has numbers of its own, which Go does not translate: in use (WSAEADDRINUSE), and held by a program
+		// that does not share it or set aside by the system (WSAEACCES)
+		return number == 10048 || number == 10013
+	}
+	return number == syscall.EADDRINUSE
 }
 
 // PortTaken is the port the console is configured for, when another program holds it and the console listens on
