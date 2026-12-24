@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -226,6 +227,14 @@ func DisasterTickForTest(s *Service, ctx context.Context) { s.disasterTick(ctx) 
 // question that another source can answer, and that question's wait for the request under way.
 func SetKMALimitsForTest(s *Service, check, ask, gate time.Duration) {
 	s.hooks.kma.Store(&kmaLimits{check: check, ask: ask, gate: gate})
+}
+
+// FetchingPricesForTest says whether the price list of one of the providers is being fetched.
+func FetchingPricesForTest(s *Service, providers ...string) bool {
+	st := s.prices()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return slices.ContainsFunc(providers, func(id string) bool { return st.refreshing[id] })
 }
 
 // SetReferencePricesForTest points the reference price list at a local server.

@@ -59,6 +59,8 @@ func TestAServiceThatIsTurnedOffIsAskedByNoRole(t *testing.T) {
 				d.Providers[id] = p
 			}
 		})
+		// a price list that was asked for while the service was on may still be on its way
+		testutil.WaitFor(t, 30*time.Second, "the price lists", func() bool { return !application.FetchingPricesForTest(svc, "resp-host", "plan-host") })
 		asked.Store(0)
 	}
 	chat := func() (string, error) {
@@ -74,8 +76,6 @@ func TestAServiceThatIsTurnedOffIsAskedByNoRole(t *testing.T) {
 		return fmt.Sprint(item["status"])
 	}
 
-	// the start asks each service for its price list, before it is turned off
-	testutil.WaitFor(t, 30*time.Second, "the price lists", func() bool { return asked.Load() == 2 })
 	turnOff("resp-host", "plan-host")
 	if text, err := chat(); err != nil || !strings.Contains(text, "다른 서비스가 답함") {
 		t.Fatalf("the fallback did not answer: %q, %v", text, err)

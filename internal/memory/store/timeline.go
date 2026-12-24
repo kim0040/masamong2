@@ -38,7 +38,7 @@ func (s *Store) Rooms() ([]RoomStats, error) {
 		if g.embedded {
 			c.embedded += g.n
 		}
-		if !g.closed {
+		if g.closed == 0 {
 			c.open += g.n
 		}
 		byRoom[[2]string{g.room, g.recipe}] = c

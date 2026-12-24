@@ -404,7 +404,10 @@
       "esta manana": 0,
       "esta tarde": 0,
       "esta noche": 0,
-      "esta madrugada": 0
+      "esta madrugada": 0,
+      "anteayer": -2,
+      "antier": -2,
+      "anoche": -1
     },
     "weekdays": [
       [
@@ -445,7 +448,8 @@
       "a.m.",
       "de la mañana",
       "por la mañana",
-      "de la madrugada"
+      "de la madrugada",
+      "x la mañana"
     ],
     "pm": [
       "pm",
@@ -455,7 +459,9 @@
       "de la noche",
       "por la noche",
       "del mediodía",
-      "del mediodia"
+      "del mediodia",
+      "x la tarde",
+      "x la noche"
     ],
     "day_parts": {
       "mañana": "08:00",
@@ -524,7 +530,7 @@
       ]
     ],
     "hours": [
-      "(?P<pre>^|[^\\d:])(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\s*(?P<ampm>a\\.?m\\.?|p\\.?m\\.?)(?P<post>\\s|$|[,.!?])",
+      "(?P<pre>^|[^\\d:])(?P<h>\\d{1,2})(?::(?P<m>\\d{2}))?\\s*(?P<ampm>a\\.?m\\.?|p\\.?m\\.?)(?P<post>[^\\p{L}\\d]|$)",
       "\\ba\\s+las?\\s+(?P<h>\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\s+y\\s+(?P<half>media)\\b",
       "\\ba\\s+las?\\s+(?P<h>\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\s+y\\s+(?P<m>cuarto|cinco|diez|veinte|veinticinco|\\d{1,2})\\b",
       "\\ba\\s+las?\\s+(?P<h>\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\s+(?P<before>menos)\\s+(?P<m>cuarto|cinco|diez|veinte|veinticinco|\\d{1,2})\\b",
@@ -537,10 +543,11 @@
       "\\b(?P<mon>[a-záéíóúñ]{3,12})\\s+(?P<d>\\d{1,2})\\b"
     ],
     "day_of_month": [
-      "\\bel\\s+(?P<d>\\d{1,2})\\b"
+      "\\b(?:el\\s+(?:d[ií]a\\s+)?|d[ií]a\\s+)(?P<d>\\d{1,2})\\b"
     ],
     "after": [
-      "\\b(?:en|dentro\\s+de)\\s+(?P<sum>(?:\\d+(?:[.,]\\d+)?|un\\s+par\\s+de|una?|media|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta)\\s*(?:minutos?|mins?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)\\b(?:\\s+y\\s+media\\b)?(?:\\s*(?:,|y\\b)?\\s*(?:\\d+(?:[.,]\\d+)?|un\\s+par\\s+de|una?|media|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta)\\s*(?:minutos?|mins?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)\\b(?:\\s+y\\s+media\\b)?)*)"
+      "\\b(?:en|dentro\\s+de)\\s+(?P<sum>(?:\\d+(?:[.,]\\d+)?|un\\s+par\\s+de|una?|media|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta)\\s*(?:minutos?|mins?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)\\b(?:\\s+y\\s+media\\b)?(?:\\s*(?:,|y\\b)?\\s*(?:\\d+(?:[.,]\\d+)?|un\\s+par\\s+de|una?|media|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta)\\s*(?:minutos?|mins?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)\\b(?:\\s+y\\s+media\\b)?)*)",
+      "\\b(?:en|dentro\\s+de)\\s+(?P<unit>hora)\\s+y\\s+(?P<half>media)\\b"
     ],
     "units": {
       "minuto": "minute",
@@ -579,10 +586,13 @@
       "del",
       "por",
       "la",
-      "que viene",
       "desde",
       "a partir de",
-      "partir"
+      "partir",
+      "avísame",
+      "avisame",
+      "recuerdame",
+      "recordarme"
     ],
     "plan_words": [
       "quedamos",
@@ -622,7 +632,8 @@
     ],
     "night": [
       "de la noche",
-      "por la noche"
+      "por la noche",
+      "x la noche"
     ],
     "dawn": [
       "de la madrugada"
@@ -669,25 +680,32 @@
       "de la próxima semana": 1,
       "de la proxima semana": 1,
       "de la semana que viene": 1,
-      "de esta semana": 0
+      "de esta semana": 0,
+      "pasado": -1,
+      "de la semana pasada": -1
     },
     "months_ahead": {
       "este mes": 0,
       "próximo mes": 1,
       "proximo mes": 1,
-      "mes que viene": 1
+      "mes que viene": 1,
+      "mes pasado": -1,
+      "el mes pasado": -1
     },
     "years_ahead": {
       "este año": 0,
       "próximo año": 1,
-      "año que viene": 1
+      "año que viene": 1,
+      "año pasado": -1,
+      "el año pasado": -1
     },
     "weekend": [
-      "fin de semana"
+      "fin de semana",
+      "finde"
     ],
     "month_end": [
-      "\\b(?:al?\\s+)?(?:fin|finales)\\s+de\\s+mes\\b",
-      "\\b(?:el\\s+)?último\\s+día\\s+del\\s+(?:mes\\b|(?P<post>(?:próximo\\s+mes|mes\\s+que\\s+viene)))"
+      "\\b(?:al?\\s+)?(?:fin|fines|final|finales)\\s+de\\s+mes\\b",
+      "\\b(?:el\\s+)?[uú]ltimo\\s+d[ií]a\\s+del\\s+(?:mes\\b|(?P<post>(?:próximo\\s+mes|mes\\s+que\\s+viene)))"
     ],
     "same_time": [
       "a esta hora",
@@ -715,47 +733,76 @@
       "veinte": 20,
       "veinticinco": 25,
       "treinta": 30,
-      "cuarenta": 40
+      "cuarenta": 40,
+      "primero": 1,
+      "primer día": 1,
+      "primer dia": 1,
+      "principios": 1,
+      "comienzos": 1,
+      "inicios": 1
     },
     "amounts": [
       "(?P<n>\\d+(?:[.,]\\d+)?|un\\s+par\\s+de|una?|media|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta)\\s*(?P<unit>minutos?|mins?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)\\b(?:\\s+y\\s+(?P<half>media)\\b)?"
     ],
     "repeat": {
       "hours": [
-        "\\bcada\\s+(?P<n>\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\s+horas\\b",
+        "\\b(?:cada\\s+|c/\\s*)(?P<n>\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\s*(?:horas?|hrs?|hs|h)\\b",
         "\\bcada\\s+hora\\b"
       ],
       "two_days": [
         "\\bcada\\s+(?:2|dos)\\s+d[ií]as\\b",
-        "\\bun\\s+d[ií]a\\s+s[ií]\\s+y\\s+otro\\s+no\\b"
+        "\\bun\\s+d[ií]a\\s+s[ií]\\s+y\\s+otro\\s+no\\b",
+        "\\b(?:en\\s+)?d[ií]as\\s+alternos\\b",
+        "\\bun\\s+d[ií]a\\s+s[ií],?\\s+(?:y\\s+)?(?:el\\s+)?otro\\s+no\\b",
+        "\\bd[ií]a\\s+(?:de\\s+)?por\\s+medio\\b"
       ],
       "weekdays": [
+        "\\b(?:todos\\s+los\\s+d[ií]as|cada\\s+d[ií]a|a\\s+diario)\\s+(?:excepto|menos|salvo)\\s+(?:los\\s+|el\\s+)?fin(?:es)?\\s+de\\s+semana\\b",
+        "\\b(?:todos\\s+los|cada|los|en)\\s+d[ií]as?\\s+(?:h[áa]bil(?:es)?|de\\s+semana|de\\s+trabajo)\\b",
         "\\bentre\\s+semana\\b",
-        "\\b(?:(?:todos\\s+los|cada|los)\\s+)?d[ií]as?\\s+laborables?\\b"
+        "\\b(?:(?:todos\\s+los|cada|los)\\s+)?d[ií]as?\\s+laborables?\\b",
+        "(?P<pre>^\\s*)d[ií]as\\s+(?:h[áa]biles|de\\s+semana)\\b"
       ],
       "weekends": [
-        "\\b(?:cada\\s+fin\\s+de\\s+semana|(?:todos\\s+)?los\\s+fines\\s+de\\s+semana)\\b"
+        "\\b(?:cada\\s+fin\\s+de\\s+semana|(?:todos\\s+)?los\\s+fines\\s+de\\s+semana)\\b",
+        "\\b(?:cada\\s+finde|(?:todos\\s+)?los\\s+findes)\\b"
       ],
       "weekly": [
-        "\\b(?:cada|todos\\s+los)\\s+(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*(?:los\\s+)?(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))*)(?P<post>[^a-záéíóúñ]|$)",
-        "\\blos\\s+(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*(?:los\\s+)?(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))*)(?P<post>[^a-záéíóúñ]|$)",
-        "\\b(?:cada\\s+semana|todas\\s+las\\s+semanas|una\\s+vez\\s+a\\s+la\\s+semana|semanalmente)\\b"
+        "\\b(?:cada|todos\\s+los)\\s+(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*|\\s+)(?:los\\s+)?(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))*)(?P<post>[^a-záéíóúñ]|$)",
+        "\\blos\\s+(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*|\\s+)(?:los\\s+)?(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))*)(?P<post>[^a-záéíóúñ]|$)",
+        "\\b(?:cada\\s+semana|todas\\s+las\\s+semanas|una\\s+vez\\s+(?:a\\s+la|por|cada)\\s+semana|semanalmente)\\b"
       ],
       "days": [
-        "\\b(?:de\\s+)?(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))+)(?P<post>[^a-záéíóúñ]|$)"
+        "\\b(?:de\\s+)?(?P<days>(?:(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)\\s+)*(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)(?:\\s*(?:,\\s*y|,|/|y|e|a|al|hasta\\s+el|-|–)\\s*(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))+)(?P<post>[^a-záéíóúñ]|$)",
+        "\\b(?P<days>(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b))(?P<post>\\s+(?:a\\s+las?\\b|\\d))"
       ],
       "month_end": [
         "\\b(?:el\\s+)?último\\s+día\\s+de\\s+cada\\s+mes\\b",
-        "\\bcada\\s+fin\\s+de\\s+mes\\b"
+        "\\bcada\\s+fin\\s+de\\s+mes\\b",
+        "\\b(?:el\\s+)?[uú]ltimo\\s+d[ií]a\\s+de\\s+(?:cada\\s+mes|todos\\s+los\\s+meses)\\b",
+        "\\bcada\\s+[uú]ltimo\\s+d[ií]a\\s+del?\\s+mes\\b",
+        "\\btodos\\s+los\\s+[uú]ltimos\\s+d[ií]as\\s+del?\\s+mes\\b",
+        "\\b(?:cada|todos\\s+los)\\s+(?:fin|fines|final|finales)\\s+de\\s+mes\\b",
+        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses)\\s*,?\\s+(?:el\\s+)?[uú]ltimo\\s+d[ií]a\\b",
+        "\\ba\\s+(?:fin|fines|final|finales)\\s+de\\s+cada\\s+mes\\b"
       ],
       "monthly": [
-        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses)\\s+el\\s+(?:día\\s+)?(?P<d>\\d{1,2})\\b",
-        "\\b(?:el\\s+)?(?:día\\s+)?(?P<d>\\d{1,2})\\s+de\\s+cada\\s+mes\\b",
-        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses|una\\s+vez\\s+al\\s+mes|mensualmente)\\b"
+        "\\btodos\\s+los\\s+(?P<d>\\d{1,2})(?P<post>\\s*$|\\s+(?:a\\s+las?|del?\\s+mes|de\\s+cada\\s+mes)\\b)",
+        "\\b(?:cada\\s+d[ií]a|(?:todos\\s+)?los\\s+d[ií]as)\\s+(?P<d>\\d{1,2})(?P<post>\\s*$|\\s+(?:a\\s+las?|del?\\s+mes|de\\s+cada\\s+mes)\\b)",
+        "\\bcada\\s+(?P<d>\\d{1,2}|primero)\\s+del?\\s+mes\\b",
+        "\\b(?:el\\s+)?(?P<d>primero|primer\\s+d[ií]a|uno)\\s+de\\s+cada\\s+mes\\b",
+        "\\ba\\s+(?P<d>principios|comienzos|inicios)\\s+de\\s+cada\\s+mes\\b",
+        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses)\\s+el\\s+(?:d[ií]a\\s+)?(?P<d>\\d{1,2})\\b",
+        "\\b(?:el\\s+)?(?:d[ií]a\\s+)?(?P<d>\\d{1,2})\\s+de\\s+cada\\s+mes\\b",
+        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses|una\\s+vez\\s+(?:al|por|cada)\\s+mes|mensualmente)\\b"
       ],
       "daily": [
-        "\\b(?:cada\\s+d[ií]a|todos\\s+los\\s+d[ií]as|una\\s+vez\\s+al\\s+d[ií]a|a\\s+diario|diariamente)\\b",
-        "\\b(?:cada|todas\\s+las|por\\s+las)\\s+(?:(?P<am>mañanas?)|(?P<pm>tardes?)|(?P<night>noches?))\\b"
+        "\\b(?:cada\\s+d[ií]a|todos\\s+los\\s+d[ií]as|una\\s+vez\\s+(?:al|por|cada)\\s+d[ií]a|a\\s+diario|diariamente)\\b",
+        "\\b(?:cada|todas\\s+las|por\\s+las)\\s+(?:(?P<am>ma[ñn]anas?)|(?P<pm>tardes?)|(?P<night>noches?))\\b",
+        "\\bdiario(?P<post>\\s+a\\s+las?\\b)",
+        "\\b(?:cada|todos\\s+los)(?P<post>\\s+(?:mediod[ií]a|medianoche)s?\\b)",
+        "\\bc/\\s*d[ií]a\\b",
+        "(?P<pre>(?:[ap]\\.?m\\.?|\\d)\\s+)diario(?P<post>\\s*$)"
       ],
       "other": [
         "\\bcada\\s+(?:dos|2|tres|3)(?P<post>\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)\\b)",
@@ -764,11 +811,24 @@
         "\\banualmente\\b",
         "\\bcada\\s+(?:siete|ocho|nueve|once|doce|veinte|cuarenta)\\s+(?:minutos|d[ií]as|semanas|meses|años)\\b",
         "\\bcada\\s+(?:media\\s+hora|trimestre|quincena)\\b",
-        "\\b(?:cada\\s+(?:primer|segundo|tercer|cuarto|[uú]ltimo)|todos\\s+los\\s+(?:primeros|segundos|terceros|cuartos|[uú]ltimos))(?P<post>\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?)\\b)"
+        "\\b(?:cada\\s+(?:primer|segundo|tercer|cuarto|[uú]ltimo)|todos\\s+los\\s+(?:primeros|segundos|terceros|cuartos|[uú]ltimos))(?P<post>\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?)\\b)",
+        "\\bcada\\s+(?:par\\s+de|pocos|pocas|varios|varias)\\s+(?:minutos|d[ií]as|semanas|meses)\\b",
+        "\\b(?:quincenalmente|bimestralmente|trimestralmente|semestralmente|anualmente)\\b",
+        "\\bun[oa]?\\s+[a-záéíóúñ]+\\s+s[ií],?\\s+(?:y\\s+)?(?:la\\s+|el\\s+)?otr[oa]\\s+no\\b",
+        "\\b(?:semanas\\s+alternas|meses\\s+alternos)\\b",
+        "\\btodos\\s+los\\s+\\d+\\s+(?:minutos|d[ií]as|semanas|meses|años)\\b"
       ],
       "several": [
-        "\\b(?:dos|tres|cuatro|cinco|seis|\\d+)\\s+veces\\s+(?:al|a\\s+la|por)\\s+(?:d[ií]a|semana|mes|año)\\b",
-        "\\b(?:cada\\s+|todos\\s+los\\s+d[ií]as\\s+)?(?:por\\s+la\\s+)?mañana\\s+y\\s+(?:por\\s+la\\s+)?(?:noche|tarde)\\b"
+        "\\b(?:dos|tres|cuatro|cinco|seis|\\d+)\\s+veces\\s+(?:al|a\\s+la|por|cada)\\s+(?:d[ií]a|semana|mes|año)\\b",
+        "\\b(?:cada\\s+|todos\\s+los\\s+d[ií]as\\s+)?(?:por\\s+la\\s+)?mañana\\s+y\\s+(?:por\\s+la\\s+)?(?:noche|tarde)\\b",
+        "\\bcada\\s+hora\\s+y\\s+(?:media|cuarto)\\b",
+        "\\bcada\\s+(?:\\d+|una|dos|tres|cuatro)\\s+horas?\\s+y\\s+media\\b",
+        "\\bcada\\s+(?:par\\s+de|pocas|varias)\\s+horas\\b",
+        "\\b(?:el\\s+|los\\s+)?(?:d[ií]as?\\s+)?\\d{1,2}\\s*(?:,|y|e)\\s*(?:el\\s+)?\\d{1,2}\\s+de\\s+cada\\s+mes\\b",
+        "\\b(?:cada\\s+mes|todos\\s+los\\s+meses)\\s+(?:el\\s+|los\\s+)?(?:d[ií]as?\\s+)?\\d{1,2}\\s*(?:,|y|e)\\s*(?:el\\s+)?\\d{1,2}\\b",
+        "\\b(?:todos\\s+los\\s+d[ií]as|cada\\s+d[ií]a|a\\s+diario)\\b.{0,20}?\\b(?:excepto|menos|salvo)\\s+(?:los\\s+|el\\s+)?(?:(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)|festivos)\\b",
+        "\\b\\d+\\s*x\\s*(?:al\\s+)?d[ií]a\\b",
+        "\\bsemana\\s+(?:de\\s+)?por\\s+medio\\b"
       ]
     },
     "during": [
@@ -798,7 +858,10 @@
       "la semana que viene": 1,
       "semana que viene": 1,
       "la semana próxima": 1,
-      "la semana proxima": 1
+      "la semana proxima": 1,
+      "la semana pasada": -1,
+      "semana pasada": -1,
+      "la pasada semana": -1
     },
     "nth": {
       "primer": 1,
@@ -828,14 +891,39 @@
       "esta manana": "am",
       "esta tarde": "pm",
       "esta noche": "night",
-      "esta madrugada": "dawn"
+      "esta madrugada": "dawn",
+      "anoche": "night"
     },
     "nth_of": {
       "último": -1,
       "el último": -1,
       "ultimo": -1,
       "el ultimo": -1
-    }
+    },
+    "weeks_ahead": {
+      "pasado": -1,
+      "el pasado": -1
+    },
+    "join": [
+      "y",
+      "e",
+      "o",
+      "luego"
+    ],
+    "between": [
+      "entre"
+    ],
+    "again": [
+      "\\b(?:cada|todos\\s+los|todas\\s+las)\\s+$"
+    ],
+    "hour_of": [
+      "\\bde\\s+$"
+    ],
+    "repeat_of": [
+      "\\bque\\s+(?:(?:me|te|se|nos|le|les|lo|la|los|las)\\s+)?[a-záéíóúñü]+\\s+$",
+      "\\bde\\s+$"
+    ],
+    "day_first": true
   },
   "conversation": {
     "refer_system": "Decides a qué líneas anteriores del chat se refiere un mensaje para el bot de Discord {bot}. Devuelve solo una línea de JSON.",

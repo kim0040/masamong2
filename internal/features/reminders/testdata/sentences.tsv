@@ -1,0 +1,590 @@
+ko	매일 9시와 17시에 약	09-28 21:00 | 09-29 09:00	9시와 17시에 약	other
+ko	격월 9시 회의	09-28 21:00 | 09-29 09:00	회의	other
+ko	지난주 금요일 회의			! that time has passed
+ko	어제 금요일			! that time has passed
+ko	월요일부터 매일 9시 약	09-28 21:00 | 09-29 09:00	약	daily
+ko	28일부터 매일 9시 약	09-28 21:00 | 09-29 09:00	약	daily
+ko	내일 9시 매일 아침 먹는 약 사기	09-29 09:00 | 09-29 21:00	매일 아침 먹는 약 사기	
+ko	내일 9시 매일 꼭 먹는 약 사기	09-29 09:00 | 09-29 21:00	매일 꼭 먹는 약 사기	
+ko	매일아침7시에약먹기	09-29 07:00	약먹기	daily
+ko	매일아침 7시에 약먹기	09-29 07:00	약먹기	daily
+ko	월수금 아침 수영	09-30 08:00~	수영	weekly 1 3 5
+ko	화목 저녁 운동	09-29 18:00~	운동	weekly 2 4
+ko	내일 아침 금요일 회의 자료 준비	09-29 08:00~	금요일 회의 자료 준비	
+ko	내일 금요일 회의 자료 준비	09-29 09:00-	금요일 회의 자료 준비	
+ko	월요일 회의 자료 내일 보내기	09-29 09:00-	월요일 회의 자료 보내기	
+ko	오늘 말한 금요일 약속	10-02 09:00-	오늘 말한 약속	
+ko	오늘 저녁 금요일 여행 짐싸기	09-28 18:00~	금요일 여행 짐싸기	
+ko	10월 2일 회의 자료 내일 준비	09-29 09:00-	10월 2일 회의 자료 준비	
+ko	금요일 저녁 회식	10-02 18:00~	회식	
+ko	모레 있을 금요일 회의	09-30 09:00-	있을 금요일 회의	
+ko	오늘 밤 9시 아침 7시에 여는 빵집 전화	09-28 21:00	아침 7시에 여는 빵집 전화	
+ko	오늘 밤 9시 아침 도시락 싸기	09-28 21:00	아침 도시락 싸기	
+ko	2026/10/05 9시 치과	10-05 09:00 | 10-05 21:00	치과	
+ko	2026.10.5 오후 3시 치과	10-05 15:00	치과	
+ko	26.10.5 오후 3시 치과	10-05 15:00	치과	
+ko	10.5 오후 3시 치과	10-05 15:00	치과	
+ko	2026. 10. 5. 오후 3시 치과	10-05 15:00	치과	
+ko	10/5 오후 3시 치과	10-05 15:00	치과	
+ko	25/10 오후 3시 치과	10-25 15:00	치과	
+ko	버전 2.3.1 배포 내일 오후 3시	09-29 15:00	버전 2.3.1 배포	
+ko	3/4 분량 읽기 내일 9시	09-29 09:00 | 09-29 21:00	3/4 분량 읽기	
+ko	1.5배속 강의 내일 저녁 7시	09-29 19:00	1.5배속 강의	
+ko	192.168.0.1 점검 내일 저녁 7시	09-29 19:00	192.168.0.1 점검	
+ko	10.5(월) 오후 3시 치과	10-05 15:00	치과	
+ko	10.5. 3시 치과	10-05 03:00 | 10-05 15:00	치과	
+ko	체온 36.5 9시 기록	09-28 21:00 | 09-29 09:00	체온 36.5 기록	
+ko	2.3.1 배포 9시	09-28 21:00 | 09-29 09:00	2.3.1 배포	
+ko	v26.10.5 배포 내일 9시	09-29 09:00 | 09-29 21:00	v26.10.5 배포	
+ko	27.1.5 오전 9시 시무식	2027-01-05 09:00	시무식	
+ko	2026.9.20 오후 3시 치과			! that time has passed
+ko	2026.10.5~2026.10.7 여행	10-05 09:00-	2026.10.7 여행	
+ko	10/5~10/7 여행	10-05 09:00-	10/7 여행	
+ko	10.0.0.1 점검 9시	09-28 21:00 | 09-29 09:00	10.0.0.1 점검	
+ko	1/2/3번 문제 풀기 내일 9시	09-29 09:00 | 09-29 21:00	1/2/3번 문제 풀기	
+ko	2024.10.5 회의록 9시에 정리	09-28 21:00 | 09-29 09:00	2024.10.5 회의록 정리	
+ko	매 주 월요일 9시 회의	09-28 21:00 | 10-05 09:00	회의	weekly 1
+ko	주 1회 월요일 9시 회의	09-28 21:00 | 10-05 09:00	회의	weekly
+ko	월말마다 오후 6시 정산	09-30 18:00	정산	monthly 31
+ko	월 1회 15일 9시 정산	10-15 09:00 | 10-15 21:00	정산	monthly 15
+ko	매월 1일, 15일 9시 정산	09-28 21:00 | 09-29 09:00	정산	other
+ko	내일 9시와 10시 사이 전화	09-29 09:00 | 09-29 21:00	9시와 10시 사이 전화	
+ko	내일 9와 10시 사이에 전화	09-29 09:00 | 09-29 21:00	9와 10시 사이에 전화	
+ko	격년 10월 5일 검진	10-05 09:00-	검진	other
+ko	격달 1일 필터	10-01 09:00-	필터	other
+ko	월 수 금 7시 수영	09-28 19:00 | 09-30 07:00	수영	weekly 1 3 5
+ko	매주 월요일 9시, 수요일 5시 수업	09-30 09:00 | 09-30 21:00	5시 수업	other 1
+ko	매일 9, 17시 약	09-28 17:00	9, 약	other
+ko	어제 회의록 9시에 정리	09-28 21:00 | 09-29 09:00	어제 회의록 정리	
+ko	지난주 월수금 7시 수영			! that time has passed
+ko	지난주부터 매일 9시 약	09-28 21:00 | 09-29 09:00	약	daily
+ko	한 달에 한 번 31일 9시 정산	09-30 09:00 | 09-30 21:00	정산	monthly 31
+ko	사흘에 한 번 물 주기	09-29 09:00-	물 주기	other
+ko	주중마다 오후 5시 마감	09-28 17:00	마감	weekly 1 2 3 4 5
+ko	일주일마다 오후 3시 백업	09-28 15:00	백업	weekly
+ko	매 3시간마다 환기	09-28 13:00	환기	hours 3
+ko	오늘 밤 9시 평일에 쓸 도시락통 씻기	09-28 21:00	평일에 쓸 도시락통 씻기	
+ko	하루 1번 9시 약	09-28 21:00 | 09-29 09:00	약	daily
+ko	매일 9시 회의 알람	09-28 21:00 | 09-29 09:00	회의 알람	daily
+ko	월~금 아침 운동	09-29 08:00~	운동	weekly 1 2 3 4 5
+ko	금요일부터 일요일까지 저녁 여행	10-02 18:00~	일요일까지 여행	
+ko	금토 저녁 알바	10-02 18:00~	알바	weekly 5 6
+ko	월요일 9시 회의, 화요일 3시 병원	09-28 21:00 | 10-05 09:00	회의, 화요일 3시 병원	
+ko	9시 회의, 10시 치과	09-28 21:00 | 09-29 09:00	회의, 10시 치과	
+ko	지난달 보고서 5일에 제출	10-05 09:00-	지난달 보고서 제출	
+ko	작년 사진 내일 정리	09-29 09:00-	작년 사진 정리	
+ko	지난주 회의록 내일 정리	09-29 09:00-	지난주 회의록 정리	
+ko	내일부터 일요일까지 저녁 산책	09-29 18:00~	일요일까지 산책	
+ko	9시부터 오후 6시까지 근무	09-28 21:00 | 09-29 09:00	9시부터 오후 6시까지 근무	
+ko	오전 9시부터 6시까지 근무	09-29 09:00	오전 9시부터 6시까지 근무	
+ko	내일 2시부터 4시까지 수업	09-29 02:00 | 09-29 14:00	2시부터 4시까지 수업	
+ko	오늘 점심 약속	09-28 12:00~	약속	
+ko	오늘 빨래			! that time has passed
+ko	내일의 할 일 정리 금요일	10-02 09:00-	내일의 할 일 정리	
+ko	내일 오전 10시에 치과 가야됨	09-29 10:00	치과 가야됨	
+ko	낼 3시 택배 받기	09-29 03:00 | 09-29 15:00	택배 받기	
+ko	내일점심 약먹기	09-29 12:00~	약먹기	
+ko	수요일 저녁 7시 반 헬스장 피티	09-30 19:30	헬스장 피티	
+ko	금요일 미용실 예약 확인	10-02 09:00-	미용실 예약 확인	
+ko	10월 12일 14:30 주민센터 방문	10-12 14:30	주민센터 방문	
+ko	10/20 오전 11시 건강검진	10-20 11:00	건강검진	
+ko	30분 뒤에 라면 불 끄기	09-28 10:30	라면 불 끄기	
+ko	15분후 세탁기 꺼내기	09-28 10:15	세탁기 꺼내기	
+ko	2시간 뒤 주차장 차 빼기	09-28 12:00	주차장 차 빼기	
+ko	다음주 화요일 오후 4시 면접	10-06 16:00	면접	
+ko	담주 월욜 아침 회의 자료 뽑기	10-05 08:00~	회의 자료 뽑기	
+ko	이번달 말일 월세 이체	09-30 09:00-	월세 이체	
+ko	오늘밤 분리수거 내놓기	09-28 21:00~	분리수거 내놓기	
+ko	내일 오전 9시부터 11시까지 이사 업체 기다리기	09-29 09:00	오전 9시부터 11시까지 이사 업체 기다리기	
+ko	모레 오후 2시~4시 온라인 강의 듣기	09-30 14:00	오후 2시~4시 온라인 강의 듣기	
+ko	매일 아침 7시 반 기상	09-29 07:30	기상	daily
+ko	날마다 밤10시 일기쓰기	09-28 22:00	일기쓰기	daily
+ko	맨날 오후 6시 강아지 산책	09-28 18:00	강아지 산책	daily
+ko	매일매일 11시 스트레칭하기	09-28 11:00 | 09-28 23:00	스트레칭하기	daily
+ko	평일 아침 8시 출근 체크	09-29 08:00	출근 체크	weekly 1 2 3 4 5
+ko	주중마다 오후 5시 반 업무 마감	09-28 17:30	업무 마감	weekly 1 2 3 4 5
+ko	매주월수금 저녁7시 운동	09-28 19:00	운동	weekly 1 3 5
+ko	화목 오후 4시 영어 회화	09-29 16:00	영어 회화	weekly 2 4
+ko	주말마다 오전 10시 청소	10-03 10:00	청소	weekly 0 6
+ko	일욜마다 밤 9시 빨래 돌리기	10-04 21:00	빨래 돌리기	weekly 0
+ko	일주일마다 오후 3시 데이터 백업	09-28 15:00	데이터 백업	weekly
+ko	매달 25일 카드값 체크	10-25 09:00-	카드값 체크	monthly 25
+ko	매월1일 오전9시 관리비 납부	10-01 09:00	관리비 납부	monthly 1
+ko	달마다 15일 저녁 8시 부모님께 전화	10-15 20:00	부모님께 전화	monthly 15
+ko	매달 말일 오후 5시 정산하기	09-30 17:00	정산하기	monthly 31
+ko	매월 마지막 날 자동이체 확인	09-30 09:00-	자동이체 확인	monthly 31
+ko	2시간마다 물 마시기	09-28 12:00	물 마시기	hours 2
+ko	매 3시간마다 환기하기	09-28 13:00	환기하기	hours 3
+ko	1시간간격으로 눈 휴식	09-28 11:00	눈 휴식	hours 1
+ko	4시간에 한 번씩 약 바르기	09-28 14:00	약 바르기	hours 4
+ko	격주 금요일 오전 10시 팀 미팅	10-02 10:00	팀 미팅	other
+ko	2주에 한 번씩 이불 빨래	09-29 09:00-	이불 빨래	other
+ko	격달 1일 정수기 필터 갈기	10-01 09:00-	정수기 필터 갈기	other
+ko	3일마다 화분 물 주기	09-29 09:00-	화분 물 주기	other
+ko	사흘에 한 번 분리수거	09-29 09:00-	분리수거	other
+ko	하루 두 번 약 먹기	09-29 09:00-	약 먹기	other
+ko	매일 오전 9시랑 오후 9시에 혈압 재기	09-29 09:00	오전 9시랑 오후 9시에 혈압 재기	other
+ko	매일 8시, 20시 고양이 밥 주기	09-28 20:00 | 09-29 08:00	20시 고양이 밥 주기	other
+ko	매달 1일이랑 15일 정산 체크	09-29 09:00-	정산 체크	other
+ko	매월 10, 20일 거래처 메일 확인	09-29 09:00-	거래처 메일 확인	other
+ko	매달 첫째 주 월요일 오전 11시 전체 회의	10-05 11:00	전체 회의	other
+ko	매월 마지막 금요일 오후 3시 회식 장소 알아보기	10-30 15:00	회식 장소 알아보기	other
+ko	일요일 빼고 매일 오전 7시 러닝	09-29 07:00	러닝	other
+ko	90분마다 자리에서 일어나기	09-29 09:00-	자리에서 일어나기	other
+ko	내일 오후 3시에 매일 먹는 비타민 사기	09-29 15:00	매일 먹는 비타민 사기	
+ko	금요일 오후 5시 주간 보고서 보내기	10-02 17:00	주간 보고서 보내기	
+ko	내일 오전 9시에 아침 7시에 여는 빵집 전화하기	09-29 09:00	아침 7시에 여는 빵집 전화하기	
+ko	내일 정오에 지난주 청구서 확인하기	09-29 12:00~	지난주 청구서 확인하기	
+ko	오늘 오후 2시 2시간마다 울리는 타이머 고치기	09-28 14:00	2시간마다 울리는 타이머 고치기	
+ko	수요일 오전 11시 매달 내는 보험료 해지 상담	09-30 11:00	매달 내는 보험료 해지 상담	
+ko	목요일 저녁 6시 어제 못 본 드라마 다시보기	10-01 18:00	어제 못 본 드라마 다시보기	
+ko	10월 5일 오전 10시에 9시 출근 버스 시간표 확인	10-05 10:00	9시 출근 버스 시간표 확인	
+ko	오늘 밤 9시 평일에 쓸 도시락통 씻어두기	09-28 21:00	평일에 쓸 도시락통 씻어두기	
+ko	내일 8시에 매주 월요일 회의 안건 미리 정리	09-29 08:00 | 09-29 20:00	매주 월요일 회의 안건 미리 정리	
+ko	다음주 월요일 오후 4시 월간 매출표 출력하기	10-05 16:00	월간 매출표 출력하기	
+ko	10월 2일 오후 1시 격주 모임 장소 예약하기	10-02 13:00	모임 장소 예약하기	other
+ko	토요일 아침 9시 밤새 돌린 건조기 필터 청소	10-03 09:00	밤새 돌린 건조기 필터 청소	
+ko	모레 오후 3시반 내년 1월 비행기표 예매 알아보기	09-30 15:30	내년 1월 비행기표 예매 알아보기	
+ko	지난주 금요일 오전 9시 회의 참석			! that time has passed
+ko	어제 오후 3시 택배 기사님 연락			! that time has passed
+ko	오늘 아침 7시 반 기상 알람			! that time has passed
+ko	올해 9월 20일 오후 2시 친구 결혼식			! that time has passed
+ko	그저께 밤 10시 약 먹기			! that time has passed
+ko	지난달 15일 관리비 내기			! that time has passed
+en	every day at 9am and 5pm pill	09-29 09:00	9am and 5pm pill	other
+en	friday last week at 9am call			! that time has passed
+en	yesterday friday			! that time has passed
+en	every last day of each month at 6pm close the books	09-30 18:00	close the books	monthly 31
+en	every month's last day at 6pm close	09-30 18:00	close	monthly 31
+en	every last day of the month at 6pm close the books	09-30 18:00	close the books	monthly 31
+en	9am-11am meeting	09-29 09:00	9am-11am meeting	
+en	2pm-3pm call	09-28 14:00	2pm-3pm call	
+en	from monday every day at 9am pill	09-29 09:00	pill	daily
+en	tomorrow at 9 buy the pill I take every day	09-29 09:00 | 09-29 21:00	buy the pill I take every day	
+en	at 9 call the 7 o'clock shop tomorrow	09-29 09:00 | 09-29 21:00	call the 7 o'clock shop	
+en	call at 9, remind me at 8:45	09-28 20:45 | 09-29 08:45	call at 9	
+en	tomorrow morning at 6:45am gym	09-29 06:45	gym	
+en	friday evening at 7:30pm dinner	10-02 19:30	dinner	
+en	every weekday morning at 7am run	09-29 07:00	run	weekly 1 2 3 4 5
+en	fri night movie	10-02 21:00~	movie	
+en	dinner fri night	10-02 21:00~	dinner	
+en	tonight buy the friday tickets	09-28 21:00~	buy the friday tickets	
+en	tomorrow prepare the friday slides	09-29 09:00-	prepare the friday slides	
+en	send the monday report tomorrow	09-29 09:00-	send the monday report	
+en	friday send tomorrow's meeting notes	10-02 09:00-	send tomorrow's meeting notes	
+en	sat morning	10-03 08:00~		
+en	tue and thu evening guitar	09-29 18:00~	guitar	weekly 2 4
+en	sat and sun morning run	10-03 08:00~	run	weekly 0 6
+en	from saturday to sunday evening trip	10-03 18:00~	sunday trip	
+en	10/5/2026 at 9am dentist	10-05 09:00	dentist	
+en	10/05/26 at 9am dentist	10-05 09:00	dentist	
+en	2026/10/05 9am dentist	10-05 09:00	dentist	
+en	25/12 at 9am church	12-25 09:00	church	
+en	on 5/10 at 9am dentist	2027-05-10 09:00	dentist	
+en	release v1.12 tomorrow at 3pm	09-29 15:00	release v1.12	
+en	1/2 cup of sugar tomorrow 9am	09-29 09:00	1/2 cup of sugar	
+en	wkly sun 9am plan	10-04 09:00	plan	weekly
+en	mthly on the 15th at 6pm bills	10-15 18:00	bills	monthly 15
+en	every 4h water	09-28 14:00	water	hours 4
+en	everyone at 9am meet	09-29 09:00	everyone meet	
+en	830 am train	09-29 08:30	train	
+en	1230pm lunch with sam	09-28 12:30	lunch with sam	
+en	end of month pay rent	09-30 09:00-	pay rent	
+en	at the end of the month pay rent	09-30 09:00-	pay rent	
+en	end of the monthly report friday 5pm	10-02 17:00	end of the monthly report	
+en	5.10.2026 9am dentist	10-05 09:00	dentist	
+en	5/10/26 9am dentist			! that time has passed
+en	13/13/2026 9am			! invalid calendar date
+en	2026-10-05 10:00 call	10-05 10:00	call	
+en	2026/10/05 10:00 call	10-05 10:00	call	
+en	10/5/2026 10:00 call	10-05 10:00 | 10-05 22:00	call	
+en	2026/13/05 10:00 call			! invalid calendar date
+en	9/11/2001 memorial at 9am	09-29 09:00	9/11/2001 memorial	
+en	every other month at 9 sync	09-28 21:00 | 09-29 09:00	sync	other
+en	every wk on monday at 9am sync	10-05 09:00	sync	weekly
+en	mon wed fri 7am swim	09-30 07:00	swim	weekly 1 3 5
+en	tomorrow between 9 and 10am call	09-29 09:00	between 9 and 10am call	
+en	tomorrow at 9 and 5 pill	09-29 09:00 | 09-29 21:00	and 5 pill	
+en	every day at 9 and 17:00 pill	09-28 21:00 | 09-29 09:00	9 and 17:00 pill	other
+en	yesterday's notes at 9pm tidy	09-28 21:00	yesterday's notes tidy	
+en	last month's report on the 5th send	10-05 09:00-	last month's report send	
+en	tonight pick up the monday newspaper	09-28 21:00~	pick up the monday newspaper	
+en	end of the month pay rent	09-30 09:00-	pay rent	
+en	every single day at 9am pill	09-29 09:00	pill	daily
+en	daily 9am pill	09-29 09:00	pill	daily
+en	every 9am pill	09-29 09:00	pill	daily
+en	on business days at 9am report	09-29 09:00	report	weekly 1 2 3 4 5
+en	weekdays at 9am standup	09-29 09:00	standup	weekly 1 2 3 4 5
+en	dentist on 10/5/2026 at 9am	10-05 09:00	dentist	
+en	the day before yesterday at 9 call			! that time has passed
+en	last monday at 9am call			! that time has passed
+en	9 to 11am workshop	09-29 09:00	9 to 11am workshop	
+en	tomorrow 9am to 5pm shift	09-29 09:00	9am to 5pm shift	
+en	from friday to sunday trip	10-02 09:00-	sunday trip	
+en	tomorrow from 9 am to 11 am class	09-29 09:00	9 am to 11 am class	
+en	tomorrow 2 to 4pm class	09-29 14:00	2 to 4pm class	
+en	tmrw 830am grab coffee beans	09-29 08:30	grab coffee beans	
+en	tomorrow at 3 pack the chargers	09-29 03:00 | 09-29 15:00	pack the chargers	
+en	wednesday afternoon dentist checkup	09-30 15:00~	dentist checkup	
+en	fri 5pm submit timesheet	10-02 17:00	submit timesheet	
+en	oct 15 renew parking pass	10-15 09:00-	renew parking pass	
+en	11/12 at 2:30pm call the plumber	11-12 14:30	call the plumber	
+en	in 25 mins turn off the oven	09-28 10:25	turn off the oven	
+en	in 2 hours check the laundry	09-28 12:00	check the laundry	
+en	next tuesday morning email hr	10-06 08:00~	email hr	
+en	next monday at 11 book flight tickets	10-05 11:00 | 10-05 23:00	book flight tickets	
+en	end of month pay water bill	09-30 09:00-	pay water bill	
+en	last day of this month send rent receipt	09-30 09:00-	send rent receipt	
+en	tonight take out the trash	09-28 21:00~	take out the trash	
+en	thu 9 to 11am team workshop	10-01 09:00	9 to 11am team workshop	
+en	today 4pm to 5:30pm quiet focus block	09-28 16:00	4pm to 5:30pm quiet focus block	
+en	sunday lunch visit grandma	10-04 12:00~	visit grandma	
+en	evryday 8pm stretch back	09-28 20:00	stretch back	daily
+en	each morning journal 5 lines	09-29 08:00~	journal 5 lines	daily
+en	dly check inbox noon	09-28 12:00~	check inbox	daily
+en	weekdays 9am check slack	09-29 09:00	check slack	weekly 1 2 3 4 5
+en	mon-fri at 5:30pm wrap up tasks	09-28 17:30	wrap up tasks	weekly 1 2 3 4 5
+en	mwf 7am go for a run	09-29 07:00	go for a run	other
+en	tue&thu evening practice guitar	09-29 18:00~	practice guitar	weekly 2 4
+en	weekends 1030am water balcony plants	10-03 10:30	water balcony plants	weekly 0 6
+en	wed,sat at 4 feed the fish	09-30 04:00 | 09-30 16:00	feed the fish	weekly 3 6
+en	every wk at 2pm sync notes	09-28 14:00	sync notes	weekly
+en	fridays 4pm back up photos	10-02 16:00	back up photos	weekly 5
+en	wkly sun night meal prep	10-04 21:00~	meal prep	weekly
+en	1st of every month pay rent	10-01 09:00-	pay rent	monthly 1
+en	mthly on the 15th 6pm review expenses	10-15 18:00	review expenses	monthly 15
+en	everymonth 28th 3pm submit mileage	09-28 15:00	submit mileage	monthly 28
+en	last day of every month send invoices	09-30 09:00-	send invoices	monthly 31
+en	every4h stretch wrists	09-28 14:00	stretch wrists	hours 4
+en	once every 3 hours from 11am drink tea	09-28 11:00	drink tea	hours 3
+en	every other wednesday 9am take out recycling	09-30 09:00	take out recycling	other
+en	biweekly friday 3pm 1:1 with manager	10-02 15:00	biweekly 1:1 with manager	other
+en	every 2 months replace water filter	09-29 09:00-	replace water filter	other
+en	every 3 days water the monstera	09-29 09:00-	water the monstera	other
+en	every 10 days clean cat litter box	09-29 09:00-	clean cat litter box	other
+en	twice a day apply lip balm	09-29 09:00-	apply lip balm	other
+en	daily at 9am and 9pm take meds	09-29 09:00	9am and 9pm take meds	other
+en	8am & 6pm every day walk the dog	09-29 08:00	8am & 6pm walk the dog	other
+en	1st and 15th of each month log hours	09-29 09:00-	log hours	other
+en	every month on the 5th and 20th pay suppliers	09-29 09:00-	pay suppliers	other
+en	first monday of every month 10am team retro	10-05 10:00	team retro	other
+en	last friday of every month clean desk	09-29 09:00-	last friday clean desk	other
+en	every day except sunday 7:30am practice vocab	09-29 07:30	practice vocab	other
+en	every 90 mins stand up and stretch	09-29 09:00-	stand up and stretch	other
+en	tmrw at 4pm renew my monthly gym pass	09-29 16:00	renew my monthly gym pass	
+en	send the daily standup summary friday 5pm	10-02 17:00	send the daily standup summary	
+en	tomorrow 9am cancel the annual plan	09-29 09:00	cancel the annual plan	
+en	at 11am call the bakery that closes at 3	09-28 11:00	call the bakery that closes at 3	
+en	wednesday noon review last month's invoices	09-30 12:00~	review last month's invoices	
+en	tonight pick up the Monday newspaper for dad	09-28 21:00~	pick up the Monday newspaper for dad	
+en	next thursday 2pm prep slides for the quarterly review	10-08 14:00	prep slides for the quarterly review	
+en	oct 2 10am buy the 24-hour cold medicine	10-02 10:00	buy the 24-hour cold medicine	
+en	in 30 mins watch the 8pm news replay	09-28 10:30	watch the 8pm news replay	
+en	sat morning ask sam about the weekend trip	10-03 08:00~	ask sam about the weekend trip	
+en	tomorrow 6pm reorder the once-a-day eye drops	09-29 18:00	reorder the once-a-day eye drops	
+en	tuesday at 3pm check if the friday shipment arrived	09-29 15:00	check if the friday shipment arrived	
+en	nov 1 9am update the biweekly newsletter template	11-01 09:00	update the biweekly newsletter template	
+en	today at 1:30pm confirm the 7pm dinner reservation	09-28 13:30	confirm the 7pm dinner reservation	
+en	last friday at 9 send the contract			! that time has passed
+en	yesterday 3pm reply to Alex			! that time has passed
+en	today at 7am take allergy pill			! that time has passed
+en	sep 15 2026 pay internet bill			! that time has passed
+en	last night check the thermostat			! that time has passed
+en	this morning at 8:30 call the dentist			! that time has passed
+ja	毎日9時、17時に薬	09-28 21:00 | 09-29 09:00	17時に薬	other
+ja	隔月9時に会議	09-28 21:00 | 09-29 09:00	会議	other
+ja	先週の金曜日9時に会議			! that time has passed
+ja	月曜日から毎日9時に薬	09-28 21:00 | 09-29 09:00	薬	daily
+ja	明日9時に毎日飲む薬を買う	09-29 09:00 | 09-29 21:00	毎日飲む薬を買う	
+ja	明日の朝、9時に薬	09-29 09:00	薬	
+ja	明日の午後、3時に会議	09-29 15:00	会議	
+ja	月水金の朝 水泳	09-30 08:00~	水泳	weekly 1 3 5
+ja	今夜 金曜のチケットを買う	09-28 21:00~	金曜のチケットを買う	
+ja	今晩9時 朝7時開店のパン屋に電話	09-28 21:00	朝7時開店のパン屋に電話	
+ja	2026/10/5 15時 歯医者	10-05 15:00	歯医者	
+ja	2026年10月5日 15時 歯医者	10-05 15:00	歯医者	
+ja	毎営業日9時に報告	09-28 21:00 | 09-29 09:00	報告	weekly 1 2 3 4 5
+ja	9時から17時の間に電話	09-29 09:00	9時から17時の間に電話	
+ja	毎夕植物に水	09-28 18:00~	植物に水	daily
+ja	まいにち9時に薬	09-28 21:00 | 09-29 09:00	薬	daily
+ja	週1で金曜17時バックアップ	10-02 17:00	バックアップ	weekly
+ja	月一で25日確認	10-25 09:00-	確認	monthly 25
+ja	2時間毎に水	09-28 12:00	水	hours 2
+ja	4h毎に休憩	09-28 14:00	休憩	hours 4
+ja	先週の議事録を9時に整理	09-28 21:00 | 09-29 09:00	先週の議事録 整理	
+ja	明日の会議の資料を金曜に送る	10-02 09:00-	明日の会議の資料 送る	
+ja	毎週月曜9時、水曜17時に授業	09-30 09:00 | 09-30 21:00	17時に授業	other 1
+ja	日曜以外毎日7時に散歩	09-28 19:00 | 09-29 07:00	散歩	other
+ja	金曜から日曜まで夜に旅行	10-02 21:00~	日曜 旅行	
+ja	明日15時 歯医者の予約	09-29 15:00	歯医者の予約	
+ja	あしたの朝パン買う	09-29 08:00~	朝パン買う	
+ja	明日3時荷物の受け取り	09-29 03:00 | 09-29 15:00	荷物の受け取り	
+ja	水曜の昼に銀行いく	09-30 12:00~	銀行いく	
+ja	金曜日、佐藤さんにメール返信	10-02 09:00-	佐藤さんにメール返信	
+ja	10月5日午後 免許の更新	10-05 15:00~	免許の更新	
+ja	10/12にふるさと納税申し込む	10-12 09:00-	ふるさと納税申し込む	
+ja	30分後に洗濯機止める	09-28 10:30	洗濯機止める	
+ja	あと15分で会議室移動	09-28 10:15	会議室移動	
+ja	来週の月曜10時に会議の資料出す	10-05 10:00 | 10-05 22:00	会議の資料出す	
+ja	来週木曜の夕方クリーニング取りに行く	10-08 18:00~	クリーニング取りに行く	
+ja	月末に家賃振り込む	09-30 09:00-	家賃振り込む	
+ja	今夜ゴミ出し	09-28 21:00~	ゴミ出し	
+ja	今晩9時半に薬飲む	09-28 21:30	薬飲む	
+ja	明日の朝9時から11時までメンテ作業	09-29 09:00	朝9時から11時までメンテ作業	
+ja	10月2日の14時〜16時オンライン面談	10-02 14:00	14時〜16時オンライン面談	
+ja	毎日朝7時半にストレッチ	09-29 07:30	ストレッチ	daily
+ja	毎晩22時日記書く	09-28 22:00	日記書く	daily
+ja	まいにち水やり	09-29 09:00-	水やり	daily
+ja	毎夕 植物に霧吹き	09-28 18:00~	植物に霧吹き	daily
+ja	平日朝8時半に勤怠打刻	09-29 08:30	勤怠打刻	weekly 1 2 3 4 5
+ja	月〜金 18:00日報送信	09-28 18:00	日報送信	weekly 1 2 3 4 5
+ja	月水金の朝7時ゴミ出し	09-30 07:00	ゴミ出し	weekly 1 3 5
+ja	火・木20時ジム	09-29 20:00	ジム	weekly 2 4
+ja	週末の午前10時 掃除機かける	10-03 10:00	掃除機かける	
+ja	毎週水曜19時英語レッスン	09-30 19:00	英語レッスン	weekly 3
+ja	日曜ごとに夜9時実家へ電話	10-04 21:00	実家へ電話	weekly 0
+ja	毎月1日10時 家賃チェック	10-01 10:00 | 10-01 22:00	家賃チェック	monthly 1
+ja	毎月15日の昼 請求書発行	10-15 12:00~	請求書発行	monthly 15
+ja	月一で25日クレカ引き落とし確認	10-25 09:00-	クレカ引き落とし確認	monthly 25
+ja	毎月末17時に経費精算	09-30 17:00	経費精算	monthly 31
+ja	月末ごと 勤怠締め	09-30 09:00-	勤怠締め	monthly 31
+ja	2時間ごとに目薬さす	09-28 12:00	目薬さす	hours 2
+ja	3時間おき水飲む	09-28 13:00	水飲む	hours 3
+ja	4h毎 姿勢なおす	09-28 14:00	姿勢なおす	hours 4
+ja	隔週月曜10時にチーム定例	09-28 22:00 | 09-29 10:00	チーム定例	other
+ja	2週間に1回火曜朝シーツ交換	09-29 08:00~	朝シーツ交換	other
+ja	隔月1日にフィルター掃除	10-01 09:00-	フィルター掃除	other
+ja	2か月ごと15日 定期検診の確認	10-15 09:00-	定期検診の確認	other
+ja	3日おきに観葉植物の水やり	09-29 09:00-	観葉植物の水やり	other
+ja	3日ごとにバックアップとる	09-29 09:00-	バックアップとる	other
+ja	1日2回 血圧測る	09-29 09:00-	血圧測る	other
+ja	朝と夜にビタミン飲む	09-29 09:00-	ビタミン飲む	other
+ja	毎日9時と21時に薬飲む	09-28 21:00 | 09-29 09:00	9時と21時に薬飲む	other
+ja	平日10時と15時に換気	09-28 22:00 | 09-29 10:00	10時と15時に換気	other 1 2 3 4 5
+ja	毎月5日と20日に売上集計	09-29 09:00-	売上集計	other
+ja	日曜以外の毎日朝8時 ラジオ体操	09-29 08:00	ラジオ体操	other
+ja	90分ごとに休憩してストレッチ	09-29 09:00-	休憩してストレッチ	other
+ja	明日15時 毎日飲んでるビタミン買う	09-29 15:00	毎日飲んでるビタミン買う	
+ja	金曜17時に週報を送る	10-02 17:00	週報を送る	
+ja	明日の昼 先週の請求書をチェック	09-29 12:00~	先週の請求書をチェック	
+ja	10月3日14時 来月の旅行プラン相談	10-03 14:00	来月の旅行プラン相談	
+ja	火曜16時 月次ミーティングの資料作成	09-29 16:00	月次ミーティングの資料作成	
+ja	来週火曜14時 10時の予約を変更する	10-06 14:00	10時の予約を変更する	
+ja	明日朝9時 毎朝使うコーヒー豆を補充	09-29 09:00	毎朝使うコーヒー豆を補充	
+ja	今日18時に日次の数字をまとめる	09-28 18:00	日次の数字をまとめる	
+ja	木曜午後2時 2時間コースの予約を入れる	10-01 14:00	2時間コースの予約を入れる	
+ja	20分後に昨日の議事録を共有	09-28 10:20	昨日の議事録を共有	
+ja	10月1日19時 隔週ゴミ出しのカレンダー確認	10-01 19:00	ゴミ出しのカレンダー確認	other
+ja	明日の夕方 年末の帰省チケット調べる	09-29 18:00~	年末の帰省チケット調べる	
+ja	10月8日午前10時 毎週通ってる整体のキャンセル	10-08 10:00	毎週通ってる整体のキャンセル	
+ja	先週の金曜9時に書類送る			! that time has passed
+ja	昨日の15時 友達に電話			! that time has passed
+ja	今日の朝8時 ゴミ出す			! that time has passed
+ja	9月20日14時に美容院予約	2027-09-20 14:00	美容院予約	
+ja	一昨日の夜 洗濯物取り込む			! that time has passed
+ja	先月25日に家賃払う			! that time has passed
+es	todos los días a las 9 y a las 5 pastilla	09-28 21:00 | 09-29 09:00	9 y a las 5 pastilla	other
+es	la semana pasada el viernes a las 9 llamar			! that time has passed
+es	el viernes pasado a las 9 llamar			! that time has passed
+es	desde el lunes todos los días a las 9 pastilla	09-28 21:00 | 09-29 09:00	pastilla	daily
+es	mañana a las 9 comprar la pastilla que tomo todos los días	09-29 09:00 | 09-29 21:00	comprar la pastilla que tomo todos los días	
+es	reunión a las 9, avísame a las 8:45	09-28 20:45 | 09-29 08:45	reunión a las 9	
+es	llamar a las 3, recuérdame a las 2:45	09-28 14:45 | 09-29 02:45	llamar a las 3	
+es	mañana por la mañana a las 8am médico	09-29 08:00	médico	
+es	vie noche cena	10-02 21:00~	cena	
+es	ver el mar mañana	09-29 09:00-	ver el mar	
+es	martes y jueves por la tarde inglés	09-29 15:00~	inglés	weekly 2 4
+es	5/10 a las 9 de la mañana dentista	10-05 09:00	dentista	
+es	el 5/10/2026 a las 9 de la mañana dentista	10-05 09:00	dentista	
+es	5-10-2026 a las 9 de la mañana	10-05 09:00		
+es	el 25/12 a las 9 de la mañana misa	12-25 09:00	misa	
+es	10/25 a las 9 de la mañana	10-25 09:00		
+es	el dia 5 a las 9 pagar	10-05 09:00 | 10-05 21:00	pagar	
+es	dia 5 pagar luz	10-05 09:00-	pagar luz	
+es	cada 15 dias limpiar	09-29 09:00-	limpiar	other
+es	todos los 15 dias limpiar	09-29 09:00-	limpiar	other
+es	cada 4 hs agua	09-28 14:00	agua	hours 4
+es	c/8h jarabe	09-28 18:00	jarabe	hours 8
+es	la semana que viene el lunes a las 9 cita	10-05 09:00 | 10-05 21:00	cita	
+es	el mes que viene el 5 a las 9 cita	10-05 09:00 | 10-05 21:00	cita	
+es	el lunes que viene a las 9 cita	10-05 09:00 | 10-05 21:00	cita	
+es	la reunion de mañana a las 9	09-29 09:00 | 09-29 21:00	reunion	
+es	5/10/26 a las 9 de la mañana	10-05 09:00		
+es	todos los 15 a las 10 de la mañana nómina	10-15 10:00	nómina	monthly 15
+es	cada mes el dia 5 a las 9 alquiler	10-05 09:00 | 10-05 21:00	alquiler	monthly 5
+es	los findes a las 10 de la mañana limpiar	10-03 10:00	limpiar	weekly 0 6
+es	semana por medio los martes a las 9 reunión	09-29 09:00 | 09-29 21:00	los reunión	other
+es	2x dia pastilla	09-29 09:00-	pastilla	other
+es	en hora y media llamar	09-28 11:30	llamar	
+es	hoy a las 9 de la noche responder el correo de ayer	09-28 21:00	responder el correo de ayer	
+es	esta noche preparar la reunión de los martes	09-28 21:00~	preparar la reunión de los martes	
+es	martes y jueves a las 7 de la tarde inglés	09-29 19:00	inglés	weekly 2 4
+es	entre las 9 y las 10 de la mañana llamar	09-28 21:00 | 09-29 09:00	entre las 9 y las 10 de la mañana llamar	
+es	mañana a las 9 y a las 5 pastilla	09-29 09:00 | 09-29 21:00	9 y a las 5 pastilla	
+es	el primer lunes de cada mes a las 9 informe	10-05 09:00 | 10-05 21:00	informe	other
+es	cada dia habil a las 9 informe	09-28 21:00 | 09-29 09:00	informe	weekly 1 2 3 4 5
+es	días hábiles 9am informe	09-29 09:00	informe	weekly 1 2 3 4 5
+es	de 9 a 11 de la mañana clase	09-29 09:00	9 a 11 clase	
+es	comprar leche mañana	09-29 09:00-	comprar leche	
+es	mañana a las 4 llamar al dentista	09-29 04:00 | 09-29 16:00	llamar al dentista	
+es	mañana por la tarde llevar el coche al taller	09-29 15:00~	llevar el coche al taller	
+es	el miercoles pagar el agua	09-30 09:00-	pagar el agua	
+es	viernes 18:30 cena con los del trabajo	10-02 18:30	cena con los del trabajo	
+es	sabado x la mañana limpiar el trastero	10-03 08:00~	limpiar el trastero	
+es	el 15 de octubre a las 11:00 cita en el banco	10-15 11:00 | 10-15 23:00	cita en el banco	
+es	renovar el dni el 20/10	10-20 09:00-	renovar el dni	
+es	revisar la lavadora dentro de 45 minutos	09-28 10:45	revisar la lavadora	
+es	en hora y media llamar a juan	09-28 11:30	llamar a juan	
+es	el lunes que viene enviar el contrato firmado	10-05 09:00-	enviar el contrato firmado	
+es	el miercoles de la semana que viene a las 5 de la tarde reunion con ana	10-07 17:00	reunion con ana	
+es	a fin de mes mandar las facturas	09-30 09:00-	mandar las facturas	
+es	esta noche preparar la mochila del gym	09-28 21:00~	preparar la mochila del gym	
+es	todos los dias a las 8am tomar la pastilla	09-29 08:00	tomar la pastilla	daily
+es	sacar la basura a diario por la noche	09-28 21:00~	sacar la basura	daily
+es	regar las plantas diariamente	09-29 09:00-	regar las plantas	daily
+es	todas las noches cerrar la llave del gas	09-28 21:00~	cerrar la llave del gas	daily
+es	de lunes a viernes a las 09:30 revisar correos	09-29 09:30	revisar correos	weekly 1 2 3 4 5
+es	entre semana llevar tupper	09-29 09:00-	llevar tupper	weekly 1 2 3 4 5
+es	lun,mie,vie19:00 ir al gimnasio	09-28 19:00	ir al gimnasio	weekly 1 3 5
+es	martes y jueves x la tarde clase de ingles	09-29 15:00~	clase de ingles	weekly 2 4
+es	los findes pasar la aspiradora	10-03 09:00-	pasar la aspiradora	weekly 0 6
+es	cada semana el domingo a las 8 planchar la ropa	10-04 08:00 | 10-04 20:00	planchar la ropa	weekly
+es	pagar el alquiler cada mes el dia 5	10-05 09:00-	pagar el alquiler	monthly 5
+es	todos los 15 a las 10:00 revisar nomina	10-15 10:00 | 10-15 22:00	revisar nomina	monthly 15
+es	mensualmente el 20 al mediodia cambiar filtro del agua	10-20 12:00~	cambiar filtro del agua	monthly 20
+es	ultimo dia de cada mes hacer cierre de caja	09-30 09:00-	hacer cierre de caja	monthly 31
+es	tomar agua cada 2 horas	09-28 12:00	tomar agua	hours 2
+es	c/4h echarse las gotas	09-28 14:00	echarse las gotas	hours 4
+es	antibiotico cada seis horas desde las 14:00	09-28 14:00	antibiotico	hours 6
+es	revisar el horno cada 8 hs	09-28 18:00	revisar el horno	hours 8
+es	cambiar sabanas cada dos semanas	09-29 09:00-	cambiar sabanas	other
+es	reunion con el jefe semana de por medio los martes	09-29 09:00-	reunion con el jefe los	other
+es	limpiar el aire acondicionado cada dos meses	09-29 09:00-	limpiar el aire acondicionado	other
+es	regar los cactus cada 3 dias	09-29 09:00-	regar los cactus	other
+es	cambiar el agua del pez cada 5 dias	09-29 09:00-	cambiar el agua del pez	other
+es	darle comida al gato dos veces al dia	09-29 09:00-	darle comida al gato	other
+es	medirse la presion 2x dia	09-29 09:00-	medirse la presion	other
+es	todos los dias a las 8:00 y a las 20:00 sacar al perro	09-28 20:00 | 09-29 08:00	8:00 y a las 20:00 sacar al perro	other
+es	gotas en los ojos 9am y 9pm diario	09-29 09:00	gotas en los ojos 9am y 9pm	other
+es	revisar tarjeta el 1 y el 15 de cada mes	09-29 09:00-	revisar tarjeta	other
+es	los dias 10 y 25 de cada mes pagar proveedores	09-29 09:00-	pagar proveedores	other
+es	el primer lunes de cada mes subir informe	10-05 09:00-	subir informe	other
+es	estudiar frances todos los dias menos el domingo	09-29 09:00-	estudiar frances	other
+es	estirarse cada 90 minutos	09-29 09:00-	estirarse	other
+es	mañana a las 3 de la tarde comprar las vitaminas que tomo todos los dias	09-29 15:00	comprar las vitaminas que tomo todos los dias	
+es	enviar el informe semanal el viernes a las 17:00	10-02 17:00	enviar el informe semanal	
+es	a las 11 llamar a la tienda que abre a las 7	09-28 11:00 | 09-28 23:00	llamar a la tienda que abre a las 7	
+es	mañana al mediodia revisar la factura de la semana pasada	09-29 12:00~	revisar la factura de la semana pasada	
+es	hoy a las 16:00 pagar la cuota mensual del gimnasio	09-28 16:00	pagar la cuota mensual del gimnasio	
+es	el jueves a las 9 de la mañana comprar el diario	10-01 09:00	comprar el diario	
+es	pasado mañana cancelar la suscripcion que cobran cada mes	09-30 09:00-	cancelar la suscripcion que cobran cada mes	
+es	hoy por la tarde responder el correo de ayer	09-28 15:00~	responder el correo de ayer	
+es	el martes a las 10:30am buscar las fotos del lunes pasado	09-29 10:30	buscar las fotos del lunes pasado	
+es	esta noche preparar la presentacion de la reunion de los martes	09-28 21:00~	preparar la presentacion de la reunion de los martes	
+es	en 15 minutos mirar el envio que llega en 3 dias	09-28 10:15	mirar el envio que llega en 3 dias	
+es	el domingo a las 19:00 reservar el vuelo del mes que viene	10-04 19:00	reservar el vuelo del mes que viene	
+es	el viernes pasado a las 9 pagar la multa			! that time has passed
+es	llamar a pedro ayer 3pm			! that time has passed
+es	anteayer por la tarde recoger el paquete			! that time has passed
+es	hoy a las 7am tomar el cafe con marta			! that time has passed
+es	el lunes pasado mandar el presupuesto			! that time has passed
+es	hace 2 horas apagar la estufa			! no time found
+zh-Hans	每天9点和17点吃药	09-28 21:00 | 09-29 09:00	9点和17点吃药	other
+zh-Hans	隔月9点开会	09-28 21:00 | 09-29 09:00	开会	other
+zh-Hans	上周五9点开会			! that time has passed
+zh-Hans	从周一开始每天9点吃药	09-28 21:00 | 09-29 09:00	吃药	daily
+zh-Hans	周二周四晚上练琴	09-29 21:00~	练琴	weekly 2 4
+zh-Hans	今晚买周五的票	09-28 21:00~	买周五的票	
+zh-Hans	2026/10/5 下午3点 看牙	10-05 15:00	看牙	
+zh-Hans	2026.10.5 下午3点 看牙	10-05 15:00	看牙	
+zh-Hans	明天早上7点起床	09-29 07:00	起床	
+zh-Hans	明天7点起床跑步	09-29 07:00 | 09-29 19:00	起床跑步	
+zh-Hans	从明天起每天7点跑步	09-29 07:00 | 09-29 19:00	跑步	daily
+zh-Hans	从下周一起每天7点跑步	10-05 07:00 | 10-05 19:00	跑步	daily
+zh-Hans	下午3点给妈妈打电话	09-28 15:00	给妈妈打电话	
+zh-Hans	明天提醒我给妈妈打电话	09-29 09:00-	给妈妈打电话	
+zh-Hans	下个月底交报告	10-31 09:00-	交报告	
+zh-Hans	月底交报告	09-30 09:00-	交报告	
+zh-Hans	9点提醒我一下开会	09-28 21:00 | 09-29 09:00	开会	
+zh-Hans	逢周末早上9点跑步	10-03 09:00	跑步	weekly 0 6
+zh-Hans	上个月底的报告9点交	09-28 21:00 | 09-29 09:00	上个月底的报告 交	
+zh-Hans	明儿下午3点看牙	09-29 15:00	看牙	
+zh-Hans	每逢周末早上9点跑步	10-03 09:00	跑步	weekly 0 6
+zh-Hans	每隔3h喝水	09-28 13:00	喝水	hours 3
+zh-Hans	这个月底交房租	09-30 09:00-	交房租	
+zh-Hans	每天晚上10点背课文周日除外	09-29 09:00-		other
+zh-Hans	每四个钟头起身活动	09-28 14:00	起身活动	hours 4
+zh-Hans	9点到10点之间打电话	09-28 21:00 | 09-29 09:00	9点到10点之间打电话	
+zh-Hans	上周的会议记录9点整理	09-28 21:00 | 09-29 09:00	上周的会议记录 整理	
+zh-Hans	工作日提醒我签到	09-29 09:00-	签到	weekly 1 2 3 4 5
+zh-Hans	周一三五早上跑步	09-30 08:00~	跑步	weekly 1 3 5
+zh-Hans	昨天的作业今晚8点交	09-28 20:00	昨天的作业 交	
+zh-Hans	明天下午3点整开会	09-29 15:00	开会	
+zh-Hans	下午一点整开会	09-28 13:00	开会	
+zh-Hans	9点整理房间	09-28 21:00 | 09-29 09:00	整理房间	
+zh-Hans	明天早上交电费	09-29 08:00~	交电费	
+zh-Hans	明天9点去取包裹	09-29 09:00 | 09-29 21:00	去取包裹	
+zh-Hans	明儿下午三点半牙科复查别忘了	09-29 15:30	牙科复查别忘了	
+zh-Hans	后天给房东转账	09-30 09:00-	给房东转账	
+zh-Hans	这周三交报销单	09-30 09:00-	交报销单	
+zh-Hans	礼拜五19:30跟老同学聚餐	10-02 19:30	跟老同学聚餐	
+zh-Hans	10月15号妈妈生日买蛋糕	10-15 09:00-	妈妈生日买蛋糕	
+zh-Hans	10月8日8点体检	10-08 08:00 | 10-08 20:00	体检	
+zh-Hans	20分钟后关火	09-28 10:20	关火	
+zh-Hans	帮我提醒下45分钟后把洗衣机衣服晾出来	09-28 10:45	把洗衣机衣服晾出来	
+zh-Hans	下周二下午2点去银行办卡	10-06 14:00	去银行办卡	
+zh-Hans	下礼拜四早上9点15分客户演示	10-08 09:15	客户演示	
+zh-Hans	今晚给娃签字	09-28 21:00~	给娃签字	
+zh-Hans	下午2点到4点在会议室B面试	09-28 14:00	下午2点到4点在会议室B面试	
+zh-Hans	明天上午9点到11点物业停水检修	09-29 09:00	上午9点到11点物业停水检修	
+zh-Hans	每天早上7点半背单词	09-29 07:30	背单词	daily
+zh-Hans	天天晚上10点记账	09-28 22:00	记账	daily
+zh-Hans	每日打卡	09-29 09:00-	打卡	daily
+zh-Hans	每天中午拉伸一下	09-28 12:00~	拉伸一下	daily
+zh-Hans	每个工作日早上8点半出门	09-29 08:30	出门	weekly 1 2 3 4 5
+zh-Hans	每周一三五晚上8点跑步	09-28 20:00	跑步	weekly 1 3 5
+zh-Hans	周二四下午4点半浇花	09-29 16:30	浇花	weekly 2 4
+zh-Hans	每逢周末早上洗衣服	10-03 08:00~	洗衣服	weekly 0 6
+zh-Hans	每礼拜三8点发周报	09-30 08:00 | 09-30 20:00	发周报	weekly 3
+zh-Hans	每星期天中午给爸妈打视频	10-04 12:00~	给爸妈打视频	weekly 0
+zh-Hans	每月1号早上交物业费	10-01 08:00~	交物业费	monthly 1
+zh-Hans	每个月 15号9点 还房贷	10-15 09:00 | 10-15 21:00	还房贷	monthly 15
+zh-Hans	每个月最后一天下午3点提交考勤	09-30 15:00	提交考勤	monthly 31
+zh-Hans	每月底记得清猫砂	09-30 09:00-	清猫砂	monthly 31
+zh-Hans	每2小时喝杯水	09-28 12:00	喝杯水	hours 2
+zh-Hans	每隔3h 看一眼烤箱	09-28 13:00	看一眼烤箱	hours 3
+zh-Hans	每四个钟头起身活动一下	09-28 14:00	起身活动一下	hours 4
+zh-Hans	每6个小时吃一次退烧药	09-28 16:00	吃一次退烧药	hours 6
+zh-Hans	隔周周五晚上8点复盘项目	10-02 20:00	复盘项目	other
+zh-Hans	每两周一次周三下午2点跟导师开组会	09-30 14:00	跟导师开组会	other
+zh-Hans	每隔两个月10号换净水器滤芯	10-10 09:00-	换净水器滤芯	other
+zh-Hans	每3天晚上9点给多肉浇水	09-28 21:00	给多肉浇水	other
+zh-Hans	隔天早上7点测体温	09-29 07:00	测体温	hours 48
+zh-Hans	每天两次吃消炎药	09-29 09:00-	吃消炎药	other
+zh-Hans	每天早上8点和晚上8点滴眼药水	09-29 08:00	早上8点和晚上8点滴眼药水	other
+zh-Hans	每天9点和18点查一下邮件	09-28 21:00 | 09-29 09:00	9点和18点查一下邮件	other
+zh-Hans	每月1号和15号核对账单	09-29 09:00-	核对账单	other
+zh-Hans	每个月5号跟20号还分期	09-29 09:00-	还分期	other
+zh-Hans	每月第一个周一早上9点开全员会	10-05 09:00	开全员会	other
+zh-Hans	除了周日每天早上7点半送孩子上学	09-29 07:30	送孩子上学	other
+zh-Hans	每90分钟起来喝口水	09-29 09:00-	起来喝口水	other
+zh-Hans	明天下午3点买我每天吃的维生素	09-29 15:00	买我每天吃的维生素	
+zh-Hans	周五下午5点发周报	10-02 17:00	发周报	
+zh-Hans	明天早上9点打电话给7点开门的那家修车店	09-29 09:00	打电话给7点开门的那家修车店	
+zh-Hans	明天中午查一下上周的账单	09-29 12:00~	查一下上周的账单	
+zh-Hans	后天下午4点提交上个月的月报	09-30 16:00	提交上个月的月报	
+zh-Hans	今天下午2点取消每周一的健身课	09-28 14:00	取消每周一的健身课	
+zh-Hans	今晚8点收拾明天出差的行李	09-28 20:00	收拾明天出差的行李	
+zh-Hans	下周一下午1点半准备年度考核材料	10-05 13:30	准备年度考核材料	
+zh-Hans	10月1号早上10点续费每个月的云盘会员	10-01 10:00	续费每个月的云盘会员	
+zh-Hans	今天中午12点半问客服昨天发的快递到哪了	09-28 12:30	问客服昨天发的快递到哪了	
+zh-Hans	今天下午5点拿医生开的每两小时吃一次的药	09-28 17:00	拿医生开的每两小时吃一次的药	
+zh-Hans	周四晚上7点订周末去郊游的民宿	10-01 19:00	订周末去郊游的民宿	
+zh-Hans	30分钟后把早上8点煮的汤热一下	09-28 10:30	把早上8点煮的汤热一下	
+zh-Hans	这周五早上9点半确认月底加班的调休	10-02 09:30	确认月底加班的调休	
+zh-Hans	上周五9点交合同			! that time has passed
+zh-Hans	昨天下午3点去拿化验单			! that time has passed
+zh-Hans	今天早上8点半吃维生素			! that time has passed
+zh-Hans	9月20号晚上7点看演唱会	2027-09-20 19:00	看演唱会	
+zh-Hans	前天中午跟表哥吃饭			! that time has passed
+zh-Hans	上个月15号交水费			! that time has passed

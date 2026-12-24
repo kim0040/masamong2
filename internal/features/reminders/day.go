@@ -21,6 +21,7 @@ type dayRead struct {
 	also []span // words elsewhere that belong to it ("다음 달 … 5일")
 	iso  bool   // written as 2026-10-05
 	nth  bool   // a weekday with a word for which one of the month ("마지막 금요일")
+	dom  int    // the day of the month as it was said: the 31st also where the month has 30 days
 	err  error
 }
 
@@ -32,8 +33,7 @@ const (
 	calendarDay // a date or a day of the month
 )
 
-// day takes the day. A text may name several ("월요일 회의 자료 내일 3시에 보내기"): the one beside the clock time is
-// meant, and without a clock time the most exact one.
+// day takes the day. A text may name several ("월요일 회의 자료 내일 3시에 보내기"): the one beside the clock time is meant.
 func (r *reading) day(ahead time.Time, said []dayRead, clock clockRead, hasClock bool) (dayRead, error) {
 	if !ahead.IsZero() {
 		return dayRead{Time: midnight(ahead)}, nil
@@ -41,8 +41,9 @@ func (r *reading) day(ahead time.Time, said []dayRead, clock clockRead, hasClock
 	if len(said) == 0 {
 		return dayRead{}, nil
 	}
-	best := said[0]
+	best := r.meant(said)
 	if hasClock {
+		best = said[0]
 		for _, d := range said[1:] {
 			if d.gap(clock.span) < best.gap(clock.span) {
 				best = d
@@ -60,7 +61,7 @@ func (r *reading) day(ahead time.Time, said []dayRead, clock clockRead, hasClock
 			continue
 		}
 		between := low[min(d.to, best.to):max(d.from, best.from)]
-		if strings.Trim(between, " ,.()") == "" {
+		if strings.Trim(between, " ,.()、，（）") == "" {
 			r.takeDay(d)
 		}
 	}
@@ -70,11 +71,49 @@ func (r *reading) day(ahead time.Time, said []dayRead, clock clockRead, hasClock
 	return best, nil
 }
 
+// meant is the day a text without a clock time is about: the one with a part of the day ("내일 아침 금요일 회의 자료 준비"),
+// else a day counted from now ("send the monday report tomorrow"), else the most exact one. One that only describes
+// something ("내일의 회의"), ends a stretch ("금요일부터 일요일까지 저녁") or is over comes last, and "today" alone says
+// little: "오늘 말한 금요일 약속".
+func (r *reading) meant(said []dayRead) dayRead {
+	today := midnight(r.now)
+	rank := func(d dayRead) int {
+		ends := func(o dayRead) bool { return o.to <= d.from && r.stretch(r.low[o.to:d.from]) }
+		switch {
+		case d.err != nil || d.Before(today):
+			return 4
+		case slices.ContainsFunc(said, ends) || r.around(d.span, r.w.HourOf) && !r.partAfter(d.to):
+			return 3
+		case r.partAfter(d.to) || r.w.DayHalves[d.word] != "":
+			return 0
+		case d.kind == relativeDay && d.After(today):
+			return 1
+		}
+		return 2
+	}
+	return slices.MinFunc(said, func(a, b dayRead) int { return cmp.Compare(rank(a), rank(b)) })
+}
+
+// partAfter reports whether a word for a part of the day follows: "금요일 저녁", "fri night", "金曜の朝".
+func (r *reading) partAfter(at int) bool {
+	after := r.small(r.low[at:], nil)
+	return slices.ContainsFunc(append(r.halves(), slices.Collect(maps.Keys(r.w.DayParts))...), func(w string) bool {
+		_, day := r.w.RelativeDays[w] // "ver el mar mañana"
+		return !day && strings.HasPrefix(after, w) && boundary(after, 0, len(w), w)
+	})
+}
+
 func (r *reading) takeDay(d dayRead) {
 	r.take(d.span)
 	for _, s := range d.also {
-		if !strings.Contains(r.low[s.from:s.to], blank) {
-			r.take(s)
+		for s.from < s.to { // 下个月 of 下个月底 without its 月, which is taken
+			if n := strings.Index(r.low[s.from:s.to], blank); n < 0 {
+				r.take(s)
+				break
+			} else if n > 0 {
+				r.take(span{s.from, s.from + n})
+			}
+			s.from += len(r.low[s.from:s.to]) - len(strings.TrimLeft(r.low[s.from:s.to], blank))
 		}
 	}
 }
@@ -91,7 +130,7 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 	today := midnight(r.now)
 	date := func(m match, y, mo, d int, also ...span) {
 		v := time.Date(y, time.Month(mo), d, 0, 0, 0, 0, r.loc)
-		read := dayRead{span: m.span, Time: v, kind: calendarDay, also: also}
+		read := dayRead{span: m.span, Time: v, kind: calendarDay, also: also, dom: d}
 		if mo < 1 || mo > 12 || v.Day() != d {
 			read.err = ErrInvalidDate
 		}
@@ -100,7 +139,7 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 	// a date without a year: the next one there is
 	yearly := func(m match, mo, d int) {
 		y := r.now.Year()
-		if year, ok := r.ahead(r.w.YearsAhead); ok {
+		if year, ok := r.ahead(r.w.YearsAhead, m.span); ok {
 			date(m, y+year.n, mo, d, year.span)
 			return
 		}
@@ -112,8 +151,25 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 	for m := range r.find(isoDate) {
 		date(m, number(m.g["y"]), number(m.g["mo"]), number(m.g["d"]))
 	}
+	var last []match // those with the year behind
+	for m := range r.find(threeDate) {
+		a, b, c := number(m.g["a"]), number(m.g["b"]), number(m.g["c"])
+		switch y, ok := r.year(m.g["a"]); {
+		case m.g["sep"] != m.g["sep2"]:
+		case ok && (len(m.g["a"]) == 4 || b <= 12 && c <= 31):
+			date(m, y, b, c)
+		case len(m.g["a"]) <= 2 && (len(m.g["c"]) == 4 || a <= 12 || b <= 12):
+			last = append(last, m)
+		}
+	}
 	for i := range out {
 		out[i].iso = true
+	}
+	for _, m := range last {
+		if y, ok := r.year(m.g["c"]); ok {
+			mo, d := r.monthAndDay(number(m.g["a"]), number(m.g["b"]), m.g["sep"] == ".")
+			date(m, y, mo, d)
+		}
 	}
 	for m := range r.find(r.w.Dates...) {
 		mo := number(m.g["mo"])
@@ -129,7 +185,8 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 		}
 	}
 	for m := range r.find(slashDate) {
-		yearly(m, number(m.g["mo"]), number(m.g["d"]))
+		mo, d := r.monthAndDay(number(m.g["mo"]), number(m.g["d"]), false)
+		yearly(m, mo, d)
 	}
 
 	weekday := func(at span, wd time.Weekday) {
@@ -155,9 +212,9 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 		for at := range r.words(r.w.Weekdays[wd]) {
 			weekdays = append(weekdays, dayRead{span: at, word: strconv.Itoa(wd)})
 		}
-		for at, w := range r.words(r.w.WeekdayShort[wd]) { // "fri 9am": only right beside a time
+		for at, w := range r.words(r.w.WeekdayShort[wd]) { // "fri 9am", "fri night": only right beside a time
 			beside := func(c clockRead) bool { return at.gap(c.span) <= 2 }
-			if first, _ := utf8.DecodeRuneInString(w); latin(first) && slices.ContainsFunc(clocks, beside) {
+			if first, _ := utf8.DecodeRuneInString(w); latin(first) && (slices.ContainsFunc(clocks, beside) || r.partAfter(at.to)) {
 				weekdays = append(weekdays, dayRead{span: at, word: strconv.Itoa(wd)})
 			}
 		}
@@ -177,22 +234,29 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 	}
 
 	for at, w := range r.words(slices.Collect(maps.Keys(r.w.RelativeDays))) {
-		if !r.inPhrase(at) {
-			add(dayRead{span: at, Time: today.AddDate(0, 0, r.w.RelativeDays[w]), word: w})
+		if r.inPhrase(at) {
+			continue
 		}
+		d := dayRead{span: at, Time: today.AddDate(0, 0, r.w.RelativeDays[w]), word: w}
+		for i, o := range out { // "어제 금요일": not the next one
+			if d.Before(today) && o.kind == weekDay && strings.Trim(r.low[min(d.to, o.to):max(d.from, o.from)], " ,、，") == "" {
+				out[i].err = ErrPast
+			}
+		}
+		add(d)
 	}
 
 	monthly := func(m match, d int) {
 		first := time.Date(r.now.Year(), r.now.Month(), 1, 0, 0, 0, 0, r.loc)
-		if month, ok := r.ahead(r.w.MonthsAhead); ok {
-			add(dayRead{span: m.span, Time: dayInMonth(first.AddDate(0, month.n, 0), d), kind: calendarDay, also: []span{month.span}})
+		if month, ok := r.ahead(r.w.MonthsAhead, m.span); ok {
+			add(dayRead{span: m.span, Time: dayInMonth(first.AddDate(0, month.n, 0), d), kind: calendarDay, also: []span{month.span}, dom: d})
 			return
 		}
 		v, next := dayInMonth(first, d), dayInMonth(first.AddDate(0, 1, 0), d)
 		if v.Before(today) {
 			v = next
 		}
-		add(dayRead{span: m.span, Time: v, next: func() time.Time { return next }, kind: calendarDay})
+		add(dayRead{span: m.span, Time: v, next: func() time.Time { return next }, kind: calendarDay, dom: d})
 	}
 	for m := range r.find(r.w.DayOfMonth...) {
 		if d := number(m.g["d"]); d < 1 || d > 31 {
@@ -205,6 +269,58 @@ func (r *reading) days(clocks []clockRead) []dayRead {
 		monthly(m, 31)
 	}
 	return out
+}
+
+// year reads the year of a date in numbers. One with two digits is this year or the next: 26.10.5, not version 2.3.1.
+func (r *reading) year(s string) (int, bool) {
+	n, _ := strconv.Atoi(s)
+	switch now := r.now.Year(); {
+	case len(s) == 4:
+		return n, n >= 2000 && n < 2200
+	case len(s) == 2 && (n == now%100 || n == (now+1)%100):
+		return now - now%100 + n, true
+	}
+	return 0, false
+}
+
+// monthAndDay tells which of two numbers is the month: "5/10" is in October in Spanish, "5.10.2026" and "20/10" are
+// everywhere.
+func (r *reading) monthAndDay(a, b int, dayFirst bool) (month, day int) {
+	if b <= 12 && (a > 12 || dayFirst || r.w.DayFirst) {
+		return b, a
+	}
+	return a, b
+}
+
+// withoutOver leaves out the days that are over and only describe something, when the text says a clock time: "어제 회의록 9시에
+// 정리". One said together with that time stays, and is refused.
+func (r *reading) withoutOver(said []dayRead, clocks []clockRead) []dayRead {
+	if len(clocks) == 0 {
+		return said
+	}
+	return slices.DeleteFunc(said, func(d dayRead) bool {
+		if d.err != nil && d.err != ErrPast || d.err == nil && !d.Before(midnight(r.now)) {
+			return false
+		}
+		return !slices.ContainsFunc(clocks, func(c clockRead) bool {
+			if d.to <= c.from {
+				return r.small(r.low[d.to:c.from], r.halves()) == ""
+			}
+			return r.small(r.low[min(c.to, d.from):d.from], r.halves()) == "" && r.small(r.low[d.to:], nil) == ""
+		})
+	})
+}
+
+// valid are the days without those that are none.
+func valid(said []dayRead) []dayRead {
+	return slices.DeleteFunc(slices.Clone(said), func(d dayRead) bool { return d.err != nil })
+}
+
+// again reports whether a day or a clock time is said to come again and again in words no rule reads: "격월 9시". Better
+// refused than reminded of once.
+func (r *reading) again(said []dayRead, clocks []clockRead) bool {
+	return slices.ContainsFunc(said, func(d dayRead) bool { return r.around(d.span, r.w.Again) }) ||
+		slices.ContainsFunc(clocks, func(c clockRead) bool { return r.around(c.span, r.w.Again) })
 }
 
 // nthWeekday reads a weekday that is said as one of a month: "이번 달 마지막 금요일", "the first monday of may", "셋째 주
@@ -307,14 +423,21 @@ func (r *reading) repeatDays(said []dayRead, clocks []clockRead) (start []dayRea
 			}
 		}
 	}
-	if r.rep.Kind == RepeatOther { // it is refused, whatever its day
-		return slices.DeleteFunc(slices.Clone(said), func(d dayRead) bool { return d.err != nil }), false
+	describes := len(said) > 0 && r.around(r.rule, r.w.RepeatOf) && // "내일 3시 매일 먹는 약 사기"
+		!slices.ContainsFunc(said, func(d dayRead) bool { // not "el último viernes de cada mes"
+			return d.to < r.rule.from && r.beside(d.span, r.rule) && strings.Trim(r.low[d.to:r.rule.from], " "+blank) != ""
+		})
+	if r.rep.Kind == RepeatOther && !describes { // it is refused, whatever its day
+		return valid(said), false
 	}
 	for _, d := range said {
 		if marks := r.beginning(d.span, clocks); len(marks) > 0 {
 			d.also = append(slices.Clone(d.also), marks...)
 			return []dayRead{d}, false
 		}
+	}
+	if r.rep.Kind == RepeatOther {
+		return nil, true
 	}
 	first := time.Date(r.now.Year(), r.now.Month(), 1, 0, 0, 0, 0, r.loc)
 	for _, whole := range []struct { // "다음 주부터", "starting next month"
@@ -326,12 +449,15 @@ func (r *reading) repeatDays(said []dayRead, clocks []clockRead) (start []dayRea
 		{r.w.YearsAhead, func(n int) time.Time { return first.AddDate(n, 1-int(first.Month()), 0) }},
 	} {
 		for at, w := range r.words(slices.Collect(maps.Keys(whole.words))) {
-			d := dayRead{span: at, Time: whole.start(whole.words[w]), also: r.beginning(at, clocks)}
+			n := whole.words[w]
+			d := dayRead{span: at, Time: whole.start(n), also: r.beginning(at, clocks)}
 			switch {
 			case len(d.also) > 0:
 			case at.to <= r.rule.from && r.beside(at, r.rule): // "다음 주 월수금 7시": that week and no longer
-				if r.rep.Until.IsZero() && r.rep.during == (amount{}) {
-					r.rep.Until = whole.start(whole.words[w]+1).AddDate(0, 0, -1)
+				if n < 0 {
+					d.err = ErrPast
+				} else if r.rep.Until.IsZero() && r.rep.during == (amount{}) {
+					r.rep.Until = whole.start(n+1).AddDate(0, 0, -1)
 				}
 			default:
 				continue
@@ -340,10 +466,8 @@ func (r *reading) repeatDays(said []dayRead, clocks []clockRead) (start []dayRea
 		}
 	}
 
-	for m := range (&text{low: r.low[r.rule.to:]}).find(r.w.RepeatOf...) {
-		if m.from == 0 && len(said) > 0 { // "내일 3시 매일 먹는 약 사기"
-			return nil, true
-		}
+	if describes {
+		return nil, true
 	}
 	for _, d := range said {
 		if r.rep.Kind == RepeatWeekly && len(r.rep.Weekdays) == 0 && d.kind == weekDay ||
@@ -352,6 +476,9 @@ func (r *reading) repeatDays(said []dayRead, clocks []clockRead) (start []dayRea
 		}
 	}
 	if len(start) > 0 {
+		if len(start) == 1 && r.rep.Kind == RepeatMonthly {
+			r.rep.Day = start[0].dom
+		}
 		return start, false
 	}
 	near := func(a, b span) bool {
@@ -423,10 +550,13 @@ type counted struct {
 	n int
 }
 
-// ahead finds a word that says how many months or years ahead ("다음 달", "next year").
-func (r *reading) ahead(words map[string]int) (counted, bool) {
+// ahead finds a word that says how many months or years ahead of now a day is ("다음 달", "next year"). One that is over has
+// to stand beside the day: "지난달 보고서 5일에 제출".
+func (r *reading) ahead(words map[string]int, day span) (counted, bool) {
 	for at, w := range r.words(slices.Collect(maps.Keys(words))) {
-		return counted{at, words[w]}, true
+		if n := words[w]; n >= 0 || r.beside(at, day) {
+			return counted{at, n}, true
+		}
 	}
 	return counted{}, false
 }
@@ -446,6 +576,11 @@ func (r *reading) weekBefore(at int) (int, int, bool) {
 	}
 	maps.Copy(weeks, r.w.Weeks) // "the week after next on monday"
 	from, w, ok := r.wordBefore(at, maps.Keys(weeks))
+	if ok && weeks[w] < 0 && slices.ContainsFunc(r.halves(), func(h string) bool {
+		return len(h) > len(w) && strings.HasSuffix(h, w) && strings.HasSuffix(r.low[:from+len(w)], h)
+	}) {
+		return 0, 0, false // 上 in 早上
+	}
 	return from, weeks[w], ok
 }
 

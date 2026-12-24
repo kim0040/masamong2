@@ -2040,6 +2040,7 @@ func (g *Gateway) capture(m *discordgo.MessageCreate, place application.ChannelP
 	if at.IsZero() {
 		at = time.Now()
 	}
+	g.lossNoted()
 	if _, err := eng.Capture(engine.LiveMessage{GuildID: m.GuildID, ChannelID: m.ChannelID, MessageID: m.ID,
 		AuthorID: m.Author.ID, AuthorName: displayName(m), Content: body, At: at}); err != nil {
 		g.log.Warn("discord: capture failed", "err", err)

@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -277,6 +278,31 @@ func TestMessagesMissedByAnInvalidatedSessionAreReadAfterALiveOne(t *testing.T) 
 	close(end)
 	testutil.WaitFor(t, 20*time.Second, "all 32 messages", func() bool { return storedLines(t, g.svc) == 32 })
 	testutil.WaitFor(t, 5*time.Second, "the mark to go", func() bool { return catchUpMarks(t, g.svc) == 0 })
+}
+
+// A message of the new session comes in before the loss is noted. Stored first it would pass for the last one before the
+// loss, as its time does here, and nothing would be read back.
+func TestALiveMessageWaitsUntilTheLossIsNoted(t *testing.T) {
+	t.Parallel()
+	g, fake, history := awayRoom(t, 32)
+	g.registerHandlers(g.sess)
+	end := make(chan struct{})
+	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+socketSessions(t,
+		socketSession{events: []string{readyEvent("one")}, end: end, again: []string{readyEvent("two"), liveMessage(2, history.msgs[31])}})+`"}`)
+	g.startConnect()
+	testutil.WaitFor(t, 20*time.Second, "the first catch-up", func() bool { return len(history.asked()) == 1 && catchUpMarks(t, g.svc) == 0 })
+	first, _ := g.Session()
+	busy := make(chan struct{})
+	g.note(func(context.Context) { <-busy }) // the note of the loss comes after this one
+	history.post(32)
+	close(end)
+	testutil.WaitFor(t, 20*time.Second, "the second session", func() bool { since, _ := g.Session(); return since.After(first) })
+	time.Sleep(200 * time.Millisecond)
+	if n := storedLines(t, g.svc); n != 1 {
+		t.Errorf("a live message was stored before the loss was noted: %d lines", n)
+	}
+	close(busy)
+	testutil.WaitFor(t, 20*time.Second, "all 32 messages", func() bool { return storedLines(t, g.svc) == 32 })
 }
 
 // A resumed session needs no catch-up: Discord sends what was missed. The marks of the loss go, so the next new

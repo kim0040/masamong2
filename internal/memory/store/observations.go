@@ -254,7 +254,10 @@ func (s *Store) DeleteMessagesContext(ctx context.Context, platform string, nati
 // LeavesOfTheirRooms limits a pass over memory_leaves to the rooms of some stored messages (their IDs as one JSON list):
 // a leaf holds messages of its own room alone, and a message never changes its room, not even when its words are erased.
 // An edit or a deletion in one room does not read the leaves of all others while it holds the only writer.
-const LeavesOfTheirRooms = `room IN (SELECT room FROM memory_observations WHERE observation_id IN (SELECT value FROM json_each(?)))`
+//
+// unlikely() says that most leaves are of other rooms. Without it SQLite expects many rooms from the inner query, and once
+// it has numbers about the table (PRAGMA optimize, every day) it reads all leaves where there are few rooms.
+const LeavesOfTheirRooms = `unlikely(room IN (SELECT room FROM memory_observations WHERE observation_id IN (SELECT value FROM json_each(?))))`
 
 // Remove persisted leaf bodies/summaries immediately; the delayed resync builds fresh leaves.
 //
