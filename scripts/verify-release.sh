@@ -43,6 +43,18 @@ for t in $targets; do
 	for f in $notices; do
 		cmp -s "$root/$f" "$out/$name/$f" || fail "$archive: $f differs from the repository copy"
 	done
+	case "$t" in
+	darwin_*)
+		[ -f "$out/$name/assets/brand/app/app-icon.icns" ] || fail "$archive has no $name/assets/brand/app/app-icon.icns"
+		cmp -s "$root/assets/brand/app/app-icon.icns" "$out/$name/assets/brand/app/app-icon.icns" || fail "$archive: assets/brand/app/app-icon.icns differs from the repository copy"
+		;;
+	linux_*)
+		for f in packaging/linux/masamong.desktop assets/brand/app/app-icon-linux-512.png; do
+			[ -f "$out/$name/$f" ] || fail "$archive has no $name/$f"
+			cmp -s "$root/$f" "$out/$name/$f" || fail "$archive: $f differs from the repository copy"
+		done
+		;;
+	esac
 	grep -aqF "$font_marker" "$out/$name/masamongd$ext" || fail "$archive: masamongd does not embed LICENSE-PRETENDARD.txt"
 	echo "ok $archive"
 done

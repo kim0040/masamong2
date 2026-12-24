@@ -30,6 +30,9 @@ build() { # os arch cgo   (arch armv7 = GOARCH=arm GOARM=7, e.g. 32-bit Raspberr
 		mkdir -p "$dir/packaging/linux" "$dir/assets/brand/app"
 		cp "$root/packaging/linux/masamong.desktop" "$dir/packaging/linux/"
 		cp "$root/assets/brand/app/app-icon-linux-512.png" "$dir/assets/brand/app/"
+		if [ "$1" = darwin ]; then
+			cp "$root/assets/brand/app/app-icon.icns" "$dir/assets/brand/app/"
+		fi
 	fi
 	for notice in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do
 		cp "$root/$notice" "$dir/"
