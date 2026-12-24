@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -98,19 +99,24 @@ func paragraphEnd(text string, n int) int {
 	return -1
 }
 
+// boldLine is a line that is bold or underlined from end to end, with or without an emoji beside it.
+var boldLine = regexp.MustCompile(`^[^\pL\pN*_]*(\*\*+[^*]+\*\*+|__[^_]+__)[^\pL\pN*_]*$`)
+
 // standsAlone reports whether a part can be read without what follows it, in one message of at most limit characters.
 func standsAlone(part string, limit int, clean func(string) bool) bool {
 	if utf8.RuneCountInString(part) > limit || strings.Contains(part, "```") {
 		return false
 	}
+	last := ""
 	for line := range strings.Lines(part) {
-		if Listy(strings.TrimSpace(line)) {
+		last = strings.TrimSpace(line)
+		if Listy(last) || strings.HasPrefix(last, ">>>") { // ">>>" quotes the rest of its message, however many paragraphs
 			return false
 		}
 	}
-	switch last, _ := utf8.DecodeLastRuneInString(strings.TrimRight(part, "*_ ")); last { // also inside bold or italics
-	case ':', '：':
-		return false // it introduces what follows
+	end := strings.TrimRight(last, "*_ ") // also inside bold or italics
+	if strings.HasSuffix(end, ":") || strings.HasSuffix(end, "：") || boldLine.MatchString(last) && !endsSentence([]rune(end)) {
+		return false // it introduces what follows, as a title does
 	}
 	if _, looped := cutLoop(part); looped {
 		return false
