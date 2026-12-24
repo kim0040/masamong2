@@ -541,7 +541,7 @@ func (s *Service) turnLedgers(turnID string) map[string]any {
 		return out
 	}
 	read := func(key, query string, cols []string, conv func(raw []any) map[string]any) {
-		rows, err := db.DB.Query(query, turnID)
+		rows, err := db.Reader().Query(query, turnID)
 		if err != nil {
 			return
 		}

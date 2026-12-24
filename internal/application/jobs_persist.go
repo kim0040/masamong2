@@ -30,7 +30,7 @@ func (s *Service) insertJob(j jobs.Job) error {
 }
 
 func getJob(store *storage.Store, id string) (jobs.Job, error) {
-	return scanJob(store.DB.QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE id=?`, id))
+	return scanJob(store.Reader().QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE id=?`, id))
 }
 
 func scanJob(row jobRow) (jobs.Job, error) {
@@ -57,7 +57,7 @@ func scanJob(row jobRow) (jobs.Job, error) {
 
 func getJobByIdempotency(store *storage.Store, key string) (jobs.Job, error) {
 	var id string
-	err := store.DB.QueryRow(`SELECT id FROM jobs WHERE idempotency_key=?`, key).Scan(&id)
+	err := store.Reader().QueryRow(`SELECT id FROM jobs WHERE idempotency_key=?`, key).Scan(&id)
 	if err != nil {
 		return jobs.Job{}, err
 	}

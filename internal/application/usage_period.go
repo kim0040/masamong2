@@ -35,7 +35,7 @@ func (s *Service) usagePeriod(req action.Request) action.Result {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
 	for scope, into := range map[string]map[string]int{"all": tools, "provider": providers} {
-		rows, err := db.DB.Query(`SELECT tool, SUM(n) FROM tool_usage WHERE scope=? AND subject='' AND day>=? AND day<=? GROUP BY tool`, scope, from, to)
+		rows, err := db.Reader().Query(`SELECT tool, SUM(n) FROM tool_usage WHERE scope=? AND subject='' AND day>=? AND day<=? GROUP BY tool`, scope, from, to)
 		if err != nil {
 			continue
 		}
@@ -48,7 +48,7 @@ func (s *Service) usagePeriod(req action.Request) action.Result {
 		}
 		rows.Close()
 	}
-	if rows, err := db.DB.Query(`SELECT kind, SUM(usd), SUM(calls) FROM memory_spend WHERE day>=? AND day<=? GROUP BY kind`, from, to); err == nil {
+	if rows, err := db.Reader().Query(`SELECT kind, SUM(usd), SUM(calls) FROM memory_spend WHERE day>=? AND day<=? GROUP BY kind`, from, to); err == nil {
 		for rows.Next() {
 			var kind string
 			var usd float64

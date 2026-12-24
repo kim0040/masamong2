@@ -184,7 +184,7 @@ func (s *Service) consentState(userID, scope string) (privacy.State, error) {
 		return privacy.State{}, err
 	}
 	st := privacy.State{Scope: scope}
-	err = db.DB.QueryRow(`SELECT status, policy_version, granted_at, withdrawn_at, updated_at FROM consent_state WHERE user_id=? AND scope=?`,
+	err = db.Reader().QueryRow(`SELECT status, policy_version, granted_at, withdrawn_at, updated_at FROM consent_state WHERE user_id=? AND scope=?`,
 		userID, scope).Scan(&st.Status, &st.Version, &st.GrantedAt, &st.WithdrawnAt, &st.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
@@ -561,7 +561,7 @@ func (s *Service) consentList(req action.Request) action.Result {
 		s.Log.Error("privacy: database unavailable", "err", err)
 		return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
 	}
-	rows, err := db.DB.Query(`SELECT user_id, scope, status, policy_version, granted_at, withdrawn_at, updated_at FROM consent_state ORDER BY updated_at DESC LIMIT 500`)
+	rows, err := db.Reader().Query(`SELECT user_id, scope, status, policy_version, granted_at, withdrawn_at, updated_at FROM consent_state ORDER BY updated_at DESC LIMIT 500`)
 	if err != nil {
 		s.Log.Error("privacy: consent list read failed", "err", err)
 		return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)

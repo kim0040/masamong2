@@ -168,7 +168,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		return action.OK(req, map[string]any{"deleted": strVal(in, "id", "")})
 	case "config.snapshot.restore":
 		var yaml, name string
-		if err := db.DB.QueryRow(`SELECT yaml, name FROM config_snapshots WHERE id=?`, strVal(in, "id", "")).Scan(&yaml, &name); err != nil {
+		if err := db.Reader().QueryRow(`SELECT yaml, name FROM config_snapshots WHERE id=?`, strVal(in, "id", "")).Scan(&yaml, &name); err != nil {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "no such snapshot", nil)
 		}
 		if boolVal(in, "dry_run") {
@@ -194,7 +194,7 @@ func (s *Service) snapshotsAction(req action.Request) action.Result {
 		}
 		return s.applyCandidate(req, raw, base)
 	}
-	rows, err := db.DB.Query(`SELECT id, name, note, at, revision, actor, yaml FROM config_snapshots ORDER BY at DESC LIMIT 200`)
+	rows, err := db.Reader().Query(`SELECT id, name, note, at, revision, actor, yaml FROM config_snapshots ORDER BY at DESC LIMIT 200`)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
@@ -229,7 +229,7 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 	to := now.Format("2006-01-02")
 	outcomes := map[string]int{}
 	var total, latSum, latN int
-	if rows, err := db.DB.Query(`SELECT outcome, COUNT(*), COALESCE(SUM(latency_ms),0) FROM turn_log WHERE lab=0 AND day>=? GROUP BY outcome`, from); err == nil {
+	if rows, err := db.Reader().Query(`SELECT outcome, COUNT(*), COALESCE(SUM(latency_ms),0) FROM turn_log WHERE lab=0 AND day>=? GROUP BY outcome`, from); err == nil {
 		for rows.Next() {
 			var o string
 			var c, lat int
@@ -249,7 +249,7 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 	}
 	top := func(q string, args ...any) []kv {
 		out := []kv{}
-		rows, err := db.DB.Query(q, args...)
+		rows, err := db.Reader().Query(q, args...)
 		if err != nil {
 			return out
 		}
@@ -276,10 +276,10 @@ func (s *Service) reportCreate(req action.Request) action.Result {
 		cost += x.V
 	}
 	var changes, failedChanges int
-	_ = db.DB.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END),0) FROM audit_log WHERE at>=?`,
+	_ = db.Reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END),0) FROM audit_log WHERE at>=?`,
 		now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)).Scan(&changes, &failedChanges)
 	var reviews = map[string]int{}
-	if rows, err := db.DB.Query(`SELECT verdict, COUNT(*) FROM lab_reviews WHERE at>=? GROUP BY verdict`, now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)); err == nil {
+	if rows, err := db.Reader().Query(`SELECT verdict, COUNT(*) FROM lab_reviews WHERE at>=? GROUP BY verdict`, now.AddDate(0, 0, -days+1).UTC().Format(time.RFC3339)); err == nil {
 		for rows.Next() {
 			var v string
 			var c int

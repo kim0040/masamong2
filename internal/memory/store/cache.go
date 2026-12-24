@@ -12,7 +12,7 @@ func CacheKey(model, kind, text string) string {
 // CachedVector returns a cached float16 vector.
 func (s *Store) CachedVector(key string) ([]byte, bool) {
 	var v []byte
-	if err := s.DB.DB.QueryRow(`SELECT vec FROM memory_embed_cache WHERE cache_key=?`, key).Scan(&v); err != nil {
+	if err := s.DB.Reader().QueryRow(`SELECT vec FROM memory_embed_cache WHERE cache_key=?`, key).Scan(&v); err != nil {
 		return nil, false
 	}
 	return v, true
@@ -69,7 +69,7 @@ func (s *Store) DropCachedDuplicates(model func(space string) string, pause func
 	var removed int64
 	after := ""
 	for {
-		rows, err := s.DB.DB.Query(`SELECT leaf_id, embed_space, body, summary, length(leaf_vec), COALESCE(length(summary_vec), 0)
+		rows, err := s.DB.Reader().Query(`SELECT leaf_id, embed_space, body, summary, length(leaf_vec), COALESCE(length(summary_vec), 0)
 			FROM memory_leaves WHERE leaf_vec IS NOT NULL AND leaf_id > ? ORDER BY leaf_id LIMIT 1000`, after)
 		if err != nil {
 			return removed, err

@@ -55,7 +55,7 @@ func (s *Service) agent(ctx context.Context, req action.Request) action.Result {
 	case "trace.show":
 		id := strVal(in, "id", req.ResourceID)
 		var body string
-		if err := s.Store.DB.QueryRowContext(ctx, `SELECT body FROM traces WHERE id=?`, id).Scan(&body); err != nil {
+		if err := s.Store.Reader().QueryRowContext(ctx, `SELECT body FROM traces WHERE id=?`, id).Scan(&body); err != nil {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "trace not found", nil)
 		}
 		var m map[string]any

@@ -66,7 +66,7 @@ func (s *Service) activeTasks(userID string) int {
 		return 0
 	}
 	var n int
-	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND kind=? AND `+reminderLive, userID, reminderKindTask).Scan(&n)
+	_ = db.Reader().QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND kind=? AND `+reminderLive, userID, reminderKindTask).Scan(&n)
 	return n
 }
 

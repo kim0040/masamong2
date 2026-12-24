@@ -322,7 +322,7 @@ func (s *Store) AccountLabels(platform string, accounts []string) (map[string]st
 	out := map[string]string{}
 	for _, a := range accounts {
 		var label string
-		err := s.DB.DB.QueryRow(`SELECT actor_label FROM memory_observations WHERE platform=? AND actor_account=?
+		err := s.DB.Reader().QueryRow(`SELECT actor_label FROM memory_observations WHERE platform=? AND actor_account=?
 			ORDER BY parsed_time DESC LIMIT 1`, platform, a).Scan(&label)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue

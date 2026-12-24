@@ -67,7 +67,7 @@ func (s *Service) evalCases(limit int) []evalCase {
 	if err != nil {
 		return nil
 	}
-	rows, err := db.DB.Query(`SELECT id, question, verdict, channel_key, meta FROM lab_reviews WHERE verdict IN ('good','bad') ORDER BY at DESC LIMIT ?`, limit)
+	rows, err := db.Reader().Query(`SELECT id, question, verdict, channel_key, meta FROM lab_reviews WHERE verdict IN ('good','bad') ORDER BY at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil
 	}
@@ -155,7 +155,7 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 	}
 	in := inputMap(req)
 	if req.Action == "eval.runs" {
-		rows, err := db.DB.Query(`SELECT id, at, params, summary FROM eval_runs ORDER BY at DESC LIMIT 50`)
+		rows, err := db.Reader().Query(`SELECT id, at, params, summary FROM eval_runs ORDER BY at DESC LIMIT 50`)
 		if err != nil {
 			return s.failErr(req, errcode.IO, "error.storage", err, nil)
 		}
@@ -174,7 +174,7 @@ func (s *Service) evalAction(ctx context.Context, req action.Request) action.Res
 		out := map[string]any{"runs": list}
 		if id := strVal(in, "id", ""); id != "" {
 			var items string
-			if db.DB.QueryRow(`SELECT items FROM eval_runs WHERE id=?`, id).Scan(&items) == nil {
+			if db.Reader().QueryRow(`SELECT items FROM eval_runs WHERE id=?`, id).Scan(&items) == nil {
 				var it any
 				_ = json.Unmarshal([]byte(items), &it)
 				out["items"] = it

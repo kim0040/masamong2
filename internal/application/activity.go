@@ -124,7 +124,7 @@ func (s *Service) activityRanking(req action.Request) action.Result {
 		where += " AND day>=?"
 		args = append(args, from)
 	}
-	rows, err := db.DB.Query(`SELECT user_id, SUM(n), MAX(REPLACE(last_at,'Z','')) FROM activity_counts WHERE `+where+` GROUP BY user_id`, args...)
+	rows, err := db.Reader().Query(`SELECT user_id, SUM(n), MAX(REPLACE(last_at,'Z','')) FROM activity_counts WHERE `+where+` GROUP BY user_id`, args...)
 	if err != nil {
 		return s.failErr(req, errcode.IO, "error.storage", err, nil)
 	}
@@ -189,7 +189,7 @@ func (s *Service) activityRanking(req action.Request) action.Result {
 func (s *Service) activityName(db *storage.Store, userID, where string, args []any) string {
 	var name string
 	q := `SELECT name FROM activity_counts WHERE ` + where + ` AND user_id=? ORDER BY REPLACE(last_at,'Z','') DESC, day DESC LIMIT 1`
-	if err := db.DB.QueryRow(q, append(append([]any{}, args...), userID)...).Scan(&name); err != nil {
+	if err := db.Reader().QueryRow(q, append(append([]any{}, args...), userID)...).Scan(&name); err != nil {
 		return ""
 	}
 	return name

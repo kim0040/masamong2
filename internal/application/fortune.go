@@ -115,7 +115,7 @@ func (s *Service) fortuneProfile(userID string) (fortuneProfile, bool) {
 	}
 	p := fortuneProfile{UserID: userID}
 	var active int
-	err = db.DB.QueryRow(`SELECT birth_date, birth_time, gender, birth_place, display_name, sub_time, sub_active, last_sent, job FROM fortune_profiles WHERE user_id=?`, userID).
+	err = db.Reader().QueryRow(`SELECT birth_date, birth_time, gender, birth_place, display_name, sub_time, sub_active, last_sent, job FROM fortune_profiles WHERE user_id=?`, userID).
 		Scan(&p.BirthDate, &p.BirthTime, &p.Gender, &p.BirthPlace, &p.DisplayName, &p.SubTime, &active, &p.LastSent, &p.Job)
 	p.SubActive = active == 1
 	return p, err == nil
@@ -493,7 +493,7 @@ func (s *Service) zodiacText(ctx context.Context, db *storage.Store, key string,
 }
 
 func zodiacCached(ctx context.Context, db *storage.Store, key string) (text string, ok bool) {
-	return text, db.DB.QueryRowContext(ctx, `SELECT content FROM fortune_cache WHERE cache_key=?`, key).Scan(&text) == nil
+	return text, db.Reader().QueryRowContext(ctx, `SELECT content FROM fortune_cache WHERE cache_key=?`, key).Scan(&text) == nil
 }
 
 // generateZodiac runs with the flight of key. The text may have been stored since this request looked (the
@@ -983,7 +983,7 @@ func (s *Service) fortuneConsole(req action.Request, in map[string]any, op strin
 		_, _ = db.DB.Exec(`UPDATE fortune_profiles SET sub_active=0, job='' WHERE user_id=?`, userID)
 		return action.OK(req, map[string]any{"unsubscribed": true, "user_id": userID})
 	}
-	rows, err := db.DB.Query(`SELECT user_id, sub_time, sub_active, last_sent, job, updated_at FROM fortune_profiles ORDER BY updated_at DESC LIMIT 500`)
+	rows, err := db.Reader().Query(`SELECT user_id, sub_time, sub_active, last_sent, job, updated_at FROM fortune_profiles ORDER BY updated_at DESC LIMIT 500`)
 	if err != nil {
 		s.Log.Error("fortune: subscription list failed", "err", err)
 		return action.Fail(req, errcode.IO, "generic.error", s.msg(req, "generic.error"), nil)
@@ -1056,7 +1056,7 @@ func (s *Service) runFortuneMorning(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	rows, err := db.DB.Query(`SELECT user_id FROM fortune_profiles WHERE sub_active=1 AND sub_time<>''`)
+	rows, err := db.Reader().Query(`SELECT user_id FROM fortune_profiles WHERE sub_active=1 AND sub_time<>''`)
 	if err != nil {
 		return
 	}

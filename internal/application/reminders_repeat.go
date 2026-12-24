@@ -176,9 +176,9 @@ func (s *Service) repeatingCounts(r reminder) (user, room int) {
 	if err != nil {
 		return 0, 0
 	}
-	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND repeat_rule<>'' AND `+reminderLive, r.OwnerID).Scan(&user)
+	_ = db.Reader().QueryRow(`SELECT COUNT(*) FROM reminders WHERE owner_id=? AND repeat_rule<>'' AND `+reminderLive, r.OwnerID).Scan(&user)
 	if r.ChannelID != "" {
-		_ = db.DB.QueryRow(`SELECT COUNT(*) FROM reminders WHERE guild_id=? AND channel_id=? AND repeat_rule<>'' AND `+reminderLive, r.GuildID, r.ChannelID).Scan(&room)
+		_ = db.Reader().QueryRow(`SELECT COUNT(*) FROM reminders WHERE guild_id=? AND channel_id=? AND repeat_rule<>'' AND `+reminderLive, r.GuildID, r.ChannelID).Scan(&room)
 	}
 	return user, room
 }
@@ -565,7 +565,7 @@ func (s *Service) reminderContextLines(r reminder) string {
 		s.dropReminderContext(r.ID)
 		return ""
 	}
-	rows, err := db.DB.Query(`SELECT message_id, author_id, author_name, text, at FROM reminder_context WHERE reminder_id=? ORDER BY seq`, r.ID)
+	rows, err := db.Reader().Query(`SELECT message_id, author_id, author_name, text, at FROM reminder_context WHERE reminder_id=? ORDER BY seq`, r.ID)
 	if err != nil {
 		return ""
 	}
