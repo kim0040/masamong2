@@ -6,7 +6,7 @@
       "README.ja.md": "799edbfbf8be7f03",
       "README.ko.md": "8cf760e2d826762e",
       "README.md": "c0e88882d5d748b1",
-      "README.zh-Hans.md": "7826ffd838d16906"
+      "README.zh-Hans.md": "95a73181df6205b5"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "214d534b8ea7fd35",
@@ -101,8 +101,8 @@
       "docs/wiki/릴리스-체크리스트.md": "aecc4ff38cb0b490"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "2e31a5c8a2d0753b",
-      "docs/wiki/문제-해결.md": "ac307e7ccdc7bc37"
+      "docs/wiki/Troubleshooting.md": "dfab26fe72113fb5",
+      "docs/wiki/문제-해결.md": "d5830b502c1eba91"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",

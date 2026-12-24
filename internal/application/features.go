@@ -513,7 +513,7 @@ func (s *Service) finance(ctx context.Context, req action.Request) action.Result
 }
 
 // ---------------------------------------------------------------------------
-// Web search (Tavily, Linkup, Exa, Serper, Kakao) and page reading (Jina Reader)
+// Web search and page reading (Jina Reader)
 // ---------------------------------------------------------------------------
 
 // recordSpend adds a paid call that is not a model call (a search service that reports its cost) to

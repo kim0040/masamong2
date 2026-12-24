@@ -3161,7 +3161,7 @@
   "tool.desc.polls.vote": "Emite un voto.",
   "tool.desc.reminders.propose": "Pide como \"recuérdame mañana a las 15:00\"; la persona que lo pidió confirma la hora y el destino (MD o el canal). También funciona en conversación.",
   "tool.desc.reminders.update": "Ver, reprogramar o cancelar los recordatorios pendientes.",
-  "tool.desc.search.web": "Encuentra noticias e información actual en la web con los servicios de búsqueda que tienen clave (Tavily, Linkup, Exa, Serper, Kakao), en tu orden, pasando al siguiente cuando uno falla. No es lo mismo que la búsqueda en memoria, que revisa el chat pasado de esta sala.",
+  "tool.desc.search.web": "Encuentra noticias e información actual en la web con los servicios de búsqueda que tienen clave (Tavily, Linkup, Exa, Serper, Brave, TinyFish, Kakao), en tu orden, pasando al siguiente cuando uno falla. No es lo mismo que la búsqueda en memoria, que revisa el chat pasado de esta sala.",
   "tool.desc.summaries.channel": "Resume la conversación reciente de esta sala e incorpora después solo los mensajes nuevos.",
   "tool.desc.transfer.recent": "Avisos recientes de admisión por traslado de los tablones de admisión de universidades coreanas (solo Corea).",
   "tool.desc.weather.query": "Clima actual y previsión de 7 días: KMA en Corea, Open-Meteo en el resto del mundo.",

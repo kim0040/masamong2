@@ -3970,7 +3970,7 @@
   "tool.desc.polls.vote": "Casts a vote.",
   "tool.desc.reminders.propose": "Ask like \"remind me tomorrow at 3pm\"; the person who asked confirms the time and where it goes (DM or the channel). It can repeat (daily, weekly, monthly, every N hours), and works in conversation too.",
   "tool.desc.reminders.update": "See, reschedule, pause or resume (repeating) or cancel reminders still to come.",
-  "tool.desc.search.web": "Finds news and current information on the web with the search services that have keys (Tavily, Linkup, Exa, Serper, Kakao), in your order, moving on when one fails. Not the same as Memory search, which looks through this room's past chat.",
+  "tool.desc.search.web": "Finds news and current information on the web with the search services that have keys (Tavily, Linkup, Exa, Serper, Brave, TinyFish, Kakao), in your order, moving on when one fails. Not the same as Memory search, which looks through this room's past chat.",
   "tool.desc.summaries.channel": "Summarizes this room's recent conversation, folding in only new messages later.",
   "tool.desc.transfer.recent": "Recent transfer admission notices from Korean university admission boards (Korea only).",
   "tool.desc.weather.query": "Current weather and a 7-day forecast: KMA in Korea, Open-Meteo everywhere else.",

@@ -134,7 +134,7 @@ func (d DisasterAlerts) MinMagnitude(domestic bool) float64 {
 // WebSearch orders the search services. A search that fails or finds nothing moves to the next one.
 type WebSearch struct {
 	// Order names search providers (config providers of a search kind) first to last; empty means
-	// every one with a key, in the built-in order: Tavily, Linkup, Exa, Serper, Kakao. NoSearch alone means none.
+	// every one with a key, in the built-in order: Tavily, Linkup, Exa, Serper, Brave, TinyFish, Kakao. NoSearch alone means none.
 	Order []string `yaml:"order,omitempty" json:"order,omitempty"`
 	// ReadPages is how many result pages a chat search reads for passages (standard depth; unset = 3,
 	// 0 = snippets only). DeepPages is the same for a deep search (unset = 6). Quick reads none.

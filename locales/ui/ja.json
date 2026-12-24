@@ -3161,7 +3161,7 @@
   "tool.desc.polls.vote": "投票します。",
   "tool.desc.reminders.propose": "「明日15時にリマインドして」のように依頼します。依頼した本人が時刻と送信先（DM またはチャンネル）を確定します。会話の中でも使えます。",
   "tool.desc.reminders.update": "これからのリマインダーの確認・日時変更・キャンセルができます。",
-  "tool.desc.search.web": "キーが設定された検索サービス（Tavily、Linkup、Exa、Serper、Kakao）を指定した順序で使い、Web のニュースや最新情報を検索します。失敗した場合は次のサービスに進みます。このルームの過去のチャットを調べる「記憶検索」とは異なります。",
+  "tool.desc.search.web": "キーが設定された検索サービス（Tavily、Linkup、Exa、Serper、Brave、TinyFish、Kakao）を指定した順序で使い、Web のニュースや最新情報を検索します。失敗した場合は次のサービスに進みます。このルームの過去のチャットを調べる「記憶検索」とは異なります。",
   "tool.desc.summaries.channel": "このルームの最近の会話を要約します。以降の更新では新しいメッセージのみが取り込まれます。",
   "tool.desc.transfer.recent": "韓国の大学の入学掲示板から最近の編入入学のお知らせを取得します（韓国のみ）。",
   "tool.desc.weather.query": "現在の天気と7日間予報。韓国では KMA、それ以外では Open-Meteo を使用します。",
