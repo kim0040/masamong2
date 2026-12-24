@@ -131,6 +131,7 @@ func hostPort(bind string) string {
 // Options control Open.
 type Options struct {
 	DataRoot  string
+	Locale    string // empty = English
 	Daemon    string // masamongd path; empty = next to this executable, then $PATH
 	NoBrowser bool
 	// NoStart only looks for a running service: without one, Open returns ErrNotRunning and touches nothing.
@@ -162,6 +163,14 @@ type Result struct {
 func (o Options) say(format string, args ...any) {
 	if o.Log != nil {
 		fmt.Fprintf(o.Log, format+"\n", args...)
+	}
+}
+
+func (o Options) text(key string, args ...any) string { return i18n.New().T(o.Locale, key, args...) }
+
+func (o Options) sayKey(key string, args ...any) {
+	if o.Log != nil {
+		fmt.Fprintln(o.Log, o.text(key, args...))
 	}
 }
 
@@ -281,7 +290,7 @@ func Open(ctx context.Context, o Options) (Result, error) {
 			}
 			if found != "" {
 				bind, res.Maintenance = found, maintenance
-				o.say("masamong is already running (%s)", hostPort(bind))
+				o.sayKey("daemon.already_running", "bind", hostPort(bind))
 			}
 		}
 	}
@@ -297,7 +306,7 @@ func Open(ctx context.Context, o Options) (Result, error) {
 	res.Bind = hostPort(bind)
 	url := "http://" + res.Bind + "/"
 	if res.Maintenance {
-		o.say("masamong is stopped for maintenance: opening the page that says what to do")
+		o.sayKey("daemon.maintenance_opening")
 	} else if o.OnceURL != nil {
 		if u, err := o.OnceURL(bind); err == nil {
 			url = u
@@ -308,7 +317,7 @@ func Open(ctx context.Context, o Options) (Result, error) {
 		if err := OpenBrowser(url); err == nil {
 			res.Browser = true
 		} else {
-			o.say("could not open a browser: %v", err)
+			o.sayKey("daemon.no_browser", "url", url)
 		}
 	}
 	return res, nil
@@ -381,7 +390,7 @@ func (o Options) await(ctx context.Context, res *Result, proofToken func() (stri
 
 // start runs the daemon in the background, under its supervisor.
 func (o Options) start(res *Result) error {
-	daemon, err := findDaemon(o.Daemon)
+	daemon, err := findDaemon(o.Daemon, o.Locale)
 	if err != nil {
 		return err
 	}
@@ -409,7 +418,7 @@ func (o Options) start(res *Result) error {
 	cmd := exec.Command(daemon, "--supervise", "--data-root", o.DataRoot, "--web")
 	cmd.Stdout, cmd.Stderr = lf, lf
 	detach(cmd)
-	o.say("starting masamong in the background…")
+	o.sayKey("daemon.starting_background")
 	if err := cmd.Start(); err != nil {
 		_ = lf.Close()
 		return fmt.Errorf("start %s: %w", daemon, err)
@@ -420,7 +429,7 @@ func (o Options) start(res *Result) error {
 	return nil
 }
 
-func findDaemon(explicit string) (string, error) {
+func findDaemon(explicit, locale string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
 	}
@@ -428,8 +437,13 @@ func findDaemon(explicit string) (string, error) {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	if self, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(self), name)
+	folder := "."
+	if self, err := executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(self); err == nil {
+			self = r
+		}
+		folder = filepath.Dir(self)
+		p := filepath.Join(folder, name)
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
@@ -437,7 +451,11 @@ func findDaemon(explicit string) (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	return "", errors.New("masamongd not found next to this program or on PATH")
+	key := "daemon.masamongd_missing"
+	if runtime.GOOS == "windows" {
+		key = "daemon.masamongd_missing_windows"
+	}
+	return "", errors.New(i18n.New().T(locale, key, "folder", folder))
 }
 
 // OpenBrowser opens url in the user's default browser.
