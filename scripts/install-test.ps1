@@ -130,6 +130,7 @@ try {
   # --- FA-03: post-stop PATH and startup failures restore the pair and restart prior roots ---
   $oldStop = (Get-Item Function:\Stop-InstalledPrograms).ScriptBlock
   $oldAddPath = (Get-Item Function:\Add-UserPathEntry).ScriptBlock
+  $oldStart = (Get-Item Function:\Start-HealthyInstances).ScriptBlock
   $oldInvoke = (Get-Item Function:\Invoke-Masamong).ScriptBlock
   $oldGetProcesses = (Get-Item Function:\Get-InstalledProcesses).ScriptBlock
   try {
@@ -211,7 +212,40 @@ try {
     $writtenManifest = @(Read-InstallManifest $successDir)
     Check ((Get-Content (Join-Path $successDir 'masamong.exe')) -eq 'new-cli' -and $writtenManifest.Count -eq 2 -and $writtenManifest -contains 'masamongd.exe') 'a successful install commits the new pair and its ownership manifest'
     Check (-not (Test-Path (Join-Path $successDir 'masamong.exe.old'))) 'successful health checks allow old executable backups to be removed'
-    Restore-UserPath $beforePath $beforeProcessPath
+    Remove-UserPathEntry $successDir
+    $env:Path = $beforeProcessPath
+    Check ((Get-UserPath).Value -eq $beforePath.Value) 'the entry of the successful install is taken out again'
+
+    # --- undoing an update takes out only what it added: another program can have written the PATH meanwhile ---
+    Set-Item Function:\Start-HealthyInstances -Value { throw 'simulated start failure' }
+    Set-Item Function:\Add-UserPathEntry -Value {
+      param([string]$Entry)
+      & $oldAddPath $Entry
+      $now = Get-UserPath
+      Set-UserPath ($now.Value + ';C:\Other Program') $now.Kind
+    }
+    foreach ($case in @(
+      @{ Before = '%USERPROFILE%\bin;C:\x'; After = '%USERPROFILE%\bin;C:\x;C:\Other Program' },
+      @{ Before = 'C:\x;INSTALL'; After = 'C:\x;INSTALL;C:\Other Program' },
+      @{ Before = ''; After = 'C:\Other Program' })) {
+      $undoDir = Join-Path $tmp ('undo-' + [guid]::NewGuid().ToString('N'))
+      New-Item -ItemType Directory -Path $undoDir | Out-Null
+      foreach ($name in $script:ProgramNames) { Set-Content -LiteralPath ((Join-Path $undoDir $name) + '.new') -Value 'new' }
+      Set-UserPath $case.Before.Replace('INSTALL', $undoDir) ExpandString
+      $undoRoots = New-Object 'System.Collections.Generic.List[string]'
+      $undoRoots.Add('root-one')
+      try { Invoke-InstallTransaction $undoDir $script:ProgramNames '.new' $script:ProgramNames $undoRoots (Get-UserPath) $beforeProcessPath $false $null } catch { }
+      Check ((Get-UserPath).Value -ceq $case.After.Replace('INSTALL', $undoDir) -and (Get-UserPath).Kind -eq 'ExpandString' -and $env:Path -eq $beforeProcessPath) "undone with the PATH '$($case.Before)' before: the entry of another program stays ($((Get-UserPath).Value))"
+    }
+    Set-Item Function:\Add-UserPathEntry -Value $oldAddPath
+    Set-UserPath '' ExpandString
+    $undoRoots = New-Object 'System.Collections.Generic.List[string]'
+    $undoRoots.Add('root-one')
+    foreach ($name in $script:ProgramNames) { Set-Content -LiteralPath ((Join-Path $undoDir $name) + '.new') -Value 'new' }
+    try { Invoke-InstallTransaction $undoDir $script:ProgramNames '.new' $script:ProgramNames $undoRoots (Get-UserPath) $beforeProcessPath $false $null } catch { }
+    Check ($null -eq (Get-UserPath).Value) 'undone where there was no user PATH before: there is none again'
+    Set-UserPath $beforePath.Value $beforePath.Kind
+    Set-Item Function:\Start-HealthyInstances -Value $oldStart
 
     # --- the check of the new program stays away from the data folder that is in use ---
     $seenRoots = New-Object 'System.Collections.Generic.List[string]'
@@ -477,6 +511,7 @@ try {
   } finally {
     Set-Item Function:\Stop-InstalledPrograms -Value $oldStop
     Set-Item Function:\Add-UserPathEntry -Value $oldAddPath
+    Set-Item Function:\Start-HealthyInstances -Value $oldStart
     Set-Item Function:\Invoke-Masamong -Value $oldInvoke
     Set-Item Function:\Get-InstalledProcesses -Value $oldGetProcesses
     foreach ($name in @('Get-CimInstance', 'Stop-Process')) { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }

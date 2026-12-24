@@ -157,9 +157,12 @@ function Get-UserPath {
   } finally { $key.Close() }
 }
 
+# An empty PATH is no value at all, as before the first entry.
 function Set-UserPath([string]$Value, [Microsoft.Win32.RegistryValueKind]$Kind) {
   $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($script:UserEnvironmentKey)
-  try { $key.SetValue('Path', $Value, $Kind) } finally { $key.Close() }
+  try {
+    if ($Value) { $key.SetValue('Path', $Value, $Kind) } else { $key.DeleteValue('Path', $false) }
+  } finally { $key.Close() }
   if ($script:UserEnvironmentKey -eq 'Environment') { Send-EnvironmentChange }
 }
 
@@ -563,16 +566,6 @@ function Complete-InstallManifest([string]$Dir) {
   Remove-Item -LiteralPath ($path + '.new') -Force -ErrorAction SilentlyContinue
 }
 
-function Restore-UserPath($Before, [string]$ProcessPathBefore) {
-  $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($script:UserEnvironmentKey)
-  try {
-    if ($null -eq $Before.Value) { $key.DeleteValue('Path', $false) }
-    else { $key.SetValue('Path', [string]$Before.Value, [Microsoft.Win32.RegistryValueKind]$Before.Kind) }
-  } finally { $key.Close() }
-  if ($script:UserEnvironmentKey -eq 'Environment') { Send-EnvironmentChange }
-  $env:Path = $ProcessPathBefore
-}
-
 function Start-HealthyInstances([string]$Cli, [string[]]$Roots) {
   foreach ($root in $Roots) {
     $null = Invoke-Masamong $Cli @('--output', 'json', '--data-root', $root, 'start')
@@ -698,7 +691,11 @@ function Invoke-InstallTransaction([string]$Dir, [string[]]$Names, [string]$Stag
       catch { $recoveryErrors.Add("restoring the previous manifest: $($_.Exception.Message)") }
     }
     if ($pathAttempted) {
-      try { Restore-UserPath $UserPathBefore $ProcessPathBefore }
+      # only our own entry: another program can have added one of its own meanwhile
+      try {
+        if (-not (Has-PathEntry $UserPathBefore.Value $Dir)) { Remove-UserPathEntry $Dir }
+        $env:Path = $ProcessPathBefore
+      }
       catch { $recoveryErrors.Add("restoring the user PATH: $($_.Exception.Message)") }
     }
     if ($RunningRoots.Count -gt 0) {
