@@ -40,7 +40,8 @@ type pendingTurn struct {
 	first, last time.Time // when the first and the newest message came in
 	timer       *time.Timer
 	generation  uint64
-	typing      *typingKeepalive // shown until the wait is over (typeFor); nil: not
+	typing      *typingKeepalive         // shown until the wait is over (typeFor); nil: not
+	ready       *application.Preparation // what is made ready for its turn meanwhile (prepared); nil: nothing yet
 }
 
 type pendingMessage struct {
@@ -109,11 +110,11 @@ func (mg *merger) addSince(m *discordgo.MessageCreate, bare bool, came time.Time
 	mg.scheduleLocked(key, p)
 }
 
-// untyped returns the messages held together with this one while no typing indicator is shown for them, else nil.
-func (mg *merger) untyped(messageID string) []*discordgo.MessageCreate {
+// with returns the messages held together with this one, itself among them; nil when it is held no longer.
+func (mg *merger) with(messageID string) []*discordgo.MessageCreate {
 	mg.mu.Lock()
 	defer mg.mu.Unlock()
-	if p := mg.holderLocked(messageID); p != nil && p.typing == nil {
+	if p := mg.holderLocked(messageID); p != nil {
 		return slices.Clone(p.msgs)
 	}
 	return nil
@@ -121,13 +122,28 @@ func (mg *merger) untyped(messageID string) []*discordgo.MessageCreate {
 
 // typeFor shows the indicator until the wait of the turn that holds this message is over, once per turn. The turn
 // then starts one of its own (answer); what is shown lasts longer than the change takes.
-func (mg *merger) typeFor(ctx context.Context, messageID string, typing *typingKeepalive) {
+func (mg *merger) typeFor(ctx context.Context, messageID string, typing func() *typingKeepalive) {
 	mg.mu.Lock()
 	defer mg.mu.Unlock()
 	if p := mg.holderLocked(messageID); p != nil && p.typing == nil {
-		p.typing = typing
-		typing.start(ctx)
+		p.typing = typing()
+		p.typing.start(ctx)
 	}
+}
+
+// prepared returns the messages held together with this one and what is made ready for their turn; nil while they only
+// call the bot, since the question is still to come, and once they are held no longer.
+func (mg *merger) prepared(messageID string) ([]*discordgo.MessageCreate, *application.Preparation) {
+	mg.mu.Lock()
+	defer mg.mu.Unlock()
+	p := mg.holderLocked(messageID)
+	if p == nil || p.bare {
+		return nil, nil
+	}
+	if p.ready == nil {
+		p.ready = application.NewPreparation()
+	}
+	return slices.Clone(p.msgs), p.ready
 }
 
 func (mg *merger) holderLocked(messageID string) *pendingTurn {
@@ -255,6 +271,7 @@ func (mg *merger) discardLocked(key string, p *pendingTurn) {
 	if p.typing != nil {
 		p.typing.stop()
 	}
+	p.ready.End() // unless the turn has it (flush)
 	p.generation++
 	for _, m := range p.msgs {
 		if m != nil && m.ID != "" {
@@ -275,7 +292,8 @@ func (mg *merger) flush(key string, p *pendingTurn, generation uint64) {
 		return // a newer fragment restarted the wait
 	}
 	msgs := append([]*discordgo.MessageCreate(nil), p.msgs...)
-	held := application.Held{First: p.first, Last: p.last, Messages: len(msgs)}
+	held := application.Held{First: p.first, Last: p.last, Messages: len(msgs), Prepared: p.ready}
+	p.ready = nil
 	mg.discardLocked(key, p)
 	mg.mu.Unlock()
 	if mg.fire != nil && len(msgs) > 0 {

@@ -77,9 +77,10 @@ type Gateway struct {
 	messageEventApply func(messageReconciliation) error
 	cancelPictures    func(channelID string, messageIDs []string) // tests; nil means the service's queue
 	reactForTest      func(context.Context, string, string, string) error
-	recon             messageReconciler // edits and deletes that could not be applied yet (reconciliation.go)
-	changes           changeHandlers    // edit and delete handlers running now; Wait joins them (change_handlers.go)
-	decodes           decodeNotes       // messages DiscordGo could not decode, by cause (message_decode.go)
+	prepareForTest    func(*application.Preparation, application.ChatInput) // nil means the service's PrepareTurn
+	recon             messageReconciler                                     // edits and deletes that could not be applied yet (reconciliation.go)
+	changes           changeHandlers                                        // edit and delete handlers running now; Wait joins them (change_handlers.go)
+	decodes           decodeNotes                                           // messages DiscordGo could not decode, by cause (message_decode.go)
 	noticeMu          sync.Mutex
 	notices           map[string]time.Time // "user:channel" and "channel" -> last refusal notice
 	// timeout for one Action execution. The reply that follows (the result, or the error card after a
@@ -1532,7 +1533,7 @@ func (g *Gateway) onDirectMessage(s *discordgo.Session, m *discordgo.MessageCrea
 		g.merge.add(m, false)
 		g.work(func(ctx context.Context) { // not to someone the bot does not talk with; the held turn asks again, without Discord
 			if g.svc.DMChatAllowed(ctx, m.Author.ID) {
-				g.typeWhileHeld(m)
+				g.whileHeld(ctx, m)
 			}
 		})
 	}
@@ -1572,7 +1573,7 @@ func (g *Gateway) onServerMessage(s *discordgo.Session, m *discordgo.MessageCrea
 			g.pictures.used(m.ChannelID, []string{m.ID}) // a picture a call holds is not another call's
 		}
 		g.merge.add(m, answer && g.isBareCall(m))
-		g.work(func(context.Context) { g.typeWhileHeld(m) })
+		g.work(func(ctx context.Context) { g.whileHeld(ctx, m) })
 		return
 	}
 	g.offerFollowUp(m, pol)
@@ -1605,16 +1606,16 @@ func (g *Gateway) offerFollowUp(m *discordgo.MessageCreate, pol config.ChannelPo
 			g.followIDs.Store(m.ID, true)
 			g.pictures.used(m.ChannelID, []string{m.ID})
 			g.merge.addSince(m, false, came)
-			g.typeWhileHeld(m)
+			g.whileHeld(ctx, m)
 		}
 	})
 }
 
-// typeWhileHeld shows the typing indicator while a message is held, when its turn will type from the start: without it
-// nothing in the channel says for a second and a half, or longer, that the bot has seen the message. Not on the event
-// loop: whether the bot answers here can need the database.
-func (g *Gateway) typeWhileHeld(m *discordgo.MessageCreate) {
-	msgs := g.merge.untyped(m.ID)
+// whileHeld is what happens for a message while it is held: the bot shows that it is typing, and the turn's first model
+// calls are made. Both only when the message is sure to get an answer. Not on the event loop: whether the bot answers
+// here can need the database.
+func (g *Gateway) whileHeld(ctx context.Context, m *discordgo.MessageCreate) {
+	msgs := g.merge.with(m.ID)
 	if len(msgs) == 0 || g.sess == nil {
 		return
 	}
@@ -1630,7 +1631,28 @@ func (g *Gateway) typeWhileHeld(m *discordgo.MessageCreate) {
 	if !g.svc.AnswersHere(m.GuildID, m.ChannelID, m.Author.ID) {
 		return
 	}
-	g.merge.typeFor(g.runCtx(), m.ID, newTypingKeepalive(g.sess, m.ChannelID, g.log))
+	// without it nothing in the channel says for a second and a half, or longer, that the bot has seen the message
+	g.merge.typeFor(g.runCtx(), m.ID, func() *typingKeepalive { return newTypingKeepalive(g.sess, m.ChannelID, g.log) })
+	g.prepareHeld(ctx, m, followUp)
+}
+
+// prepareHeld has the turn of the messages held with this one made ready (application.PrepareTurn). Not for a request
+// with a picture, whose turn first looks at that.
+func (g *Gateway) prepareHeld(ctx context.Context, m *discordgo.MessageCreate, followUp bool) {
+	msgs, ready := g.merge.prepared(m.ID)
+	if len(msgs) == 0 {
+		return
+	}
+	first, last := msgs[0], msgs[len(msgs)-1]
+	if selection, _ := g.callImages(msgs); selection.Total > 0 || g.pictures.hasEarlier(last.ChannelID, first.ID, last.Author.ID, time.Now()) {
+		return
+	}
+	in := turnInput(last, mergedText(msgs), turnCall{followUp: followUp, fragments: fragmentIDs(msgs, nil)})
+	if g.prepareForTest != nil {
+		g.prepareForTest(ready, in)
+		return
+	}
+	g.svc.PrepareTurn(ctx, ready, in)
 }
 
 // linksOf copies what a message points at — the message it replies to and the accounts, roles or

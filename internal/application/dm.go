@@ -40,14 +40,7 @@ func (s *Service) reserveDM(in ChatInput) error {
 		return ErrChatBusy
 	}
 	day, now := s.toolDay()
-	dm := s.Doc().DM
-	caller := tools.Caller{UserID: in.SpeakerID}
-	reservations := []tools.Reservation{{Tool: "dm.chat", Limits: tools.Limits{PerUserPerDay: dm.UserDaily(), PerDay: dm.Daily()}, Caller: caller}}
-	if r, ok := tools.Find(s.toolRegistry(), "chat.respond"); ok {
-		reservations = append(reservations, tools.Reservation{Tool: r.ID, Limits: r.Limits,
-			Caller: tools.Caller{UserID: in.SpeakerID, Channel: "discord::" + in.ChannelID}})
-	}
-	tool, dec, err := u.ReserveBatch(day, now, reservations)
+	tool, dec, err := u.ReserveBatch(day, now, s.replyReservations(in))
 	if err != nil {
 		return ErrChatBusy
 	}

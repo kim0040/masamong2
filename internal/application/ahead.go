@@ -21,7 +21,8 @@ import (
 // of the room's other lines the call needs, and two times in three it needs none: the planner and the tool loop are then
 // asked exactly what could have been asked at the start. So those calls are made at the start, and the turn takes them
 // over when it asks for the same, compared by everything that goes to the model (aheadKey). When the conversation turns
-// out differently it asks as it always did, and the calls nobody took have only cost their fraction of a cent.
+// out differently it asks as it always did, and the calls nobody took have only cost their fraction of a cent. All of
+// them, the small model's too, can be made before the turn itself begins (prepare.go).
 //
 // A call made ahead is never cancelled: it ends by itself within its own time limit, so what it cost is on the books
 // (ask, ChatTools). The turn's limits hear of it when the turn takes it.
@@ -59,11 +60,15 @@ type aheadCalls struct {
 // errAheadUnfinished is a call's result until it has one: the call panicked, or the service closed before it began.
 var errAheadUnfinished = errors.New("chat: a call made ahead did not finish")
 
-// start makes the call now, unless the same one was made already. call fills it in; its context keeps the
-// values of ctx (the turn's id, what the ledger calls the role) and ends only with the service.
+// start makes the call now, unless the same one was made already; nil when ctx has ended: a preparation makes no call
+// any more once the turn has begun (Preparation.handOver). call fills it in; its context keeps the values of ctx (the
+// turn's id, what the ledger calls the role) and ends only with the service.
 func (a *aheadCalls) start(ctx context.Context, s *Service, key aheadKey, call func(context.Context, *aheadCall)) *aheadCall {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
 	if c := a.open[key]; c != nil {
 		return c
 	}
@@ -198,15 +203,13 @@ func ownServer(baseURL string) bool {
 	return host != "" && !strings.Contains(host, ".") // "localhost", a service of the same compose file
 }
 
-// firstCallsAhead makes the calls the turn begins with, as they are when history is its conversation: the planner's, the
-// tool loop's first round and, where the turn may embed its message early, that embedding.
-func (s *Service) firstCallsAhead(ctx context.Context, in ChatInput, t *turnRun, history []chat.Turn) {
-	if t.llm.ahead == nil {
+// firstCallsAhead makes the calls the turn begins with: the planner's, the tool loop's first round and, where the turn
+// may embed its message early, that embedding.
+func (s *Service) firstCallsAhead(ctx context.Context, in ChatInput, t *turnRun) {
+	if t.llm.ahead == nil || ctx.Err() != nil {
 		return
 	}
-	u := *t
-	u.history, u.recent, u.maxHistory = history, nil, attributedHistory
-	req := s.firstRequest(in, &u)
+	req := s.firstRequest(in, t)
 	first := (&chat.Runtime{LLM: t.llm}).FirstCalls(req)
 	if key, ok := t.llm.textKey(ctx, first.Planner, first.PlannerMsgs, chat.PlannerMaxTokens, 0); ok {
 		t.llm.textAhead(ctx, key, first.Planner, first.PlannerMsgs, chat.PlannerMaxTokens, 0)

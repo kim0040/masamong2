@@ -157,7 +157,11 @@ func (s *Service) readTurnContext(ctx context.Context, in *ChatInput, t *turnRun
 	for _, m := range t.recent {
 		t.ambient = append(t.ambient, m.ObservationID)
 	}
-	conv, attributed := s.callerConversation(ctx, *in, t.eng, t.pol, t.voice, t.llm, func(history []chat.Turn) { s.firstCallsAhead(ctx, *in, t, history) })
+	conv, attributed := s.callerConversation(ctx, *in, t.eng, t.pol, t.voice, t.llm, func(history []chat.Turn) {
+		early := *t
+		early.history, early.maxHistory = history, attributedHistory
+		s.firstCallsAhead(ctx, *in, &early)
+	})
 	t.conv = conv
 	if attributed {
 		// the caller's conversation replaces the channel's plain history and recent lines: the other

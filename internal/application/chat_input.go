@@ -126,6 +126,8 @@ type ChatInput struct {
 type Held struct {
 	First, Last time.Time // the first and the newest message
 	Messages    int
+	// Prepared is what was made ready for the turn meanwhile (PrepareTurn); nil for nothing.
+	Prepared *Preparation
 }
 
 // chatRoute is the model and provider behind one chat role.
@@ -181,7 +183,7 @@ func (c chatLLM) ChatHeard(ctx context.Context, role string, msgs []chat.Msg, ma
 		if key, ok := c.textKey(ctx, role, msgs, maxTokens, temperature); ok {
 			if c.leads {
 				call := c.textAhead(ctx, key, role, msgs, maxTokens, temperature)
-				if !call.wait(ctx) {
+				if call == nil || !call.wait(ctx) {
 					return chat.Completion{}, ctx.Err()
 				}
 				return call.text, call.err

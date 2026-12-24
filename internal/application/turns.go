@@ -42,6 +42,13 @@ func (g *turnGate) slotsFor(limit int) chan struct{} {
 	return g.slots
 }
 
+// busy reports whether a turn or the post of a continuation has the channel, or waits for it.
+func (g *turnGate) busy(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.lanes[key] != nil
+}
+
 // enter waits for the channel lane and a global slot. A continuation (limit zero)
 // needs only the channel's publication lane and never changes the model slot pool.
 func (g *turnGate) enter(ctx context.Context, key string, limit int) (func(), error) {

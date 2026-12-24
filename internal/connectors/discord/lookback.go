@@ -147,6 +147,27 @@ func (r *recentPictures) sweepLocked(now time.Time) {
 func (r *recentPictures) earlier(channelID, firstID, caller string, now time.Time) (refs []vision.Ref, total int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	l := r.earlierLocked(channelID, firstID, caller, now)
+	if l == nil {
+		return nil, 0
+	}
+	l.used = true
+	for _, a := range l.pictures {
+		if len(refs) < vision.MaxImages {
+			refs = append(refs, vision.Ref{URL: a.URL, ContentType: a.ContentType, Filename: a.Filename, Size: a.Size, MessageID: l.id, AuthorID: l.author})
+		}
+	}
+	return refs, len(l.pictures)
+}
+
+// hasEarlier reports whether earlier would find one, and marks nothing.
+func (r *recentPictures) hasEarlier(channelID, firstID, caller string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.earlierLocked(channelID, firstID, caller, now) != nil
+}
+
+func (r *recentPictures) earlierLocked(channelID, firstID, caller string, now time.Time) *recentLine {
 	ls := r.lines[channelID]
 	at := -1
 	for i := range ls {
@@ -162,19 +183,13 @@ func (r *recentPictures) earlier(channelID, firstID, caller string, now time.Tim
 		}
 		mine := l.author == caller
 		if len(l.pictures) > 0 && !l.used && (mine || j == at-1) {
-			l.used = true
-			for _, a := range l.pictures {
-				if len(refs) < vision.MaxImages {
-					refs = append(refs, vision.Ref{URL: a.URL, ContentType: a.ContentType, Filename: a.Filename, Size: a.Size, MessageID: l.id, AuthorID: l.author})
-				}
-			}
-			return refs, len(l.pictures)
+			return l
 		}
 		if mine {
 			break // the caller said something else after their picture
 		}
 	}
-	return nil, 0
+	return nil
 }
 
 // used marks messages whose pictures a turn holds or took.

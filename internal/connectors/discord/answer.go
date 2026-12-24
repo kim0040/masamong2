@@ -70,18 +70,23 @@ func (g *Gateway) answer(base context.Context, s *discordgo.Session, m *discordg
 	t.report(ctx, base, err)
 }
 
-// input is the turn's request, with the callbacks that type, show progress and deliver the answer.
-func (t *answerTurn) input(ctx context.Context, text string, call turnCall) application.ChatInput {
-	m := t.m
+// turnInput is the request of a turn that answers m, the last of the messages whose words are text.
+func turnInput(m *discordgo.MessageCreate, text string, call turnCall) application.ChatInput {
 	return application.ChatInput{GuildID: m.GuildID, ChannelID: m.ChannelID, MessageID: m.ID, Message: text,
-		Speaker: displayName(m), SpeakerID: m.Author.ID, MaxWait: chatQueueWait, TurnTimeout: chatTurnTimeout, NameOnly: call.nameOnly, FollowUp: call.followUp, Addressed: func() { t.addressed.Store(true); t.typing.start(ctx) },
+		Speaker: displayName(m), SpeakerID: m.Author.ID, NameOnly: call.nameOnly, FollowUp: call.followUp,
 		Images: call.images, ImageOnly: call.imageOnly, ImageEarlier: call.imageEarlier, ImageTotal: call.imageTotal, ImageSkipped: call.imageSkipped,
-		Fragments: call.fragments, ReadFrom: call.readFrom, Held: call.held,
-		OnVisionNotice: func(note string) { t.visionNotice = note },
-		OnProgress:     t.still.show,
-		DeliverFirst:   t.deliverFirst,
-		Deliver:        t.deliver,
-	}
+		Fragments: call.fragments, ReadFrom: call.readFrom, Held: call.held}
+}
+
+// input is turnInput with the time the turn may take and the callbacks that type, show progress and deliver the answer.
+func (t *answerTurn) input(ctx context.Context, text string, call turnCall) application.ChatInput {
+	in := turnInput(t.m, text, call)
+	in.MaxWait, in.TurnTimeout = chatQueueWait, chatTurnTimeout
+	in.Addressed = func() { t.addressed.Store(true); t.typing.start(ctx) }
+	in.OnVisionNotice = func(note string) { t.visionNotice = note }
+	in.OnProgress = t.still.show
+	in.DeliverFirst, in.Deliver = t.deliverFirst, t.deliver
+	return in
 }
 
 // deliver posts the answer (the tools' posts, then the shaped text) and records what reached the channel.

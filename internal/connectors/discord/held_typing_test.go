@@ -124,7 +124,7 @@ func TestTypingForAHeldFollowUp(t *testing.T) {
 	m := said("m1", "u", g.svc.Doc().BotNames()[0]+" 그럼 모레는?")
 	g.followIDs.Store(m.ID, true)
 	g.merge.add(m, false)
-	g.typeWhileHeld(m)
+	g.whileHeld(context.Background(), m)
 	waitTyping(t, fake, "c")
 	if _, left := g.followIDs.Load(m.ID); !left {
 		t.Fatal("the turn no longer knows that the window chose the message")

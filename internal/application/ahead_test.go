@@ -66,6 +66,10 @@ func (h *aheadHost) came1st() []string {
 
 func (h *aheadHost) start(t *testing.T) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
 		raw, _ := io.ReadAll(r.Body)
 		var in struct {
 			Tools json.RawMessage `json:"tools"`
