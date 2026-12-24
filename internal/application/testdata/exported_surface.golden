@@ -188,6 +188,7 @@ type Held struct
   field First time.Time
   field Last time.Time
   field Messages int
+  field Prepared *Preparation
 type HistoryMessage struct
   field At time.Time
   field AuthorID string
@@ -208,6 +209,7 @@ func MaintenanceAnswer(dataRoot string, req masamong/internal/action.Request, st
 func MaintenanceCase(dataRoot string) (string, []string)
 func MaintenancePage(dataRoot string, locale string) string
 func MaintenanceStatus(dataRoot string, locale string) map[string]any
+func NewPreparation() *Preparation
 func NoteFirstSend(ctx context.Context)
 type ObservedMessage struct
   field Addressed bool
@@ -237,6 +239,8 @@ type PauseState struct
 const PracticeChannel untyped string = "lounge"
 const PracticeGuild untyped string = "practice"
 func PracticeRoot(dataRoot string) string
+type Preparation struct
+  method (*Preparation) End()
 type Problem struct
   field Key string
   field Label string
@@ -380,6 +384,7 @@ type Service struct
   method (*Service) Paused(guildID string, channelID string) bool
   method (*Service) PollVote(messageID string, userID string, answerID int, add bool)
   method (*Service) Practice() bool
+  method (*Service) PrepareTurn(ctx context.Context, p *Preparation, in ChatInput)
   method (*Service) RateReply(guildID string, messageID string, userID string, good bool, reason string) bool
   method (*Service) ReactionFeedback(guildID string, messageID string, userID string, emoji string, added bool)
   method (*Service) Ready() bool
