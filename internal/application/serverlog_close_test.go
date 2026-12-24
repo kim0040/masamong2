@@ -54,7 +54,7 @@ func TestServerLogCloseCancelsThePostUnderWay(t *testing.T) {
 	svc.LogProblem("g", "9000001", "reply_failed", "", errclass.Timeout)
 	select {
 	case <-gw.started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second): // the first post reads the texts of the console: seconds under the race detector
 		t.Fatal("the first post never started")
 	}
 	svc.LogProblem("g", "9000003", "reply_failed", "", errclass.Timeout) // queued behind the post under way

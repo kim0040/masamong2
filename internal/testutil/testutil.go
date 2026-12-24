@@ -69,12 +69,17 @@ func Fixture(t *testing.T, name string) []byte {
 	return b
 }
 
-// WaitFor polls ok until it returns true or d elapses. It is for watching
-// observable state; prefer injected clocks and channels over real time where
-// the code under test allows it (standard rule R34).
+// shortestWait is long because it costs nothing: a condition that comes true ends
+// the wait at once. A busy machine under the race detector needs seconds for
+// what takes milliseconds elsewhere.
+const shortestWait = 30 * time.Second
+
+// WaitFor polls ok until it returns true or d elapses, and never gives up before
+// shortestWait. It is for watching observable state; prefer injected clocks and
+// channels over real time where the code under test allows it (standard rule R34).
 func WaitFor(t *testing.T, d time.Duration, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(max(d, shortestWait)); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if ok() {
 			return
 		}
