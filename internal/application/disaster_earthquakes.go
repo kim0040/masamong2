@@ -27,7 +27,8 @@ const (
 	eqkTries = 2
 	eqkNews  = 30 * time.Minute
 
-	quakesKey = "disaster:earthquakes"
+	quakesKey    = "disaster:earthquakes"
+	quakeMarkKey = "disaster:eqk_mark" // of versions before the record
 )
 
 // quakeRecord is what the earthquake check remembers.
@@ -89,8 +90,14 @@ func (s *Service) earthquakeTick(ctx context.Context, poster ChannelPoster, chan
 	}
 	// The record is stored before anything is sent, without the cards that are tried again now: a crash or a failed
 	// channel never repeats an alert.
-	if err := s.kvSet(quakesKey, rec); err != nil || len(news) == 0 {
+	if err := s.kvSet(quakesKey, rec); err != nil {
 		return 0, err
+	}
+	if err := s.moveQuakeMark(listed, worth); err != nil {
+		s.Log.Warn("disaster alerts: could not record the newest earthquake for older versions", "err", err)
+	}
+	if len(news) == 0 {
+		return 0, nil
 	}
 	sent := s.postQuakes(ctx, poster, channels, rec, news, now)
 	if err := s.kvSet(quakesKey, rec); err != nil {
@@ -132,7 +139,7 @@ func (s *Service) quakeRecord(listed []kma.Earthquake, worth func(kma.Earthquake
 	var mark time.Time
 	cards := map[string]string{}
 	if !found {
-		for key, into := range map[string]any{"disaster:eqk_mark": &mark, "disaster:eqk_msgs": &cards} {
+		for key, into := range map[string]any{quakeMarkKey: &mark, "disaster:eqk_msgs": &cards} {
 			if had, err := s.kvGet(key, into); err != nil && !had {
 				return nil, nil, err
 			}
@@ -149,6 +156,26 @@ func (s *Service) quakeRecord(listed []kma.Earthquake, worth func(kma.Earthquake
 	}
 	rec.adopt(cards)
 	return rec, nil, nil
+}
+
+// moveQuakeMark keeps the time up to which a version from before the record counts earthquakes as announced. Without it
+// such a version, put back within three days, would announce all of them once more.
+func (s *Service) moveQuakeMark(listed []kma.Earthquake, worth func(kma.Earthquake) bool) error {
+	var mark, newest time.Time
+	if had, err := s.kvGet(quakeMarkKey, &mark); err != nil && !had {
+		return err
+	}
+	for _, e := range listed {
+		for _, notice := range []*kma.Earthquake{&e, e.First} { // to them a corrected earthquake is two
+			if notice != nil && worth(*notice) && notice.EventTime.After(newest) {
+				newest = notice.EventTime
+			}
+		}
+	}
+	if !newest.After(mark) {
+		return nil
+	}
+	return s.kvSet(quakeMarkKey, newest.UTC().Format(time.RFC3339))
 }
 
 // add remembers a new earthquake. told says that it is on a card.

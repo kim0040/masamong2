@@ -327,6 +327,38 @@ func TestEarthquakesOfAnOlderVersion(t *testing.T) {
 		"edit c1|old1|Earthquake in Korea|**Magnitude 4.0 · Chungju N19 · 10-01 03:05 · depth 10 km**", "2 earthquakes in the same area (latest first)")
 }
 
+// An older version that is put back goes by the time of the newest earthquake that was announced. It announces every
+// listed one after it, so the time moves on with each announcement.
+func TestAnOlderVersionKnowsWhatWasAnnounced(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	mark := func(step, want string) {
+		t.Helper()
+		var got string
+		if err := w.svc.Store.Reader().QueryRow(`SELECT COALESCE((SELECT v FROM admin_state WHERE k='disaster:eqk_mark'),'')`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: the time is %s, want %s", step, got, want)
+		}
+	}
+	w.check("02:31")
+	mark("nothing announced yet", "")
+	w.check("02:37", rapid)
+	mark("announced", `"2026-09-30T17:35:35Z"`)
+	w.check("02:42", checked, rapid)
+	mark("KMA corrected it to a small one", `"2026-09-30T17:35:35Z"`)
+	reissued := eqkNotice(5, "202610010245", "20261001023537", "Chungju N20", 37.12, 127.74, 4.0, "9")
+	w.check("02:46", reissued, checked, rapid)
+	mark("KMA corrected its time", `"2026-09-30T17:35:37Z"`)
+	small := eqkNotice(3, "202610010250", "20261001024500", "Jeju", 33.20, 126.30, 2.1, "10")
+	early := eqkNotice(3, "202610010252", "20261001020000", "Ulleung", 37.50, 130.90, 4.4, "10") // came out late
+	if got := w.check("02:53", early, small, reissued, checked, rapid); !strings.Contains(got, "Ulleung") || strings.Contains(got, "Jeju") {
+		t.Errorf("announced %q, want only the one off Ulleung", got)
+	}
+	mark("an earlier one and a small one", `"2026-09-30T17:35:37Z"`)
+}
+
 // A person who asks hears of each earthquake once as well.
 func TestTheEarthquakeAnswerNamesEachOnce(t *testing.T) {
 	t.Parallel()
