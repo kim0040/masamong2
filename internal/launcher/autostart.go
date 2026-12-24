@@ -150,7 +150,7 @@ func AutostartStatus(dataRoot string) Autostart {
 	switch method {
 	case "registry":
 		key, name := filepath.Dir(path), filepath.Base(path)
-		out, err := exec.Command("reg", "query", key, "/v", name).CombinedOutput()
+		out, err := reg("query", key, "/v", name).CombinedOutput()
 		st.Enabled = err == nil && strings.Contains(string(out), name)
 	default:
 		_, err := os.Stat(path)
@@ -180,7 +180,7 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 	if !enabled {
 		switch method {
 		case "registry":
-			_ = exec.Command("reg", "delete", filepath.Dir(path), "/v", filepath.Base(path), "/f").Run()
+			_ = reg("delete", filepath.Dir(path), "/v", filepath.Base(path), "/f").Run()
 		case "systemd":
 			if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
 				_ = exec.Command("systemctl", "--user", "disable", filepath.Base(path)).Run()
@@ -234,7 +234,7 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 		for i, a := range cmd {
 			quoted[i] = `"` + a + `"`
 		}
-		if out, err := exec.Command("reg", "add", filepath.Dir(path), "/v", filepath.Base(path), "/t", "REG_SZ", "/d", strings.Join(quoted, " "), "/f").CombinedOutput(); err != nil {
+		if out, err := reg("add", filepath.Dir(path), "/v", filepath.Base(path), "/t", "REG_SZ", "/d", strings.Join(quoted, " "), "/f").CombinedOutput(); err != nil {
 			return AutostartStatus(dataRoot), fmt.Errorf("reg add: %v: %s", err, strings.TrimSpace(string(out)))
 		}
 		return AutostartStatus(dataRoot), nil
