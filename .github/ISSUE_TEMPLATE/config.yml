@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Troubleshooting (English)"
+    url: https://github.com/kim0040/masamong2/wiki/Troubleshooting
+    about: "What to try when something does not work. / 안 될 때 먼저 해 볼 것 (영어)"
+  - name: "문제 해결 (한국어)"
+    url: https://github.com/kim0040/masamong2/wiki/%EB%AC%B8%EC%A0%9C-%ED%95%B4%EA%B2%B0
+    about: "안 될 때 먼저 해 볼 것. / What to try when something does not work (Korean)."
+  - name: "Security problem / 보안 문제"
+    url: https://github.com/kim0040/masamong2/security/advisories/new
+    about: "Report it privately, not as an issue. / 이슈로 올리지 말고 비공개로 알려 주세요."
