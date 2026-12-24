@@ -33,6 +33,8 @@ var consoleUnreachable = map[string]string{
 	"stats.rollup":       "equivalent: the daily statistics rollup runs inside the usage_gc schedule, which Jobs → Scheduled tasks shows and runs now (schedules.run); stats.rollup is the CLI's way to recompute chosen days (--since, --force)",
 	"channels.view.show": "equivalent: the Room page lists a channel's attached blocks from memory.blocks.list (channels[].attached, the same RAGView.Blocks this Action returns) and Block shows the reverse",
 
+	"memory.summaries.rewrite": "deliberate: a repair for summaries written before v1.14; the wiki's Memory blocks page has its commands, and a run in the background shows on the Jobs page, which cancels and retries it",
+
 	"channels.attachments.add":    "dormant: attachments are stored in config (RAGAttachments) but nothing in answering reads them yet, so a console control would look like it works while doing nothing",
 	"channels.attachments.remove": "dormant: attachments are stored in config (RAGAttachments) but nothing in answering reads them yet, so a console control would look like it works while doing nothing",
 }

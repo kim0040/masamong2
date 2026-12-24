@@ -1092,6 +1092,8 @@ func readForm(req action.Request) bool {
 		return !boolVal(in, "apply")
 	case "memory.blocks.prepare", "memory.episodes.extract", "room.style.build":
 		return boolVal(in, "dry_run") // a cost estimate; starting the work is the change
+	case "memory.summaries.rewrite":
+		return rewriteDryRun(in)
 	case "memory.mine.forget":
 		return !has("confirm") // a preview; the confirmation is the change
 	case "memory.people.backfill":

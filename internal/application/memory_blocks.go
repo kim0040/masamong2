@@ -764,6 +764,8 @@ func (s *Service) runJob(parent context.Context, id string) {
 	switch j.Type {
 	case jobPrepare:
 		s.runPrepareJob(ctx, j, token)
+	case jobRewrite:
+		s.runRewriteJob(ctx, j, token)
 	default:
 		s.finishJob(j.ID, token, j.Attempt, nil, fmt.Errorf("unknown job type %s", j.Type), "UNKNOWN_JOB")
 	}
@@ -1020,7 +1022,7 @@ func (s *Service) finishJob(id, token string, attempt int, result map[string]any
 // new attempt of the same job) and polls the same batches. A stored plan no running job owns is taken up
 // by the room's latest prepare job when that one failed (a graceful stop records it INTERRUPTED; the
 // same job runs again, so a restart never adds a job), else by a new job; a draining plan is collected
-// in the background without a job.
+// in the background without a job. A rewrite of cut summaries is only marked as interrupted (memory_rewrite.go).
 func (s *Service) ResumeJobs(ctx context.Context) {
 	s.jobCtx = ctx
 	if s.Store == nil {
@@ -1043,6 +1045,9 @@ func (s *Service) ResumeJobs(ctx context.Context) {
 	}
 	owned := map[string]bool{}
 	for _, j := range list {
+		if j.Type == jobRewrite {
+			s.endInterruptedRewrite(j)
+		}
 		if j.Type != jobPrepare {
 			continue
 		}
@@ -1101,7 +1106,7 @@ func (s *Service) ResumeJobs(ctx context.Context) {
 
 // retriedJob starts a job that jobs.retry put back to pending.
 func (s *Service) retriedJob(j jobs.Job) {
-	if j.Type == jobPrepare && j.Status == jobs.Pending {
+	if (j.Type == jobPrepare || j.Type == jobRewrite) && j.Status == jobs.Pending {
 		s.goJob(j.ID)
 	}
 }

@@ -158,7 +158,7 @@ func (e *Engine) RewriteSummaries(ctx context.Context, opts RewriteOptions, prog
 }
 
 // find lists the cut summaries of this run and counts all there are. It keeps ids only: the texts of a history do not
-// belong into the memory of a small server at once.
+// belong in the memory of a small server at once.
 func (r *rewrite) find(ctx context.Context, opts RewriteOptions) ([]string, error) {
 	held, err := r.e.BatchWaitingRooms()
 	if err != nil {

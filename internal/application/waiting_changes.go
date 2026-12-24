@@ -138,7 +138,7 @@ func (s *Service) actionReads(ctx context.Context, req action.Request) func(stor
 			wanted = append(wanted, s.channelRooms(guild, channel)...)
 		}
 		return rooms(wanted...)
-	case "memory.reindex":
+	case "memory.reindex", "memory.summaries.rewrite":
 		return rooms(strSlice(in, "rooms")...)
 	case "memory.blocks.prepare", "memory.episodes.extract":
 		if block, ok := s.resolveBlockRoom(in); ok && block.SourceRoom != "" {

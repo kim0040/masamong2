@@ -66,6 +66,7 @@
 | state | — |
 | stats | — |
 | storage | — |
+| summaries_rewrite | — |
 | summary | — |
 | tool | — |
 | update | — |

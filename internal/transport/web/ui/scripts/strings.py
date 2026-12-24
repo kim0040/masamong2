@@ -2040,7 +2040,7 @@ add("tour", {
     "blocks.2.title": ("블록 관리 · 채널 연결 · 기억 방식", "Blocks · By channel · Retrieval settings"),
     "blocks.2.body": ("블록 색인을 생성하고, 어떤 채널이 어떤 블록을 검색할지 연결하며, 전역 색인 방식을 최적화합니다.", "Prepare blocks, choose which channel searches which block, and set how blocks are prepared."),
 })
-add("jobs.type", {"memory.prepare": ("검색 색인 준비", "Search preparation")})
+add("jobs.type", {"memory.prepare": ("검색 색인 준비", "Search preparation"), "memory.summaries.rewrite": ("잘린 요약 다시 쓰기", "Rewriting cut summaries")})
 
 add("jobs", {
     "prepare_done": ("청크 {n}개 색인 완료 · 비용 {cost} · 소요 시간 {took}", "{n|# piece|# pieces} ready · {cost} · {took}"),
@@ -2064,7 +2064,7 @@ add("audit.a", {
     "channels.view.attach": ("채널에 블록 연결", "Connected a block"), "channels.view.detach": ("채널 블록 연결 해제", "Disconnected a block"),
     "channels.attachments.add": ("방 첨부 파일 추가", "Added a room file"), "channels.attachments.remove": ("방 파일 삭제", "Removed a room file"),
     "memory.blocks.prepare": ("블록 검색 색인 준비", "Prepared a block"), "memory.blocks.update": ("블록 이름 및 메모 수정", "Edited a block"), "memory.blocks.delete": ("블록 삭제", "Deleted a block"),
-    "imports.start": ("대화 파일 가져오기", "Imported a chat"), "memory.reindex": ("기억 재색인", "Indexed"), "memory.review": ("기억 정정 및 제외", "Corrected a memory"),
+    "imports.start": ("대화 파일 가져오기", "Imported a chat"), "memory.reindex": ("기억 재색인", "Indexed"), "memory.review": ("기억 정정 및 제외", "Corrected a memory"), "memory.summaries.rewrite": ("잘린 요약 다시 쓰기", "Rewrote cut summaries"),
     "providers.credentials": ("API 키 저장", "Stored a key"), "models.select": ("AI 모델 선택", "Chose a model"),
     "personas.apply": ("페르소나 말투 적용", "Applied a persona"), "runtime.pause": ("응답 일시 중지·재개", "Paused or resumed"),
     "runtime.restart": ("서비스 재시작", "Restarted"), "runtime.stop": ("서비스 종료", "Stopped"),
@@ -2273,6 +2273,7 @@ add("conn", {
 })
 
 add("blocks", {
+    "stop.settings_changed": ("설정이 바뀌어 중단되었습니다. 다시 실행하면 남은 분량부터 이어서 진행합니다.", "Stopped because the settings changed. Run it again to go on with what is left."),
     "stop.interrupted": ("서비스 종료로 인해 색인이 중단되었습니다. 작업을 다시 실행하면 중단된 부분부터 이어서 진행합니다.", "Interrupted when the service stopped. Prepare again to continue."),
     "est.approx": ("약 {d}", "about {d}"),
 })
