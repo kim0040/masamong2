@@ -32,6 +32,7 @@ Start and stop
   masamong start             start the service without a browser
   masamong stop              stop it (replies in progress finish first)
   masamong restart           restart it
+  masamong autostart on      start it when you log in, on a server when the server starts; off undoes it
   masamong status            is it running, where, paused?
   masamong connect <host>    manage Masamong on another computer over SSH
 
@@ -49,7 +50,7 @@ Everything the console does
 Options
   --data-root DIR    another instance's folder     --output json    machine-readable output
   --locale LANG      messages in ko, en, ja, zh-Hans or es; a terminal speaks the system's language without it
-  -i                 live screen (doctor, jobs)
+  -i                 live screen (doctor, jobs); after connect: -i FILE is the SSH key and -p PORT the port, as with ssh
   --input-file FILE  for "tools test" only: the tool input as a JSON object from a file (UTF-8 or UTF-16,
                      as PowerShell writes it); use - for standard input
 `)
