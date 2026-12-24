@@ -2,9 +2,9 @@
 
 > Masamong is a self-hosted AI friend bot for Discord: it remembers what was said in each room, answers like a friend, and looks up weather, stocks, exchange rates, places and the news. It runs on the user's own computer or server with their own API keys and is set up in a web console bound to `127.0.0.1`. This file is written for AI coding agents (Claude Code, Codex, Cursor, Gemini CLI and others) so they can install it for a person. People can follow it too; the README and the [Installation wiki](https://github.com/kim0040/masamong2/wiki/Installation) have the same steps with more explanation.
 
-I want you to install Masamong for me on this computer. Do the steps below yourself, one at a time, and show me each command before you run it. Stop and ask me only where a step says **ASK**. Talk to me in the language I write in.
+I want you to install Masamong for me on this computer. Do the steps below yourself, one at a time, and show me each command before you run it. Stop and ask me only where a step says **ASK**. Talk to me in the language I write in. I may never have used a terminal: explain in plain words, one step at a time, and say what I should see after it.
 
-OBJECTIVE: Masamong is installed, its service is running, and I have the console open in my browser with the setup wizard in front of me (or finished).
+OBJECTIVE: Masamong is installed, its service is running, and I have the console open in my browser with the first setup in front of me (or finished).
 
 DONE WHEN: `masamong status --output json` prints `"running":true`, and I have told you the console opened (or, on a remote server, that `masamong connect` opened it on my computer).
 
@@ -16,8 +16,9 @@ DONE WHEN: `masamong status --output json` prints `"running":true`, and I have t
 - No administrator rights are needed. Do not use `sudo` or an elevated shell for Masamong itself. If Git or Go is missing (only the source build needs them), **ASK** before installing it with a package manager.
 - Do not open firewall ports or change the bind address. The console only listens on `127.0.0.1`; a remote server is reached through SSH (`masamong connect`).
 - The sign-in link the console prints works once and for 2 minutes. Show it only to me; do not paste it anywhere else or fetch it yourself.
-- Do not edit files inside a cloned repository. Do not run `install.sh --uninstall`, a reset from the console, or anything that deletes a data folder.
-- If your sandbox blocks the network or writes outside the workspace, stop and ask me to approve the exact command, or to run it myself. Do not turn the sandbox off on your own. The installers need the network, the user's program folder (`~/.local/bin` or `%LOCALAPPDATA%\Programs\Masamong`) and, on macOS and Linux, my shell profile.
+- Do not edit files inside a cloned repository. Do not run `install.sh --uninstall`, `install.ps1 -Uninstall`, a reset from the console, or anything that deletes a data folder.
+- Do not turn off, or add exceptions to, antivirus or Windows security protection.
+- If your sandbox blocks the network or writes outside the workspace, stop and ask me to approve the exact command, or to run it myself. Do not turn the sandbox off on your own. The installers need the network and write to the user's program folder (`~/.local/bin` or `%LOCALAPPDATA%\Programs\Masamong`), to my shell profile on macOS and Linux, and to the menu entries listed in step 3A.
 - If a step fails, show me the exact error and check the [Troubleshooting wiki](https://github.com/kim0040/masamong2/wiki/Troubleshooting) before you try something else. Do not work around a failure by changing Masamong's code.
 
 ## TODO
@@ -27,7 +28,7 @@ DONE WHEN: `masamong status --output json` prints `"running":true`, and I have t
 - [ ] 3. Install
 - [ ] 4. Start the service and check it
 - [ ] 5. Open the console
-- [ ] 6. Walk me through the setup wizard (model key, Discord bot)
+- [ ] 6. Walk me through the first setup (AI key, Discord bot, first room)
 - [ ] 7. Optional: start at login or boot
 
 ## Steps
@@ -36,7 +37,9 @@ DONE WHEN: `masamong status --output json` prints `"running":true`, and I have t
 
 Find the OS (macOS, Windows, Linux, FreeBSD), the CPU (`uname -m`, or `$env:PROCESSOR_ARCHITECTURE` on Windows) and whether there is a desktop with a browser. If you are connected to a remote machine over SSH or there is no display (`$DISPLAY` and `$WAYLAND_DISPLAY` empty on Linux), treat it as a **headless server** and follow the server notes in steps 5 and 7.
 
-Supported: macOS 12+ (arm64, amd64), Linux (amd64, arm64, armv7 such as a 32-bit Raspberry Pi, riscv64), Windows 10+ (amd64, arm64), FreeBSD (amd64, arm64).
+Supported: macOS 13 or later (arm64, amd64), Linux (amd64, arm64, armv7, riscv64), Windows 10 or later (amd64, arm64), FreeBSD (amd64, arm64). A Raspberry Pi has to be a 2 or newer, or a Zero 2 W; a Pi 1, Zero or Zero W is too old. The smallest computer is 1 core, 512 MB of memory and 1 GB of disk.
+
+Tell me that the bot answers only while this computer is on and awake.
 
 ### 2. Choose how to install
 
@@ -47,35 +50,48 @@ Use A unless I say otherwise. Check Git and Go only for B.
 
 ### 3A. Install from the release
 
-macOS, Linux, FreeBSD:
+macOS, Linux, FreeBSD (needs `curl`; on Debian, Ubuntu or Raspberry Pi OS it may have to be installed with `sudo apt install curl`, so **ASK**):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
 ```
 
-Windows (PowerShell):
+Windows (PowerShell; the line does not work in Command Prompt):
 
 ```powershell
 irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
 ```
 
-- To pin a version, set `MASAMONG_VERSION=v1.0.0`: `curl -fsSL … | MASAMONG_VERSION=v1.0.0 sh`, and on Windows `$env:MASAMONG_VERSION = 'v1.0.0'` on the line before. Without it the latest release is used.
-- To pass options to the shell script, add them after `sh -s --`, for example `… | sh -s -- --prefix DIR`. `--no-modify-path` skips the shell-profile edit below.
+A first installation takes a minute or two.
+
+Options:
+
+- To pin a version, read the tag (`vX.Y.Z`) from the [Releases page](https://github.com/kim0040/masamong2/releases) and set `MASAMONG_VERSION` to it: `curl -fsSL … | MASAMONG_VERSION=vX.Y.Z sh`, and on Windows `$env:MASAMONG_VERSION = 'vX.Y.Z'` on the line before. Without it the latest release is used.
+- To pass options to the shell script, add them after `sh -s --`, for example `… | sh -s -- --no-open`. `--prefix DIR` installs elsewhere, `--no-modify-path` skips the shell-profile edit, `--no-open` does not open the setup page, `--no-app` (macOS) does not add the small app.
+- On Windows, the piped line takes `$env:MASAMONG_NO_BROWSER = '1'` (do not open the setup page) on the line before.
 - If I ask to read the script first, download it (`curl -fsSL … -o install.sh`) and show it to me before running it.
 
-Where it installs and what it changes:
+Where it installs and what it changes (**tell me before you run it**):
 
-- `masamong` and `masamongd` go in the user's own folder: `~/.local/bin` on macOS, Linux and FreeBSD, `%LOCALAPPDATA%\Programs\Masamong` on Windows. Data stays in a separate folder and is never touched.
-- On macOS, Linux and FreeBSD, if that folder is not on PATH, `install.sh` appends one line to my shell profile (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or `~/.profile`; for fish it only prints a hint). **Tell me this before you run it**, tell me which file it changed afterwards, and use `--no-modify-path` if I decline. On Windows it adds the folder to the user PATH.
-- The script prints `installed <folder>/masamong …` (Windows: `Installed and verified Masamong in <folder>`) and a "Next:" block.
+- `masamong` and `masamongd` go in the user's own folder: `~/.local/bin` on macOS, Linux and FreeBSD, `%LOCALAPPDATA%\Programs\Masamong` on Windows. Data stays in a separate folder.
+- On macOS, Linux and FreeBSD, if that folder is not on PATH, `install.sh` appends one line to my shell profile (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or `~/.profile`; for fish it only prints a hint). Tell me afterwards which file it changed, and use `--no-modify-path` if I decline. On Windows it adds the folder to the user PATH.
+- It adds an entry that opens the console: "Masamong" in the Start menu (Windows), in the applications menu (Linux desktop), or a small `Masamong.app` in `~/Applications` (macOS).
+- With `sudo` a first installation stops and says so. Run it without.
+- The script prints `installed <folder>/masamong …` (Windows: `Installed and verified Masamong in <folder>`) and says what to do next.
 
-A shell that was already open does not see the new PATH, and macOS does not have `~/.local/bin` on PATH by default. Use the full path the script printed for the rest of the steps (for example `~/.local/bin/masamong`, or `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe"` on Windows), or ask me to open a new terminal.
+The installer opens the setup page in the browser by itself only on a first installation on a desktop, when its output goes to a real terminal. Your shell usually is not one, so it prints the next command instead: go on with step 4, and in step 5 ask me to run `masamong open`.
+
+A shell that was already open may not see the new PATH, and macOS does not have `~/.local/bin` on PATH by default. Use the full path for the rest of the steps (`~/.local/bin/masamong`, or `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe"` on Windows), or ask me to open a new terminal.
 
 Check it:
 
 ```bash
 ~/.local/bin/masamong version      # or just: masamong version
 ```
+
+If the download does not work because the network blocks GitHub's script files, take the archive for this system from the [Releases page](https://github.com/kim0040/masamong2/releases/latest), unpack it and run the installer inside (`./install.sh`; on Windows `powershell -ExecutionPolicy Bypass -File .\install.ps1`). On a Mac, an archive downloaded with a browser needs `xattr -dr com.apple.quarantine <unpacked folder>` before `./install.sh`.
+
+If Windows or an antivirus program stopped the installation, the message reads `Windows or your antivirus did not let masamong.exe start, so nothing was installed. What helps: <link>` (or, later, `masamongd.exe is missing from <folder>. An antivirus program may have removed it.`). Show me the message and go through [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong) with me. I decide what to allow; do not try to switch protection off.
 
 ### 3B. Build from source
 
@@ -99,7 +115,7 @@ If either is missing or Go is older than 1.27, **ASK** me, then install it:
 
 - Linux: distribution Go packages are often too old. Install Go from https://go.dev/doc/install and check `go version` again. Git comes from the distribution (`apt install git`, `dnf install git` and so on; this needs `sudo`, so **ASK**).
 
-Clone into a folder of its own, never inside another project: use `~/masamong2` (Windows: `$HOME\masamong2`) unless I name another one. If the current folder is already a Git repository, do not clone into it. To match the latest release, add `--branch v1.0.0 --depth 1` to the clone command.
+Clone into a folder of its own, never inside another project: use `~/masamong2` (Windows: `$HOME\masamong2`) unless I name another one. If the current folder is already a Git repository, do not clone into it. To build the latest release rather than the newest code, read its tag on the [Releases page](https://github.com/kim0040/masamong2/releases/latest) and add `--branch <latest tag> --depth 1` to the clone command.
 
 ```bash
 git clone https://github.com/kim0040/masamong2.git "$HOME/masamong2"
@@ -124,7 +140,7 @@ Windows (PowerShell, in the `masamong2` folder):
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The script builds `masamong` and `masamongd` and installs them in the same places as 3A, with the same PATH and shell-profile notes. Check it with `masamong version` (or the full path).
+The script builds `masamong` and `masamongd` and installs them in the same places as 3A, with the same PATH, shell-profile and menu notes. Check it with `masamong version` (or the full path).
 
 ### 4. Start the service and check it
 
@@ -138,7 +154,7 @@ masamong doctor                    # diagnostics; before setup, missing keys and
 
 ### 5. Open the console
 
-On a **desktop**, ask me to run this in my own terminal (in Claude Code I can type `! masamong open`):
+On a **desktop**, ask me to run this in my own terminal (in Claude Code I can type `! masamong open`; use the full path if `masamong` is not found):
 
 ```bash
 masamong open
@@ -146,53 +162,80 @@ masamong open
 
 It opens the console in the default browser with a one-time sign-in link. There is no password or account. Without a terminal, `masamong open` prints JSON that includes the sign-in URL, which would then sit in this chat's tool output, so run it yourself only if I agree. If no browser opens, run `masamong open --no-browser` (only if I agree) and give me the link it prints (valid for 2 minutes).
 
-On a **headless server**: do not try to open a browser there. If I have not installed Masamong on my own computer, install it there first (step 3A, run on my computer). Then give me this command to run **on my computer**:
+On a **headless server**: do not try to open a browser there. Run the server's installation (steps 3 and 4) as the user that will run the bot, logged in directly (`ssh user@server`, not `su` or `sudo -i`). Then, if I have not installed Masamong on my own computer, I have to install it there too, without its setup page:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open     # macOS, Linux
+```
+
+```powershell
+$env:MASAMONG_NO_BROWSER = '1'                                                                           # Windows PowerShell
+irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+```
+
+After that, I open a **new** terminal window on my computer (the old one may not know `masamong`, and on Windows the variable above also keeps `connect` from opening the browser) and run:
 
 ```bash
 masamong connect user@server-address
 ```
 
-Do not run `masamong connect` through your own shell tool. It stays in the foreground until I press Ctrl+C, and `ssh` may ask me for a password or passphrase, so your call would hang. Give me the command and let me run it in my terminal (in Claude Code: `! masamong connect user@server-address`). It starts the service on the server if needed and opens the console through an SSH tunnel. No port needs to be opened on the server.
+`user@server-address` is what I write after `ssh`. Do not run `masamong connect` through your own shell tool. It stays in the foreground until I press Ctrl+C, and `ssh` may ask me for a password or passphrase (twice), so your call would hang. Give me the command and let me run it in my terminal (in Claude Code: `! masamong connect user@server-address`). It starts the service on the server if needed and opens the console through an SSH tunnel. No port needs to be opened on the server.
 
-### 6. Walk me through the setup wizard
+### 6. Walk me through the first setup
 
-The wizard asks for these. I type every key myself in the browser; you only explain.
+The setup has five pages. I type every key myself in the browser; you only explain. A setup that was left goes on from Home → **Continue the setup**.
 
-1. **Data folder**: the default is fine. Every setting and memory lives there (macOS `~/Library/Application Support/Masamong`, Linux `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`).
-2. **Model key**: an API key from OpenRouter (easiest: one key covers chat, memory indexing and pictures), or CometAPI, Gemini, or another OpenAI-compatible service. Recommended models are picked automatically. Suggest setting a monthly budget in the console.
-3. **Discord bot**: explain these steps in the [Discord Developer Portal](https://discord.com/developers/applications):
-   1. **New Application**, give it a name.
-   2. **Bot** tab → **Reset Token** → copy the token (shown only once) and paste it **into the console**, not here.
-   3. Same tab, **Privileged Gateway Intents** → turn on **Message Content Intent** (needed for `!` commands, noticing its name, and memory).
-   4. Back in the console, use the **invite link** it shows to add the bot to a server. It asks only for the permissions the bot uses, never Administrator. New servers wait for approval in **Servers & rooms**.
-4. **First room**: the channel it answers in and its persona.
-5. **Test chat**: a reply in the console without posting to Discord.
+1. **Basics**: the language the bot answers in. Name, data folder and security are folded away and can stay as they are.
+2. **AI key**: OpenRouter is the first choice; the others are behind **Use another company's key**. For OpenRouter:
+   1. Sign up at https://openrouter.ai (18 or over).
+   2. Add credit at https://openrouter.ai/settings/credits. It is paid in advance; $5 is the smallest amount (about $5.80 by card, before tax).
+   3. Make a new key at https://openrouter.ai/settings/keys, copy it (it is shown once) and paste it into the setup page. Do not use the key from the welcome screens: it ends after 180 days.
 
-If I only want to look around first, tell me about **Try practice mode** on the first screen: sample data, no keys, no cost.
+   The page tests the key and shows **Connected** when the bot can use it. With OpenRouter the models are already chosen. With another company's key, also press **Use {name}'s recommended models** and then **Use these models** (the company's name stands where `{name}` is). Anthropic has no embedding or picture model, so memory search by meaning and pictures need a second key. Tell me that the bot stops at the monthly budget, $10 unless I change it under **Costs & limits**.
+3. **Discord**: these steps in the [Discord Developer Portal](https://discord.com/developers/applications), in this order:
+   1. Sign in, **New Application**, type a name (it becomes the bot's name), **Create**. A new application already has its bot.
+   2. On the left choose **Bot**. Under **Privileged Gateway Intents** turn on **Message Content Intent** and press **Save Changes**. Leave the other two off. Without it the bot cannot read or remember the conversation.
+   3. On the same page **Reset Token** → **Yes, do it!** → **Copy**. Discord may ask for my password or a 6-digit code. The token is shown once; I tell nobody.
+   4. I paste it on the Discord page of the setup and press **Save and enable**.
+   5. When the page offers **Restart now**, I press it.
+   6. **Open the invite in Discord**, pick the server, **Continue**, **Authorize**. Only servers that I own or may manage (Manage Server permission) are listed. The invite never asks for Administrator.
+4. **First room**: the channel, when the bot answers there, and the names it listens to. Saving the room approves its server; a server that I add later waits until I press **Approve** under **Servers & rooms**. What is said in the room is stored on this computer, so tell the people there.
+5. **Say hello**: in Discord I type `@`, pick the bot and write hello. The page shows when it has answered, and if it has not, why not. The switch for starting with the computer is here too.
+
+If I only want to look around first, tell me about **Try practice mode** on the first screen: sample data, no key, no Discord, no cost.
 
 ### 7. Optional: start automatically
 
-**ASK** me first.
+**ASK** me first. It does the same as the switch on the last setup page.
 
 ```bash
 masamong autostart on
 ```
 
-On a Linux server, also keep the user service running after logout (once, needs no root on most systems):
+On a Linux server, also keep the user service running after logout (once):
 
 ```bash
 loginctl enable-linger "$USER"
 ```
+
+What `autostart on` may say:
+
+- On a server it says `Masamong now starts by itself when this server starts.` and, while the line above has not been run, that it is still needed.
+- Without systemd (Alpine, FreeBSD, some containers) it fails and prints a line to add with `crontab -e`: `@reboot <full path>/masamong start`.
+- If systemd does not know this login, it says so: log in directly as that user (`ssh user@server`, not `su` or `sudo -i`) and run it again.
+- In WSL it says that WSL stops when its windows are closed: use the Windows installer instead.
 
 ## When you are done
 
 Tell me, in short:
 
 - where Masamong was installed and where its data folder is (`masamong status --output json` shows `data_root`), and whether you changed my shell profile (which file),
-- how to open the console again (`masamong open`, or `masamong connect user@server`),
+- how to open the console again (the Masamong entry in the Start menu, applications menu or `~/Applications`, or `masamong open`; for a server `masamong connect user@server`),
+- that the bot answers only while the computer is on and awake,
 - how to update later:
   - release install (A): console → **Maintenance** → **Update now**, or run the step 3A command again; a running service restarts on the new version,
   - source build (B): `cd ~/masamong2 && git pull && ./install.sh` (Windows: `git pull`, then `install.ps1`); a running service restarts on the new version,
+- how to stop or remove it: `masamong stop` and `masamong autostart off` pause it; [Remove Masamong completely](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely) has the steps to remove it, including its data. Never run those unless I ask,
 - that every outside API is billed to my own keys, and where to set the monthly budget (console → **Costs & limits**),
 - that I should tell the people in a room before the bot remembers their conversation.
 
