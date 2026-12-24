@@ -1222,6 +1222,8 @@ func (s *Service) forgetCard(req action.Request, p forgetPlan, scope string, sta
 	sc := "a"
 	if scope == "pending" {
 		sc = "p"
+	} else {
+		c.Footer = s.msg(req, "memory.forget.footer") // the messages themselves are another request
 	}
 	c.Buttons = []action.CardButton{{ID: "mem:forget:" + sc + ":" + p.token, Label: s.msg(req, "memory.forget.confirm"), Style: "danger"}}
 	return c

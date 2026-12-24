@@ -48,7 +48,7 @@
 
 3. 1~2분 기다리면 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 같은 창에 `masamong open`을 입력합니다.
 
-글자를 입력하지 않고 설치하려면 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)을 내려받습니다(ARM 프로세서를 쓰는 컴퓨터는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지의 `masamong_windows_arm64.zip`). 파일을 마우스 오른쪽 단추로 눌러 **압축 풀기**를 하고, 새로 생긴 폴더에서 **Install Masamong**을 두 번 클릭합니다. Windows가 경고하면 **추가 정보**를 누르고 **실행**을 누릅니다.
+글자를 입력하지 않고 설치하려면 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)을 내려받습니다(ARM 프로세서를 쓰는 컴퓨터는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지의 `masamong_windows_arm64.zip`). 파일을 마우스 오른쪽 단추로 눌러 **압축 풀기**를 하고, 새로 생긴 폴더와 그 안의 폴더를 차례로 연 뒤 **Install Masamong**을 두 번 클릭합니다. Windows가 경고하면 **추가 정보**를 누르고 **실행**을 누릅니다.
 
 Windows나 백신 프로그램이 막아서 설치되지 않았다면 [Windows가 마사몽을 막을 때](https://github.com/kim0040/masamong2/wiki/문제-해결#windows가-마사몽을-막을-때)를 보세요.
 
@@ -74,7 +74,7 @@ Windows나 백신 프로그램이 막아서 설치되지 않았다면 [Windows�
 
 3. 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 `~/.local/bin/masamong open`을 입력합니다(새 창에서는 `masamong open`만 써도 됩니다).
 
-Debian, Ubuntu, Raspberry Pi OS에서 `curl`이 없다고 나오면 먼저 `sudo apt install curl`을 실행합니다.
+Debian, Ubuntu, Raspberry Pi OS에서 `curl`이 없다고 나오면 먼저 `sudo apt install curl`을 실행합니다(FreeBSD는 root로 `pkg install curl`).
 
 #### 화면 없는 서버나 Raspberry Pi
 
@@ -117,7 +117,7 @@ SSH 키 파일을 쓰는 경우, 마사몽 없이 `ssh`만으로 여는 방법, 
 
 ---
 
-아래 줄로 내려받지 못하는 네트워크(GitHub의 스크립트 파일이 막힌 곳)에서는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지에서 내 컴퓨터에 맞는 파일을 받아 그 안의 설치 파일을 실행합니다. 방법은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치)에 있습니다.
+위의 줄로 내려받지 못하는 네트워크(GitHub의 스크립트 파일이 막힌 곳)에서는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지에서 내 컴퓨터에 맞는 파일을 받아 그 안의 설치 파일을 실행합니다. 방법은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치)에 있습니다.
 
 설치 줄은 내 운영체제와 프로세서에 맞는 릴리스를 내려받아 릴리스의 `SHA256SUMS`로 확인한 뒤 내 사용자 폴더에 설치합니다. macOS·Linux·FreeBSD에서는 프로그램 폴더가 PATH(명령을 찾는 폴더 목록)에 없으면 셸 설정 파일에 한 줄을 넣습니다. 같은 줄을 다시 실행하면 업데이트됩니다. 버전 고르기 같은 옵션은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치#설치-옵션)에 있습니다.
 

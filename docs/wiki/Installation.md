@@ -82,7 +82,7 @@ Two computers are involved. The **server** runs the bot. **Your own computer** s
 | Line | What it does | What you see |
 |---|---|---|
 | 1 | Installs Masamong | `Masamong is installed.` and a short list of what comes next |
-| 2 | Starts the bot's service in the background | `masamong is running at http://127.0.0.1:8787`, and the command for your own computer |
+| 2 | Starts the bot's service in the background | "masamong is running at http://127.0.0.1:8787", and the command for your own computer |
 | 3 | Makes the bot start again after a restart of the server | `Masamong now starts by itself when this server starts.` While line 4 is still missing, it also says that line 4 is needed |
 | 4 | Keeps the bot running after you log out, and starts it after a reboot | Nothing |
 

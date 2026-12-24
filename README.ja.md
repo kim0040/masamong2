@@ -48,7 +48,7 @@ Masamong本体は無料です。まず見てみたいときは、キーもDiscor
 
 3. 1～2分待つと、ブラウザに初回セットアップの画面が開きます。開かないときは、同じ画面で`masamong open`と入力します。
 
-入力したくないときは、[masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)をダウンロードします（ARMプロセッサーのパソコンは[Releases](https://github.com/kim0040/masamong2/releases/latest)ページの`masamong_windows_arm64.zip`）。ファイルを右クリックして**すべて展開**を選び、できたフォルダを開いて**Install Masamong**をダブルクリックします。Windowsが警告（「Windows によって PC が保護されました」）を出したら、**詳細情報**、続いて**実行**を押します。
+入力したくないときは、[masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)をダウンロードします（ARMプロセッサーのパソコンは[Releases](https://github.com/kim0040/masamong2/releases/latest)ページの`masamong_windows_arm64.zip`）。ファイルを右クリックして**すべて展開**を選び、できたフォルダと、その中のフォルダを順に開いて**Install Masamong**をダブルクリックします。Windowsが警告（「Windows によって PC が保護されました」）を出したら、**詳細情報**、続いて**実行**を押します。
 
 Windowsやウイルス対策ソフトに止められて何もインストールされなかったときは、[Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong)（英語）を見てください。
 
@@ -74,7 +74,7 @@ Windowsやウイルス対策ソフトに止められて何もインストール�
 
 3. ブラウザに初回セットアップの画面が開きます。開かないときは`~/.local/bin/masamong open`と入力します（新しいウィンドウなら`masamong open`だけで動きます）。
 
-Debian、Ubuntu、Raspberry Pi OSで`curl`がないときは、先に`sudo apt install curl`を実行します。
+Debian、Ubuntu、Raspberry Pi OSで`curl`がないときは、先に`sudo apt install curl`を実行します（FreeBSDではrootで`pkg install curl`）。
 
 #### 画面のないサーバーやRaspberry Pi
 
@@ -117,7 +117,7 @@ SSH鍵ファイルを使う場合、`ssh`だけで開く方法、エラーメッ
 
 ---
 
-次の行でダウンロードできないネットワーク（GitHubのスクリプトファイルが遮断されている場所）では、[Releases](https://github.com/kim0040/masamong2/releases/latest)ページから自分のコンピューター向けのファイルを取得し、中のインストーラーを実行します。手順は[wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation)（英語）にあります。
+上の行でダウンロードできないネットワーク（GitHubのスクリプトファイルが遮断されている場所）では、[Releases](https://github.com/kim0040/masamong2/releases/latest)ページから自分のコンピューター向けのファイルを取得し、中のインストーラーを実行します。手順は[wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation)（英語）にあります。
 
 インストールの行は、お使いのOSとプロセッサー向けのリリースをダウンロードし、リリースの`SHA256SUMS`で確認してから、ユーザーフォルダに入れます。macOS・Linux・FreeBSDでは、プログラムのフォルダがPATH（コマンドを探すフォルダの一覧）にないと、シェルの設定ファイルに1行追加します。同じ行をもう一度実行すると更新されます。バージョン指定などのオプションは[wiki › Installation](https://github.com/kim0040/masamong2/wiki/Installation#install-options)（英語）にあります。
 

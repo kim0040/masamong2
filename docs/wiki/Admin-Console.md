@@ -114,7 +114,7 @@ If port 8787 is already taken on your computer, ssh says `bind [127.0.0.1]:8787:
 
 ### When the remote connection fails
 
-`masamong connect` starts its own messages with `masamong connect:`. What ssh says itself stands above them. The terminal speaks the language of your computer (see [CLI commands](https://github.com/kim0040/masamong2/wiki/CLI-Commands#common-options)); the sentences below are the English ones.
+`masamong connect` starts its own messages with "masamong connect:". What ssh says itself stands above them. The terminal speaks the language of your computer (see [CLI commands](https://github.com/kim0040/masamong2/wiki/CLI-Commands#common-options)); the sentences below are the English ones.
 
 | What the terminal says | Cause and fix |
 |---|---|

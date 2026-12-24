@@ -50,7 +50,7 @@ Masamong 本身免费。想先看看的话，练习模式不需要密钥，也�
 
 3. 等一两分钟，浏览器里会打开首次设置页面。如果没有打开，在同一个窗口里输入 `masamong open`。
 
-不想敲命令的话，下载 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)（ARM 处理器的电脑请从 [Releases](https://github.com/kim0040/masamong2/releases/latest) 页面下载 `masamong_windows_arm64.zip`），右键点击它，选择**全部解压缩**，打开新生成的文件夹，双击 **Install Masamong**。如果 Windows 弹出警告（“Windows 已保护你的电脑”），点击**更多信息**，再点击**仍要运行**。
+不想敲命令的话，下载 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)（ARM 处理器的电脑请从 [Releases](https://github.com/kim0040/masamong2/releases/latest) 页面下载 `masamong_windows_arm64.zip`），右键点击它，选择**全部解压缩**，依次打开新生成的文件夹和里面的文件夹，双击 **Install Masamong**。如果 Windows 弹出警告（“Windows 已保护你的电脑”），点击**更多信息**，再点击**仍要运行**。
 
 如果因为 Windows 或杀毒软件拦截而没有装上，请看 [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong)（英语）。
 
@@ -76,7 +76,7 @@ Masamong 本身免费。想先看看的话，练习模式不需要密钥，也�
 
 3. 浏览器里会打开首次设置页面。如果没有打开，输入 `~/.local/bin/masamong open`（在新窗口里只输入 `masamong open` 就可以）。
 
-如果 Debian、Ubuntu 或 Raspberry Pi OS 提示没有 `curl`，先运行 `sudo apt install curl`。
+如果 Debian、Ubuntu 或 Raspberry Pi OS 提示没有 `curl`，先运行 `sudo apt install curl`（FreeBSD 上以 root 运行 `pkg install curl`）。
 
 #### 没有屏幕的服务器或 Raspberry Pi
 

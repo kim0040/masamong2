@@ -137,7 +137,7 @@ func TestForgettingBeforeAnythingWasKept(t *testing.T) {
 	svc, _, _ := memorySvc(t)
 	r := as(svc, "memory.mine.forget", map[string]any{}, inChannel("u9"))
 	c := card(t, r)
-	if !r.OK || len(c.Buttons) != 1 || c.Text != svc.I18n.T("en", "memory.forget.none_yet") {
+	if !r.OK || len(c.Buttons) != 1 || c.Text != svc.I18n.T("en", "memory.forget.none_yet") || !strings.Contains(c.Footer, "privacy withdraw memory") {
 		t.Fatalf("the preview: %+v", c)
 	}
 	r = as(svc, "memory.mine.forget", map[string]any{"scope": "all", "confirm": r.Output["token"]}, inChannel("u9"))

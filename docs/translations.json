@@ -2,11 +2,11 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "14efbdefe1f0c6f3",
-      "README.ja.md": "5273efe88f21e719",
-      "README.ko.md": "2a86dd7f2f82bd7f",
-      "README.md": "c188a4acd9acd1a8",
-      "README.zh-Hans.md": "3223eaa671bc9f73"
+      "README.es.md": "1dd3732b1929deb0",
+      "README.ja.md": "799edbfbf8be7f03",
+      "README.ko.md": "8cf760e2d826762e",
+      "README.md": "c0e88882d5d748b1",
+      "README.zh-Hans.md": "7826ffd838d16906"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "214d534b8ea7fd35",
@@ -81,8 +81,8 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "e5b568dcfd5d7b6e",
-      "docs/wiki/관리-콘솔.md": "8d8b7dd4c25961be"
+      "docs/wiki/Admin-Console.md": "79c2dadf4af188e9",
+      "docs/wiki/관리-콘솔.md": "20fa694ea3dbef21"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
@@ -102,7 +102,7 @@
     },
     "wiki/문제-해결": {
       "docs/wiki/Troubleshooting.md": "2e31a5c8a2d0753b",
-      "docs/wiki/문제-해결.md": "14fcd1b710b80d0b"
+      "docs/wiki/문제-해결.md": "ac307e7ccdc7bc37"
     },
     "wiki/보류-중인-결정": {
       "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
@@ -110,7 +110,7 @@
     },
     "wiki/보안과-개인정보": {
       "docs/wiki/Security-and-Privacy.md": "a6f3e83ca7cd1212",
-      "docs/wiki/보안과-개인정보.md": "20ba20a6a093e145"
+      "docs/wiki/보안과-개인정보.md": "79f81dcaa872ef76"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
@@ -125,8 +125,8 @@
       "docs/wiki/설정-레퍼런스.md": "4007896a40f56033"
     },
     "wiki/설치": {
-      "docs/wiki/Installation.md": "366ef91a95b5057d",
-      "docs/wiki/설치.md": "72f90ed3d14942b8"
+      "docs/wiki/Installation.md": "0628645ab4e9fd52",
+      "docs/wiki/설치.md": "9f82419ac6ee9256"
     },
     "wiki/언어-설정": {
       "docs/wiki/Languages.md": "6c01de7b0276a86d",
@@ -134,7 +134,7 @@
     },
     "wiki/저장소와-백업": {
       "docs/wiki/Storage-and-Backup.md": "b7b839beeb9eb367",
-      "docs/wiki/저장소와-백업.md": "72848d9394c89831"
+      "docs/wiki/저장소와-백업.md": "036cfef8f95eb970"
     },
     "wiki/통계": {
       "docs/wiki/Statistics.md": "4658e0420cfb98ce",

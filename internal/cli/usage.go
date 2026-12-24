@@ -48,7 +48,8 @@ Everything the console does
 	b.WriteString(`
 Options
   --data-root DIR    another instance's folder     --output json    machine-readable output
-  --locale ko|en     language of messages           -i               live screen (doctor, jobs)
+  --locale LANG      messages in ko, en, ja, zh-Hans or es; a terminal speaks the system's language without it
+  -i                 live screen (doctor, jobs)
   --input-file FILE  for "tools test" only: the tool input as a JSON object from a file (UTF-8 or UTF-16,
                      as PowerShell writes it); use - for standard input
 `)

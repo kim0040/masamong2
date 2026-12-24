@@ -47,7 +47,7 @@ Sigue la parte del equipo que va a ejecutar el bot. No necesitas Git, ni Go, ni 
 
 3. Espera un minuto o dos. La página de configuración se abre en tu navegador. Si no se abre, escribe `masamong open` en la misma ventana.
 
-¿Prefieres no escribir? Descarga [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip) (para un ordenador con procesador ARM, `masamong_windows_arm64.zip` desde la página de [Releases](https://github.com/kim0040/masamong2/releases/latest)), haz clic derecho sobre el archivo, elige **Extraer todo**, abre la carpeta nueva y haz doble clic en **Install Masamong**. Si Windows avisa («Windows protegió su PC»), pulsa **Más información** y después **Ejecutar de todas formas**.
+¿Prefieres no escribir? Descarga [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip) (para un ordenador con procesador ARM, `masamong_windows_arm64.zip` desde la página de [Releases](https://github.com/kim0040/masamong2/releases/latest)), haz clic derecho sobre el archivo, elige **Extraer todo**, abre la carpeta nueva y la que hay dentro, y haz doble clic en **Install Masamong**. Si Windows avisa («Windows protegió su PC»), pulsa **Más información** y después **Ejecutar de todas formas**.
 
 ¿No se instaló nada porque Windows o un antivirus lo impidieron? Mira [Windows blocks Masamong](https://github.com/kim0040/masamong2/wiki/Troubleshooting#windows-blocks-masamong) (en inglés).
 
@@ -73,7 +73,7 @@ Sigue la parte del equipo que va a ejecutar el bot. No necesitas Git, ni Go, ni 
 
 3. La página de configuración se abre en tu navegador. Si no se abre, escribe `~/.local/bin/masamong open` (en una ventana nueva basta con `masamong open`).
 
-Si en Debian, Ubuntu o Raspberry Pi OS falta `curl`, ejecuta antes `sudo apt install curl`.
+Si en Debian, Ubuntu o Raspberry Pi OS falta `curl`, ejecuta antes `sudo apt install curl` (en FreeBSD, como root: `pkg install curl`).
 
 #### Un servidor o una Raspberry Pi sin pantalla
 
