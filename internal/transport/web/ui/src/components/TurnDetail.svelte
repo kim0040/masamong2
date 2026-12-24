@@ -92,7 +92,7 @@
         <p class="small">{t('turns.memory_state', { state: t(`memstate.${b.memory_state ?? 'unknown'}`) })}{b.ranking ? ` · ${t('turns.ranking', { mode: has(`lab.rank.${b.ranking}`) ? t(`lab.rank.${b.ranking}`) : b.ranking })}` : ''}</p>
         {#if b.memory_error}<p class="small err">{code('turns.memory_error', b.memory_error)}</p>{:else if b.rerank_error}<p class="small muted">{t('turns.rerank_error')}</p>{/if}
         {#if attribution.mode}
-          <p class="small">{t('turns.ctx.mode', { mode: t(`turns.ctx.mode.${attribution.mode}`) })} · {t('turns.ctx.counts', { included: attribution.included ?? 0, excluded: attribution.excluded ?? 0, candidates: attribution.candidates ?? 0, referenced: attribution.referenced ?? 0 })}</p>
+          <p class="small">{t('turns.ctx.mode', { mode: t(`turns.ctx.mode.${attribution.mode}`) })} · {t('turns.ctx.counts', { included: attribution.included ?? 0, excluded: attribution.excluded ?? 0, candidates: attribution.candidates ?? 0, referenced: (attribution.referenced ?? 0) + (attribution.around ?? 0) })}</p>
           {#if reasons.length}<p class="xs muted">{#each reasons as [why, n]}<span class="chip">{code('turns.ctx.why', why)} ×{n}</span> {/each}</p>{/if}
         {/if}
         {#if plan.length}<ul class="plan">{#each plan as p}<li><strong>{toolName(p.tool_name)}</strong>{#if p.state}<span class="chip">{code('turns.plan_state', p.state)}</span>{/if}{#if p.parameters && Object.keys(p.parameters).length}<span class="small muted break"> {argLine(p.parameters)}</span>{/if}</li>{/each}</ul>{/if}

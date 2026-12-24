@@ -116,7 +116,7 @@ export const effortOps = (role: string, effort: string): Op[] => (effortRole(rol
 /** The model that writes the short notes (one-line summaries, the state of a room): the summary role's, else the reply model. */
 export const notesModel = (models: Record<string, any> | undefined): { provider: string; model: string } | undefined => [models?.summary, models?.response].find((m) => m?.model)
 
-/** The config change for the short notes' own reasoning level (blank = none, the default). */
+/** The config change for the short notes' own reasoning level (blank = the summary model's level, the default). */
 export const notesEffortOps = (effort: string): Op[] => [setOrUnset(['memory', 'short_notes_effort'], effort)]
 
 /** Whether the saved level is one the model takes (a model that does not think takes none but 'none'). */
