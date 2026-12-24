@@ -212,7 +212,7 @@ Discord에서는 `respond`에 맞는 메시지에 답하고, 답하는 동안 "�
 | `conversation.thread_follow` | `participants` | 봇이 만든 스레드에서는 태그 없이 답한다. 단, 다른 사람에게 한 말과 "ㅋㅋ"·"ok" 같은 빈 말은 넘긴다 |
 | `conversation.thread_recap` | `plan` | 스레드가 끝나면(30분 조용, [그만] 버튼, "그만"·"마무리") 계획·결정이 나온 경우에만 부모 채널에 1~3줄 요약을 올린다 |
 | `conversation.reply_length` | `persona` | `short`는 방 규칙 끝에 답을 짧게 쓰라는 지시 한 줄(언어팩 `conversation.reply_short`)을 더한다. 기본값에서는 프롬프트가 한 글자도 바뀌지 않는다 |
-| `conversation.reply_shape` | `bubbles` | 짧은 두세 문단은 0.8~2.5초 간격으로 따로 보내고, 그 밖의 답은 한 번에 다 보낸다. `trim`은 700자를 넘는 답의 앞부분만 보내고 [더 보기] 버튼을 단다. `plain`은 쓴 그대로 |
+| `conversation.reply_shape` | `bubbles` | 짧은 두세 문단은 0.8~2.5초 간격으로 따로 보낸다. 그 밖의 답은 나누지 않고, 첫 문단만 먼저 갈 수 있다(`reply_start`). `trim`은 700자를 넘는 답의 앞부분만 보내고 [더 보기] 버튼을 단다. `plain`은 쓴 그대로 |
 | `conversation.reply_start` | `early` | `bubbles` 방에서는 모델이 답을 쓰는 동안 첫 문단(혼자 설 수 없으면 앞 두 문단, 600자까지)을 먼저 보내고, 나머지는 답이 끝난 뒤에 보낸다. 첫 부분과 나머지 사이에는 말풍선 간격만큼은 띄운다. 턴 기록에 `early_start`와 `timing_ms.first_part`가 남아 효과를 잴 수 있다. `whole`은 답이 끝난 뒤에 보낸다 |
 | `conversation.banter` | `off` (실험) | 누군가 봇을 두고 장난스럽게 말하면(이름 분류기가 "봇에 대한 말"이고 어조가 장난) 한 줄이나 이모지로 받아친다. 진짜 불만에는 안 함. 한 줄 시간당 2, 이모지 4, 방이 빠르면(1분 6줄 이상) 이모지만, 받아친 답에 👎가 붙으면 2시간 동안 한 줄 금지. 받아치는 답은 기억 검색·도구 없이 한 줄이고, 진짜 불만이거나 받아칠 분위기가 아니면 답하지 않는다. 답이 꺼졌거나 월 예산을 다 쓴 방에서는 분류기도 부르지 않는다. 횟수와 👎 금지는 메모리라 재시작하면 풀린다. `shadow`는 했을 상황만 `conversation_log`(kind `banter`)에 남긴다 |
 | `conversation.room_style` | `off` (실험) | 관리자가 승인한 "이 방 말투" 메모를 페르소나 뒤에 붙인다(아래 11절) |

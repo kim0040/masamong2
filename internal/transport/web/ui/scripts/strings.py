@@ -1492,7 +1492,7 @@ add("", {
     "conv.reply_length.persona": ("페르소나에 맡김 (기본)", "Up to the persona (default)"),
     "conv.reply_length.short": ("짧게", "Short"),
     "conv.reply_shape": ("답 보내는 모양", "How replies are sent"),
-    "conv.reply_shape.hint": ("말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보내고, 긴 답은 한 번에 다 보냅니다. \"더 보기\" 버튼은 '길면 \"더 보기\" 버튼만'을 고른 방에서만 붙습니다.", "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing; a longer reply goes out whole. The \"more\" button appears only in rooms set to 'Only a \"more\" button when long'."),
+    "conv.reply_shape.hint": ("말풍선 나누기는 짧은 문단 두세 개를 사람이 치듯 잠시 간격을 두고 나눠 보냅니다. 긴 답은 나누지 않고, 첫 문단만 먼저 갈 수 있습니다(바로 아래 설정). \"더 보기\" 버튼은 '길면 \"더 보기\" 버튼만'을 고른 방에서만 붙습니다.", "Bubbles send two or three short paragraphs as separate messages a moment apart, like a person typing. A longer reply is not split up; only its first paragraph may go ahead (next setting). The \"more\" button appears only in rooms set to 'Only a \"more\" button when long'."),
     "conv.reply_shape.bubbles": ("짧은 말풍선으로 나눠서 (기본)", "Short bubbles (default)"),
     "conv.reply_shape.trim": ("길면 \"더 보기\" 버튼만", "Only a \"more\" button when long"),
     "conv.reply_shape.plain": ("쓴 그대로 한 번에", "As written, in one message"),
