@@ -221,7 +221,9 @@ try {
     Check ($env:MASAMONG_DATA_ROOT -eq $liveRoot) 'the data folder variable is restored after the check'
     $script:installTestCheckFails = $true
     $checkFailed = $false
-    try { Assert-ProgramRuns 'masamong.exe' $tmp } catch { $checkFailed = $true }
+    try { Assert-ProgramRuns 'masamong.exe' $tmp } catch { $checkFailed = $true; $checkMessage = $_.Exception.Message }
+    Check ($checkMessage.StartsWith('Windows or your antivirus did not let masamong.exe start, so nothing was installed.') -and
+           $checkMessage.Contains('Troubleshooting#windows-blocks-masamong') -and $checkMessage.EndsWith('the program does not start')) "a program that is blocked is named with what helps, before the original error ($checkMessage)"
     Check ($checkFailed -and $env:MASAMONG_DATA_ROOT -eq $liveRoot) 'a program that does not start fails the check and the variable is restored'
     Remove-Item Env:MASAMONG_DATA_ROOT
     $script:installTestCheckFails = $false
@@ -450,6 +452,16 @@ try {
   $threw = ''
   try { $null = Invoke-Masamong 'cmd.exe' @('/c', 'echo broken 1>&2& exit 3') } catch { $threw = $_.Exception.Message }
   Check ($threw -match 'exit code 3' -and $threw -match 'broken') 'a failing command reports its exit code and stderr'
+
+  # --- a downloaded program loses the mark that makes Windows ask about it or stop it ---
+  $markedDir = Join-Path $tmp 'downloaded'
+  New-Item -ItemType Directory -Path $markedDir | Out-Null
+  $marked = Join-Path $markedDir 'masamong.exe'
+  Set-Content -LiteralPath $marked -Value 'x'
+  Set-Content -LiteralPath $marked -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3"
+  $hadMark = $null -ne (Get-Item -LiteralPath $marked -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)
+  Unblock-Programs $markedDir # the other program is not there, which is no error
+  Check ($hadMark -and $null -eq (Get-Item -LiteralPath $marked -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) 'the mark of a downloaded file is taken off the programs'
 
   # --- masamong writes UTF-8: a Korean folder name arrives whole on a console with code page 949 ---
   $koreanFolder = 'C:\Users\' + [char]0xD64D + [char]0xAE38 + [char]0xB3D9 + '\AppData\Roaming\Masamong'

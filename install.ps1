@@ -229,7 +229,15 @@ function Assert-ProgramRuns([string]$Exe, [string]$ScratchDir) {
   $previous = $env:MASAMONG_DATA_ROOT
   $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
   try { $null = Invoke-Masamong $Exe @('--output', 'json', 'version') }
+  catch { throw "Windows or your antivirus did not let masamong.exe start, so nothing was installed. What helps: https://github.com/$repo/wiki/Troubleshooting#windows-blocks-masamong`n$($_.Exception.Message)" }
   finally { $env:MASAMONG_DATA_ROOT = $previous }
+}
+
+# Takes the mark of a downloaded file off the programs: Windows asks about, or stops, a program that has it.
+function Unblock-Programs([string]$Dir) {
+  foreach ($name in $script:ProgramNames) {
+    try { Unblock-File -LiteralPath (Join-Path $Dir $name) -ErrorAction SilentlyContinue } catch { }
+  }
 }
 
 # The version that a program names, or nothing when it does not start. It is asked with a data folder that does not
@@ -822,6 +830,7 @@ try {
   foreach ($exe in @($cliSource, $daemonSource)) {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected installer input is missing: $exe" }
   }
+  Unblock-Programs $tmp
   Assert-ProgramRuns $cliSource $tmp
 
   # Everything that can fail without touching the running install happens before it is stopped: the
@@ -849,6 +858,7 @@ try {
   $manifestPreviouslyPresent = Test-Path -LiteralPath $manifestPath -PathType Leaf
   $oldManagedFiles = Read-InstallManifest $dest
   Invoke-InstallTransaction $dest $installNames '.new' $managedFiles $runningRoots $pathBefore $processPathBefore $manifestPreviouslyPresent $oldManagedFiles
+  Unblock-Programs $dest
 } finally {
   $mutex.ReleaseMutex()
   $mutex.Dispose()
