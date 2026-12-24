@@ -20,9 +20,13 @@ done
 # replace the masamong binary.
 cat > "$app/Contents/MacOS/launch" <<'SH'
 #!/bin/sh
-# Finder starts apps without a terminal: the launcher's errors go to the data folder's log.
+# No log file: macOS stops an app that writes to a temporary folder on another disk, and then nothing would start.
 here=$(cd "$(dirname "$0")" && pwd)
-exec "$here/masamong" open --output json >/dev/null 2>>"${TMPDIR:-/tmp}/masamong-launcher.log"
+"$here/masamong" open --output json >/dev/null 2>&1 && exit 0
+osascript -e 'on run a
+display dialog "Masamong could not open its console. In Terminal, run: " & item 1 of a & " doctor" buttons {"OK"} default button "OK" with icon caution
+end run' "$here/masamong" >/dev/null 2>&1
+exit 1
 SH
 chmod +x "$app/Contents/MacOS/launch"
 cat > "$app/Contents/Info.plist" <<PLIST

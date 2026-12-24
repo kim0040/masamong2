@@ -560,7 +560,7 @@ func TestInstallScriptFirstInstallationOnAServerShowsNextSteps(t *testing.T) {
 		"  1. Start it:                              " + full + " start",
 		"  2. Start it again after a restart:        " + full + " autostart on",
 		"  3. Keep it running after you log out:     loginctl enable-linger alice",
-		"  4. On your own computer, with Masamong installed there too:",
+		"  4. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
 		"                                            masamong connect alice@192.0.2.20",
 	} {
 		if !strings.Contains(out, want) {
@@ -590,7 +590,7 @@ func TestInstallScriptServerTextWithoutSystemctlUsesCron(t *testing.T) {
 	full := filepath.Join(prefix, "bin", "masamong")
 	for _, want := range []string{
 		"  2. Start it again after a restart: run crontab -e and add the line  @reboot " + full + " start",
-		"  3. On your own computer, with Masamong installed there too:",
+		"  3. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
 		"                                            masamong connect alice@203.0.113.9",
 	} {
 		if !strings.Contains(out, want) {
@@ -623,7 +623,7 @@ func TestInstallScriptServerTextWithoutLoginctlSkipsLinger(t *testing.T) {
 	full := filepath.Join(prefix, "bin", "masamong")
 	for _, want := range []string{
 		"  2. Start it again after a restart:        " + full + " autostart on",
-		"  3. On your own computer, with Masamong installed there too:",
+		"  3. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
 		"                                            masamong connect alice@192.0.2.20",
 	} {
 		if !strings.Contains(out, want) {
@@ -986,8 +986,6 @@ func TestInstallScriptShowsTheFirstVersionErrorLine(t *testing.T) {
 			wants: []string{
 				"the new masamong does not run on this computer",
 				"/tmp/masamong: Permission denied",
-				"The new masamong cannot run from ",
-				"TMPDIR=$HOME",
 				`Programs may not run from the folder for temporary files here. Run the same line again after: export TMPDIR="$HOME"`,
 			},
 		},
@@ -1023,7 +1021,7 @@ func TestInstallScriptShowsTheFirstVersionErrorLine(t *testing.T) {
 }
 
 func TestInstallScriptAddsLinuxMenuEntryFromDownloadedArchive(t *testing.T) {
-	home := filepath.Join(t.TempDir(), "home with space $x & y")
+	home := filepath.Join(t.TempDir(), "home with space $x & y 100%")
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1063,7 +1061,8 @@ func TestInstallScriptAddsLinuxMenuEntryFromDownloadedArchive(t *testing.T) {
 	}
 	bindir := filepath.Join(home, ".local", "bin")
 	execPath := filepath.Join(bindir, "masamong")
-	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", "$", `\$`).Replace(execPath)
+	// the menu reads the line twice: \\$ is a $ inside quotes, %% a percent sign
+	escaped := strings.NewReplacer("$", `\\$`, "%", "%%").Replace(execPath)
 	desktopPath := filepath.Join(home, ".local", "share", "applications", "masamong.desktop")
 	entry, err := os.ReadFile(desktopPath)
 	if err != nil {
@@ -1400,8 +1399,16 @@ func TestInstallScriptUninstallWithNoProgramsSaysNothingToRemove(t *testing.T) {
 	profile := filepath.Join(home, ".profile")
 	writeFileWithMode(t, profile, "# keep\n"+markerLine+"\n", 0o644)
 	desktop := filepath.Join(home, ".local", "share", "applications", "masamong.desktop")
-	writeFileWithMode(t, desktop, "[Desktop Entry]\n", 0o644)
 	env := testInstallEnv(t, home, bin, nil)
+	// a menu entry of a Masamong in another folder stays
+	writeFileWithMode(t, desktop, "[Desktop Entry]\nExec=\"/elsewhere/bin/masamong\" open\n", 0o644)
+	if out, err := runInstallScript(t, env, filepath.Join("..", "..", "install.sh"), "--uninstall", "--prefix", prefix+"/x"); err != nil {
+		t.Fatalf("uninstall: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(desktop); err != nil {
+		t.Errorf("the menu entry of another installation was removed: %v", err)
+	}
+	writeFileWithMode(t, desktop, "[Desktop Entry]\nExec=\""+filepath.Join(prefix, "bin", "masamong")+"\" open\n", 0o644)
 	out, err := runInstallScript(t, env, filepath.Join("..", "..", "install.sh"), "--uninstall", "--prefix", prefix)
 	if err != nil {
 		t.Fatalf("uninstall: %v\n%s", err, out)
@@ -1574,5 +1581,30 @@ func TestInstallScriptHelpListsNewOptions(t *testing.T) {
 	}
 	if strings.Contains(string(out), "v1.0.0") || strings.Contains(string(out), "set -eu") {
 		t.Errorf("--help printed something that is not a header line:\n%s", out)
+	}
+}
+
+// Some people's shell profiles are read-only (a link into a managed folder): the installation still ends with what to do next.
+func TestInstallScriptGoesOnWhenTheProfileCannotBeWritten(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes everything")
+	}
+	home, prefix := t.TempDir(), t.TempDir()
+	bin := newInstallPATH(t)
+	writeFakeUname(t, bin, "Linux", "x86_64")
+	writeFakeID(t, bin, "1000", "alice")
+	archive := makeInstallArchive(t, installScriptTestText(t), nil)
+	profile := filepath.Join(home, ".bashrc")
+	line := `export PATH="` + filepath.Join(prefix, "bin") + `:$PATH"`
+	env := testInstallEnv(t, home, bin, map[string]string{"DISPLAY": ":1", "SHELL": "/bin/bash", "FAKE_LOG": filepath.Join(home, "calls")})
+	writeFileWithMode(t, profile, "# mine\n", 0o444)
+	out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix)
+	if err != nil || !strings.Contains(out, "add this line to it: "+line) || !strings.Contains(out, "Next:") {
+		t.Errorf("installation with a read-only profile: %v\n%s", err, out)
+	}
+	writeFileWithMode(t, filepath.Join(home, ".zshrc"), "# mine\n"+line+"  # added by masamong install.sh\n", 0o444)
+	out, err = runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--uninstall", "--prefix", prefix)
+	if err != nil || !strings.Contains(out, ".zshrc still has a line that ends with: # added by masamong install.sh") || !strings.Contains(out, "Your data folder") {
+		t.Errorf("removal with a read-only profile: %v\n%s", err, out)
 	}
 }

@@ -42,7 +42,7 @@ while [ $# -gt 0 ]; do
 	--uninstall) uninstall=1 ;;
 	-h | --help)
 		if [ -n "$here" ]; then
-			awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0" </dev/null
+			awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
 		else echo "usage: see https://github.com/kim0040/masamong2/blob/main/install.sh"; fi
 		exit 0 ;;
 	*) echo "install.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
@@ -53,82 +53,30 @@ done
 say() { printf '%s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 
-# Look for an executable on PATH ourselves. `command -v fetch` would also name the function below.
-have() {
-	old_ifs=$IFS
-	IFS=:
-	found=1
-	for dir in $PATH; do
-		[ -n "$dir" ] || dir=.
-		if [ -f "$dir/$1" ] && [ -x "$dir/$1" ]; then found=0; break; fi
-	done
-	IFS=$old_ifs
-	return $found
+have() { command -v "$1" >/dev/null 2>&1; }
+
+download() { # address file
+	if have curl; then curl -fsSL "$1" -o "$2"
+	elif have wget; then wget -q -O "$2" "$1"
+	else fetch -q -o "$2" "$1"; fi
 }
 
-fetch() {
-	if have curl; then
-		command curl -fsSL "$1" -o "$2" </dev/null
-	elif have wget; then
-		command wget -q -O "$2" "$1" </dev/null
-	elif have fetch; then
-		command fetch -q -o "$2" "$1" </dev/null
-	else
-		die "This needs curl or wget. On Debian, Ubuntu and Raspberry Pi OS: sudo apt install curl"
-	fi
-}
+# a value inside the files this script writes: a shell script, an AppleScript text, the Exec line of a menu entry
+# (there a backslash counts twice and % has a meaning of its own)
+shell_quote() { printf '%s\n' "$1" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/"; }
+applescript_escape() { printf '%s\n' "$1" | sed 's/[\\"]/\\&/g'; }
+desktop_exec_escape() { printf '%s\n' "$1" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g'; }
 
-shell_quote() {
-	STR="$1" awk 'BEGIN {
-		s = ENVIRON["STR"]; out = "\047"
-		for (i = 1; i <= length(s); i++) {
-			c = substr(s, i, 1)
-			if (c == "\047") out = out "\047\\\047\047"
-			else out = out c
-		}
-		print out "\047"
-	}' </dev/null
+# the lines of a shell profile that this script wrote for $bindir (ours), or all others (other)
+mark="# added by masamong install.sh"
+path_lines() {
+	BINDIR="$bindir" MARK="$mark" awk -v want="$2" '{
+		m = ENVIRON["MARK"]
+		ours = index($0, ENVIRON["BINDIR"]) && substr($0, length($0) - length(m) + 1) == m
+		if (ours == (want == "ours")) print
+	}' "$1"
 }
-
-xml_escape() {
-	STR="$1" awk 'BEGIN {
-		s = ENVIRON["STR"]; out = ""
-		for (i = 1; i <= length(s); i++) {
-			c = substr(s, i, 1)
-			if (c == "&") out = out "&amp;"
-			else if (c == "<") out = out "&lt;"
-			else if (c == ">") out = out "&gt;"
-			else if (c == "\"") out = out "&quot;"
-			else if (c == "\047") out = out "&apos;"
-			else out = out c
-		}
-		print out
-	}' </dev/null
-}
-
-applescript_escape() {
-	STR="$1" awk 'BEGIN {
-		s = ENVIRON["STR"]; out = ""
-		for (i = 1; i <= length(s); i++) {
-			c = substr(s, i, 1)
-			if (c == "\\" || c == "\"") out = out "\\" c
-			else out = out c
-		}
-		print out
-	}' </dev/null
-}
-
-desktop_exec_escape() {
-	STR="$1" awk 'BEGIN {
-		s = ENVIRON["STR"]; out = ""
-		for (i = 1; i <= length(s); i++) {
-			c = substr(s, i, 1)
-			if (c == "\\" || c == "\"" || c == "`" || c == "$") out = out "\\" c
-			else out = out c
-		}
-		print out
-	}' </dev/null
-}
+has_path_line() { [ -f "$1" ] && [ -n "$(path_lines "$1" ours)" ]; }
 
 bindir="$prefix/bin"
 docdir="$prefix/share/doc/masamong"
@@ -177,7 +125,7 @@ fi
 # what the installed program knows of the service: running, no-console (it runs with its console turned off, so
 # commands cannot reach it), starting, stopped, or unknown
 service_state() {
-	case "$("$bindir/masamong" status --output json 2>/dev/null </dev/null || true)" in
+	case "$("$bindir/masamong" status --output json 2>/dev/null || true)" in
 	*'"console":false'*) echo no-console ;;
 	*'"running":true'*) echo running ;;
 	*'"starting":true'*) echo starting ;;
@@ -191,14 +139,12 @@ if [ "$uninstall" = 1 ]; then
 	if [ -e "$bindir/masamong" ] || [ -e "$bindir/masamongd" ]; then have_program=1; fi
 	data_root=""
 	if [ -x "$bindir/masamong" ]; then
-		data_root=$("$bindir/masamong" status --output json 2>/dev/null </dev/null | sed -n 's/.*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+		data_root=$("$bindir/masamong" status --output json 2>/dev/null | sed -n 's/.*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
 	fi
-	tmp=$(mktemp -d)
-	trap 'rm -rf "$tmp"' EXIT INT TERM
 	if [ "$have_program" = 1 ]; then
 		if [ -x "$bindir/masamong" ]; then
-			"$bindir/masamong" autostart off --output json >/dev/null 2>&1 </dev/null || true
-			"$bindir/masamong" stop --output json >/dev/null 2>&1 </dev/null || true
+			"$bindir/masamong" autostart off --output json >/dev/null 2>&1 || true
+			"$bindir/masamong" stop --output json >/dev/null 2>&1 || true
 			case "$(service_state)" in
 			running | starting | no-console)
 				die "the service is still running, so nothing was removed. Stop it where it was started (masamong stop, its service manager such as systemctl, or Ctrl+C in its terminal), then run this again" ;;
@@ -210,22 +156,19 @@ if [ "$uninstall" = 1 ]; then
 	else
 		say "Nothing to remove in $bindir."
 	fi
-	rm -f "$HOME/.local/share/applications/masamong.desktop" "$HOME/.local/share/icons/hicolor/512x512/apps/masamong.png"
-	if [ -e "$HOME/Applications/Masamong.app" ] && grep -qs "app.masamong.launcher" "$HOME/Applications/Masamong.app/Contents/Info.plist"; then
-		rm -rf "$HOME/Applications/Masamong.app"
+	# what opens it from a desktop, unless it belongs to a Masamong in another folder
+	entry="$HOME/.local/share/applications/masamong.desktop"
+	if grep -qsF "$(desktop_exec_escape "$bindir/masamong")" "$entry" || grep -qsx "Exec=masamong open" "$entry"; then
+		rm -f "$entry" "$HOME/.local/share/icons/hicolor/512x512/apps/masamong.png"
+	fi
+	app="$HOME/Applications/Masamong.app"
+	if grep -qs "app.masamong.launcher" "$app/Contents/Info.plist"; then
+		if ! grep -qs "^bindir=" "$app/Contents/MacOS/launch" || grep -qsxF "bindir=$(shell_quote "$bindir")" "$app/Contents/MacOS/launch"; then rm -rf "$app"; fi
 	fi
 	for rc in "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
-		[ -f "$rc" ] || continue
-		BINDIR="$bindir" awk '
-			BEGIN { b = ENVIRON["BINDIR"]; s = "# added by masamong install.sh" }
-			{
-				if (index($0, b) > 0 && length($0) >= length(s) && substr($0, length($0) - length(s) + 1) == s) next
-				print
-			}
-		' "$rc" >"$tmp/rc"
-		if ! cmp -s "$tmp/rc" "$rc"; then
-			cat "$tmp/rc" >"$rc"
-		fi
+		has_path_line "$rc" || continue
+		rest=$(path_lines "$rc" other; printf x) # x keeps the empty lines at the end
+		printf '%s' "${rest%x}" 2>/dev/null >"$rc" || say "$rc still has a line that ends with: $mark"
 	done
 	if [ -n "$data_root" ]; then
 		say "Your data folder was kept: $data_root"
@@ -238,7 +181,9 @@ fi
 
 tmp=$(mktemp -d)
 app_tmp=""
-trap 'rm -rf "$tmp"; if [ -n "${app_tmp:-}" ]; then rm -rf "$app_tmp"; fi' EXIT INT TERM
+trap 'rm -rf "$tmp"; [ -z "$app_tmp" ] || rm -rf "$app_tmp"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Find a file next to the script or inside the release archive unpacked under $tmp.
 locate() {
@@ -249,17 +194,6 @@ locate() {
 	find "$tmp" -type f -name "$(basename -- "$1")" 2>/dev/null | head -1
 }
 
-rc_has_path_line() {
-	[ -f "$1" ] || return 1
-	BINDIR="$bindir" awk '
-		BEGIN { b = ENVIRON["BINDIR"]; s = "# added by masamong install.sh" }
-		{
-			if (index($0, b) > 0 && length($0) >= length(s) && substr($0, length($0) - length(s) + 1) == s) { found = 1; exit }
-		}
-		END { exit !found }
-	' "$1" </dev/null
-}
-
 # 1) a release archive ships the binaries next to this script
 if [ -n "$here" ] && [ -x "$here/masamong" ] && [ -x "$here/masamongd" ] && [ ! -f "$here/go.mod" ]; then
 	say "installing the prebuilt binaries from $here"
@@ -267,21 +201,21 @@ if [ -n "$here" ] && [ -x "$here/masamong" ] && [ -x "$here/masamongd" ] && [ ! 
 # 2) a source checkout builds with Go
 elif [ -n "$here" ] && [ -f "$here/go.mod" ] && have go; then
 	need=$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' "$here/go.mod")
-	have_go=$(go env GOVERSION </dev/null | sed 's/^go//')
+	have_go=$(go env GOVERSION | sed 's/^go//')
 	if [ "$(printf '%s\n%s\n' "$need" "$have_go" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" != "$need" ]; then
 		die "Go $need or newer is needed (found $have_go). Update Go (https://go.dev/dl/) or use a release archive."
 	fi
-	version=$(git -C "$here" describe --tags --always --dirty 2>/dev/null </dev/null || echo dev)
+	version=$(git -C "$here" describe --tags --always --dirty 2>/dev/null || echo dev)
 	ldflags="-s -w -X masamong/internal/application.Version=$version"
 	cgo=0
 	# the macOS menu bar icon needs cgo (Xcode command line tools); without them the build has no icon
-	if [ "$os" = darwin ] && xcrun --find clang >/dev/null 2>&1 </dev/null; then cgo=1; fi
+	if [ "$os" = darwin ] && xcrun --find clang >/dev/null 2>&1; then cgo=1; fi
 	if [ "$os" = darwin ] && [ "$cgo" = 0 ]; then
 		say "note: no Xcode command line tools (xcode-select --install); building without the menu bar icon"
 	fi
-	say "building masamong $version with $(go env GOVERSION </dev/null)…"
-	(cd "$here" && CGO_ENABLED=$cgo go build -trimpath -ldflags "$ldflags" -o "$tmp/masamong" ./cmd/masamong </dev/null) || die "go build failed (see above)"
-	(cd "$here" && CGO_ENABLED=$cgo go build -trimpath -ldflags "$ldflags" -o "$tmp/masamongd" ./cmd/masamongd </dev/null) || die "go build failed (see above)"
+	say "building masamong $version with $(go env GOVERSION)…"
+	(cd "$here" && CGO_ENABLED=$cgo go build -trimpath -ldflags "$ldflags" -o "$tmp/masamong" ./cmd/masamong) || die "go build failed (see above)"
+	(cd "$here" && CGO_ENABLED=$cgo go build -trimpath -ldflags "$ldflags" -o "$tmp/masamongd" ./cmd/masamongd) || die "go build failed (see above)"
 # 3) otherwise download the release for this computer
 else
 	tag="${MASAMONG_VERSION:-latest}"
@@ -291,27 +225,26 @@ else
 	else
 		base="https://github.com/$REPO/releases/download/$tag"
 	fi
-	if ! have curl && ! have wget && ! have fetch; then
-		die "This needs curl or wget. On Debian, Ubuntu and Raspberry Pi OS: sudo apt install curl"
-	fi
+	have curl || have wget || have fetch || die "This needs curl or wget. On Debian, Ubuntu and Raspberry Pi OS: sudo apt install curl"
+	failed="The download did not work. Check the internet connection and run the same line again. If it keeps failing, see https://github.com/$REPO/releases"
 	say "Downloading Masamong for $os/$arch…"
-	fetch "$base/$name" "$tmp/$name" || die "The download did not work. Check the internet connection and run the same line again. If it keeps failing, see https://github.com/$REPO/releases"
+	download "$base/$name" "$tmp/$name" || die "$failed"
 	# the same check install.ps1 makes: the archive must match the release's SHA256SUMS
-	fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "The download did not work. Check the internet connection and run the same line again. If it keeps failing, see https://github.com/$REPO/releases"
-	want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print tolower($1); exit }' "$tmp/SHA256SUMS" </dev/null)
+	download "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "$failed"
+	want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print tolower($1); exit }' "$tmp/SHA256SUMS")
 	[ -n "$want" ] || die "SHA256SUMS has no checksum for $name"
 	if have sha256sum; then
-		got=$(sha256sum "$tmp/$name" </dev/null | awk '{ print tolower($1) }')
+		got=$(sha256sum "$tmp/$name" | awk '{ print tolower($1) }')
 	elif have shasum; then
-		got=$(shasum -a 256 "$tmp/$name" </dev/null | awk '{ print tolower($1) }')
+		got=$(shasum -a 256 "$tmp/$name" | awk '{ print tolower($1) }')
 	elif have sha256; then
-		got=$(sha256 -q "$tmp/$name" </dev/null | tr '[:upper:]' '[:lower:]')
+		got=$(sha256 -q "$tmp/$name" | tr '[:upper:]' '[:lower:]')
 	else
 		die "no SHA-256 tool (sha256sum, shasum or sha256) to check the download"
 	fi
 	[ "$got" = "$want" ] || die "checksum mismatch for $name: the download is damaged or not the published file"
 	say "The download is complete and unchanged."
-	tar -xzf "$tmp/$name" -C "$tmp" </dev/null || die "the archive is damaged"
+	tar -xzf "$tmp/$name" -C "$tmp" || die "the archive is damaged"
 	for b in masamong masamongd; do
 		found=$(find "$tmp" -type f -name "$b" | head -1)
 		[ -n "$found" ] || die "the archive has no $b"
@@ -321,12 +254,12 @@ fi
 
 if [ "$os" = darwin ]; then
 	# downloaded files carry a quarantine flag that makes macOS refuse to run them
-	xattr -d com.apple.quarantine "$tmp/masamong" "$tmp/masamongd" 2>/dev/null </dev/null || true
+	xattr -d com.apple.quarantine "$tmp/masamong" "$tmp/masamongd" 2>/dev/null || true
 fi
 
 # asked with a data folder that does not exist: an older release opens the default one for this question,
 # and a program that is not installed yet must not migrate the live database
-if ! MASAMONG_DATA_ROOT="$tmp/no-data" "$tmp/masamong" version --output json >/dev/null 2>"$tmp/version.err" </dev/null; then
+if ! MASAMONG_DATA_ROOT="$tmp/no-data" "$tmp/masamong" version --output json >/dev/null 2>"$tmp/version.err"; then
 	first_err=$(sed -n '1p' "$tmp/version.err" 2>/dev/null || true)
 	if [ -n "$first_err" ]; then
 		problem="the new masamong does not run on this computer
@@ -337,7 +270,7 @@ $first_err"
 	case "$first_err" in
 	*"Permission denied"*)
 		problem="$problem
-The new masamong cannot run from $tmp. Run it again as: TMPDIR=\$HOME … Programs may not run from the folder for temporary files here. Run the same line again after: export TMPDIR=\"\$HOME\"" ;;
+Programs may not run from the folder for temporary files here. Run the same line again after: export TMPDIR=\"\$HOME\"" ;;
 	esac
 	die "$problem"
 fi
@@ -353,7 +286,7 @@ for b in masamong masamongd; do
 done
 if [ "$os" = darwin ]; then
 	# downloaded files carry a quarantine flag that makes macOS refuse to run them
-	xattr -d com.apple.quarantine "$bindir/masamong" "$bindir/masamongd" 2>/dev/null </dev/null || true
+	xattr -d com.apple.quarantine "$bindir/masamong" "$bindir/masamongd" 2>/dev/null || true
 fi
 say "installed $bindir/masamong and $bindir/masamongd"
 
@@ -368,7 +301,7 @@ done
 if [ "$service" = unknown ]; then service=$(service_state); fi # the new version can tell
 case "$service" in
 running)
-	"$bindir/masamong" restart --output json >/dev/null 2>&1 </dev/null && say "restarted the running service with the new version" ||
+	"$bindir/masamong" restart --output json >/dev/null 2>&1 && say "restarted the running service with the new version" ||
 		say "the service is still running the old version: run 'masamong restart'" ;;
 starting) say "the service is still starting with the old version: run 'masamong restart' once it is up" ;;
 no-console) say "the service is still running the old version, and its console is turned off: restart it where it was started (its service manager, for example systemctl, or Ctrl+C in its terminal)" ;;
@@ -380,7 +313,7 @@ if [ "$os" = linux ] && [ "$desktop" = 1 ]; then
 	if [ -n "$desktop_src" ]; then
 		exec_esc=$(desktop_exec_escape "$bindir/masamong")
 		mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
-		EXEC_LINE="Exec=\"$exec_esc\" open" awk 'BEGIN { line = ENVIRON["EXEC_LINE"] } /^Exec=/ { print line; next } { print }' "$desktop_src" </dev/null >"$HOME/.local/share/applications/masamong.desktop"
+		EXEC_LINE="Exec=\"$exec_esc\" open" awk 'BEGIN { line = ENVIRON["EXEC_LINE"] } /^Exec=/ { print line; next } { print }' "$desktop_src" >"$HOME/.local/share/applications/masamong.desktop"
 		icon_src=$(locate assets/brand/app/app-icon-linux-512.png)
 		if [ -n "$icon_src" ] && [ -f "$icon_src" ]; then
 			cp "$icon_src" "$HOME/.local/share/icons/hicolor/512x512/apps/masamong.png"
@@ -406,10 +339,6 @@ if [ "$os" = darwin ] && [ "$no_app" != 1 ] && [ "$want_app" != 1 ]; then
 			mkdir -p "$app_tmp/Contents/Resources"
 			cp "$icon_src" "$app_tmp/Contents/Resources/app-icon.icns" || die "cannot write $app"
 		fi
-		app_version="${MASAMONG_VERSION:-1.0.0}"
-		app_version=${app_version#v}
-		case "$app_version" in "" | latest) app_version=1.0.0 ;; esac
-		app_version=$(xml_escape "$app_version")
 		cat > "$app_tmp/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -421,7 +350,6 @@ if [ "$os" = darwin ] && [ "$no_app" != 1 ] && [ "$want_app" != 1 ]; then
   <key>CFBundleExecutable</key><string>launch</string>
   <key>CFBundleIconFile</key><string>app-icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$app_version</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
 </dict>
@@ -459,11 +387,12 @@ if [ "$on_path" = 0 ]; then
 	*) rc="$HOME/.profile" ;;
 	esac
 	if [ "$modify_path" = 1 ] && [ -n "$rc" ]; then
-		if rc_has_path_line "$rc"; then
+		if has_path_line "$rc"; then
 			say "$bindir is on your PATH in new terminal windows."
-		else
-			printf '\n%s  # added by masamong install.sh\n' "$line" >>"$rc"
+		elif printf '\n%s  %s\n' "$line" "$mark" 2>/dev/null >>"$rc"; then
 			say "added $bindir to PATH in $rc — open a new terminal (or run: $line)"
+		else
+			say "$rc cannot be written. To use masamong without its folder, add this line to it: $line"
 		fi
 	else
 		say "$bindir is not on your PATH. Add it with: $line"
@@ -501,11 +430,7 @@ if [ "$desktop" = 1 ]; then
 	if [ -t 1 ] && [ "$no_open" != 1 ] && [ -z "${MASAMONG_NO_BROWSER:-}" ]; then
 		say ""
 		say "The setup page opens in your browser now. You can close this window afterwards: the bot keeps running."
-		if "$bindir/masamong" open </dev/null; then
-			exit 0
-		fi
-		say "The setup page did not open. Run: $cmd open"
-		exit 0
+		"$bindir/masamong" open </dev/null || say "The setup page did not open. Run: $cmd open"
 	fi
 else
 	user=$(id -un 2>/dev/null || printf '%s' "${USER:-}")
@@ -513,11 +438,11 @@ else
 	if [ -n "${SSH_CONNECTION:-}" ]; then
 		addr=$(printf '%s\n' "$SSH_CONNECTION" | awk '{ print $3 }')
 	fi
-	if [ -z "$addr" ]; then addr=$(hostname 2>/dev/null </dev/null || uname -n 2>/dev/null || true); fi
+	if [ -z "$addr" ]; then addr=$(hostname 2>/dev/null || uname -n 2>/dev/null || true); fi
 	say "  1. Start it:                              $cmd start"
-	if command -v systemctl >/dev/null 2>&1; then
+	if have systemctl; then
 		say "  2. Start it again after a restart:        $cmd autostart on"
-		if command -v loginctl >/dev/null 2>&1; then
+		if have loginctl; then
 			say "  3. Keep it running after you log out:     loginctl enable-linger $user"
 			next_no=4
 		else
@@ -527,7 +452,7 @@ else
 		say "  2. Start it again after a restart: run crontab -e and add the line  @reboot $bindir/masamong start"
 		next_no=3
 	fi
-	say "  $next_no. On your own computer, with Masamong installed there too:"
+	say "  $next_no. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):"
 	say "                                            masamong connect $user@$addr"
 fi
 }
