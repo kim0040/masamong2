@@ -178,12 +178,6 @@ type Result struct {
 	Maintenance bool `json:"maintenance,omitempty"`
 }
 
-func (o Options) say(format string, args ...any) {
-	if o.Log != nil {
-		fmt.Fprintf(o.Log, format+"\n", args...)
-	}
-}
-
 func (o Options) text(key string, args ...any) string { return i18n.New().T(o.Locale, key, args...) }
 
 func (o Options) sayKey(key string, args ...any) {
