@@ -173,9 +173,8 @@ func TestAFailedPriceListIsAskedForAgainAfterAMinute(t *testing.T) {
 		}
 	}
 	st := s.prices()
-	answers := func(when string, want int32) { // a model answers five times
+	answers := func(when string, before, want int32) { // a model answers five times; before is how often the host had been asked
 		t.Helper()
-		before := asked.Load()
 		for range 5 {
 			s.priceList("pl")
 			testutil.WaitFor(t, 30*time.Second, "the request", func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.refreshing["pl"] })
@@ -187,12 +186,13 @@ func TestAFailedPriceListIsAskedForAgainAfterAMinute(t *testing.T) {
 	save(func(d *config.Document) {
 		d.Providers["pl"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: srv.URL + "/v1", CredentialRef: "env:PL_KEY"}
 	})
-	answers("at first", 1)
-	answers("within the minute", 0)
+	answers("at first", 0, 1)
+	answers("within the minute", asked.Load(), 0)
 	st.mu.Lock()
 	st.failed["pl"] = st.failed["pl"].Add(-priceListRetry)
 	st.mu.Unlock()
-	answers("a minute later", 1)
+	answers("a minute later", asked.Load(), 1)
+	before := asked.Load() // the change itself asks again, beside whoever saved it
 	save(func(d *config.Document) { d.Memory.Summaries = !d.Memory.Summaries })
-	answers("after the settings changed", 1)
+	answers("after the settings changed", before, 1)
 }
