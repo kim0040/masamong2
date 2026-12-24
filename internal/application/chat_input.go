@@ -153,7 +153,9 @@ type chatLLM struct {
 	routes map[string]chatRoute
 	rev    int         // the revision of the configuration they are from
 	ahead  *aheadCalls // the calls made ahead for this turn (ahead.go); nil for none
-	leads  bool        // calls through it are themselves made ahead, for the turn to come (prepare.go)
+	// place is set for what makes a turn ready (prepare.go): calls through it are themselves made ahead, for the turn to
+	// come, and have this place until they end.
+	place *preparedPlace
 }
 
 // Chat asks the role's model. When it fails (the model is gone or overloaded, the host times out, a
@@ -182,7 +184,7 @@ func (c chatLLM) ChatHeard(ctx context.Context, role string, msgs []chat.Msg, ma
 	}
 	if c.ahead != nil && sink == nil {
 		if key, ok := c.textKey(ctx, role, msgs, maxTokens, temperature); ok {
-			if c.leads {
+			if c.place != nil {
 				call := c.textAhead(ctx, key, role, msgs, maxTokens, temperature)
 				if call == nil || !call.wait(ctx) {
 					return chat.Completion{}, ctx.Err()

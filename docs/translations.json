@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "61d8c8badbf60e8f",
-      "docs/architecture/decisions.md": "10c71b19eba3fce7"
+      "docs/architecture/decisions.en.md": "445bfd7aedc2bb06",
+      "docs/architecture/decisions.md": "ff8cae75d79bbb3e"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "85a9eb373be0b15f",
-      "docs/architecture/message-flow.md": "fa46e61f10f1dad4"
+      "docs/architecture/message-flow.en.md": "d272e07b5f3b2c9a",
+      "docs/architecture/message-flow.md": "4704461520d9527f"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "3625ffd06b80aa3b",
-      "docs/wiki/설정-레퍼런스.md": "469cb22be9a73822"
+      "docs/wiki/Configuration-Reference.md": "5c061c4e097e170c",
+      "docs/wiki/설정-레퍼런스.md": "b01b3ad2406f1bd7"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "1a07403260d477b9",

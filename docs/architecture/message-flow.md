@@ -143,7 +143,7 @@ DM은 `onDirectMessage`로 간다. 멘션이 필요 없고, `dm.allow`와 하루
 
 **미리 부르기**(`chat.prepare_ahead`, 기본 켬, [E-14](decisions.md#e-14)). 앞 단계를 기다리지 않고 부르는 곳이 셋이다.
 
-- 메시지를 묶는 1.5초 동안([`prepare.go`](../../internal/application/prepare.go)): 문맥을 읽고 분류기, 플래너, 도구 루프의 첫 호출, 질의 임베딩을 부른다. 말이 이어지면 그 말까지 넣어 다시 부른다(한 턴에 세 번까지). 턴이 되지 않은 준비는 한 사람에게 하루 다섯 번까지다.
+- 메시지를 묶는 1.5초 동안([`prepare.go`](../../internal/application/prepare.go)): 문맥을 읽고 분류기, 플래너, 도구 루프의 첫 호출, 질의 임베딩을 부른다. 말이 이어지면 그 말까지 넣어 다시 부른다(한 턴에 처음을 포함해 세 번까지). 턴이 되지 않은 준비는 한 사람에게 하루 다섯 번까지다.
 - 분류기가 다른 대화의 줄을 고르는 동안([`internal/application/ahead.go`](../../internal/application/ahead.go)): 고른 줄이 없을 때의 플래너와 루프 첫 호출.
 - 도구를 실행한 루프가 더 찾을지 묻는 동안([`internal/chat/ahead.go`](../../internal/chat/ahead.go)): 지금까지의 결과로 쓰는 답. 루프가 도구를 더 부르면 끊고 버린다. 턴 예산의 4분의 1을 넘게 되면 부르지 않는다.
 

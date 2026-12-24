@@ -1708,6 +1708,7 @@ func (g *Gateway) answerHeld(msgs []*discordgo.MessageCreate, held application.H
 	}
 	call.fragments = fragmentIDs(msgs, call.continuedFrom)
 	g.work(func(ctx context.Context) {
+		defer held.Prepared.End() // when no turn comes of them
 		if last.GuildID == "" && !g.svc.DMChatAllowed(ctx, last.Author.ID) {
 			g.sendDMNotice(ctx, g.sess, last, "discord.chat.dm_closed", "closed")
 			return

@@ -63,7 +63,7 @@ var errAheadUnfinished = errors.New("chat: a call made ahead did not finish")
 // start makes the call now, unless the same one was made already; nil when ctx has ended: a preparation makes no call
 // any more once the turn has begun (Preparation.handOver). call fills it in; its context keeps the values of ctx (the
 // turn's id, what the ledger calls the role) and its deadline, and ends otherwise only with the service.
-func (a *aheadCalls) start(ctx context.Context, s *Service, key aheadKey, call func(context.Context, *aheadCall)) *aheadCall {
+func (a *aheadCalls) start(ctx context.Context, s *Service, place *preparedPlace, key aheadKey, call func(context.Context, *aheadCall)) *aheadCall {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err() != nil {
@@ -74,7 +74,7 @@ func (a *aheadCalls) start(ctx context.Context, s *Service, key aheadKey, call f
 	}
 	c := &aheadCall{done: make(chan struct{}), err: errAheadUnfinished}
 	deadline, limited := ctx.Deadline()
-	if !s.ownedGoContext("chat call ahead", context.WithoutCancel(ctx), func(ctx context.Context) {
+	if !place.run(ctx, s, "chat call ahead", func(ctx context.Context) {
 		defer close(c.done)
 		if limited {
 			var cancel context.CancelFunc
@@ -121,18 +121,6 @@ func (a *aheadCalls) any() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return len(a.made) > 0
-}
-
-// ended waits until the calls made so far have ended, or ctx has.
-func (a *aheadCalls) ended(ctx context.Context) {
-	a.mu.Lock()
-	made := slices.Clone(a.made)
-	a.mu.Unlock()
-	for _, c := range made {
-		if !c.wait(ctx) {
-			return
-		}
-	}
 }
 
 // settle says what became of the calls: how many were made, how many the turn took and what the others cost, as far as
@@ -186,13 +174,13 @@ func (c chatLLM) toolsKey(role string, msgs []chat.LoopMsg, specs []chat.ToolSpe
 func (c chatLLM) alone() chatLLM { return chatLLM{s: c.s, routes: c.routes} }
 
 func (c chatLLM) textAhead(ctx context.Context, key aheadKey, role string, msgs []chat.Msg, maxTokens int, temperature float64) *aheadCall {
-	return c.ahead.start(ctx, c.s, key, func(ctx context.Context, call *aheadCall) {
+	return c.ahead.start(ctx, c.s, c.place, key, func(ctx context.Context, call *aheadCall) {
 		call.text, call.err = c.alone().ChatDetailed(ctx, role, msgs, maxTokens, temperature)
 	})
 }
 
 func (c chatLLM) toolsAhead(ctx context.Context, key aheadKey, role string, msgs []chat.LoopMsg, specs []chat.ToolSpec, maxTokens int) *aheadCall {
-	return c.ahead.start(ctx, c.s, key, func(ctx context.Context, call *aheadCall) {
+	return c.ahead.start(ctx, c.s, c.place, key, func(ctx context.Context, call *aheadCall) {
 		call.loop, call.err = c.alone().ChatTools(ctx, role, msgs, specs, maxTokens)
 	})
 }
@@ -268,7 +256,7 @@ func (s *Service) firstCallsAhead(ctx context.Context, in ChatInput, t *turnRun)
 	}
 	if t.memoryOn && s.warmsQueries(t.doc, in) && s.takesMore(t.doc.Providers[t.doc.Models["embed"].Provider]) {
 		msg := strings.TrimSpace(req.Message)
-		s.ownedGoContext("chat query ahead", context.WithoutCancel(ctx), func(ctx context.Context) { t.eng.WarmQuery(ctx, msg) })
+		t.llm.place.run(ctx, s, "chat query ahead", func(ctx context.Context) { t.eng.WarmQuery(ctx, msg) })
 	}
 }
 

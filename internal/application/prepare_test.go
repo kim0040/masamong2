@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,10 +13,16 @@ import (
 	"masamong/internal/tools"
 )
 
-// ready prepares the turn for in and gives in back with it, as the connector does.
+// makeReady prepares the turn for in and waits until what was asked for it is answered.
+func makeReady(svc *application.Service, p *application.Preparation, in application.ChatInput) {
+	svc.PrepareTurn(context.Background(), p, in)
+	application.AwaitCallsForTest(p)
+}
+
+// ready gives in back with the turn for it prepared, as the connector does.
 func ready(svc *application.Service, in application.ChatInput) application.ChatInput {
 	p := application.NewPreparation()
-	svc.PrepareTurn(context.Background(), p, in)
+	makeReady(svc, p, in)
 	in.Held = application.Held{First: time.Now(), Last: time.Now(), Messages: 1, Prepared: p}
 	return in
 }
@@ -86,10 +93,10 @@ func TestMoreOfTheRequestComes(t *testing.T) {
 	h := &aheadHost{}
 	svc, in := aheadSvc(t, h, nil)
 	p := application.NewPreparation()
-	svc.PrepareTurn(context.Background(), p, in)
+	makeReady(svc, p, in)
 	svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "3", AuthorID: "uc", AuthorName: "Chris", Content: "비행기는 비싸겠지", At: time.Now(), Addressed: true})
 	in.Message, in.MessageID, in.Fragments = in.Message+"\n비행기는 비싸겠지", "3", []string{"2"}
-	svc.PrepareTurn(context.Background(), p, in)
+	makeReady(svc, p, in)
 	in.Held = application.Held{Messages: 2, Prepared: p}
 	res, err := svc.ChatTurn(context.Background(), in)
 	if err != nil {
@@ -117,7 +124,7 @@ func TestATurnIsNotMadeReadyWithoutEnd(t *testing.T) {
 	p := application.NewPreparation()
 	for _, more := range []string{"", "\n그리고", "\n비행기는", "\n비싸겠지", "\n그치?"} {
 		in.Message += more
-		svc.PrepareTurn(context.Background(), p, in)
+		makeReady(svc, p, in)
 	}
 	if got := h.calls("plan"); len(got) != 3 {
 		t.Fatalf("made ready %d times", len(got))
@@ -141,17 +148,30 @@ func TestCallsTakenBackAreNotMadeReadyAllDay(t *testing.T) {
 	})
 	takenBack := func(in application.ChatInput) (asked bool) {
 		before, p := len(h.calls("plan")), application.NewPreparation()
-		svc.PrepareTurn(context.Background(), p, in)
+		makeReady(svc, p, in)
 		p.End()
 		return len(h.calls("plan")) > before
 	}
 	if _, err := svc.ChatTurn(context.Background(), ready(svc, in)); err != nil { // a turn that came counts for nothing
 		t.Fatal(err)
 	}
-	for i := range 7 {
-		if asked := takenBack(in); asked != (i < 5) {
-			t.Fatalf("taken back for time %d: asked %v", i+1, asked)
+	for i := range 4 {
+		if !takenBack(in) {
+			t.Fatalf("after %d it is not made ready", i)
 		}
+	}
+	elsewhere := in // two rooms at once have the one that is left between them
+	elsewhere.ChannelID, elsewhere.MessageID = "c2", ""
+	here, there, asked := application.NewPreparation(), application.NewPreparation(), len(h.calls("plan"))
+	makeReady(svc, here, in)
+	makeReady(svc, there, elsewhere)
+	here.End()
+	there.End()
+	if got := len(h.calls("plan")) - asked; got != 1 {
+		t.Fatalf("%d were made ready at once with one left", got)
+	}
+	if takenBack(in) || takenBack(elsewhere) {
+		t.Fatal("a sixth is made ready")
 	}
 	other := in
 	other.Speaker, other.SpeakerID = "Dana", "ud"
@@ -165,6 +185,39 @@ func TestCallsTakenBackAreNotMadeReadyAllDay(t *testing.T) {
 	if got := len(h.calls("plan")); got != before+1 {
 		t.Fatalf("the planner was asked %d times for a call that was not made ready", got-before)
 	}
+}
+
+// A call goes on, and is paid for, when its message was taken back. Until it has ended it has its place, so that taking
+// messages back does not get more of them going at once than turns.
+func TestACallMadeReadyKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	answered := make(chan struct{})
+	answer := sync.OnceFunc(func() { close(answered) })
+	defer answer()
+	h := &aheadHost{}
+	h.before = func(_ context.Context, kind string, nth int) {
+		if kind == "plan" && nth == 1 {
+			<-answered
+		}
+	}
+	svc, in := aheadSvc(t, h, func(d *config.Document) { d.Limits.MaxConcurrentTurns = 1 })
+	p := application.NewPreparation()
+	svc.PrepareTurn(context.Background(), p, in)
+	inTime(t, "the planner's call", h.came("plan"))
+	p.End()
+	in.ChannelID, in.MessageID, in.Speaker, in.SpeakerID = "c2", "", "Dana", "ud"
+	makeReady(svc, application.NewPreparation(), in)
+	if got := h.calls("plan"); len(got) != 1 {
+		t.Fatalf("%d are asked at once with one place", len(got))
+	}
+	answer()
+	for range 200 { // the place is free a moment after the answer
+		if makeReady(svc, application.NewPreparation(), in); len(h.calls("plan")) == 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the place is never free again")
 }
 
 // A message that was taken back, or a turn that has begun: nothing more is asked.

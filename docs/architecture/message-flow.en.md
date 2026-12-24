@@ -143,7 +143,7 @@ Code: [`internal/chat/runtime.go`](../../internal/chat/runtime.go) `Runtime.Answ
 
 **Calls made early** (`chat.prepare_ahead`, on by default, [E-14](decisions.en.md#e-14)). Three places do not wait for the step before them.
 
-- In the 1.5 seconds in which messages are held ([`prepare.go`](../../internal/application/prepare.go)): the context is read, and the classifier, the planner, the first round of the tool loop and the query embedding are asked. When more of the message comes, they are asked again with it, three times a turn at most. Preparations that no turn came of are limited to five a day for each person.
+- In the 1.5 seconds in which messages are held ([`prepare.go`](../../internal/application/prepare.go)): the context is read, and the classifier, the planner, the first round of the tool loop and the query embedding are asked. When more of the message comes, they are asked again with it, three times a turn in all. Preparations that no turn came of are limited to five a day for each person.
 - While the classifier picks lines of other conversations ([`internal/application/ahead.go`](../../internal/application/ahead.go)): the planner and the loop's first round, as they are when it picks none.
 - While a loop that ran tools asks whether more is needed ([`internal/chat/ahead.go`](../../internal/chat/ahead.go)): the answer from what is there. It is ended and dropped when the loop calls another tool, and not asked for when it would take the turn past a quarter of its budget.
 

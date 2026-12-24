@@ -131,6 +131,16 @@ func (s *Service) SetDocForTest(doc config.Document) { s.setDoc(doc, s.Revision(
 // CallAheadToOwnServersForTest has turns make their calls ahead although a test's models are on this machine.
 func (s *Service) CallAheadToOwnServersForTest() { s.hooks.aheadToOwn.Store(true) }
 
+// AwaitCallsForTest waits until the calls p has made so far have ended.
+func AwaitCallsForTest(p *Preparation) {
+	p.calls.mu.Lock()
+	made := slices.Clone(p.calls.made)
+	p.calls.mu.Unlock()
+	for _, c := range made {
+		<-c.done
+	}
+}
+
 // HoldChannelForTest has a turn of this channel running until release.
 func (s *Service) HoldChannelForTest(t testing.TB, guildID, channelID string) (release func()) {
 	t.Helper()
