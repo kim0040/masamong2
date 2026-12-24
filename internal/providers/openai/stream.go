@@ -170,10 +170,11 @@ func (s *streamed) again() bool {
 	return true
 }
 
-// counted reports whether the host said what the answer used. A stream that breaks off, or that is ended here, does not:
-// at most it says what it had used until then.
+// counted reports whether the host said what the answer used. A stream that breaks off, or that is ended here or by an
+// error, does not: at most it says what it had used until then, and Anthropic counts one token of the output before the
+// first word.
 func (s *streamed) counted(out ChatResult) bool {
-	return out.CostUSD != nil || s.whole && out.PromptTokens+out.CompletionTokens > 0
+	return out.CostUSD != nil || s.whole && s.parts.failure() == nil && out.PromptTokens+out.CompletionTokens > 0
 }
 
 // price sets what an answer that came as a stream cost. Where the host did not say what it used the length of the texts

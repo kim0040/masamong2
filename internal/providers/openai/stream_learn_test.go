@@ -323,6 +323,39 @@ func TestABrokenStreamIsPaidFor(t *testing.T) {
 	}
 }
 
+// A host that ends its stream with an error has not said what the answer used: its last count is from before the text
+// (Anthropic counts one token of the output before the first word). The text that came is paid for, whether or not a part
+// of it had been passed on. An error before the first word costs what the host said.
+func TestAStreamThatEndsWithAnErrorIsPaidFor(t *testing.T) {
+	t.Parallel()
+	const in, out = 1e-6, 1e-5
+	text := strings.Repeat("Words that were written. ", 320) // 8,000 characters
+	overloaded := "event: error\n" + `data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}` + "\n\n"
+	for name, c := range map[string]struct {
+		api             API
+		stream          string
+		prompt, written int
+	}{
+		"anthropic": {APIAnthropic, anthropicStart + anthropicText(text) + overloaded, 140, EstimateTokens(text)},
+		"a host that counts along": {APICompatible, `data: {"choices":[{"index":0,"delta":{"role":"assistant"}}],"usage":{"prompt_tokens":12,"completion_tokens":1}}` + "\n\n" +
+			chatChunk(text, "") + `data: {"error":{"code":502,"message":"gone"}}` + "\n\n", 12, EstimateTokens(text)},
+		"before the first word": {APIAnthropic, anthropicStart + overloaded, 140, 1},
+	} {
+		for _, holdAt := range []string{"", "Words"} {
+			_, a := newStreamHost(t, c.api, func(_ int, _ map[string]any, w http.ResponseWriter, _ *http.Request) { events(w, c.stream) })
+			a.Price = func(string) (float64, float64, bool) { return in, out, true }
+			res, err := a.Chat(context.Background(), ask(&heardText{holdAt: holdAt}))
+			if err == nil || errors.Is(err, ErrBrokenOff) != (holdAt != "" && c.written > 1) {
+				t.Errorf("%s, passed on %q: %v", name, holdAt, err)
+			}
+			want := float64(c.prompt)*in + float64(c.written)*out
+			if res.PromptTokens != c.prompt || res.CompletionTokens != c.written || !res.CostEstimated || res.CostUSD == nil || math.Abs(*res.CostUSD-want) > 1e-12 {
+				t.Errorf("%s, passed on %q: %d + %d tokens (estimated %v), want %d + %d", name, holdAt, res.PromptTokens, res.CompletionTokens, res.CostEstimated, c.prompt, c.written)
+			}
+		}
+	}
+}
+
 // What a failed stream cost is part of what the whole call cost when a fallback answers.
 func TestTheFallbacksAnswerCarriesTheCostOfTheLostStream(t *testing.T) {
 	t.Parallel()
