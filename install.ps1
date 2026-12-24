@@ -992,9 +992,9 @@ try {
   Invoke-InstallTransaction $dest $installNames '.new' $managedFiles $runningRoots $pathBefore $processPathBefore $manifestPreviouslyPresent $oldManagedFiles
   Unblock-Programs $dest
 } finally {
+  foreach ($name in @($exeNames) + @($noticeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
   $mutex.ReleaseMutex()
   $mutex.Dispose()
-  foreach ($name in @($exeNames) + @($noticeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
   if (Test-Path -LiteralPath $tmp) {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop
     if (Test-Path -LiteralPath $tmp) { throw "Installer temporary folder was not removed: $tmp" }
@@ -1004,4 +1004,4 @@ try {
 Write-Host "Installed and verified Masamong in $dest."
 if ($runningRoots.Count -gt 0) { Write-Host 'Restarted every previously running service with the new version.' }
 Add-StartMenuShortcut $dest (Test-SamePath $dest $defaultPrefix)
-Show-NextStep (Join-Path $dest 'masamong.exe') $firstInstall $NoOpen (-not $here)
+Show-NextStep (Join-Path $dest 'masamong.exe') $firstInstall ([bool]$NoOpen) (-not $here)
