@@ -14,7 +14,7 @@ type Record_ = { spans?: { name: string; start_ms: number; end_ms: number }[]; t
 
 const waits = ['hold', 'queue_wait', 'change_wait']
 // times that are no step of their own: a point in time, or a stretch that others are part of
-const noStep = ['first_send', 'hold_first']
+const noStep = ['first_send', 'first_part', 'hold_first']
 
 /** The bars of a recorded turn or of a trial reply; whole is how long it took. null: nothing was recorded. */
 export function timingOf(b: Record_, whole = 0): Timing | null {

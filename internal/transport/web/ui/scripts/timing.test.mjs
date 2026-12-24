@@ -39,6 +39,16 @@ test('an older record knows how long a step took and not when it ran', () => {
   assert.equal(timingOf({ timing_ms: { first_send: 10 } }), null)
 })
 
+test('the first part of a reply goes out while the rest is being written', () => {
+  const time = timingOf({
+    spans: [{ name: 'answer', start_ms: 1000, end_ms: 9000 }, { name: 'send_first', start_ms: 3000, end_ms: 3400 }, { name: 'send', start_ms: 9000, end_ms: 9500 }],
+    timing_ms: { answer: 8000, first_part: 3000, first_send: 3400 },
+  }, 9600)
+  assert.deepEqual(time.bars.map((b) => [b.name, b.start, b.end]), [['answer', 1000, 9000], ['send_first', 3000, 3400], ['send', 9000, 9500]])
+  assert.equal(time.first, 3400)
+  assert.equal(timingOf({ timing_ms: { first_part: 3000 } }), null, 'when the part was ready is a point in time, no step')
+})
+
 test('a step without a name in this console shows its own word', () => {
   const names = { 'timing.answer': 'Writing the answer' }
   const label = (n) => timingLabel(n, (k, a) => names[k] ?? `${k} ${a?.tool ?? ''}`.trim(), (k) => k in names, (id) => id.toUpperCase())

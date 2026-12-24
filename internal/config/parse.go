@@ -782,6 +782,7 @@ func (p *parser) channelChoices(at string, ch *ChannelPolicy) error {
 		{"conversation.thread_recap", ch.Conversation.ThreadRecap, ThreadRecapModes},
 		{"conversation.reply_shape", ch.Conversation.ReplyShape, ReplyShapes},
 		{"conversation.reply_length", cmp.Or(ch.Conversation.ReplyLength, ReplyLengths[0]), ReplyLengths},
+		{"conversation.reply_start", cmp.Or(ch.Conversation.ReplyStart, ReplyStarts[0]), ReplyStarts},
 		{"conversation.banter", ch.Conversation.Banter, BanterModes},
 		{"conversation.room_style", ch.Conversation.RoomStyle, RoomStyleModes}} {
 		if !slices.Contains(c.choices, c.v) {

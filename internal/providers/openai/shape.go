@@ -47,6 +47,10 @@ type shape struct {
 	// list "enabled" too), so it thinks with a fixed budget ({"type":"enabled","budget_tokens":…}): Claude
 	// Haiku 4.5 answers 400 to type "adaptive". Only a refusal of that too leaves the field out (NoEffort)
 	Budgeted bool
+	// NoStream: the model or its host does not stream answers, or not in a way the bot can count on (stream.go);
+	// NoStreamOptions: it streams, but refused the wish for the use of tokens in the stream
+	NoStream        bool
+	NoStreamOptions bool
 }
 
 // thinkingHeadroom is the output room added for a model that thinks before every answer. Only the
@@ -92,6 +96,9 @@ func (a *Adapter) keepLesson(req ChatRequest, gen uint64, start, next shape, lea
 	}
 	if learned == (shape{}) {
 		return
+	}
+	if learned.NoStream && a.Client != nil && a.Client.Log != nil && a.caps().note(req.Model+"\x00stream") {
+		a.Client.Log.Info("model answers are read in one piece: its host cannot stream them, or not in a way that can be counted", "model", req.Model)
 	}
 	a.caps().updateShape(shapeKey(req), gen, func(old shape) shape { return withFlags(old, learned) })
 }
@@ -165,6 +172,7 @@ func (a *Adapter) payload(req ChatRequest, sh shape) map[string]any {
 	}
 	a.toolFields(p, req, sh)
 	a.byokRoute(p, req.Model)
+	a.streamFields(p, req, sh)
 	return p
 }
 
@@ -249,7 +257,9 @@ func (a *Adapter) byokRoute(p map[string]any, model string) {
 //
 // The capabilities used are the ones already known (a model list, the host's docs): a chat call never
 // asks the host about the model first. A refusal that would not change the request sent is not retried.
-func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (*providers.Response, error) {
+//
+// st is set when somebody listens to the answer (stream.go); it may then come as a stream, which is not in the response.
+func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, st *streamed, learn bool) (*providers.Response, error) {
 	learnEffort := learn && req.Effort != "none" || a.API == APIAnthropic
 	if a.API == APIAnthropic {
 		req.bareToolTurn = a.bareToolTurn(req) // what anthropicPayload sends, for reading a refusal
@@ -262,6 +272,7 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (
 	if a.API == APIAnthropic {
 		retries = 4
 	}
+	var blamed shape // the stream field the last refusal was put down to: kept only when leaving it out helped
 	for attempt := 0; ; attempt++ {
 		addr, headers := a.BaseURL+"/chat/completions", a.headers()
 		if a.API == APIAnthropic {
@@ -272,8 +283,19 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (
 			return nil, err
 		}
 		sent = body
-		resp, err := a.Client.PostJSON(final(ctx), addr, headers, body)
+		resp, err := a.post(final(ctx), addr, headers, body, st.unless(sh.NoStream))
+		if err == nil && st.cutShort() {
+			// the host may not know how to stream an answer to its end: it is asked once more, for one in one piece
+			if !st.again() {
+				a.keepLesson(req, gen, shape{}, shape{NoStream: true}, true) // or every answer would need a second call
+				return resp, cutError(resp)
+			}
+			sh.NoStream, blamed.NoStream = true, true
+			retries++
+			continue
+		}
 		if err == nil {
+			a.keepLesson(req, gen, shape{}, blamed, true)
 			if !learnEffort && req.Effort == "none" && sh.NoEffort && !start.NoEffort {
 				a.noneOff.Store(shapeKey(req), true) // for batch items only (batchShapeOf)
 			}
@@ -283,6 +305,14 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (
 			return resp, nil
 		}
 		err = mapErr(err, resp)
+		if st != nil && !sh.NoStream {
+			if next, ok := streamRefused(resp, err, sh); ok {
+				blamed, sh = learnedFlags(sh, next), next
+				retries++ // the other fields keep their number of tries
+				continue
+			}
+		}
+		blamed = shape{} // it was refused without it too
 		if hasImages(req) && visionRefused(err) {
 			// the model takes no pictures: dropping optional fields would not help (vision.go)
 			a.visionOff.Store(req.Model, now())
@@ -293,7 +323,9 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, learn bool) (
 			// the same bytes would be refused the same way: a learned flag that changes nothing on the
 			// wire (a list that disagrees with the route) ends the call instead of spending two more
 			if again, berr := a.shapedBody(req, next, caps); berr == nil && !bytes.Equal(again, sent) {
-				a.keepLesson(req, gen, start, next, learnEffort)
+				known := start
+				known.NoStream, known.NoStreamOptions = sh.NoStream, sh.NoStreamOptions // this refusal says nothing about them
+				a.keepLesson(req, gen, known, next, learnEffort)
 				if attempt < retries {
 					sh = next
 					continue

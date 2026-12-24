@@ -22,6 +22,7 @@ type turnMade struct {
 	trigger string
 	with    map[string]any // nil when the turn ended before it had a persona
 	steps   []chat.Span    // what the turn did before and after the runtime made the answer (step)
+	early   bool           // the first part of the answer went out before the rest was written (earlyReply)
 }
 
 // triggerScheduled is the trigger of a task's run (runTask); every other turn has turnTrigger's.
@@ -85,6 +86,9 @@ func packHash(p *lang.Pack) string {
 func (m turnMade) record(body map[string]any, res chat.Result) {
 	if m.with != nil {
 		body["made_with"] = m.with
+	}
+	if m.early {
+		body["early_start"] = true
 	}
 	if res.Intent.Kind != "" && res.Intent.Source != "none" {
 		body["question_kind"] = res.Intent.Kind

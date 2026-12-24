@@ -199,7 +199,8 @@ func (s *Service) recordChatTurn(ctx context.Context, in ChatInput, res *chat.Re
 // open it (openTurn), read the conversation (readTurnContext), pick the tools (turnTools), write the rules
 // (turnRuntime), read room memory (turnMemory), look at the pictures, answer, then note the answer
 // (noteAnswer), deliver it (deliverTurn), open the follow-up window (afterDelivery) and keep the exchange
-// (keepTurn).
+// (keepTurn). The first part of the answer may be delivered while the rest is being written (earlyReply); a turn
+// that ends with an error after that has the part for its answer, and goes through the same last stages.
 func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, error) {
 	if (strings.TrimSpace(in.Message) == "" && !in.imageOnly) || in.ChannelID == "" {
 		return chat.Result{}, errors.New("channel_id and message required")
@@ -253,36 +254,62 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 			ctx = withVision(ctx, in.vision)
 		}
 	}
-	res, err := rt.Answer(ctx, s.turnRequest(in, t, images))
+	system := chat.ComposeSystem(t.voice, t.persona, t.rules, t.doc.Memory.AgentPrompt)
+	safe := func(answer string) string { return s.safeAnswer(answer, t.voice, system) }
+	var d turnDelivery
+	posting := ctx // the parts of the reply share one mark of the first that is there
+	if in.Deliver != nil {
+		s.delivering.Store(in.turnID, &d.rejected) // before anything of the reply can be posted
+		defer s.delivering.Delete(in.turnID)
+		posting, _ = withFirstSend(ctx)
+	}
+	var early *earlyReply
+	if repliesEarly(in, t.pol, s.practice) {
+		early = &earlyReply{s: s, ctx: posting, in: in, safe: safe}
+		defer early.wait() // on every way out: the post must not outlive the turn
+	}
+	req := s.turnRequest(in, t, images)
+	req.First = early.firstPart()
+	res, err := rt.Answer(ctx, req)
+	early.wait()
+	early.note(&res)
 	joinSteps(&res, in)
 	s.noteAnswer(ctx, &in, t, &res, queueWait)
-	if err != nil {
+	if err != nil && !early.out() {
 		return res, err
 	}
-	res.Answer = s.safeAnswer(res.Answer, t.voice, chat.ComposeSystem(t.voice, t.persona, t.rules, t.doc.Memory.AgentPrompt))
-	said := res.Answer
 	res.TurnID = in.turnID
+	left := early.rest(&res, err, safe)
+	said := res.Answer
 	if in.vision != nil {
 		s.notePartialVision(&in, in.vision)
 	}
-	noteOffer := s.decideThreadOffer(in, t.pol, res, in.context)
-	var d turnDelivery
+	noteOffer := func() {}
+	if err == nil {
+		noteOffer = s.decideThreadOffer(in, t.pol, res, in.context)
+	}
 	if in.Deliver != nil {
-		s.delivering.Store(in.turnID, &d.rejected)
-		defer s.delivering.Delete(in.turnID)
 		sent := in.step("send")
-		said = deliverTurn(ctx, in, &res, &d)
+		say := res
+		say.Answer = left
+		said = deliverTurn(posting, in, &say, &d)
 		sent()
 		joinSteps(&res, in)
 	}
 	noteOffer()
+	if early.out() && (err != nil || left != "" && said == early.said && ctx.Err() != nil) {
+		// the answer ended, or the turn did before the rest could be posted: what went out is the answer
+		if res.Answer = said; ctx.Err() != nil {
+			err = ctx.Err()
+		}
+	}
 	s.afterDelivery(in, t, said)
 	s.keepTurn(ctx, in, t, res, said, &d)
 	s.logTurn(in, res)
 	if !d.end.IsZero() {
 		noteTurnTiming(&res, "post_send", int(time.Since(d.end).Milliseconds()))
 	}
-	return res, nil
+	return res, err
 }
 
 // toolFailureToReplay keeps a failed tool exchange from becoming an answer the bot cites again in an

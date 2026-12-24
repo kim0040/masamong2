@@ -454,7 +454,7 @@ func (c chatLLM) describeBy(ctx context.Context, st *visionState, skip string, r
 			continue
 		}
 		seen[visionKey(r)] = true
-		out, err := c.ask(withLedgerRole(ctx, "vision"), r, "vision", msgs, visionDescribeTokens, 0, false)
+		out, err := c.ask(withLedgerRole(ctx, "vision"), r, "vision", msgs, visionDescribeTokens, 0, false, nil)
 		cost += out.CostUSD
 		if err == nil {
 			st.desc, st.cut = flatDescription(st.pack, out.Text)
@@ -500,7 +500,7 @@ func (c chatLLM) chatWithImages(ctx context.Context, role string, msgs []chat.Ms
 	spent := 0.0
 	if st == nil || st.desc == "" {
 		if c.s.visionUsable(c.s.Doc(), r) {
-			out, err := c.ask(ctx, r, role, msgs, maxTokens, temperature, false)
+			out, err := c.ask(ctx, r, role, msgs, maxTokens, temperature, false, nil)
 			if err == nil || ctx.Err() != nil || st == nil {
 				return out, err
 			}

@@ -53,6 +53,12 @@ type ChatInput struct {
 	// conversation: a reply that was withheld or failed to send is not one the next turn builds on.
 	// Without it the generated reply is kept as said (the caller posts it afterwards).
 	Deliver func(ctx context.Context, res chat.Result) string
+	// DeliverFirst, when set beside Deliver, posts the first part of the reply while the model still writes the rest,
+	// where the room has that on (earlyReply), and returns what of it reached the channel. It runs beside the
+	// turn, at most once, and Deliver comes after it. When something reached the channel, Deliver is called in any case,
+	// with what is left to say (nothing when the turn was ended early), and returns the whole text that is there: the first
+	// part, a blank line, the rest.
+	DeliverFirst func(ctx context.Context, res chat.Result) string
 	// Images are the pictures the bot was called with: attached to the message, to the message it
 	// replies to, or forwarded in it (vision.go). Only references: the turn downloads them, with limits,
 	// when chat.vision is on, and never stores them.
@@ -154,6 +160,12 @@ func (c chatLLM) Chat(ctx context.Context, role string, msgs []chat.Msg, maxToke
 }
 
 func (c chatLLM) ChatDetailed(ctx context.Context, role string, msgs []chat.Msg, maxTokens int, temperature float64) (chat.Completion, error) {
+	return c.ChatHeard(ctx, role, msgs, maxTokens, temperature, nil)
+}
+
+// ChatHeard is ChatDetailed for an answer that sink, when set, hears while the model writes it. An answer that breaks off
+// after a part of it has been passed on is the caller's to go on with: the other model would begin differently.
+func (c chatLLM) ChatHeard(ctx context.Context, role string, msgs []chat.Msg, maxTokens int, temperature float64, sink chat.TextSink) (chat.Completion, error) {
 	r, ok := c.routes[role]
 	if !ok || r.a == nil {
 		return chat.Completion{}, fmt.Errorf("no adapter for the %s role", role)
@@ -161,8 +173,8 @@ func (c chatLLM) ChatDetailed(ctx context.Context, role string, msgs []chat.Msg,
 	if hasImages(msgs) {
 		return c.chatWithImages(ctx, role, msgs, maxTokens, temperature) // vision.go
 	}
-	out, err := c.ask(ctx, r, role, msgs, maxTokens, temperature, false)
-	if err == nil || ctx.Err() != nil { // the turn's own deadline: no time left to ask another model
+	out, err := c.ask(ctx, r, role, msgs, maxTokens, temperature, false, sink)
+	if err == nil || out.BrokenOff || ctx.Err() != nil { // the turn's own deadline: no time left to ask another model
 		return out, err
 	}
 	other := map[string]string{"planner": "response", "response": "planner"}[role]
@@ -171,7 +183,7 @@ func (c chatLLM) ChatDetailed(ctx context.Context, role string, msgs []chat.Msg,
 		return out, err
 	}
 	c.s.Log.WarnContext(ctx, "chat: model failed, the other chat model answers", "role", role, "model", r.model, "instead", alt.model, "err", err)
-	out2, err2 := c.ask(ctx, alt, role, msgs, maxTokens, temperature, true)
+	out2, err2 := c.ask(ctx, alt, role, msgs, maxTokens, temperature, true, sink)
 	if err2 != nil {
 		out2.CostUSD += out.CostUSD
 		return out2, fmt.Errorf("%w (then %s: %v)", err, alt.model, err2)
@@ -215,8 +227,9 @@ func quickAnswer(ctx context.Context) bool {
 }
 
 // ask makes one call to r's model; fallback is true when it is the other chat role's model standing in
-// (the call ledger tells the two apart).
-func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.Msg, maxTokens int, temperature float64, fallback bool) (chat.Completion, error) {
+// (the call ledger tells the two apart). sink, when set, hears the answer while the model writes it.
+func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.Msg, maxTokens int, temperature float64, fallback bool, sink chat.TextSink) (chat.Completion, error) {
+	turn := ctx
 	d, ok := c.s.roleDeadline(role)
 	if r.timeout > 0 {
 		d, ok = r.timeout, true // the model's own limit, also when it stands in for the other role
@@ -240,7 +253,7 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 	end := chat.GuardFrom(ctx).Begin()
 	cost := 0.0
 	defer func() { end(cost) }()
-	res, err := r.a.Chat(ctx, openai.ChatRequest{Model: r.model, Messages: om, MaxTokens: maxTokens, Temperature: &t, Effort: effort, Quick: quick})
+	res, err := r.a.Chat(ctx, openai.ChatRequest{Model: r.model, Messages: om, MaxTokens: maxTokens, Temperature: &t, Effort: effort, Quick: quick, Sink: sink})
 	took := time.Since(began) // before anything below waits for the database
 	class := errclass.Of(err)
 	if err == nil && strings.TrimSpace(res.Content) == "" {
@@ -270,12 +283,12 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 	if errors.Is(err, openai.ErrVisionUnsupported) {
 		// a model that takes no pictures is not a provider in trouble; the turn describes them instead
 		c.s.visionRefused.Store(visionKey(r), c.s.Clock.Now())
-	} else {
+	} else if err == nil || !errors.Is(turn.Err(), context.Canceled) { // the person's stop is not the provider's failure
 		c.s.noteProvider(served.provider, err)
 	}
 	c.s.noteLLMCall(ctx, llmCall{Role: ledgerRole(ctx, role), Model: served.model, Provider: served.provider, FinishReason: res.FinishReason, PromptTokens: res.PromptTokens,
 		CompletionTokens: res.CompletionTokens, CachedTokens: res.CachedTokens, ReasoningTokens: res.ReasoningTokens, Upstream: res.Upstream, Latency: took, CostUSD: cost, Class: class, Fallback: fallback || res.Fallback})
-	return chat.Completion{Text: res.Content, CostUSD: cost, FinishReason: res.FinishReason}, err
+	return chat.Completion{Text: res.Content, CostUSD: cost, FinishReason: res.FinishReason, BrokenOff: errors.Is(err, openai.ErrBrokenOff)}, err
 }
 
 // chatRoutes are the chat roles' models. Routes are keyed by role, not by model name: the planner and the

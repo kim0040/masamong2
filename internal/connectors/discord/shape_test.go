@@ -68,16 +68,16 @@ func TestMorePressRegistersItsDeliveredPost(t *testing.T) {
 }
 
 func TestBubbles(t *testing.T) {
-	parts, ok := bubbles("ㅋㅋㅋ 그거 나도 봤어\n내일 같이 갈래?")
+	parts, ok := bubbles("ㅋㅋㅋ 그거 나도 봤어\n내일 같이 갈래?", bubbleMax)
 	if !ok || len(parts) != 2 {
 		t.Fatalf("%v %v", parts, ok)
 	}
-	parts, _ = bubbles("a\nb\nc\nd")
+	parts, _ = bubbles("a\nb\nc\nd", bubbleMax)
 	if len(parts) != 3 || parts[2] != "c\nd" {
 		t.Fatalf("at most three bubbles: %q", parts)
 	}
-	for _, s := range []string{"한 줄이야", "- 하나\n- 둘", "1. a\n2. b", "```go\nx\n```\n끝", strings.Repeat("길게 ", 100) + "\n둘"} {
-		if _, ok := bubbles(s); ok {
+	for _, s := range []string{"한 줄이야", "- 하나\n- 둘", ">>> 비가 온다\n\n그친다", "1. a\n2. b", "```go\nx\n```\n끝", strings.Repeat("길게 ", 100) + "\n둘"} {
+		if _, ok := bubbles(s, bubbleMax); ok {
 			t.Errorf("sent whole: %q", s)
 		}
 	}
@@ -99,19 +99,11 @@ func TestTrimReply(t *testing.T) {
 	}
 }
 
-func TestListy(t *testing.T) {
-	for s, want := range map[string]bool{"- a": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
-		if listy(s) != want {
-			t.Errorf("%q", s)
-		}
-	}
-}
-
 // A search answer starts with its conclusion: whichever shape it goes out in, that first line or
 // paragraph is the first bubble / the head, never moved behind the details (nothing is reordered or cut).
 func TestConclusionStaysFirst(t *testing.T) {
 	conclusion := "결론부터: 내일은 비 안 와"
-	parts, ok := bubbles(conclusion + "\n기상청 기준으로 낮에 맑아\n저녁에 구름이 조금 껴\n우산은 필요 없어")
+	parts, ok := bubbles(conclusion+"\n기상청 기준으로 낮에 맑아\n저녁에 구름이 조금 껴\n우산은 필요 없어", bubbleMax)
 	if !ok || parts[0] != conclusion || len(parts) != bubbleMax {
 		t.Fatalf("first bubble: %q", parts)
 	}

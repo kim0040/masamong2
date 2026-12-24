@@ -45,6 +45,9 @@ type Client struct {
 	governor *governor
 	// GateWait is the longest a request waits for its slot (WithLimits); 0 = as long as its context allows.
 	GateWait time.Duration
+	// StreamQuiet is how long a streamed answer that has begun may send nothing before it counts as broken off
+	// (stream.go); 0 = streamQuiet.
+	StreamQuiet time.Duration
 }
 
 // governors outlive registries and services. Only the credential fingerprint is retained here.
@@ -372,22 +375,22 @@ func redirectOrigin(u *url.URL) string {
 
 // Get performs a GET with retries. Headers may carry credentials; they are never logged.
 func (c *Client) Get(ctx context.Context, rawURL string, headers map[string]string) (*Response, error) {
-	return c.do(ctx, http.MethodGet, rawURL, headers, nil, "")
+	return c.do(ctx, http.MethodGet, rawURL, headers, nil, "", nil)
 }
 
 // PostJSON performs a POST with a JSON body.
 func (c *Client) PostJSON(ctx context.Context, rawURL string, headers map[string]string, body []byte) (*Response, error) {
-	return c.do(ctx, http.MethodPost, rawURL, headers, body, "application/json")
+	return c.do(ctx, http.MethodPost, rawURL, headers, body, "application/json", nil)
 }
 
 // Post performs a POST with a body of any content type (a multipart upload).
 func (c *Client) Post(ctx context.Context, rawURL string, headers map[string]string, body []byte, contentType string) (*Response, error) {
-	return c.do(ctx, http.MethodPost, rawURL, headers, body, contentType)
+	return c.do(ctx, http.MethodPost, rawURL, headers, body, contentType, nil)
 }
 
 // Delete performs a DELETE.
 func (c *Client) Delete(ctx context.Context, rawURL string, headers map[string]string) (*Response, error) {
-	return c.do(ctx, http.MethodDelete, rawURL, headers, nil, "")
+	return c.do(ctx, http.MethodDelete, rawURL, headers, nil, "", nil)
 }
 
 // WithMaxBody is a copy of c that reads responses up to n bytes (batch result files are far larger than
@@ -401,7 +404,8 @@ func (c *Client) WithMaxBody(n int64) *Client {
 	return &g
 }
 
-func (c *Client) do(ctx context.Context, method, rawURL string, headers map[string]string, body []byte, contentType string) (*Response, error) {
+// do sends one request with its retries; st is set for an answer to read while it is written (PostStream).
+func (c *Client) do(ctx context.Context, method, rawURL string, headers map[string]string, body []byte, contentType string, st *Stream) (*Response, error) {
 	redacted := c.Redact(rawURL)
 	if offline() && !c.InProcess && !loopbackURL(rawURL) {
 		return nil, &Error{Kind: "offline", URL: redacted, Attempts: 0, Err: ErrOffline}
@@ -430,7 +434,7 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 		for k, v := range headers {
 			req.Header.Set(k, v)
 		}
-		resp, data, readErr, err := c.attempt(req)
+		resp, data, readErr, err := c.attempt(req, st)
 		if err != nil {
 			last = classify(err, redacted, attempt)
 			sent = sent || !last.NotSent
@@ -444,13 +448,16 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			}
 			continue
 		}
+		if errors.Is(readErr, errBodyLimit) {
+			return nil, tooLarge(redacted, attempt, resp.StatusCode, c.MaxBody*streamRoom)
+		}
 		if readErr != nil {
 			last = classify(readErr, redacted, attempt)
 			last.NotSent, sent = false, true // the server answered
 			if resp != nil {
 				last.Status = resp.StatusCode // what it answered, though its body was cut off
 			}
-			if last.Kind == "cancelled" || attempt == attempts {
+			if last.Kind == "cancelled" || attempt == attempts || st != nil && !st.Again() {
 				return nil, last
 			}
 			if err := c.wait(ctx, attempt); err != nil {
@@ -460,7 +467,7 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			continue
 		}
 		if int64(len(data)) > c.MaxBody {
-			return nil, &Error{Kind: "too_large", URL: redacted, Attempts: attempt, Status: resp.StatusCode, Err: fmt.Errorf("body exceeds %d bytes", c.MaxBody)}
+			return nil, tooLarge(redacted, attempt, resp.StatusCode, c.MaxBody)
 		}
 		out := &Response{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: data, URL: redacted, Attempts: attempt, Elapsed: time.Since(start), Header: resp.Header}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
@@ -503,7 +510,7 @@ func lasting(ctx context.Context, status int, body []byte) bool {
 
 // attempt holds one slot only for the HTTP attempt. Defers release it and close a received body on
 // success, error and panic; retry sleeps are in do, after both defers have run.
-func (c *Client) attempt(req *http.Request) (resp *http.Response, data []byte, readErr, err error) {
+func (c *Client) attempt(req *http.Request, st *Stream) (resp *http.Response, data []byte, readErr, err error) {
 	if err = c.enter(req.Context()); err != nil {
 		err = beforeSend{err} // still waiting for a slot: nothing was sent
 		return
@@ -513,11 +520,21 @@ func (c *Client) attempt(req *http.Request) (resp *http.Response, data []byte, r
 		err = beforeSend{err}
 		return
 	}
+	var stop context.CancelCauseFunc // ends a streamed answer that fell silent
+	if st != nil {
+		ctx, cancel := context.WithCancelCause(req.Context())
+		defer cancel(nil)
+		req, stop = req.WithContext(ctx), cancel
+	}
 	resp, err = c.HTTP.Do(req)
 	if resp != nil && resp.Body != nil {
 		defer resp.Body.Close()
 	}
 	if err != nil {
+		return
+	}
+	if st != nil && isStream(resp) {
+		readErr = c.readStream(req.Context(), stop, resp.Body, st)
 		return
 	}
 	data, readErr = io.ReadAll(io.LimitReader(resp.Body, c.MaxBody+1))
@@ -620,6 +637,9 @@ func classify(err error, redacted string, attempt int) *Error {
 	}
 	if errors.Is(err, ErrBusy) {
 		return &Error{Kind: "busy", URL: redacted, Attempts: attempt, Err: ErrBusy, NotSent: true}
+	}
+	if errors.Is(err, errStreamQuiet) {
+		return &Error{Kind: "timeout", URL: redacted, Attempts: attempt, Err: errStreamQuiet}
 	}
 	var ne net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
