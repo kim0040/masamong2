@@ -523,6 +523,7 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 		st, err := launcher.SetAutostart(s.DataRoot, boolVal(in, "enabled"))
 		if err != nil {
 			key, pairs := autostartFailure(err)
+			s.Log.Error("start at login was not changed", "key", key, "err", err) // the sentence points to the log
 			return s.refuse(req, errcode.IO, key, pairs...)
 		}
 		return s.autostartResult(req, st)
