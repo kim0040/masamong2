@@ -1,9 +1,11 @@
-package application_test
+package application
 
 import (
 	"os"
 	"strings"
 	"testing"
+
+	"masamong/internal/i18n"
 )
 
 // Tests never reach the network: keyless providers (worldwide weather, the open exchange-rate
@@ -19,5 +21,12 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("MASAMONG_OFFLINE", "1")
 	os.Setenv("MASAMONG_SECRET_STORE", "file")
+	// The texts are read when they are first needed. On a busy machine under the race detector that takes many seconds,
+	// which would count against the time limit of whichever test comes first.
+	texts := i18n.New()
+	for _, locale := range texts.Locales() {
+		texts.T(locale, "generic.error")
+	}
+	uiCatalog()
 	os.Exit(m.Run())
 }

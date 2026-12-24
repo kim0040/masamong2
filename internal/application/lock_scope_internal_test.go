@@ -17,7 +17,8 @@ import (
 // by a transaction, or every reader connection taken — starts one call that needs it, and checks that a
 // call needing only the same lock still returns while the first one waits.
 
-const lockScopeWait = 5 * time.Second
+// lockScopeWait is the most such a call may take on a busy machine; it costs nothing when the call returns.
+const lockScopeWait = 30 * time.Second
 
 // takeWriter holds the store's single writer connection (holdWriter).
 func takeWriter(t *testing.T, s *Service) (release func()) {
