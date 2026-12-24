@@ -390,6 +390,33 @@ func TestEarthquakesOfAnOlderVersion(t *testing.T) {
 		"edit c1|old1|Earthquake in Korea|**Magnitude 4.0 · Chungju N19 · 10-01 03:05 · depth 10 km**", "2 earthquakes in the same area (latest first)")
 }
 
+// KMA's first answer after the update can lack what the older version had announced. When it is listed again, it is no news.
+func TestEarthquakesOfAnOlderVersionThatAreListedAgain(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	if _, err := w.svc.Store.DB.Exec(`INSERT INTO admin_state(k,v,updated_at) VALUES('disaster:eqk_mark','"2026-09-30T17:35:35Z"',?)`, w.now.Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	w.expect("the first check", w.check("02:42"))
+	w.expect("the old one is back", w.check("02:43", rapid))
+	next := eqkNotice(3, "202610010310", "20261001030500", "Chungju N19", 37.11, 127.74, 4.0, "10")
+	w.expect("the next one", w.check("03:10", next, rapid), // the card leads with the strongest
+		"post c1|Earthquake in Korea|**Magnitude 4.2 · Chungju N21 · 10-01 02:35**", "2 earthquakes in the same area (latest first)")
+}
+
+// KMA's answer lacks the first earthquake and has the next one, half a minute later. It is no correction of the first one's
+// card.
+func TestACheckedEarthquakeIsNoCorrectionOfTheOneBefore(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	w.check("02:36", rapid)
+	w.check("02:41", checked, rapid)
+	next := eqkNotice(3, "202610010242", "20261001023610", "Chungju N19", 37.11, 127.74, 4.5, "10")
+	w.expect("the next one alone", w.check("02:42", next),
+		"edit c1|m1|Earthquake in Korea|**Magnitude 4.5 · Chungju N19 · 10-01 02:36 · depth 10 km**", "2 earthquakes in the same area (latest first)")
+}
+
 // An older version that is put back goes by the time of the newest earthquake that was announced. It announces every
 // listed one after it, so the time moves on with each announcement.
 func TestAnOlderVersionKnowsWhatWasAnnounced(t *testing.T) {

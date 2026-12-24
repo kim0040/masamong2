@@ -103,6 +103,39 @@ func TestNoticesBecomeEarthquakes(t *testing.T) {
 	}
 }
 
+// Two notices an analyst wrote with different times are about two earthquakes, also when one of them was reported by itself
+// first and that fits the other.
+func TestTheCheckedNoticesTellEarthquakesApart(t *testing.T) {
+	rapid := notice(14, 1, "202610010236", "20261001023535", "Chungju N21", "37.13", "127.75", "4.2", "")
+	checkedOne := notice(3, 1, "202610010241", "20261001023537", "Chungju N20", "37.12", "127.74", "3.1", "9")
+	again := notice(5, 3, "202610010300", "20261001023539", "Chungju N20", "37.12", "127.74", "3.3", "9")
+	next := notice(3, 2, "202610010242", "20261001023610", "Chungju N19", "37.11", "127.74", "4.5", "10")
+	one := func(items ...string) Earthquake {
+		t.Helper()
+		list := listOf(t, items...)
+		if len(list) != 1 {
+			t.Fatalf("%d earthquakes: %s", len(list), said(list))
+		}
+		return list[0]
+	}
+	for _, tc := range []struct {
+		name string
+		a, b Earthquake
+		same bool
+	}{
+		{"checked after it was reported first", one(rapid), one(rapid, checkedOne), true},
+		{"issued again with another time", one(rapid, checkedOne), one(rapid, checkedOne, again), true},
+		{"the next earthquake", one(rapid, checkedOne), one(next), false},
+		{"the next earthquake, after the first was issued again", one(checkedOne, again), one(next), false},
+	} {
+		for _, pair := range [][2]Earthquake{{tc.a, tc.b}, {tc.b, tc.a}} {
+			if _, same := pair[0].Apart(pair[1]); same != tc.same {
+				t.Errorf("%s: %v, want %v", tc.name, same, tc.same)
+			}
+		}
+	}
+}
+
 // A list that does not say what its notices are puts only very close ones together.
 func TestNoticesWithoutAKind(t *testing.T) {
 	first := notice(0, 0, "202610010236", "20261001023500", "A", "37.00", "127.00", "4.2", "")

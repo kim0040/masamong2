@@ -35,6 +35,9 @@ const (
 type quakeRecord struct {
 	Quakes    []knownQuake             `json:"quakes"`              // all that KMA listed lately, oldest first
 	Incidents map[int64]*quakeIncident `json:"incidents,omitempty"` // the ones people were told of
+	// Before is the time up to which a version from before the record had announced the earthquakes. One of them is no news
+	// when KMA lists it again only later.
+	Before time.Time `json:"before,omitzero"`
 }
 
 // knownQuake is an earthquake as it was at the last check.
@@ -145,17 +148,23 @@ func (s *Service) quakeRecord(listed []kma.Earthquake, worth func(kma.Earthquake
 			}
 		}
 	}
+	rec.Before = mark
 	for _, e := range listed {
-		began := e.EventTime
-		if e.First != nil && e.First.EventTime.Before(began) {
-			began = e.First.EventTime
-		}
-		if mark.IsZero() || !began.After(mark) {
+		if mark.IsZero() || rec.announcedBefore(e) {
 			rec.add(e, worth(e))
 		}
 	}
 	rec.adopt(cards)
 	return rec, nil, nil
+}
+
+// announcedBefore says that e counts as announced by a version from before the record.
+func (rec *quakeRecord) announcedBefore(e kma.Earthquake) bool {
+	began := e.EventTime
+	if e.First != nil && e.First.EventTime.Before(began) {
+		began = e.First.EventTime
+	}
+	return !began.After(rec.Before)
 }
 
 // moveQuakeMark keeps the time up to which a version from before the record counts earthquakes as announced. Without it
@@ -262,7 +271,7 @@ func (rec *quakeRecord) take(listed []kma.Earthquake, worth func(kma.Earthquake)
 	}
 	for i, known := range rec.pair(listed) {
 		if known < 0 {
-			if q := rec.add(listed[i], worth(listed[i])); q.Incident != 0 {
+			if q := rec.add(listed[i], worth(listed[i])); q.Incident != 0 && !rec.announcedBefore(listed[i]) {
 				announce(q)
 			}
 			continue

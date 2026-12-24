@@ -133,6 +133,9 @@ func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
 	if e.follows(o) || o.follows(e) {
 		return 0, false
 	}
+	if a, b := e.checkedNotice(), o.checkedNotice(); a != nil && b != nil && !a.EventTime.Equal(b.EventTime) {
+		return 0, false // two earthquakes, even when what was said first about one of them fits the other
+	}
 	for _, a := range [...]*Earthquake{&e, e.First} {
 		for _, b := range [...]*Earthquake{&o, o.First} {
 			if a == nil || b == nil {
@@ -150,6 +153,17 @@ func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
 // time. The automatic notices of an earthquake come out before the analyst's, so e is the next one, however close it is.
 func (e Earthquake) follows(o Earthquake) bool {
 	return automatic(e.Kind) && (checked(o.Kind) || o.Kind == kindReissued) && o.NoticeTime != "" && e.NoticeTime > o.NoticeTime && !e.EventTime.Equal(o.EventTime)
+}
+
+// checkedNotice is the notice the analyst wrote, nil when it is not known (any more).
+func (e *Earthquake) checkedNotice() *Earthquake {
+	switch {
+	case checked(e.Kind):
+		return e
+	case e.First != nil && checked(e.First.Kind):
+		return e.First
+	}
+	return nil
 }
 
 // noticesApart is Apart for two notices. Two checked ones with different times are about two earthquakes, however close
