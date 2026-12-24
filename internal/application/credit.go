@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"masamong/internal/config"
 	"masamong/internal/providers/openai"
 )
 
@@ -109,7 +111,7 @@ func (s *Service) creditAttention(spent, budget float64) []attention {
 	var att []attention
 	for _, id := range slices.Sorted(maps.Keys(keys)) {
 		k := keys[id]
-		if k.NeverPaid && len(doc.Providers[id].ByokOnly) == 0 { // the operator's own provider keys need no credit
+		if k.NeverPaid && needsCredit(doc, id) {
 			att = append(att, attention{"warn", "key_never_paid", map[string]any{"provider": id}, "/connections"})
 		}
 		if left := k.Expires.Sub(now); !k.Expires.IsZero() && left > 0 && left <= keyExpiresSoon {
@@ -129,6 +131,21 @@ func (s *Service) creditAttention(spent, budget float64) []attention {
 		}
 	}
 	return att
+}
+
+// needsCredit reports whether a model of this provider is paid with the credit bought there. One of a family that
+// byok_only sends to the operator's own key of that company is not.
+func needsCredit(doc config.Document, id string) bool {
+	paid := func(provider, model string) bool {
+		family, _, _ := strings.Cut(model, "/")
+		return provider == id && model != "" && doc.Providers[id].ByokOnly[family] == ""
+	}
+	for _, m := range doc.Models {
+		if paid(m.Provider, m.Model) || slices.ContainsFunc(m.Fallbacks, func(f config.ModelFallback) bool { return paid(f.Provider, f.Model) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func fmtUSD(v float64) string {

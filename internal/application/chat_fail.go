@@ -7,6 +7,7 @@ import (
 	"masamong/internal/errclass"
 	"masamong/internal/errcode"
 	"masamong/internal/providers"
+	"masamong/internal/providers/openai"
 )
 
 // chatFail is the failed test answer of the console (the Lab, the last step of the first setup) and of
@@ -29,8 +30,14 @@ func chatFailure(err error) (code, key string, retry bool) {
 		return errcode.FeatureDisabled, "chat.fail.off", false
 	case errors.Is(err, ErrChatBudget):
 		return errcode.BudgetExceeded, "chat.fail.budget", false
-	case errors.Is(err, ErrChatBusy), errors.Is(err, ErrChatLimited):
+	case errors.Is(err, ErrChatBusy):
 		return errcode.ToolLimited, "chat.fail.wait", true
+	case errors.Is(err, ErrChatLimited):
+		return errcode.ToolLimited, "chat.fail.limit", false
+	case errors.Is(err, errQuota): // the daily limit that is set here: buying credit does not help
+		return errcode.ToolLimited, "chat.fail.daily", false
+	case errors.Is(err, openai.ErrOwnKey):
+		return errcode.ProviderRejected, "chat.fail.own_key", false
 	case errors.Is(err, errNoChatModel):
 		return errcode.ProviderUnconfigured, "chat.fail.no_model", false
 	case errors.Is(err, providers.ErrNoCredential):
@@ -45,8 +52,10 @@ func chatFailure(err error) (code, key string, retry bool) {
 		return errcode.ProviderRejected, "chat.fail.model", false
 	case errclass.RateLimited:
 		return errcode.ProviderRateLimited, "chat.fail.wait", true
-	case errclass.Overloaded, errclass.Timeout, errclass.Empty:
+	case errclass.Overloaded, errclass.Timeout:
 		return errcode.ProviderUnavailable, "chat.fail.wait", true
+	case errclass.Empty: // also what a content filter stopped
+		return errcode.ProviderUnavailable, "chat.fail.empty", true
 	case errclass.Network:
 		return errcode.ProviderUnavailable, "chat.fail.network", true
 	}

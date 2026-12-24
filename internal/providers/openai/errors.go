@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -25,14 +26,16 @@ func (e *authError) Error() string            { return ErrAuth.Error() + ": " + 
 func (e *authError) Unwrap() error            { return ErrAuth }
 func (e *authError) ErrClass() errclass.Class { return errclass.Auth }
 
-// byokError is the operator's own provider key (OpenRouter BYOK) refused upstream. The OpenRouter key
+// ErrOwnKey is a refused key of the operator's own at the company behind a model (OpenRouter BYOK).
+var ErrOwnKey = errors.New("openrouter: your own provider key (BYOK) was refused")
+
+// byokError is ErrOwnKey with the host's words. The OpenRouter key
 // itself is fine, so it is not ErrAuth (the provider is not marked rejected); class Permission rests
 // the model for a while and lets its fallback answer.
 type byokError struct{ detail string }
 
-func (e *byokError) Error() string {
-	return "openrouter: your own provider key (BYOK) was refused: " + e.detail
-}
+func (e *byokError) Error() string            { return ErrOwnKey.Error() + ": " + e.detail }
+func (e *byokError) Unwrap() error            { return ErrOwnKey }
 func (e *byokError) ErrClass() errclass.Class { return errclass.Permission }
 
 // ErrClass classifies the error (errclass.Classed): the HTTP status is the base and the body's type,

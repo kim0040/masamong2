@@ -106,7 +106,16 @@ func TestAKeyWithoutCreditOrWithAnEndIsNamed(t *testing.T) {
 		d.Providers["openrouter"] = p
 		return nil
 	})
+	if got := att(openai.KeyCredit{NeverPaid: true}); len(got) != 1 {
+		t.Errorf("one company's models run on the operator's own key, the others still need credit: %v", got)
+	}
+	s.mutateConfig(action.Request{}, func(d *config.Document) error {
+		for role := range d.Models {
+			d.Models[role] = config.Model{Provider: "openrouter", Model: "anthropic/some-model"}
+		}
+		return nil
+	})
 	if got := att(openai.KeyCredit{NeverPaid: true}); len(got) != 0 {
-		t.Errorf("answers run on the operator's own provider keys: %v", got)
+		t.Errorf("every model runs on the operator's own key: %v", got)
 	}
 }
