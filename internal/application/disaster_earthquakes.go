@@ -242,6 +242,9 @@ func (rec *quakeRecord) take(listed []kma.Earthquake, worth func(kma.Earthquake)
 		}
 		q := &rec.Quakes[known]
 		was := q.Earthquake
+		if listed[i].OlderThan(was) {
+			continue // this answer of KMA lacks a notice it had listed before
+		}
 		q.Earthquake = listed[i].After(was)
 		switch {
 		case q.Incident != 0 && !q.SaysSame(was):

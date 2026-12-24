@@ -48,15 +48,18 @@ func automatic(kind int) bool {
 	return kind == kindOnSite || kind == kindEarlyDomestic || kind == kindEarlyOverseas || kind == kindRapid
 }
 
+// compareIssued orders notices as they came out.
+func compareIssued(a, b Earthquake) int {
+	an, _ := strconv.Atoi(a.Sequence)
+	bn, _ := strconv.Atoi(b.Sequence)
+	return cmp.Or(cmp.Compare(a.NoticeTime, b.NoticeTime), cmp.Compare(an, bn), cmp.Compare(kindDetail(a.Kind), kindDetail(b.Kind)))
+}
+
 // earthquakes puts the notices about one earthquake together, newest earthquake first. Its numbers are those of the
 // newest notice, and First is what KMA said at first.
 func earthquakes(notices []Earthquake) []Earthquake {
 	issued := slices.Clone(notices)
-	slices.SortStableFunc(issued, func(a, b Earthquake) int {
-		an, _ := strconv.Atoi(a.Sequence)
-		bn, _ := strconv.Atoi(b.Sequence)
-		return cmp.Or(cmp.Compare(a.NoticeTime, b.NoticeTime), cmp.Compare(an, bn), cmp.Compare(kindDetail(a.Kind), kindDetail(b.Kind)))
-	})
+	slices.SortStableFunc(issued, compareIssued)
 	// The checked notices come first, for each of them is an earthquake. Any other one belongs to the earthquake closest
 	// to it in time.
 	var found [][]int // the notices of each, as places in issued
@@ -94,6 +97,9 @@ func earthquakes(notices []Earthquake) []Earthquake {
 	slices.SortStableFunc(out, func(a, b Earthquake) int { return b.EventTime.Compare(a.EventTime) })
 	return out
 }
+
+// OlderThan says that the newest notice behind e came out before the one behind o.
+func (e Earthquake) OlderThan(o Earthquake) bool { return compareIssued(e, o) < 0 }
 
 // After is what is known about an earthquake once e has come out and before was known until then: what e leaves out stays
 // as it was, and First is still what KMA said at first.
