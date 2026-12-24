@@ -33,7 +33,7 @@ The setup page takes you through five steps. You can leave at any point; it goes
 5. **Say hello.** Call the bot in Discord, as described [below](#say-hello-and-keep-the-bot-running).
 
 > [!TIP]
-> To look around before you enter anything, press **Try practice mode**. It needs no key and no Discord and costs nothing. A sample chat between four made-up friends is loaded, and **Ask in the lab** on the home page lets you ask about it. **Leave practice** ends it.
+> To look around before you enter anything, press **Try practice mode**. It needs no key and no Discord, costs nothing and is kept apart from your real data. A sample chat between four made-up friends is loaded, and **Ask in the lab** on the home page lets you ask about it. **Leave practice** ends it.
 
 ## Get an AI key
 

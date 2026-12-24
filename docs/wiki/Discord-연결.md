@@ -23,7 +23,7 @@ Discord의 봇은 내 것입니다. Discord 사이트에서 직접 만들고, �
 
 **Message Content Intent는 왜 필요한가.** 켜 두면 봇이 대화를 읽고 기억하고 이름을 부르는 것을 알아듣습니다. 끄면(개발자 포털에서 껐거나 설정 `discord.message_content`가 꺼진 경우) @멘션, 알림이 가는 답장, 개인 메시지(DM), 슬래시 명령에만 답하고 대화를 기억하지 않습니다. 포털에서 켜져 있으면 첫 설정 화면이 이 설정을 스스로 켭니다.
 
-**관리 화면이 토큰으로 하는 일.** 애플리케이션 ID는 복사하지 않아도 됩니다. 토큰을 저장하면 관리 화면이 Discord에 직접 물어(`GET /applications/@me`, `masamong discord check`) 봇 이름과 ID를 채우고(`instance.expected_bot_id`), 포털에서 **Message Content Intent**가 켜져 있는지 보여 줍니다. 마사몽은 메시지를 읽도록 되어 있는데 포털에서 꺼져 있으면 Discord가 연결을 거절하고(종료 코드 4014), 관리 화면이 포털 링크와 함께 알려 줍니다. 토큰이 거절되면 **토큰 초기화**로 새로 받으라고 안내합니다. 연결은 시작할 때의 설정으로 유지되므로, 새 토큰을 넣었거나 Discord 설정을 바꿨으면 관리 화면이 다시 시작해야 한다고 알려 주고 버튼을 보여 줍니다. 토큰은 macOS에서는 Keychain, Windows에서는 자격 증명 관리자, Linux와 FreeBSD에서는 데이터 폴더의 내 계정만 읽을 수 있는 파일에 보관합니다(권한으로 보호하며 암호화하지는 않습니다). 설정 파일에는 `keychain:`, `file:`, `env:` 같은 참조만 남습니다([보안과 개인정보](https://github.com/kim0040/masamong2/wiki/보안과-개인정보)).
+**관리 화면이 토큰으로 하는 일.** 애플리케이션 ID는 복사하지 않아도 됩니다. 토큰을 저장하면 관리 화면이 Discord에 직접 물어(`GET /applications/@me`, `masamong discord check`) 봇 이름과 ID를 채우고(`instance.expected_bot_id`), 포털에서 **Message Content Intent**가 켜져 있는지 보여 줍니다. 마사몽은 메시지를 읽도록 되어 있는데 포털에서 꺼져 있으면 Discord가 연결을 거절하고(종료 코드 4014), 관리 화면이 포털 링크와 함께 알려 줍니다. 토큰이 거절되면 **토큰 초기화**로 새로 받으라고 안내합니다. 첫 설정 화면에서는 거절된 토큰으로 Discord를 켜지 않습니다. 연결은 시작할 때의 설정으로 유지되므로, 새 토큰을 넣었거나 Discord 설정을 바꿨으면 관리 화면이 다시 시작해야 한다고 알려 주고 버튼을 보여 줍니다. 토큰은 macOS에서는 Keychain, Windows에서는 자격 증명 관리자, Linux와 FreeBSD에서는 데이터 폴더의 내 계정만 읽을 수 있는 파일에 보관합니다(권한으로 보호하며 암호화하지는 않습니다). 설정 파일에는 `keychain:`, `file:`, `env:` 같은 참조만 남습니다([보안과 개인정보](https://github.com/kim0040/masamong2/wiki/보안과-개인정보)).
 
 봇이 접속하지 못하면 [문제 해결](https://github.com/kim0040/masamong2/wiki/문제-해결#자세히-discord-연결)을 보세요.
 
