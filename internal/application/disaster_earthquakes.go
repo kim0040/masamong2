@@ -35,9 +35,11 @@ const (
 type quakeRecord struct {
 	Quakes    []knownQuake             `json:"quakes"`              // all that KMA listed lately, oldest first
 	Incidents map[int64]*quakeIncident `json:"incidents,omitempty"` // the ones people were told of
-	// Before is the time up to which a version from before the record had announced the earthquakes. One of them is no news
-	// when KMA lists it again only later.
+	// Before is the time up to which a version from before the record had announced the earthquakes, and Taken when the
+	// record took over from it (as KMA writes the time of a notice). One of them is no news when KMA lists it again only
+	// later.
 	Before time.Time `json:"before,omitzero"`
+	Taken  string    `json:"taken,omitempty"`
 }
 
 // knownQuake is an earthquake as it was at the last check.
@@ -148,7 +150,9 @@ func (s *Service) quakeRecord(listed []kma.Earthquake, worth func(kma.Earthquake
 			}
 		}
 	}
-	rec.Before = mark
+	if !mark.IsZero() {
+		rec.Before, rec.Taken = mark, s.Clock.Now().In(kma.KST).Format("200601021504")
+	}
 	for _, e := range listed {
 		if mark.IsZero() || rec.announcedBefore(e) {
 			rec.add(e, worth(e))
@@ -160,11 +164,14 @@ func (s *Service) quakeRecord(listed []kma.Earthquake, worth func(kma.Earthquake
 
 // announcedBefore says that e counts as announced by a version from before the record.
 func (rec *quakeRecord) announcedBefore(e kma.Earthquake) bool {
-	began := e.EventTime
-	if e.First != nil && e.First.EventTime.Before(began) {
-		began = e.First.EventTime
+	began, notice := e.EventTime, e.NoticeTime
+	if e.First != nil {
+		notice = e.First.NoticeTime
+		if e.First.EventTime.Before(began) {
+			began = e.First.EventTime
+		}
 	}
-	return !began.After(rec.Before)
+	return !began.After(rec.Before) && notice <= rec.Taken
 }
 
 // moveQuakeMark keeps the time up to which a version from before the record counts earthquakes as announced. Without it

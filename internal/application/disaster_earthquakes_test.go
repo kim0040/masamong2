@@ -399,8 +399,11 @@ func TestEarthquakesOfAnOlderVersionThatAreListedAgain(t *testing.T) {
 	}
 	w.expect("the first check", w.check("02:42"))
 	w.expect("the old one is back", w.check("02:43", rapid))
+	late := eqkNotice(3, "202610010250", "20261001020000", "Jeju", 33.20, 126.30, 4.4, "10")
+	w.expect("one from before that is published only now", w.check("02:51", late, rapid),
+		"post c1|Earthquake in Korea|**Magnitude 4.4 · Jeju · 10-01 02:00 · depth 10 km**")
 	next := eqkNotice(3, "202610010310", "20261001030500", "Chungju N19", 37.11, 127.74, 4.0, "10")
-	w.expect("the next one", w.check("03:10", next, rapid), // the card leads with the strongest
+	w.expect("the next one", w.check("03:10", next, late, rapid), // the card leads with the strongest
 		"post c1|Earthquake in Korea|**Magnitude 4.2 · Chungju N21 · 10-01 02:35**", "2 earthquakes in the same area (latest first)")
 }
 

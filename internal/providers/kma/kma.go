@@ -273,6 +273,8 @@ type Earthquake struct {
 	NoDomesticImpact bool      `json:"no_domestic_impact,omitempty"`
 	// First is the first notice of an earthquake that has several.
 	First *Earthquake `json:"first,omitempty"`
+	// Checked is the time the analyst's notice gave, when that notice is neither this one nor First.
+	Checked time.Time `json:"checked,omitzero"`
 }
 
 // Earthquakes is what KMA has published in the last days, newest first. Each earthquake is in it once, whatever the

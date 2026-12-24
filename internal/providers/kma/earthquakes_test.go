@@ -127,6 +127,8 @@ func TestTheCheckedNoticesTellEarthquakesApart(t *testing.T) {
 		{"issued again with another time", one(rapid, checkedOne), one(rapid, checkedOne, again), true},
 		{"the next earthquake", one(rapid, checkedOne), one(next), false},
 		{"the next earthquake, after the first was issued again", one(checkedOne, again), one(next), false},
+		{"the next earthquake, after the first had three notices", one(rapid, checkedOne, again), one(next), false},
+		{"one of the three notices", one(rapid, checkedOne, again), one(checkedOne), true},
 	} {
 		for _, pair := range [][2]Earthquake{{tc.a, tc.b}, {tc.b, tc.a}} {
 			if _, same := pair[0].Apart(pair[1]); same != tc.same {

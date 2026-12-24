@@ -118,6 +118,9 @@ func (e Earthquake) After(before Earthquake) Earthquake {
 	case e.First == nil && !again:
 		e.First = &before
 	}
+	if e.checkedAt().IsZero() {
+		e.Checked = before.checkedAt()
+	}
 	return e
 }
 
@@ -133,7 +136,7 @@ func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
 	if e.follows(o) || o.follows(e) {
 		return 0, false
 	}
-	if a, b := e.checkedNotice(), o.checkedNotice(); a != nil && b != nil && !a.EventTime.Equal(b.EventTime) {
+	if a, b := e.checkedAt(), o.checkedAt(); !a.IsZero() && !b.IsZero() && !a.Equal(b) {
 		return 0, false // two earthquakes, even when what was said first about one of them fits the other
 	}
 	for _, a := range [...]*Earthquake{&e, e.First} {
@@ -155,15 +158,15 @@ func (e Earthquake) follows(o Earthquake) bool {
 	return automatic(e.Kind) && (checked(o.Kind) || o.Kind == kindReissued) && o.NoticeTime != "" && e.NoticeTime > o.NoticeTime && !e.EventTime.Equal(o.EventTime)
 }
 
-// checkedNotice is the notice the analyst wrote, nil when it is not known (any more).
-func (e *Earthquake) checkedNotice() *Earthquake {
+// checkedAt is the time the analyst's notice gives the earthquake, zero when none is known.
+func (e Earthquake) checkedAt() time.Time {
 	switch {
 	case checked(e.Kind):
-		return e
+		return e.EventTime
 	case e.First != nil && checked(e.First.Kind):
-		return e.First
+		return e.First.EventTime
 	}
-	return nil
+	return e.Checked
 }
 
 // noticesApart is Apart for two notices. Two checked ones with different times are about two earthquakes, however close
