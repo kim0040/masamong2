@@ -1,7 +1,10 @@
-// doccheck keeps the documentation honest, in five ways:
+// doccheck keeps the documentation honest, in six ways:
 //
 //   - links: every relative link, and every link to this repository's files or wiki pages, points at a
 //     file that exists (wiki links had broken before; nothing caught them);
+//
+//   - sections: the part of such a link after # is a heading of that page, also in the addresses that the
+//     programs, the install scripts and the release page show (anchors.go);
 //
 //   - translations: a page and its translations move together. docs/translations.json records a hash of
 //     every file of every translated group (the five READMEs, each Korean wiki page and its English
@@ -82,7 +85,8 @@ func main() {
 		}
 		fmt.Printf("recorded %d translation groups in %s\n", len(groups), lockFile)
 	}
-	problems := append(checkLinks(root), checkTranslations(root)...)
+	problems := append(checkLinks(root), checkSections(root)...)
+	problems = append(problems, checkTranslations(root)...)
 	problems = append(problems, checkCommands(root)...)
 	problems = append(problems, checkVersions(root)...)
 	problems = append(problems, checkDiagrams(root)...)
@@ -93,7 +97,7 @@ func main() {
 		fmt.Printf("\n%d problem(s)\n", len(problems))
 		os.Exit(1)
 	}
-	fmt.Println("doccheck: links, translations, command names, versions and diagrams ok")
+	fmt.Println("doccheck: links, sections, translations, command names, versions and diagrams ok")
 }
 
 func repoRoot() (string, error) {

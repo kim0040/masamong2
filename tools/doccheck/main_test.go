@@ -14,7 +14,7 @@ func TestRepositoryDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range append(append(checkLinks(root), checkTranslations(root)...), checkCommands(root)...) {
+	for _, p := range append(append(append(checkLinks(root), checkSections(root)...), checkTranslations(root)...), checkCommands(root)...) {
 		t.Error(p)
 	}
 	for _, p := range checkDiagrams(root) {
@@ -51,6 +51,48 @@ func TestLinkTargets(t *testing.T) {
 		`<img srcset="a.png 1x, b.png 2x">`
 	if l := links(picture); strings.Join(l, ",") != "d/x-light.svg,d/x-dark.svg,a.png,b.png" {
 		t.Fatalf("links of a picture: %v", l)
+	}
+}
+
+func TestSectionNames(t *testing.T) {
+	have := sections("# Masamong 2\n## Windows 10 / 11\n### Get an AI key ###\n## Get an AI key\n## `masamongd`가 막힐 때 (1)\n" +
+		"## See [the *guide*](x.md) & more_here\n```bash\n# not a heading\n```\n<a id=\"Old-Name\"></a>\n")
+	for _, want := range []string{"masamong-2", "windows-10--11", "get-an-ai-key", "get-an-ai-key-1", "masamongd가-막힐-때-1", "see-the-guide--more_here", "old-name"} {
+		if !have[want] {
+			t.Errorf("no section %q in %v", want, have)
+		}
+	}
+	if len(have) != 7 {
+		t.Errorf("%d sections: %v", len(have), have)
+	}
+}
+
+// A link to a section that a page does not have opens the page at its top, so it is reported, also when a program shows it.
+func TestLinksToSections(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "## Quick install\n[here](#quick-install) [gone](#install) [page](docs/wiki/설치.md#빠른-설치) [other](docs/wiki/설치.md#옵션)\n")
+	write("docs/wiki/설치.md", "## 빠른 설치\n[top]("+repoURL+"#quick-install) [self]("+repoURL+"/wiki/%EC%84%A4%EC%B9%98#%EB%B9%A0%EB%A5%B8-%EC%84%A4%EC%B9%98)\n")
+	write("locales/en.json", `{"a": "Install it: `+repoURL+`#quick-install", "b": "Help: `+repoURL+`/wiki/설치#막힐-때\\n"}`)
+	write("install.ps1", "throw \"see https://github.com/$repo/wiki/설치#빠른-설치`n\"; throw \"see https://github.com/$repo/wiki/설치#지우기`n\"\n")
+	got := strings.Join(checkSections(root), "\n")
+	want := strings.Join([]string{
+		"README.md: README.md has no section #install",
+		"README.md: docs/wiki/설치.md has no section #옵션",
+		"locales/en.json: docs/wiki/설치.md has no section #막힐-때",
+		"install.ps1: docs/wiki/설치.md has no section #지우기",
+	}, "\n")
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
