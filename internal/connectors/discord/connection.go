@@ -274,7 +274,8 @@ func (g *Gateway) refusal(ctx context.Context) error {
 
 // giveUp leaves the bot disconnected and tells the doctor why: Discord refuses it, and trying again does not change that.
 func (g *Gateway) giveUp(t *tries, err error) {
-	g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
+	what, _ := refusedWhat(err)
+	g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error(), Refused: what})
 	g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
 }
 

@@ -1479,6 +1479,8 @@
   "discord.chat.interim_more_casual.30": "Una vuelta más por la red para dejarlo bien atado",
   "discord.chat.budget": "Ahora mismo no puedo responder. Vuelve a llamarme más adelante.",
   "features.reason.gateway_start_failed": "No se pudo iniciar la conexión con Discord. Comprueba el token y la red.",
+  "features.reason.gateway_token_refused": "Discord no aceptó el token del bot. Crea uno nuevo en el portal de desarrolladores (Bot → Reset Token), guárdalo en Conexiones y reinicia el bot.",
+  "features.reason.gateway_intents_refused": "Discord rechazó la conexión porque Message Content Intent está desactivado. Actívalo en el portal de desarrolladores (página Bot) y reinicia el bot.",
   "models.recommend.none": "No hay modelos recomendados disponibles.",
   "models.embed_width_unsupported": "No se ha confirmado que este modelo admita vectores más cortos. Usa su dimensión completa (0).",
   "models.embed_width_invalid": "La dimensión debe ser 0 (completa), o 1024 o 2048 por debajo de la dimensión completa del modelo. Las dimensiones inferiores a 1024 requieren volver a generar los vectores de mensajes y no se admiten.",

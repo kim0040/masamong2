@@ -1480,6 +1480,8 @@
   "discord.chat.interim_more_casual.30": "別の角度から実験するみたいに確かめ直してる 🧪",
   "discord.chat.budget": "今は返信が難しい状況です。また後で呼びかけてください。",
   "features.reason.gateway_start_failed": "Discordに接続できませんでした。トークンとネットワークを確認してください。",
+  "features.reason.gateway_token_refused": "Discordがボットトークンを受け付けませんでした。開発者ポータルのBot画面で新しいトークンを作成し（Reset Token）、「接続」に保存してからボットを再起動してください。",
+  "features.reason.gateway_intents_refused": "開発者ポータルでMessage Content Intentがオフになっているため、Discordに接続を拒否されました。ポータルのBot画面でオンにしてからボットを再起動してください。",
   "models.recommend.none": "おすすめできるモデルがありません。",
   "models.embed_width_unsupported": "このモデルは埋め込みの幅を縮小できることが確認されていません。全幅（0）を使用してください。",
   "models.embed_width_invalid": "埋め込みの幅は0（全幅）、または全幅より小さい1024・2048にしてください。1024未満はメッセージベクトルの再埋め込みが必要になるため、対応していません。",

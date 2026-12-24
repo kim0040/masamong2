@@ -353,7 +353,7 @@ func TestAttemptsStayBelowTheSessionsOfADay(t *testing.T) {
 // connection has for it.
 func TestARefusedReconnectStops(t *testing.T) {
 	t.Parallel()
-	for _, code := range []int{4004, 4014} {
+	for code, what := range map[int]string{4004: application.RefusedToken, 4014: application.RefusedIntents} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			t.Parallel()
 			g, gw, _, w := reconnectingGateway(t, time.Hour)
@@ -362,7 +362,7 @@ func TestARefusedReconnectStops(t *testing.T) {
 			gw.goDown(0)
 			testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, fmt.Sprint(code)) })
 			time.Sleep(500 * time.Millisecond)
-			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || !strings.Contains(s.LastError, fmt.Sprint(code)) {
+			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || !strings.Contains(s.LastError, fmt.Sprint(code)) || s.Refused != what {
 				t.Errorf("status %+v", s)
 			}
 			if n, waited := len(gw.began()), w.seconds(); n != 2 || len(waited) != 1 {
@@ -377,11 +377,11 @@ func TestARefusedReconnectStops(t *testing.T) {
 func TestARefusalInsteadOfANewSessionStops(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		code, status int
-		body, says   string
+		code, status     int
+		body, says, what string
 	}{
-		"the intent was switched off": {4014, http.StatusOK, `{"id":"1","flags":0}`, "4014"},
-		"the token was reset":         {4004, http.StatusUnauthorized, unauthorizedBody, "401"},
+		"the intent was switched off": {4014, http.StatusOK, `{"id":"1","flags":0}`, "4014", application.RefusedIntents},
+		"the token was reset":         {4004, http.StatusUnauthorized, unauthorizedBody, "401", application.RefusedToken},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -394,7 +394,7 @@ func TestARefusalInsteadOfANewSessionStops(t *testing.T) {
 			gw.goDown(0)
 			testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, tc.says) })
 			time.Sleep(500 * time.Millisecond)
-			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 2 || !strings.Contains(s.LastError, tc.says) {
+			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 2 || !strings.Contains(s.LastError, tc.says) || s.Refused != tc.what {
 				t.Errorf("status %+v", s)
 			}
 			if began, waited := gw.began(), w.seconds(); !slices.Equal(began, []string{"identify", "resume one 1", "identify"}) || len(waited) != 1 {

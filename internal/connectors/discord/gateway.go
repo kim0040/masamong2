@@ -246,24 +246,41 @@ func (g *Gateway) StartupStatus() application.DiscordStartupStatus {
 // permanentOpenError tells a failure that retrying cannot fix (the token or the requested intents are
 // refused) from one that can pass (network, Discord outage).
 func permanentOpenError(err error) bool {
+	_, permanent := refusedWhat(err)
+	return permanent
+}
+
+// refusedWhat is permanentOpenError with what the operator has to change: the token, the intents, or "" when the error does
+// not say.
+func refusedWhat(err error) (what string, permanent bool) {
 	if errors.Is(err, discordgo.ErrUnauthorized) {
-		return true
+		return application.RefusedToken, true
 	}
 	var rest *discordgo.RESTError
-	if errors.As(err, &rest) && rest.Response != nil && (rest.Response.StatusCode == 401 || rest.Response.StatusCode == 403) {
-		return true
+	if errors.As(err, &rest) && rest.Response != nil {
+		switch rest.Response.StatusCode {
+		case http.StatusUnauthorized:
+			return application.RefusedToken, true
+		case http.StatusForbidden:
+			return "", true
+		}
 	}
 	var closeErr *websocket.CloseError
 	if errors.As(err, &closeErr) {
 		switch closeErr.Code {
-		case 4004, // authentication failed
-			4010, 4011, 4012, // invalid shard, sharding required, invalid API version
-			4013, 4014: // invalid intents, intents not enabled in the Developer Portal
-			return true
+		case 4004: // authentication failed
+			return application.RefusedToken, true
+		case 4014: // intents not enabled in the Developer Portal
+			return application.RefusedIntents, true
+		case 4010, 4011, 4012, 4013: // invalid shard, sharding required, invalid API version, invalid intents
+			return "", true
 		}
 	}
 	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "invalid token") || strings.Contains(message, "authentication failed")
+	if strings.Contains(message, "invalid token") || strings.Contains(message, "authentication failed") {
+		return application.RefusedToken, true
+	}
+	return "", false
 }
 
 func jittered(delay time.Duration) time.Duration {

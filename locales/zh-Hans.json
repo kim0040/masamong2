@@ -1479,6 +1479,8 @@
   "discord.chat.interim_more_casual.30": "拿别家资料做个交叉实验，验证下靠谱不 🧪",
   "discord.chat.budget": "我现在无法回复，请以后再叫我。",
   "features.reason.gateway_start_failed": "无法连接 Discord，请检查令牌和网络。",
+  "features.reason.gateway_token_refused": "Discord 没有接受机器人令牌。请在开发者门户的 Bot 页面生成新令牌（Reset Token），保存到“连接”页面，然后重启机器人。",
+  "features.reason.gateway_intents_refused": "开发者门户中的 Message Content Intent 处于关闭状态，因此 Discord 拒绝了连接。请在门户的 Bot 页面开启它，然后重启机器人。",
   "models.recommend.none": "没有可推荐的模型。",
   "models.embed_width_unsupported": "尚未确认此模型支持缩小嵌入维度。请使用完整维度（0）。",
   "models.embed_width_invalid": "嵌入维度必须为0（完整维度），或小于完整维度的1024、2048。低于1024会需要重新嵌入消息向量，因此不支持。",

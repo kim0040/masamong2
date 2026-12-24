@@ -1479,6 +1479,8 @@
   "discord.chat.interim_more_casual.30": "One more lap around the web to lock this down",
   "discord.chat.budget": "I can’t reply right now. Please call me again later.",
   "features.reason.gateway_start_failed": "The Discord connection could not start. Check the token and network.",
+  "features.reason.gateway_token_refused": "Discord did not accept the bot token. Make a new one in the Developer Portal (Bot → Reset Token), save it under Connections and restart the bot.",
+  "features.reason.gateway_intents_refused": "Discord refused the connection because the Message Content Intent is off. Turn it on in the Developer Portal (Bot page) and restart the bot.",
   "models.recommend.none": "No model recommendations are available.",
   "models.embed_width_unsupported": "This model is not known to support narrower embeddings. Use its full width (0).",
   "models.embed_width_invalid": "Embedding width must be 0 (full width), or 1024 or 2048 below the model's full width. Widths below 1024 require re-embedding message vectors and are not supported.",

@@ -257,6 +257,12 @@ func checkDiscord(r *doctorRun) {
 			state, reason := "pending", "gateway_retrying"
 			if startup.NextRetry == "" {
 				state, reason = "error", "gateway_start_failed"
+				switch startup.Refused {
+				case RefusedToken:
+					reason = "gateway_token_refused"
+				case RefusedIntents:
+					reason = "gateway_intents_refused"
+				}
 			}
 			r.put("discord", state, reason)
 			r.flag("discord", reason)

@@ -1481,6 +1481,8 @@
   "discord.chat.interim_more_casual.30": "빈틈없이 챙기려고 백업 출처 하나 더 찾고 있어",
   "discord.chat.budget": "지금은 답하기 어려워요. 나중에 다시 불러 주세요.",
   "features.reason.gateway_start_failed": "Discord 연결을 시작하지 못했습니다. 토큰과 네트워크를 확인해 주세요.",
+  "features.reason.gateway_token_refused": "Discord가 봇 토큰을 받아 주지 않았습니다. 개발자 포털의 Bot 화면에서 새 토큰을 만들어(Reset Token) 연결 화면에 저장하고 봇을 다시 시작해 주세요.",
+  "features.reason.gateway_intents_refused": "개발자 포털에서 Message Content Intent가 꺼져 있어 Discord가 연결을 거절했습니다. 포털의 Bot 화면에서 켜고 봇을 다시 시작해 주세요.",
   "models.recommend.none": "추천할 모델이 없습니다.",
   "models.embed_width_unsupported": "이 모델은 임베딩 폭을 줄여도 되는지 확인되지 않았습니다. 전체 폭(0)을 사용해 주세요.",
   "models.embed_width_invalid": "임베딩 폭은 0(전체 폭), 또는 전체 폭보다 작은 1024·2048이어야 합니다. 1024 미만은 메시지 벡터도 다시 임베딩해야 하므로 지원하지 않습니다.",

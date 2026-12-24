@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -686,6 +687,27 @@ func TestDoctorShowsConnectingWhileTheFirstDiscordAttemptRuns(t *testing.T) {
 	discord = res.Output["features"].(map[string]any)["discord"].(map[string]any)
 	if discord["status"] != "error" || discord["reason"] != "gateway_disconnected" {
 		t.Fatalf("a dropped gateway is a disconnect: %+v", discord)
+	}
+}
+
+// What Discord refuses for good has a remedy of its own, and doctor names it.
+func TestDoctorSaysWhatDiscordRefused(t *testing.T) {
+	t.Parallel()
+	svc := setupSvc(t)
+	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true })
+	for refused, reason := range map[string]string{application.RefusedToken: "gateway_token_refused", application.RefusedIntents: "gateway_intents_refused", "": "gateway_start_failed"} {
+		svc.SetDiscord(&startupDoctorGateway{status: application.DiscordStartupStatus{Attempts: 1, LastError: "discord open: refused", Refused: refused}})
+		res := exec(svc, "runtime.doctor", nil)
+		if !res.OK {
+			t.Fatalf("doctor: %+v", res.Error)
+		}
+		discord := res.Output["features"].(map[string]any)["discord"].(map[string]any)
+		if discord["status"] != "error" || discord["reason"] != reason || discord["reason_text"] != svc.I18n.T("en", "features.reason."+reason) {
+			t.Errorf("%q: %+v", refused, discord)
+		}
+		if !slices.ContainsFunc(res.Output["attention"].([]map[string]any), func(a map[string]any) bool { return a["item"] == "discord" && a["reason"] == reason }) {
+			t.Errorf("%q: attention %+v", refused, res.Output["attention"])
+		}
 	}
 }
 

@@ -56,10 +56,18 @@ type DiscordStartupStatus struct {
 	Attempts  int    `json:"attempts"`
 	LastError string `json:"last_error,omitempty"`
 	NextRetry string `json:"next_retry,omitempty"`
+	// Refused says what Discord does not accept when that is why it is not tried again: RefusedToken or RefusedIntents.
+	Refused string `json:"refused,omitempty"`
 	// Connecting is true from the start of the first attempt until the gateway is READY or RESUMED, or the
 	// attempt failed, so doctor shows "connecting" instead of a disconnect.
 	Connecting bool `json:"connecting,omitempty"`
 }
+
+// What Discord refused for good (DiscordStartupStatus.Refused).
+const (
+	RefusedToken   = "token"
+	RefusedIntents = "intents"
+)
 
 // DiscordStartupReporter is optional so existing and test DiscordInfo implementations stay small.
 type DiscordStartupReporter interface {

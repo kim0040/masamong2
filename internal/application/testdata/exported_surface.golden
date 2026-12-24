@@ -129,6 +129,7 @@ type DiscordStartupStatus struct
   field Connecting bool
   field LastError string
   field NextRetry string
+  field Refused string
 const EmbedReindexRequiredKey untyped string = "models.embed_reindex_required"
 var ErrChannelGone error
 var ErrChatBudget error
@@ -265,6 +266,8 @@ type ReactOnly struct
   method (ReactOnly) Sent()
 func RecoverMaintenance(dataRoot string, log *log/slog.Logger) error
 func RecoverUpdateAt(dir string) error
+const RefusedIntents untyped string = "intents"
+const RefusedToken untyped string = "token"
 type Registry struct
   field Client *masamong/internal/providers.Client
   field FX *masamong/internal/providers/fx.Adapter
