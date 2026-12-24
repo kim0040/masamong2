@@ -107,7 +107,7 @@
   "daemon.no_access": "此账户无法读取数据文件夹 {folder}，因此不知道 Masamong 是否在那里运行。请用运行 Masamong 的账户执行此命令。",
   "daemon.gave_up": "Masamong 连续停止了 {count} 次，不再自动启动（原因：{reason}）。要查看问题所在，请运行：{command}",
   "daemon.gave_up_damaged": "数据库已损坏：Masamong 连续停止了 {count} 次，不再自动启动。要查看可以替换它的备份，请运行：{command}",
-  "daemon.unpack_first": "请先解压 ZIP 文件（右键单击，选择“全部解压缩”），然后双击 Install。",
+  "daemon.unpack_first": "请先解压 ZIP 文件（右键单击，选择“全部解压缩”），然后双击 Install Masamong。",
   "daemon.press_enter": "按 Enter 键关闭此窗口。",
   "notices.collect_failed": "未能完成通知的收集。详情请查看服务日志。",
   "tool.http_failed": "{tool}没有响应。",

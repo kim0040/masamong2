@@ -3,7 +3,7 @@
 * text=auto eol=lf
 
 # These two go into the Windows ZIP as they are: cmd.exe and an old Notepad want CRLF.
-packaging/windows/Install.cmd text eol=crlf
+packaging/windows/*.cmd text eol=crlf
 packaging/windows/README.txt text eol=crlf
 
 # Golden and fixture files are compared byte for byte (the Korean prompts must match the sandbox), and the

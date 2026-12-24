@@ -121,7 +121,7 @@ jobs:
           $gotHash = (Get-FileHash release/masamong_windows_amd64.zip -Algorithm SHA256).Hash.ToUpperInvariant()
           if ($wantHash -ne $gotHash) { throw 'Windows archive checksum mismatch' }
           Expand-Archive release/masamong_windows_amd64.zip -DestinationPath win
-          foreach ($name in @('Install.cmd', 'README.txt')) {
+          foreach ($name in @('Install Masamong.cmd', 'README.txt')) {
             if (-not (Test-Path -LiteralPath "win/masamong_windows_amd64/$name" -PathType Leaf)) { throw "the Windows archive has no $name" }
           }
           $cli = (Resolve-Path win/masamong_windows_amd64/masamong.exe).Path

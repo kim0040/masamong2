@@ -107,7 +107,7 @@
   "daemon.no_access": "Esta cuenta no puede leer la carpeta de datos {folder}, así que no se sabe si Masamong se ejecuta ahí. Ejecuta el comando con la cuenta que ejecuta Masamong.",
   "daemon.gave_up": "Masamong se detuvo {count} veces seguidas y ya no vuelve a iniciarse solo (causa: {reason}). Para ver qué ocurre, ejecuta: {command}",
   "daemon.gave_up_damaged": "La base de datos está dañada: Masamong se detuvo {count} veces seguidas y ya no vuelve a iniciarse solo. Para ver las copias de seguridad que pueden sustituirla, ejecuta: {command}",
-  "daemon.unpack_first": "Primero descomprime el archivo ZIP (clic derecho, Extraer todo) y después haz doble clic en Install.",
+  "daemon.unpack_first": "Primero descomprime el archivo ZIP (clic derecho, Extraer todo) y después haz doble clic en Install Masamong.",
   "daemon.press_enter": "Pulsa Intro para cerrar esta ventana.",
   "notices.collect_failed": "No se pudo terminar de recopilar los avisos. Los detalles están en el registro del servicio.",
   "tool.http_failed": "{tool} no respondió.",

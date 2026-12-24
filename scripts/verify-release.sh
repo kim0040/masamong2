@@ -41,11 +41,12 @@ for t in $targets; do
 		[ -f "$out/$name/$f" ] || fail "$archive has no $name/$f"
 	done
 	if [ -n "$ext" ]; then
-		for f in Install.cmd masamong.ico; do
+		start="Install Masamong.cmd"
+		for f in "$start" masamong.ico; do
 			[ -f "$out/$name/$f" ] || fail "$archive has no $name/$f"
 		done
-		lines=$(wc -l <"$out/$name/Install.cmd" | tr -d ' ')
-		[ "$lines" -gt 0 ] && [ "$(grep -c "$(printf '\r')\$" "$out/$name/Install.cmd")" = "$lines" ] || fail "$archive: Install.cmd has lines without CRLF"
+		lines=$(wc -l <"$out/$name/$start" | tr -d ' ')
+		[ "$lines" -gt 0 ] && [ "$(grep -c "$(printf '\r')\$" "$out/$name/$start")" = "$lines" ] || fail "$archive: $start has lines without CRLF"
 		[ "$(head -c 3 "$out/$name/README.txt" | od -An -tx1 | tr -d ' \n')" = efbbbf ] || fail "$archive: README.txt has no byte-order mark"
 	fi
 	for f in $notices; do

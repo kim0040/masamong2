@@ -139,7 +139,7 @@ func TestTheWindowTextsAreInEveryLanguage(t *testing.T) {
 		if err := json.Unmarshal(raw, &texts); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(texts["daemon.unpack_first"], "ZIP") || !strings.Contains(texts["daemon.unpack_first"], "Install") || texts["daemon.press_enter"] == "" {
+		if !strings.Contains(texts["daemon.unpack_first"], "ZIP") || !strings.Contains(texts["daemon.unpack_first"], "Install Masamong") || texts["daemon.press_enter"] == "" {
 			t.Errorf("%s: %q, %q", lang, texts["daemon.unpack_first"], texts["daemon.press_enter"])
 		}
 	}

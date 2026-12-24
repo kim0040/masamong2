@@ -107,7 +107,7 @@
   "daemon.no_access": "This account may not read the data folder {folder}, so it is not known whether Masamong runs there. Run the command as the account that runs Masamong.",
   "daemon.gave_up": "Masamong stopped {count} times in a row and no longer starts again by itself (cause: {reason}). To see what is wrong, run: {command}",
   "daemon.gave_up_damaged": "The database is damaged: Masamong stopped {count} times in a row and no longer starts again by itself. To see the backups that can take its place, run: {command}",
-  "daemon.unpack_first": "Unpack the ZIP file first (right-click, Extract All), then double-click Install.",
+  "daemon.unpack_first": "Unpack the ZIP file first (right-click, Extract All), then double-click Install Masamong.",
   "daemon.press_enter": "Press Enter to close this window.",
   "notices.collect_failed": "Collecting the notices did not finish. The details are in the daemon log.",
   "tool.http_failed": "{tool} did not answer.",
