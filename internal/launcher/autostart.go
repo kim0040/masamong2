@@ -328,19 +328,27 @@ func enableSystemd(dataRoot, unitPath string) (Autostart, error) {
 	run := func(env []string) (ok bool, reason, detail string) {
 		reload := exec.Command("systemctl", "--user", "daemon-reload")
 		reload.Env = env
-		_ = reload.Run()
+		reloadOut, reloadErr := reload.CombinedOutput()
 		enable := exec.Command("systemctl", "--user", "enable", filepath.Base(unitPath))
 		enable.Env = env
 		out, err := enable.CombinedOutput()
-		if err == nil {
+		if err == nil && reloadErr == nil {
 			return true, "", ""
 		}
 		text := strings.TrimSpace(string(out))
+		if text == "" {
+			text = strings.TrimSpace(string(reloadOut))
+		}
 		detail = text
 		if detail == "" {
-			detail = err.Error()
+			if err != nil {
+				detail = err.Error()
+			} else {
+				detail = reloadErr.Error()
+			}
 		}
-		if strings.Contains(text, "Failed to connect to bus") || strings.Contains(text, "XDG_RUNTIME_DIR") {
+		all := string(out) + "\n" + string(reloadOut)
+		if strings.Contains(all, "Failed to connect to bus") || strings.Contains(all, "XDG_RUNTIME_DIR") {
 			return false, "no_session", detail
 		}
 		return false, "failed", detail

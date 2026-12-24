@@ -152,7 +152,10 @@ const fakeSystemctl = `#!/bin/sh
 echo "XDG=$XDG_RUNTIME_DIR $*" >> "$FAKE_SYSTEMCTL_LOG"
 case " $* " in
 *" daemon-reload "*)
-  [ "$FAKE_SYSTEMCTL_MODE" = "reload-fail" ] && exit 1
+  if [ "$FAKE_SYSTEMCTL_MODE" = "reload-fail" ]; then
+    echo "Failed to reload units" >&2
+    exit 1
+  fi
   exit 0 ;;
 *" enable "*)
   case "$FAKE_SYSTEMCTL_MODE" in
@@ -340,6 +343,34 @@ func TestSystemdAutostartReportsWhatFailed(t *testing.T) {
 		}
 		if _, err := os.Stat(unit); err != nil {
 			t.Fatalf("the unit file was removed: %v", err)
+		}
+	})
+
+	t.Run("a failing daemon-reload is handled like a failing enable", func(t *testing.T) {
+		_ = os.Remove(link)
+		_ = os.Remove(unit)
+		logPath := filepath.Join(t.TempDir(), "log")
+		withFakeSystemctl(t, "reload-fail", unit, link, logPath)
+		_, err := SetAutostart(root, true)
+		var ae *AutostartError
+		if !errors.As(err, &ae) || ae.Reason != "failed" || !strings.Contains(ae.Detail, "Failed to reload units") {
+			t.Fatalf("err %v, want failed with the reload output", err)
+		}
+		if _, err := os.Stat(unit); !os.IsNotExist(err) {
+			t.Fatalf("the unit file is left behind: %v", err)
+		}
+		if _, err := os.Lstat(link); !os.IsNotExist(err) {
+			t.Fatalf("the link is left behind: %v", err)
+		}
+		// already on: stays on with the output in the note
+		withFakeSystemctl(t, "ok", unit, link, logPath)
+		if st, err := SetAutostart(root, true); err != nil || !st.Enabled {
+			t.Fatalf("first enable: %+v %v", st, err)
+		}
+		withFakeSystemctl(t, "reload-fail", unit, link, logPath)
+		st, err := SetAutostart(root, true)
+		if err != nil || !st.Enabled || !strings.Contains(st.Note, "Failed to reload units") {
+			t.Fatalf("an already enabled registration: %+v %v", st, err)
 		}
 	})
 
