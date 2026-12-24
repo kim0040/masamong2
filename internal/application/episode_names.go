@@ -81,18 +81,21 @@ type namedNotes struct {
 
 // nameEpisode names the people of one episode's items and title. A number is taken for a person only where two
 // records agree: the order in which the conversation's people first wrote, which is how the prompt counted them, and
-// the item's own speakers. The title has no speakers; it is named when the items it was written with settle its numbers.
+// the item's own speakers. The title has no speakers; it is named when the items it was written with settle its
+// numbers. What a member asked to have remembered has their words, not a prompt's numbers, and a text with a number
+// that somebody typed in the conversation (a gate "p1") is left as it is.
 func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot string) (namedNotes, error) {
 	var sum namedNotes
 	var r memRoom
-	var title, segment string
-	err := db.Reader().QueryRowContext(ctx, `SELECT guild_id, channel_id, room, source, title, segment FROM channel_episode WHERE id=?`, id).
-		Scan(&r.guild, &r.channel, &r.room, &r.source, &title, &segment)
+	var title, segment, status string
+	var revision int64
+	err := db.Reader().QueryRowContext(ctx, `SELECT guild_id, channel_id, room, source, title, segment, status, revision FROM channel_episode WHERE id=?`, id).
+		Scan(&r.guild, &r.channel, &r.room, &r.source, &title, &segment, &status, &revision)
 	if err != nil {
 		return sum, err
 	}
 	var ids []string
-	if json.Unmarshal([]byte(segment), &ids) != nil || len(ids) == 0 {
+	if r.source == explicitSource || json.Unmarshal([]byte(segment), &ids) != nil || len(ids) == 0 {
 		return sum, nil
 	}
 	lines, err := s.linesByID(db, ids)
@@ -103,14 +106,24 @@ func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot st
 	if err != nil || len(notes) == 0 {
 		return sum, err
 	}
-	first := slices.MinFunc(notes, func(a, b noteRow) int { return strings.Compare(a.at, b.at) }).at
 	var order map[string]string
-	order, sum.called = countedPeople(r, lines, bot)
+	if order, sum.called = countedPeople(r, lines, bot); sum.called && bot == "" {
+		return sum, nil // named as a whole once it is known who was called: the title needs all of its items
+	}
+	for _, l := range lines {
+		for _, tok := range episodes.BareTokens(l.Text) {
+			order[tok] = ""
+		}
+	}
+	first := slices.MinFunc(notes, func(a, b noteRow) int { return strings.Compare(a.at, b.at) }).at
 	known := map[string]string{}
-	named, once := map[string]string{}, true // item → its text with names
+	named := map[string]string{} // item → its text with names
+	// an update counted the people of its own part of the conversation, and may have written the title: it moves the
+	// revision, as nothing else does but the end of a plan's time
+	updated := revision > 1 && !(revision == 2 && status == episodes.Expired)
 	for _, n := range notes {
 		if n.at != first {
-			once = false // an update counted the people of its own part of the conversation
+			updated = true
 			continue
 		}
 		refs := map[string]string{}
@@ -125,28 +138,27 @@ func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot st
 			known[tok] = ref
 		}
 	}
-	newTitle := title
-	if toks := episodes.BareTokens(title); once && len(toks) > 0 && !slices.ContainsFunc(toks, func(t string) bool { return known[t] == "" }) {
-		newTitle = episodes.NameTokens(title, known)
-	}
 	if len(named) == 0 {
 		return sum, nil
 	}
+	newTitle := title
+	if toks := episodes.BareTokens(title); !updated && !slices.ContainsFunc(toks, func(t string) bool { return known[t] == "" }) {
+		newTitle = episodes.NameTokens(title, known)
+	}
 	err = db.WithWriterContext(ctx, func(tx *sql.Tx) error {
 		sum.items, sum.titles = 0, 0
-		out := map[string]bool{} // people who may not be named: they withdrew
 		for _, n := range notes {
 			text := named[n.id]
 			if text == "" {
 				continue
 			}
-			blocked := false
+			blocked := false // a person who withdrew is not named
 			for _, ref := range n.by {
 				b, err := store.PersonBlocked(tx, ref, n.evidence)
 				if err != nil {
 					return err
 				}
-				blocked, out[ref] = blocked || b, out[ref] || b
+				blocked = blocked || b
 			}
 			if blocked {
 				continue
@@ -159,10 +171,10 @@ func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot st
 				sum.items++
 			}
 		}
-		if newTitle == title || slices.ContainsFunc(episodes.TextRefs(newTitle), func(ref string) bool { return out[ref] }) {
+		if newTitle == title || sum.items < len(named) { // an item that says who is meant is gone since it was read
 			return nil
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE channel_episode SET title=? WHERE id=? AND title=?`, newTitle, id, title)
+		res, err := tx.ExecContext(ctx, `UPDATE channel_episode SET title=? WHERE id=? AND title=? AND revision=?`, newTitle, id, title, revision)
 		if err != nil {
 			return err
 		}

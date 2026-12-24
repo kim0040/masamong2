@@ -1633,7 +1633,7 @@ func deleteStateTx(tx *sql.Tx, holderID string) error {
 }
 
 func episodesNaming(tx *sql.Tx, ref string) ([]string, error) {
-	rows, err := tx.Query(`SELECT DISTINCT e.id FROM channel_episode e, json_each(e.participants) p WHERE p.value=?`, ref)
+	rows, err := tx.Query(`SELECT id FROM channel_episode WHERE instr(title,?)>0 OR EXISTS(SELECT 1 FROM json_each(participants) WHERE value=?)`, "{@"+ref+"}", ref)
 	if err != nil {
 		return nil, err
 	}
@@ -1649,9 +1649,11 @@ func episodesNaming(tx *sql.Tx, ref string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// dropParticipant takes a person who withdrew out of an episode: out of its people, and out of its title. A title that
+// names them says something about them; the first item that is left, which does not, takes its place.
 func dropParticipant(tx *sql.Tx, episode, ref string) error {
-	var raw string
-	if err := tx.QueryRow(`SELECT participants FROM channel_episode WHERE id=?`, episode).Scan(&raw); err != nil {
+	var raw, title string
+	if err := tx.QueryRow(`SELECT participants, title FROM channel_episode WHERE id=?`, episode).Scan(&raw, &title); err != nil {
 		return err
 	}
 	var list []string
@@ -1662,8 +1664,16 @@ func dropParticipant(tx *sql.Tx, episode, ref string) error {
 			kept = append(kept, p)
 		}
 	}
+	if token := "{@" + ref + "}"; strings.Contains(title, token) {
+		err := tx.QueryRow(`SELECT text FROM episode_item WHERE episode_id=? AND state='active' AND instr(text,?)=0 ORDER BY created_at, id LIMIT 1`, episode, token).Scan(&title)
+		if errors.Is(err, sql.ErrNoRows) {
+			title = "" // nothing is left of it but this: settleEpisode deletes it
+		} else if err != nil {
+			return err
+		}
+	}
 	out, _ := json.Marshal(kept)
-	_, err := tx.Exec(`UPDATE channel_episode SET participants=? WHERE id=?`, string(out), episode)
+	_, err := tx.Exec(`UPDATE channel_episode SET participants=?, title=? WHERE id=?`, string(out), title, episode)
 	return err
 }
 

@@ -289,11 +289,13 @@ func TestRoomMemoryRegeneratesWhenADecisionIsHidden(t *testing.T) {
 }
 
 // Withdrawn consent deletes the person's items (their messages and the ones naming them) and takes
-// them off the participants; the room state citing them goes too.
+// them off the participants and out of the title; the room state citing them goes too.
 func TestRoomMemoryWithdrawalDeletesThePersonsItems(t *testing.T) {
 	t.Parallel()
 	svc, m, eng := roomSvc(t)
-	m.extract = func(string) string { return hikeAnswer }
+	m.extract = func(string) string {
+		return strings.Replace(hikeAnswer, `"title":"토요일 등산"`, `"title":"{p2}와 토요일 등산"`, 1)
+	}
 	m.state = func(string) string {
 		return `{"threads":[{"label":"토요일 등산","gist":"{p1}와 {p2}가 9시로 정함","who":["p1","p2"],"status":"active","ev":["m2","m3"]}],"open_questions":[],"mood":null,"banter":null}`
 	}
@@ -303,12 +305,18 @@ func TestRoomMemoryWithdrawalDeletesThePersonsItems(t *testing.T) {
 		t.Fatalf("room state: %+v", r)
 	}
 	id := episodeList(t, svc)[0]["id"].(string)
+	if ep, _ := showItems(t, svc, id); ep["title"] != "영희와 토요일 등산" {
+		t.Fatalf("title: %+v", ep["title"])
+	}
 
 	if r := as(svc, "privacy.consent", map[string]any{"scope": "memory", "decision": "withdraw"}, inChannel("u2")); !r.OK {
 		t.Fatalf("withdraw: %+v", r.Error)
 	}
 	drain(t, svc)
 	ep, items := showItems(t, svc, id)
+	if ep["title"] != "철수가 토요일 등산 제안" {
+		t.Fatalf("a title that names the person gives way to what is left: %+v", ep["title"])
+	}
 	if len(items) != 1 || items[0]["kind"] != "proposal" {
 		t.Fatalf("only the item without the person stays: %+v", items)
 	}

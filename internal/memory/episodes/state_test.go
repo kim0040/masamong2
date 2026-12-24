@@ -158,11 +158,21 @@ func TestParseStateKeepsATopicWithSmallFaults(t *testing.T) {
 	if g := st.Threads[0].Gist; !strings.HasPrefix(g, "{@ref-민수}가 가평 캠핑을 제안하고 27일로 정했다. 그 뒤로") || !strings.HasSuffix(g, " 그 뒤로…") || strings.Contains(g, "{p") {
 		t.Errorf("a long gist became %q", g)
 	}
+	// the number of a person written without braces is not cut to somebody else's
+	p = tripPrompt(t)
+	for n := range 40 {
+		gist := strings.Repeat("가", 120+n) + " p2가 27일, p1.5판"
+		st, _, err := p.ParseState(`{"threads":[{"label":"가평 캠핑","gist":"`+gist+`","ev":["m1"]}]}`, false)
+		if err != nil || len(st.Threads) != 1 || strings.Contains(st.Threads[0].Gist, "{@ref-민수}") {
+			t.Fatalf("%d letters before: %+v %v", 120+n, st, err)
+		}
+	}
 	for text, want := range map[string]string{
 		"짧은 말": "짧은 말",
 		strings.Repeat("가", 12) + ". " + strings.Repeat("나", 30): strings.Repeat("가", 12) + ".",
 		strings.Repeat("가", 30):                                  strings.Repeat("가", 19) + "…",
 		"가나다라마바사 아자차카타 {p12}가 했다고 함":                             "가나다라마바사 아자차카타…",
+		"가나다라마바사아자차카타파 v2.p1.5판 이야기":                             "가나다라마바사아자차카타파…",
 	} {
 		if got := shortened(text, 20); got != want {
 			t.Errorf("shortened %q = %q, want %q", text, got, want)

@@ -94,16 +94,42 @@ func TestOldNotesGetTheirPeopleBack(t *testing.T) {
 		"before": p1 + "가 초대함", "after": "p2가 온다고 함", "ep_called": "p2의 참석",
 		"gone": "p1가 여행을 감", "ep_gone": "p1의 여행", "withdrawn": "p1가 빠진다고 함", "ep_withdrawn": "p1의 불참",
 	}
+	set := func(id, column, value string) {
+		if _, err := db.DB.Exec(`UPDATE channel_episode SET `+column+`=? WHERE id=?`, value, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a title counts as written with the first items only where nothing has touched the episode since but the end of
+	// its time
+	episode("ep_retitled", "p1의 새 계획", a1, b1)
+	item("planned", "ep_retitled", "p1가 계획을 꺼냄", first, "active", a1, "11")
+	set("ep_retitled", "revision", "2")
+	want["planned"], want["ep_retitled"] = p1+"가 계획을 꺼냄", "p1의 새 계획"
+	episode("ep_expired", "p1의 지난 계획", a1, b1)
+	item("past", "ep_expired", "p1가 계획을 꺼냄", first, "active", a1, "11")
+	set("ep_expired", "revision", "2")
+	set("ep_expired", "status", "expired")
+	want["past"], want["ep_expired"] = p1+"가 계획을 꺼냄", p1+"의 지난 계획"
+	// what somebody asked to have remembered has their own words, and so has a conversation that speaks of a gate p1
+	episode("ep_asked", "p1 구역에 주차함", a1)
+	item("asked_for", "ep_asked", "p1 구역에 주차함", first, "active", a1, "11")
+	set("ep_asked", "source", explicitSource)
+	want["asked_for"], want["ep_asked"] = "p1 구역에 주차함", "p1 구역에 주차함"
+	h1 := say("8", "11", "p1 구역에 주차했어")
+	episode("ep_typed", "p1 주차", h1)
+	item("typed", "ep_typed", "p1에 주차함", first, "active", h1, "11")
+	want["typed"], want["ep_typed"] = "p1에 주차함", "p1 주차"
 	f1, g1 := say("6", "11", "<@999> 내일 비 와?"), say("7", "22", "우산 챙길게")
-	episode("ep_bot", "우산", f1, g1)
+	episode("ep_bot", "p2의 우산", f1, g1)
 	item("asked", "ep_bot", "p2가 우산을 챙김", first, "active", g1, "22")
-	want["asked"] = "p2가 우산을 챙김" // who 999 is, the bot itself, is known once it is connected
+	// who 999 is, the bot itself, is known once it is connected: until then such an episode waits as a whole
+	want["asked"], want["ep_bot"], want["before"] = "p2가 우산을 챙김", "p2의 우산", "p1가 초대함"
 	if err := s.nameOldEpisodes(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
 	check("before the connection", want)
 	s.SetDiscord(botCalled{})
-	want["asked"] = p2 + "가 우산을 챙김"
+	want["asked"], want["ep_bot"], want["before"] = p2+"가 우산을 챙김", p2+"의 우산", p1+"가 초대함"
 	if err := s.nameOldEpisodes(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}

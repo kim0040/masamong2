@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // State is a room's live state (L1, docs/plan-memory-conversation.md §5.4.2): the topics in progress.
@@ -275,7 +276,8 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 			t.Status = "cooling"
 		}
 		if g := strings.TrimSpace(rt.Gist); g != "" {
-			if t.Gist, err = p.storeText(shortened(g, MaxGist), MaxGist); err != "" {
+			// the people first: cut in the middle, a number would be somebody else's
+			if t.Gist, err = p.storeText(shortened(p.braced(g), MaxGist), MaxGist); err != "" {
 				problems = append(problems, fmt.Sprintf("thread %d: gist: %s", i+1, err))
 				continue
 			}
@@ -319,16 +321,20 @@ func (p Prompt) unmentioned(rt rawThread) (Thread, bool) {
 	return Thread{}, false
 }
 
-// shortened cuts a text at the last end of a sentence or word that fits, never inside a {pN}.
+// shortened cuts a text at the last end of a sentence or word that fits, never inside a {pN} or a word of Latin
+// letters and numbers: what is left of "p12" would be another person.
 func shortened(t string, limit int) string {
 	r := []rune(t)
 	if len(r) <= limit {
 		return t
 	}
-	cut := string(r[:limit-1])
-	if open := strings.LastIndexByte(cut, '{'); open > strings.LastIndexByte(cut, '}') {
-		cut = cut[:open]
+	n := limit - 1
+	if latin := func(c rune) bool { return c > ' ' && c < utf8.RuneSelf }; latin(r[n]) {
+		for n > 0 && latin(r[n-1]) {
+			n--
+		}
 	}
+	cut := string(r[:n])
 	for _, end := range []string{". ", "! ", "? ", "。", "！", "？"} {
 		if at := strings.LastIndex(cut, end); at >= len(cut)/2 {
 			return strings.TrimSpace(cut[:at+len(end)])
