@@ -45,6 +45,55 @@ func TestBuildNumbersLinesAndPeople(t *testing.T) {
 	}
 }
 
+// A person the model named without braces is still that person: "p1" in a stored note is nobody.
+func TestATokenWithoutBracesIsAPerson(t *testing.T) {
+	p := tripPrompt(t)
+	for text, want := range map[string]string{
+		"p1가 27일로 정함":               "{@ref-민수}가 27일로 정함",
+		"p1과 {p2}, p3의 텐트":          "{@ref-민수}과 {@ref-지영}, {@ref-철수}의 텐트",
+		"민수(p1)는 좋다고 함":             "{@ref-민수}는 좋다고 함",
+		"지영({p2})이 가능하다고 함":         "{@ref-지영}이 가능하다고 함",
+		"형(p1)이 제안, p1/p2 확정":       "형({@ref-민수})이 제안, {@ref-민수}/{@ref-지영} 확정",
+		"정한 사람은 p1.":                "정한 사람은 {@ref-민수}.",
+		"p1: 가평, p2: 27일":           "{@ref-민수}: 가평, {@ref-지영}: 27일",
+		"mp3와 p2p, p1.5, /p1, v-p2": "mp3와 p2p, p1.5, /p1, v-p2",
+		"p9는 모르는 사람":                "p9는 모르는 사람",
+	} {
+		if got, why := p.storeText(text, MaxText); why != "" || got != want {
+			t.Errorf("%q: %q %s, want %q", text, got, why, want)
+		}
+	}
+	// what somebody wrote themselves stays what they wrote
+	msgs := script(t, `
+t1 2026-10-09 21:00 민수: p2 구역에 주차했어
+t2 2026-10-09 21:01 지영: 응 p2로 갈게, mp1 말고
+`)
+	p = Build(Input{Lines: msgs, BotName: "마사몽", Now: msgs[1].At, Location: seoul, RefOf: refOf})
+	if got, _ := p.storeText("p1가 p2 구역에 주차함", MaxText); got != "{@ref-민수}가 p2 구역에 주차함" {
+		t.Errorf("a word of the messages: %q", got)
+	}
+	// an older note that kept the number of another prompt: there p1 was somebody else
+	p = tripPrompt(t, OpenPlan{ID: "ep1", Title: "p1의 생일 파티", Status: Open, Revision: 2})
+	if got, _ := p.storeText("p1과 p2가 파티를 미룸", MaxText); got != "p1과 {@ref-지영}가 파티를 미룸" {
+		t.Errorf("a number of another prompt: %q", got)
+	}
+	p = tripPrompt(t)
+	p.Previous(State{Threads: []Thread{{Label: "이사", Gist: "p2가 다음 달에 이사함", Status: "active"}}})
+	if got, _ := p.storeText("p1과 p2가 이사를 도움", MaxText); got != "{@ref-민수}과 p2가 이사를 도움" {
+		t.Errorf("a number of another prompt in an earlier topic: %q", got)
+	}
+}
+
+func TestNameTokens(t *testing.T) {
+	text := "p1과 p2, 다시 p1 (mp3, {@ref-p2x})"
+	if got := BareTokens(text); !slices.Equal(got, []string{"p1", "p2"}) {
+		t.Fatalf("tokens %q", got)
+	}
+	if got := NameTokens(text, map[string]string{"p1": "ref-민수"}); got != "{@ref-민수}과 p2, 다시 {@ref-민수} (mp3, {@ref-p2x})" {
+		t.Fatalf("named %q", got)
+	}
+}
+
 func TestParseKeepsValidItemsAndMapsPeople(t *testing.T) {
 	p := tripPrompt(t)
 	res, err := p.Parse("```json\n" + `{"episodes":[{"op":"create","link_to":null,"kind":"plan","title":"가평 캠핑","items":[

@@ -127,6 +127,71 @@ func TestParseStateReadsTheCompleteTopicsOfACutAnswer(t *testing.T) {
 	}
 }
 
+// What used to cost a whole topic: a gist a little too long, a line of the bot's among the evidence. Neither is a
+// problem now, so the model is not asked a second time either.
+func TestParseStateKeepsATopicWithSmallFaults(t *testing.T) {
+	p := tripPrompt(t)
+	long := "{p1}가 가평 캠핑을 제안하고 27일로 정했다. " + strings.Repeat("그 뒤로 준비물 얘기가 길게 이어졌다 ", 7) + "{p2}도 온다"
+	for _, c := range []struct {
+		name, thread, gist string
+		ev                 []string
+		problem            string
+	}{
+		{"a gist a little over what was asked for", `"gist":"` + strings.Repeat("가", 150) + `","ev":["m1"]`, strings.Repeat("가", 150), []string{"t1"}, ""},
+		{"the bot's line among the evidence", `"gist":"{p1}가 제안","ev":["m1","m3","m2"]`, "{@ref-민수}가 제안", []string{"t1", "t2"}, ""},
+		{"nothing but the bot's line", `"gist":"봇이 응원함","ev":["m3"]`, "", nil, "thread 1: evidence is the bot's line"},
+		{"a line that is not there", `"gist":"x","ev":["m1","m77"]`, "", nil, "thread 1: evidence not in the input"},
+	} {
+		st, problems, err := p.ParseState(`{"threads":[{"label":"가평 캠핑",`+c.thread+`}]}`, false)
+		if err != nil || strings.Join(problems, "|") != c.problem {
+			t.Errorf("%s: problems %q, %v", c.name, problems, err)
+			continue
+		}
+		if c.problem == "" && (len(st.Threads) != 1 || st.Threads[0].Gist != c.gist || !slices.Equal(st.Threads[0].Ev, c.ev)) {
+			t.Errorf("%s: %+v", c.name, st.Threads)
+		}
+	}
+	st, problems, err := p.ParseState(`{"threads":[{"label":"가평 캠핑","gist":"`+long+`","ev":["m1"]}]}`, false)
+	if err != nil || len(problems) != 0 || len(st.Threads) != 1 {
+		t.Fatalf("a long gist: %+v %v %v", st, problems, err)
+	}
+	if g := st.Threads[0].Gist; !strings.HasPrefix(g, "{@ref-민수}가 가평 캠핑을 제안하고 27일로 정했다. 그 뒤로") || !strings.HasSuffix(g, " 그 뒤로…") || strings.Contains(g, "{p") {
+		t.Errorf("a long gist became %q", g)
+	}
+	for text, want := range map[string]string{
+		"짧은 말": "짧은 말",
+		strings.Repeat("가", 12) + ". " + strings.Repeat("나", 30): strings.Repeat("가", 12) + ".",
+		strings.Repeat("가", 30):                                  strings.Repeat("가", 19) + "…",
+		"가나다라마바사 아자차카타 {p12}가 했다고 함":                             "가나다라마바사 아자차카타…",
+	} {
+		if got := shortened(text, 20); got != want {
+			t.Errorf("shortened %q = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// A topic nobody mentioned again keeps what it said: the model wrote "not mentioned" over it. One that goes on is
+// rewritten.
+func TestParseStateKeepsWhatAnUnmentionedTopicSaid(t *testing.T) {
+	p := tripPrompt(t)
+	was := Thread{Label: "{@ref-은비} 이사", Gist: "{@ref-은비}가 다음 달에 이사함", Who: []string{"ref-은비"}, Status: "active", Last: "old1", LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old1"}}
+	p.Previous(State{Threads: []Thread{was, {Label: "여행", Gist: "어디로 갈지", Status: "active", Last: "old2", LastAt: "2026-10-09T11:00:00Z", Ev: []string{"old2"}}}})
+	st, problems, err := p.ParseState(`{"threads":[
+		{"from":"t2","label":"가평 캠핑","gist":"27일로 정함","who":["p1"],"status":"active","ev":["m4"]},
+		{"from":"t1","label":"{p4} 이사","gist":"새 대화에서 언급 없음","who":["p4"],"status":"cooling","ev":[]},
+		{"from":"t1","label":"이사 얘기","gist":"봇이 답함","status":"active","ev":["m3"]}]}`, false)
+	if err != nil || len(problems) != 0 || len(st.Threads) != 2 {
+		t.Fatalf("%+v %v %v", st, problems, err)
+	}
+	if got := st.Threads[0]; got.Label != "가평 캠핑" || got.Gist != "27일로 정함" || got.Status != "active" || !slices.Equal(got.Ev, []string{"t4", "old2"}) {
+		t.Errorf("the topic that goes on: %+v", got)
+	}
+	was.Status = "cooling"
+	if got := st.Threads[1]; got.Gist != was.Gist || got.Label != was.Label || got.Status != "cooling" || got.LastAt != was.LastAt || !slices.Equal(got.Ev, was.Ev) || !slices.Equal(got.Who, was.Who) {
+		t.Errorf("the topic nobody mentioned: %+v", got)
+	}
+}
+
 func TestStateAges(t *testing.T) {
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }

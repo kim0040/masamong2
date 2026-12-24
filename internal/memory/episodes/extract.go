@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,9 +14,11 @@ import (
 	"masamong/internal/conversation"
 )
 
-// Limits of the derived sentences (ADR-17). A longer text is never cut: the item is rejected.
+// Limits of the derived sentences (ADR-17). A longer text is never cut: the item is rejected. Only the gist of a
+// room-state topic is (MaxGist): it lasts a few hours, and without it the whole topic was lost.
 const (
-	MaxText     = 120 // an item, a title, a gist
+	MaxText     = 120 // an item, a title
+	MaxGist     = 160 // a room-state topic's gist: the model is asked for 120 and often writes a little more
 	MaxLabel    = 40  // a room-state topic label
 	MaxWhenText = 60  // the original wording of a date
 	MaxPlans    = 3   // open plans offered as link candidates
@@ -549,7 +552,7 @@ func (p Prompt) storeText(t string, limit int) (string, string) {
 		return "", "stored reference in text"
 	}
 	bad := ""
-	out := promptToken.ReplaceAllStringFunc(t, func(m string) string {
+	out := promptToken.ReplaceAllStringFunc(p.braced(t), func(m string) string {
 		per, ok := p.byToken[promptToken.FindStringSubmatch(m)[1]]
 		if !ok {
 			bad = "unknown person token"
@@ -561,6 +564,98 @@ func (p Prompt) storeText(t string, limit int) (string, string) {
 		return "", bad
 	}
 	return out, ""
+}
+
+// braced writes a person the model named without the braces it was asked for ("p2는", "민석(p2)이") as {p2}: stored as
+// it is, the note would say "p2" for good, and nobody could tell who that was. A token the messages themselves write
+// (a "p1" somebody typed) stays a word.
+func (p Prompt) braced(t string) string {
+	if !strings.Contains(t, "p") {
+		return t
+	}
+	for _, per := range p.people {
+		if per.Label != "" && per.Label != "?" {
+			t = strings.NewReplacer(per.Label+"("+per.Token+")", "{"+per.Token+"}", per.Label+"({"+per.Token+"})", "{"+per.Token+"}").Replace(t)
+		}
+	}
+	return eachToken(t, func(tok string) string {
+		if _, ok := p.byToken[tok]; !ok || p.written(tok) {
+			return tok
+		}
+		return "{" + tok + "}"
+	})
+}
+
+// written reports whether the prompt itself has the word tok: in a message, or in an older note that kept the number of
+// another prompt, where it means somebody else.
+func (p Prompt) written(tok string) bool {
+	for _, m := range p.byID {
+		if slices.Contains(BareTokens(m.Text), tok) {
+			return true
+		}
+	}
+	for _, plan := range p.plans {
+		if slices.Contains(BareTokens(plan.Title), tok) {
+			return true
+		}
+	}
+	for _, th := range p.prevTopics {
+		if slices.Contains(BareTokens(th.Label), tok) || slices.Contains(BareTokens(th.Gist), tok) {
+			return true
+		}
+	}
+	return false
+}
+
+// BareTokens lists the pN words of a text, each once, in the order they come.
+func BareTokens(text string) []string {
+	var out []string
+	if strings.Contains(text, "p") {
+		eachToken(text, func(tok string) string {
+			if !slices.Contains(out, tok) {
+				out = append(out, tok)
+			}
+			return tok
+		})
+	}
+	return out
+}
+
+// NameTokens writes the people of a stored text that only has the numbers of its prompt: refs says who a token was.
+func NameTokens(text string, refs map[string]string) string {
+	return eachToken(text, func(tok string) string {
+		if ref := refs[tok]; ref != "" {
+			return "{@" + ref + "}"
+		}
+		return tok
+	})
+}
+
+var bareToken = regexp.MustCompile(`p\d{1,3}`)
+
+// eachToken calls f for every pN of t that stands alone and writes what it returns in its place. It does not when the
+// characters around it make it part of a longer word (mp3, p2p, p1.5, /p1) or say that it is written as asked ({p1}).
+// A Korean or Japanese particle follows a name directly, and p1/p2 are two people.
+func eachToken(t string, f func(tok string) string) string {
+	at := func(i int) byte {
+		if i < 0 || i >= len(t) {
+			return ' '
+		}
+		return t[i]
+	}
+	word := func(c byte) bool { return c == '_' || '0' <= c && c <= '9' || 'a' <= c|0x20 && c|0x20 <= 'z' }
+	var b strings.Builder
+	from := 0
+	for _, m := range bareToken.FindAllStringIndex(t, -1) {
+		before, after := at(m[0]-1), at(m[1])
+		if word(before) || strings.IndexByte("{@#.-", before) >= 0 || before == '/' && !word(at(m[0]-2)) ||
+			word(after) || after == '}' || after == '.' && word(at(m[1]+1)) {
+			continue
+		}
+		b.WriteString(t[from:m[0]] + f(t[m[0]:m[1]]))
+		from = m[1]
+	}
+	return b.String() + t[from:]
 }
 
 func (p Prompt) refOfLine(id string) string {

@@ -181,6 +181,9 @@ func (p *Prompt) Previous(prev State) string {
 
 func topicLabel(i int) string { return "t" + strconv.Itoa(i+1) }
 
+// evidenceLabel is a line's label as the model wrote it, with or without its brackets.
+func evidenceLabel(s string) string { return strings.Trim(strings.TrimSpace(s), "[]") }
+
 type rawThread struct {
 	From   *string         `json:"from"`
 	Label  string          `json:"label"`
@@ -256,6 +259,12 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 			problems = append(problems, fmt.Sprintf("thread %d: more than %d topics", i+1, MaxThreads))
 			continue
 		}
+		if was, ok := p.unmentioned(rt); ok {
+			if from := strings.TrimSpace(*rt.From); !goesOn[from] {
+				st.Threads, goesOn[from] = append(st.Threads, was), true
+			}
+			continue
+		}
 		label, err := p.storeText(strings.TrimSpace(rt.Label), MaxLabel)
 		if err != "" {
 			problems = append(problems, fmt.Sprintf("thread %d: label: %s", i+1, err))
@@ -266,7 +275,7 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 			t.Status = "cooling"
 		}
 		if g := strings.TrimSpace(rt.Gist); g != "" {
-			if t.Gist, err = p.storeText(g, MaxText); err != "" {
+			if t.Gist, err = p.storeText(shortened(g, MaxGist), MaxGist); err != "" {
 				problems = append(problems, fmt.Sprintf("thread %d: gist: %s", i+1, err))
 				continue
 			}
@@ -290,18 +299,62 @@ func (p Prompt) ParseState(raw string, cut bool) (State, []string, error) {
 	return st, problems, nil
 }
 
-// stateEvidence validates the labels of one state entry, adding what an earlier entry ("from") had.
+// unmentioned is the earlier topic an entry carries on without a line of a person's of its own, as it was stored: with
+// nothing new to say, the model writes "not mentioned any more" where the topic stood.
+func (p Prompt) unmentioned(rt rawThread) (Thread, bool) {
+	if rt.From == nil {
+		return Thread{}, false
+	}
+	for _, label := range rt.Ev {
+		if id, ok := p.labels[evidenceLabel(label)]; !ok || !p.byID[id].Bot {
+			return Thread{}, false
+		}
+	}
+	for i, t := range p.prevTopics {
+		if topicLabel(i) == strings.TrimSpace(*rt.From) {
+			t.Status = "cooling"
+			return t, true
+		}
+	}
+	return Thread{}, false
+}
+
+// shortened cuts a text at the last end of a sentence or word that fits, never inside a {pN}.
+func shortened(t string, limit int) string {
+	r := []rune(t)
+	if len(r) <= limit {
+		return t
+	}
+	cut := string(r[:limit-1])
+	if open := strings.LastIndexByte(cut, '{'); open > strings.LastIndexByte(cut, '}') {
+		cut = cut[:open]
+	}
+	for _, end := range []string{". ", "! ", "? ", "。", "！", "？"} {
+		if at := strings.LastIndex(cut, end); at >= len(cut)/2 {
+			return strings.TrimSpace(cut[:at+len(end)])
+		}
+	}
+	if at := strings.LastIndexByte(cut, ' '); at >= len(cut)/2 {
+		cut = cut[:at]
+	}
+	return strings.TrimRight(cut, " ,·;:") + "…"
+}
+
+// stateEvidence validates the labels of one state entry, adding what an earlier entry ("from") had. A line of the
+// bot's among the lines of people is left out; alone it is no evidence.
 func (p Prompt) stateEvidence(labels []string, from *string, whoRaw json.RawMessage) (ev []string, last, lastAt string, who []string, problem string) {
 	seen := map[string]bool{}
+	botLine := false
 	var latest time.Time
 	for _, label := range labels {
-		id, ok := p.labels[strings.Trim(strings.TrimSpace(label), "[]")]
+		id, ok := p.labels[evidenceLabel(label)]
 		if !ok {
 			return nil, "", "", nil, "evidence not in the input"
 		}
 		m := p.byID[id]
 		if m.Bot {
-			return nil, "", "", nil, "evidence is the bot's line"
+			botLine = true
+			continue
 		}
 		if !seen[id] {
 			seen[id] = true
@@ -336,7 +389,10 @@ func (p Prompt) stateEvidence(labels []string, from *string, whoRaw json.RawMess
 			}
 		}
 	}
-	if len(ev) == 0 {
+	switch {
+	case len(ev) == 0 && botLine:
+		return nil, "", "", nil, "evidence is the bot's line"
+	case len(ev) == 0:
 		return nil, "", "", nil, "no evidence"
 	}
 	toks, ok := tokenList(whoRaw)
