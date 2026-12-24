@@ -76,7 +76,7 @@ func TestBubbles(t *testing.T) {
 	if len(parts) != 3 || parts[2] != "c\nd" {
 		t.Fatalf("at most three bubbles: %q", parts)
 	}
-	for _, s := range []string{"한 줄이야", "- 하나\n- 둘", "1. a\n2. b", "```go\nx\n```\n끝", strings.Repeat("길게 ", 100) + "\n둘"} {
+	for _, s := range []string{"한 줄이야", "- 하나\n- 둘", ">>> 비가 온다\n\n그친다", "1. a\n2. b", "```go\nx\n```\n끝", strings.Repeat("길게 ", 100) + "\n둘"} {
 		if _, ok := bubbles(s, bubbleMax); ok {
 			t.Errorf("sent whole: %q", s)
 		}

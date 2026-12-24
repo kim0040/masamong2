@@ -110,7 +110,7 @@ func standsAlone(part string, limit int, clean func(string) bool) bool {
 	last := ""
 	for line := range strings.Lines(part) {
 		last = strings.TrimSpace(line)
-		if Listy(last) || strings.HasPrefix(last, ">>>") { // ">>>" quotes the rest of its message, however many paragraphs
+		if Listy(last) {
 			return false
 		}
 	}
@@ -124,9 +124,10 @@ func standsAlone(part string, limit int, clean func(string) bool) bool {
 	return clean == nil || clean(part)
 }
 
-// Listy reports a line that is part of a list, quote, table or heading (its neighbours read as one block).
+// Listy reports a line that is part of a list, quote, table or heading (its neighbours read as one block). ">>> " quotes
+// the rest of its message, however many paragraphs that is.
 func Listy(line string) bool {
-	for _, p := range []string{"- ", "* ", "• ", "> ", "|", "#"} {
+	for _, p := range []string{"- ", "* ", "• ", "> ", ">>> ", "|", "#"} {
 		if strings.HasPrefix(line, p) {
 			return true
 		}

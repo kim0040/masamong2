@@ -149,7 +149,7 @@ func TestAfterFirstPart(t *testing.T) {
 
 func TestListy(t *testing.T) {
 	t.Parallel()
-	for s, want := range map[string]bool{"- a": true, "* a": true, "• a": true, "> a": true, "| a |": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
+	for s, want := range map[string]bool{"- a": true, "* a": true, "• a": true, "> a": true, ">>> a": true, ">>>a": false, "| a |": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
 		if Listy(s) != want {
 			t.Errorf("%q", s)
 		}
