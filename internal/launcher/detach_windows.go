@@ -183,7 +183,7 @@ func stopTrayProcesses(dataRoot string) (int, error) {
 	script := `$ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($env:MASAMONG_INTERNAL_STOP_DATA_ROOT).TrimEnd('\')
 $cli = [IO.Path]::GetFullPath($env:MASAMONG_INTERNAL_STOP_CLI)
-$rootPattern = '(?i)(?:--data-root\s+["'']?' + [regex]::Escape($root) + '["'']?(?:\s|$))'
+$rootPattern = '(?i)(?:--data-root["'']?\s+["'']?' + [regex]::Escape($root) + '["'']?(?:\s|$))'
 $trayPattern = '(?i)(?:^|\s)["'']?tray["'']?(?:\s|$)'
 $found = @(Get-CimInstance Win32_Process | Where-Object {
   $_.ExecutablePath -and [string]::Equals([IO.Path]::GetFullPath($_.ExecutablePath), $cli, [StringComparison]::OrdinalIgnoreCase) -and

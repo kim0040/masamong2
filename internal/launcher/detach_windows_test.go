@@ -3,11 +3,13 @@
 package launcher
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -48,9 +50,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func startFakeTray(t *testing.T, root string) *exec.Cmd {
+func startFakeTray(t *testing.T, root, commandLine string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd := exec.Command(os.Args[0])
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: commandLine} // "" = the program alone
 	cmd.Env = append(os.Environ(), "MASAMONG_TEST_TRAY_ROOT="+root)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -81,7 +84,7 @@ func startFakeTray(t *testing.T, root string) *exec.Cmd {
 
 func TestStopTrayAsksPolitelyBeforeEndingTheProcess(t *testing.T) {
 	root := t.TempDir()
-	cmd := startFakeTray(t, root)
+	cmd := startFakeTray(t, root, "")
 	asked, killed := 0, 0
 	oldAsk, oldKill := askTrayToExit, killTray
 	askTrayToExit = func(pid int) bool {
@@ -104,7 +107,7 @@ func TestStopTrayAsksPolitelyBeforeEndingTheProcess(t *testing.T) {
 
 func TestStopTrayEndsATrayThatIgnoresTheRequest(t *testing.T) {
 	root := t.TempDir()
-	startFakeTray(t, root)
+	startFakeTray(t, root, "")
 	killed := 0
 	oldAsk, oldKill, oldGrace := askTrayToExit, killTray, trayExitGrace
 	askTrayToExit = func(int) bool { return false }
@@ -116,6 +119,25 @@ func TestStopTrayEndsATrayThatIgnoresTheRequest(t *testing.T) {
 	}
 	if killed != 1 || Running(root, "tray.lock") {
 		t.Fatalf("killed %d, still running %v", killed, Running(root, "tray.lock"))
+	}
+}
+
+// Older versions did not write the tray's process ID down. Such a tray is known by its command line, as the program starts
+// it and as the login entry does, which puts every word in quotes.
+func TestStopTrayFindsATrayByItsCommandLine(t *testing.T) {
+	for _, line := range []string{`"%s" --data-root "%s" tray`, `"%s" "--data-root" "%s" "tray"`} {
+		temp, err := filepath.EvalSymlinks(t.TempDir()) // the runner's own is a short name (RUNNER~1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(temp, "my data")
+		if err := os.Mkdir(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := startFakeTray(t, root, fmt.Sprintf(line, os.Args[0], root))
+		if pid, err := stopTrayProcesses(root); err != nil || pid != cmd.Process.Pid {
+			t.Errorf("%s: stopped %d (%v), want %d", line, pid, err, cmd.Process.Pid)
+		}
 	}
 }
 
