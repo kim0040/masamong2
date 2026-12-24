@@ -1272,7 +1272,11 @@ func (s *Service) deleteMemoryBlock(req action.Request, in map[string]any) actio
 	s.dropPreparedBlocks(b.SourceRoom)
 	_ = s.kvDelete(blockMetaKey(b.SourceRoom))
 	s.noteHeldWork([]string{b.SourceRoom}, engine.IndexReport{})
-	s.ownedGo("memory reload", func(context.Context) { _, _ = eng.Reload() })
+	s.ownedGo("memory reload", func(ctx context.Context) {
+		if eng.Index() != nil || s.afterUpgradeCopy(ctx) { // the first load waits for the copy (ensureIndex)
+			_, _ = eng.Reload()
+		}
+	})
 	s.emit("memory", b.ID, map[string]any{"source_room": b.SourceRoom, "deleted": true})
 	return action.OK(req, map[string]any{"source_room": b.SourceRoom, "messages_removed": removed, "channels_detached": detached,
 		"source_file_untouched": true})

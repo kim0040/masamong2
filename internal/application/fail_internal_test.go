@@ -18,7 +18,7 @@ import (
 // each of them in all five languages and out of reach of Go error text.
 var failKeys = []string{
 	"error.storage", "error.file", "error.invalid_input", "error.permission", "error.stale",
-	"import.path_denied", "memory.not_ready", "memory.failed", "memory.provider_missing",
+	"import.path_denied", "memory.not_ready", "memory.upgrade_copy", "memory.failed", "memory.provider_missing",
 	"backup.invalid_name", "backup.verify_failed", "backup.safety_failed", "agent.plan_rejected",
 	"jobs.not_changeable", "backfill.failed", "config.invalid", "config.failed",
 	"migration.not_sqlite", "migration.failed", "reset.failed", "reset.backup_failed", "setup.failed",

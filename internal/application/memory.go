@@ -121,6 +121,14 @@ func (s *Service) ensureIndex(eng *engine.Engine) error {
 	return eng.EnsureLoaded()
 }
 
+// indexFailure is the answer of an action that ensureIndex refused.
+func (s *Service) indexFailure(req action.Request, err error) action.Result {
+	if errors.Is(err, engine.ErrNotReady) {
+		return s.failErr(req, errcode.NotSetup, "memory.upgrade_copy", err, nil)
+	}
+	return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
+}
+
 func (s *Service) memoryActions(ctx context.Context, req action.Request) action.Result {
 	in := inputMap(req)
 	eng, err := s.MemoryEngine()
@@ -180,10 +188,8 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 		if len(rooms) == 0 {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "scope required: --channel_id (and --guild_id) or --rooms", nil)
 		}
-		if err := s.ensureIndex(eng); errors.Is(err, engine.ErrNotReady) {
-			return s.failErr(req, errcode.NotSetup, "memory.not_ready", err, nil)
-		} else if err != nil {
-			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
+		if err := s.ensureIndex(eng); err != nil {
+			return s.indexFailure(req, err)
 		}
 		mode := s.retrieveMode()
 		asked, named := retrieval.Normalize(strVal(in, "ranking", ""))
