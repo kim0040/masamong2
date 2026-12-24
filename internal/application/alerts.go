@@ -57,7 +57,7 @@ const (
 // version is being made).
 var alertSkip = map[string]bool{
 	"paused": true, "restart_pending": true, "restore_pending": true, "restore_done": true,
-	"discord_down": true, "discord_disabled": true, "upgrade_backup_running": true,
+	"discord_down": true, "discord_disabled": true, "content_off": true, "upgrade_backup_running": true,
 }
 
 var severityRank = map[string]int{"info": 0, "warn": 1, "danger": 2}

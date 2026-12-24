@@ -546,7 +546,7 @@ func (s *Service) runtimePause(req action.Request) action.Result {
 	}
 	return action.OK(req, map[string]any{"pause": st, "started_at": startedAt.UTC().Format(time.RFC3339),
 		"uptime_sec": int(time.Since(startedAt).Seconds()), "version": s.version(), "revision": s.Revision(),
-		"restart_pending": s.restartPending()})
+		"restart_pending": s.storageRestartPending()})
 }
 
 var startedAt = time.Now()
@@ -588,7 +588,30 @@ func (s *Service) requestLifecycle(l Lifecycle) {
 	s.emit("runtime", string(l), nil)
 }
 
+// restartPending reports whether a saved change waits for the service to start again.
 func (s *Service) restartPending() bool {
+	return s.storageRestartPending() || s.discordRestartPending()
+}
+
+// discordRestartPending reports whether the Discord settings or the token are not the ones the gateway works with. A
+// token that cannot be read now says nothing.
+func (s *Service) discordRestartPending() bool {
+	d, gw := s.Doc().Discord, s.Discord()
+	if !s.Daemon || gw == nil && !d.Enabled { // only the daemon has a gateway to compare with
+		return false
+	}
+	cred, err := s.credential(d.TokenRef)
+	if err != nil {
+		return false
+	}
+	if gw == nil {
+		return cred.Present() // without a token the next start would not connect either
+	}
+	runs, ok := gw.(DiscordSettings)
+	return ok && !(d.Enabled && runs.RunsWith(d, cred.Value()))
+}
+
+func (s *Service) storageRestartPending() bool {
 	if file, err := storage.LoadSettings(s.DataRoot); err == nil && s.Store != nil {
 		if file.Backend != s.Store.Backend {
 			return true

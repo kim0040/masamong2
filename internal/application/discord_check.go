@@ -33,7 +33,7 @@ func (s *Service) discordCheck(ctx context.Context, req action.Request) action.R
 	doc := s.Doc()
 	cred, err := s.credential(doc.Discord.TokenRef)
 	if err != nil || !cred.Present() {
-		return action.Fail(req, errcode.ProviderUnconfigured, "generic.error", "no Discord bot token stored yet", map[string]any{"reason": "no_token"})
+		return s.checkRefused(req, errcode.ProviderUnconfigured, "discord.check_no_token", "no_token")
 	}
 	base := s.discordAPI
 	if base == "" {
@@ -45,7 +45,7 @@ func (s *Service) discordCheck(ctx context.Context, req action.Request) action.R
 	if err != nil {
 		var pe *providers.Error
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
-			return action.Fail(req, errcode.InvalidInput, "generic.error", "Discord refused the token: reset it in the Developer Portal (Bot → Reset Token) and paste the new one", map[string]any{"reason": "token_rejected"})
+			return s.checkRefused(req, errcode.InvalidInput, "discord.check_refused", "token_rejected")
 		}
 		return s.failErr(req, errcode.ProviderUnavailable, "discord.check_unreachable", err, map[string]any{"reason": "unreachable"})
 	}
@@ -59,7 +59,7 @@ func (s *Service) discordCheck(ctx context.Context, req action.Request) action.R
 		} `json:"bot"`
 	}
 	if err := json.Unmarshal(resp.Body, &app); err != nil || app.ID == "" {
-		return action.Fail(req, errcode.ProviderUnavailable, "generic.error", "unexpected reply from Discord", map[string]any{"reason": "bad_reply"})
+		return s.checkRefused(req, errcode.ProviderUnavailable, "discord.check_unreadable", "bad_reply")
 	}
 	botID, botName := app.ID, app.Name
 	if app.Bot != nil && app.Bot.ID != "" {
@@ -85,4 +85,9 @@ func (s *Service) discordCheck(ctx context.Context, req action.Request) action.R
 		return res
 	}
 	return action.OK(req, out)
+}
+
+// checkRefused is a failed discord.check: the sentence for the person, the reason for the console.
+func (s *Service) checkRefused(req action.Request, code, key, reason string) action.Result {
+	return action.Fail(req, code, key, s.msg(req, key), map[string]any{"reason": reason})
 }

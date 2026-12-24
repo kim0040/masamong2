@@ -25,6 +25,7 @@ var failKeys = []string{
 	"storage.dsn_invalid", "storage.target_failed", "storage.switch_failed", "stats.off", "autostart.failed",
 	"update.failed", "update.download_failed", "update.checksum_failed", "update.prepare_failed", "update.backup_failed", "update.install_failed",
 	"discord.check_unreachable", "daemon.unreachable", "notices.collect_failed", "tool.http_failed", "feature.model_failed",
+	"discord.check_no_token", "discord.check_refused", "discord.check_unreadable", "channels.invite_unknown",
 	"channels.leave_failed", "channels.source_denied", "channels.view_space_mismatch", "import.failed", "polls.invalid", "polls.vote_invalid",
 }
 

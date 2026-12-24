@@ -303,7 +303,7 @@ func (s *Service) chatRoutes(doc config.Document) (map[string]chatRoute, error) 
 		}
 		m, ok := modelOf(doc, src)
 		if !ok {
-			return nil, fmt.Errorf("models.%s not configured", src)
+			return nil, fmt.Errorf("%w: models.%s", errNoChatModel, src)
 		}
 		a, err := s.llmAdapterFor(doc, src)
 		if err != nil {
@@ -337,6 +337,7 @@ var (
 	ErrChatDisabled = errors.New("chat: replies are turned off (tools.chat.respond)")
 	ErrChatLimited  = errors.New("chat: reply limit reached (tools.chat.respond.limits)")
 	ErrChatBudget   = errors.New("chat: monthly model budget reached (limits.monthly_budget_usd)")
+	errNoChatModel  = errors.New("chat: no model is configured")
 	// ErrNotAddressed: the message only talked about the bot (name_call: addressed).
 	ErrNotAddressed = errors.New("chat: the bot was mentioned by name, not addressed")
 )

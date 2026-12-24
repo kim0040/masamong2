@@ -222,6 +222,66 @@ func TestReplayedMessageCreateAnswersOnce(t *testing.T) {
 	}
 }
 
+// Without the content intent Discord hands over the words of a server message only when it mentions the bot. The bot
+// answers those, keeps none of them as the room's memory and leaves everything else alone.
+func TestWithoutTheContentIntentAMentionIsAnswered(t *testing.T) {
+	g, tr := inboundGateway(t)
+	tr.fired = make(chan struct{}, 8)
+	room, _ := json.Marshal(map[string]any{"ops": []any{map[string]any{"path": []any{"guilds", "g", "channels", "c", "capture"}, "value": true}}})
+	if res := g.svc.Execute(context.Background(), action.Request{Action: "config.patch", Input: room}); !res.OK {
+		t.Fatalf("room: %+v", res.Error)
+	}
+	stored := func() (n int) {
+		t.Helper()
+		if err := g.svc.Store.Reader().QueryRow(`SELECT COUNT(*) FROM memory_observations`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	g.cfg.MessageContent = false
+	g.onMessage(nil, &discordgo.MessageCreate{Message: &discordgo.Message{ID: "m0", GuildID: "g", ChannelID: "c", Author: &discordgo.User{ID: "u"}}}) // its words were kept back
+	g.onMessage(nil, mention("m1", "u", "안녕"))
+	awaitTurn(t, tr)
+	if got := tr.list(); len(got) != 1 || got[0] != "<@bot> 안녕" {
+		t.Fatalf("turns: %q", got)
+	}
+	if n := stored(); n != 0 {
+		t.Fatalf("%d messages went into the memory of a room the bot does not read", n)
+	}
+	g.cfg.MessageContent = true
+	g.onMessage(nil, mention("m2", "u", "또 안녕"))
+	awaitTurn(t, tr)
+	if n := stored(); n != 1 {
+		t.Fatalf("with the intent %d messages are stored: the check above proves nothing", n)
+	}
+}
+
+// A gateway keeps the settings and the token it started with, so a change of either waits for a restart.
+func TestGatewayKnowsTheSettingsItRunsWith(t *testing.T) {
+	t.Parallel()
+	was := config.Discord{Enabled: true, TokenRef: "keychain:a", CommandPrefix: "!", RegisterCommands: true}
+	g := &Gateway{cfg: was, token: "one"}
+	same := was
+	same.TokenRef, same.GuildIDs = "keychain:b", []string{}
+	if !g.RunsWith(was, "one") || !g.RunsWith(same, "one") {
+		t.Fatal("the same settings count as changed")
+	}
+	if g.RunsWith(was, "two") {
+		t.Fatal("another token goes unnoticed")
+	}
+	for name, change := range map[string]func(*config.Discord){
+		"message content": func(d *config.Discord) { d.MessageContent = true },
+		"prefix":          func(d *config.Discord) { d.CommandPrefix = "?" },
+		"commands":        func(d *config.Discord) { d.RegisterCommands = false },
+		"servers":         func(d *config.Discord) { d.GuildIDs = []string{"1"} },
+	} {
+		now := was
+		if change(&now); g.RunsWith(now, "one") {
+			t.Errorf("a change of the %s goes unnoticed", name)
+		}
+	}
+}
+
 func TestStopWordCancelsTheReplyInFlightAndStartsNoTurn(t *testing.T) {
 	g, tr := inboundGateway(t)
 	tr.fired = make(chan struct{}, 8)

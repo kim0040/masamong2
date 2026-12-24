@@ -18,6 +18,7 @@
 | backup | — |
 | changes | — |
 | channels | — |
+| chat | — |
 | cli | — |
 | common | — |
 | config | — |

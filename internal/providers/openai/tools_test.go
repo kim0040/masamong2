@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"masamong/internal/errclass"
 )
@@ -509,6 +510,31 @@ func TestCreditReadsTheKeyLimit(t *testing.T) {
 	a = testAdapter(t, APIOpenAI, srv.handler)
 	if _, err := a.Credit(context.Background()); !errors.Is(err, ErrNoCredit) || len(srv.bodies) != 1 {
 		t.Fatalf("other host: %v (%d calls)", err, len(srv.bodies))
+	}
+}
+
+// The same answer says whether anybody ever bought credit for the account and when the key ends, and it
+// proves the key even when those fields are missing or not readable.
+func TestKeyInfoNamesAnAccountWithoutCreditAndAKeysEnd(t *testing.T) {
+	end := time.Date(2027, 6, 22, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		body  string
+		never bool
+		ends  time.Time
+	}{
+		{`{"data":{"limit":100,"limit_remaining":100,"is_free_tier":true,"expires_at":"2027-06-22T09:00:00.000Z"}}`, true, end},
+		{`{"data":{"limit":null,"is_free_tier":false,"expires_at":null}}`, false, time.Time{}},
+		{`{"data":{"is_free_tier":false,"expires_at":"soon"}}`, false, time.Time{}},
+		{`{"data":[]}`, false, time.Time{}},
+	} {
+		a := testAdapter(t, APIOpenRouter, (&rawServer{replies: []reply{{200, c.body}}}).handler)
+		if k, err := a.KeyInfo(context.Background()); err != nil || k.NeverPaid != c.never || !k.Expires.Equal(c.ends) {
+			t.Errorf("%s: %+v %v", c.body, k, err)
+		}
+	}
+	a := testAdapter(t, APIOpenRouter, (&rawServer{replies: []reply{{401, `{"error":{"code":401,"message":"User not found."}}`}}}).handler)
+	if _, err := a.KeyInfo(context.Background()); !errors.Is(err, ErrAuth) {
+		t.Errorf("a refused key: %v", err)
 	}
 }
 

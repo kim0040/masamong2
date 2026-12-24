@@ -82,9 +82,6 @@ func (s *Service) roomGates(ctx context.Context, req action.Request, g, c string
 	default:
 		block("discord_down", "/connections", nil)
 	}
-	if !doc.Discord.MessageContent {
-		block("content_off", "/connections", nil)
-	}
 	if !s.GuildAllowed(g) {
 		block("server_pending", "/rooms?view=servers", nil)
 	}
@@ -118,8 +115,11 @@ func (s *Service) roomGates(ctx context.Context, req action.Request, g, c string
 		block("no_model", "/connections", nil)
 	}
 
-	switch pol.Respond {
-	case "mention":
+	switch {
+	case pol.Respond != "mention" && pol.Respond != "always":
+	case !doc.Discord.MessageContent: // only a mention comes with its words: the rules about names never apply
+		note("content_off", "/connections", nil)
+	case pol.Respond == "mention":
 		note("mention", room+"?tab=behavior", nil)
 		switch pol.NameCall {
 		case "off":
@@ -132,7 +132,7 @@ func (s *Service) roomGates(ctx context.Context, req action.Request, g, c string
 		case "addressed":
 			note("name_judged", room+"?tab=behavior", nil)
 		}
-	case "always":
+	default:
 		note("to_someone", room+"?tab=behavior", nil)
 	}
 	if n := len(doc.Access.BlockedUsers) + len(doc.Guilds[g].BlockedUsers); n > 0 {

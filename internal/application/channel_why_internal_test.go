@@ -49,7 +49,7 @@ func TestWhyNoAnswerNamesWhatBlocks(t *testing.T) {
 		{name: "an answering room", want: "-mention -name_judged"},
 		{name: "not connected", do: func(_ *testing.T, s *Service) { s.SetDiscord(offlineGateway{}) }, want: "discord_down -mention -name_judged"},
 		{name: "Discord off", config: func(d *config.Document) { d.Discord.Enabled = false }, want: "discord_off -mention -name_judged"},
-		{name: "content off", config: func(d *config.Document) { d.Discord.MessageContent = false }, want: "content_off -mention -name_judged"},
+		{name: "content off", config: func(d *config.Document) { d.Discord.MessageContent = false }, want: "-content_off"},
 		{name: "no permission", do: func(_ *testing.T, s *Service) { s.SetDiscord(roomGateway{perms: 1 << 10}) }, want: "perms -mention -name_judged"},
 		{name: "embeds only", do: func(_ *testing.T, s *Service) { s.SetDiscord(roomGateway{perms: 1<<10 | 1<<11 | 1<<16}) }, want: "-perms -mention -name_judged"},
 		{name: "answers off", config: func(d *config.Document) { respond(d, func(p *config.ChannelPolicy) { p.Respond = "off" }) }, want: "respond_off"},

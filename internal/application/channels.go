@@ -122,6 +122,9 @@ func (s *Service) channelsList(req action.Request) action.Result {
 	if h, ok := s.gatewayHealth(); ok {
 		out["gateway"] = h
 	}
+	if s.discordRestartPending() {
+		out["restart_needed"] = true // the gateway still works with the settings from before
+	}
 	if last := s.lastDiscordOutage(); last != nil {
 		out["last_outage"] = last
 	}
@@ -408,7 +411,7 @@ func (s *Service) channelsInvite(req action.Request) action.Result {
 		id, _ = s.Discord().BotUser()
 	}
 	if id == "" {
-		return action.Fail(req, errcode.InvalidInput, "generic.error", "set instance.expected_bot_id or connect the gateway to build an invite link", nil)
+		return s.refuse(req, errcode.InvalidInput, "channels.invite_unknown")
 	}
 	// the invite asks for exactly what the bot uses (see requiredPerms and recommendedPerms); with a
 	// guild_id Discord preselects that server

@@ -163,6 +163,10 @@ func (s *Service) attentionList(d dashboardState, lap *laps) []attention {
 		att = append(att, attention{"danger", "discord_down", nil, "/connections"})
 	case "disabled":
 		att = append(att, attention{"info", "discord_disabled", nil, "/connections"})
+	case "ready":
+		if s.readsTooLittle() {
+			att = append(att, attention{"warn", "content_off", nil, "/connections"})
+		}
 	}
 	if d.budget > 0 && d.spent >= d.budget {
 		att = append(att, attention{"danger", "budget_reached", map[string]any{"spent": fmt.Sprintf("%.2f", d.spent), "budget": fmt.Sprintf("%.2f", d.budget)}, "/usage"})
@@ -198,6 +202,23 @@ func (s *Service) attentionList(d dashboardState, lap *laps) []attention {
 	}
 	lap.mark("other_attention")
 	return att
+}
+
+// readsTooLittle reports whether the bot is to answer in a room and remember it, and may not read what is written there.
+// Without that wish (rooms for commands only, or a memory that is off) reading nothing is a choice.
+func (s *Service) readsTooLittle() bool {
+	doc := s.Doc()
+	if doc.Discord.MessageContent || !doc.Memory.Capture {
+		return false
+	}
+	for g, guild := range doc.Guilds {
+		for c := range guild.Channels {
+			if r := s.ChannelPolicyFor(g, c).Respond; r == "mention" || r == "always" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // attentionItems is the dashboard's attention list without the rest of the dashboard, for the alert loop.

@@ -392,6 +392,19 @@ func (a *Adapter) CheckKey(ctx context.Context) error {
 		_, err := a.ListModels(ctx)
 		return err
 	}
+	_, err := a.KeyInfo(ctx)
+	return err
+}
+
+// KeyInfo is CheckKey on OpenRouter with what the host says about the key. An answer whose fields do not
+// read still proves the key: they stay empty then.
+func (a *Adapter) KeyInfo(ctx context.Context) (KeyCredit, error) {
+	if a.API != APIOpenRouter {
+		return KeyCredit{}, ErrNoCredit
+	}
+	if !a.Configured() {
+		return KeyCredit{}, providers.ErrNoCredential
+	}
 	resp, err := a.Client.Get(ctx, a.BaseURL+"/key", a.headers())
 	if err != nil {
 		mapped := mapErr(err, resp)
@@ -401,28 +414,35 @@ func (a *Adapter) CheckKey(ctx context.Context) error {
 		if catalogAuthFailure(mapped) || keyProofDenied(mapped) {
 			a.invalidateCatalog(mapped)
 		}
-		return mapped
+		return KeyCredit{}, mapped
 	}
 	obj, err := decode.Object(resp.ContentType, resp.Body)
 	if err != nil {
-		return err
+		return KeyCredit{}, err
 	}
 	if e, ok := obj["error"]; ok {
 		err := &authError{detail: apiError(e, 0).Error()}
 		a.invalidateCatalog(err)
-		return err
+		return KeyCredit{}, err
 	}
-	return nil
+	k, _ := keyCredit(resp.Body)
+	return k, nil
 }
 
-// KeyCredit is what OpenRouter's GET /key says about the key's own spending limit: Limit and Remaining
-// are nil for a key without one; Reset is "" for a lifetime limit (the dashboard's default), else
+// KeyCredit is what OpenRouter's GET /key says about the key: Limit and Remaining are its own spending
+// limit, nil for a key without one; Reset is "" for a lifetime limit (the dashboard's default), else
 // "daily", "weekly" or "monthly".
 type KeyCredit struct {
 	Limit     *float64 `json:"limit"`
 	Remaining *float64 `json:"remaining"`
 	Usage     float64  `json:"usage"`
 	Reset     string   `json:"reset,omitempty"`
+	// NeverPaid: nobody has bought credit for the account yet (is_free_tier). Only the small allowance of
+	// a new account pays for answers then, and they fail once it is used up.
+	NeverPaid bool `json:"never_paid,omitempty"`
+	// Expires is when the key stops working by itself; zero for a key without an end. The key OpenRouter
+	// makes for a new account ends after 180 days.
+	Expires time.Time `json:"expires,omitzero"`
 }
 
 // ErrNoCredit is returned by Credit for a host that reports no key limit (every host but OpenRouter).
@@ -442,23 +462,32 @@ func (a *Adapter) Credit(ctx context.Context) (KeyCredit, error) {
 	if err != nil {
 		return KeyCredit{}, mapErr(err, resp)
 	}
+	return keyCredit(resp.Body)
+}
+
+func keyCredit(raw []byte) (KeyCredit, error) {
 	var body struct {
 		Data struct {
 			Limit          *float64 `json:"limit"`
 			LimitRemaining *float64 `json:"limit_remaining"`
 			Usage          float64  `json:"usage"`
 			LimitReset     *string  `json:"limit_reset"`
+			FreeTier       bool     `json:"is_free_tier"`
+			ExpiresAt      *string  `json:"expires_at"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(resp.Body, &body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		return KeyCredit{}, err
 	}
-	c := KeyCredit{Limit: body.Data.Limit, Remaining: body.Data.LimitRemaining, Usage: body.Data.Usage}
+	c := KeyCredit{Limit: body.Data.Limit, Remaining: body.Data.LimitRemaining, Usage: body.Data.Usage, NeverPaid: body.Data.FreeTier}
 	if body.Data.LimitReset != nil {
 		c.Reset = *body.Data.LimitReset
 	}
 	if c.Limit == nil {
 		c.Remaining = nil
+	}
+	if body.Data.ExpiresAt != nil {
+		c.Expires, _ = time.Parse(time.RFC3339, *body.Data.ExpiresAt)
 	}
 	return c, nil
 }

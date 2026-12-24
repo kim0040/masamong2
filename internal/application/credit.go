@@ -3,7 +3,8 @@ package application
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,13 +28,13 @@ type creditCache struct {
 	mu      sync.Mutex
 	at      time.Time
 	running bool
-	keys    map[string]openai.KeyCredit // provider ID → the key's credit; only keys with a limit
-	read    map[string]time.Time        // provider ID → when its figure was read
+	keys    map[string]openai.KeyCredit // provider ID → what its key said last
+	read    map[string]time.Time        // provider ID → when that was read
 }
 
-// providerCredit returns the last known credit of the configured OpenRouter keys and starts a refresh
-// when it is older than creditEvery. The first call after start returns nothing.
-func (s *Service) providerCredit() map[string]openai.KeyCredit {
+// keyInfo returns what the configured OpenRouter keys said last and starts a refresh when that is older
+// than creditEvery. The first call after start returns nothing.
+func (s *Service) keyInfo() map[string]openai.KeyCredit {
 	c := &s.credit
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -41,9 +42,16 @@ func (s *Service) providerCredit() map[string]openai.KeyCredit {
 		c.running = true
 		s.ownedGo("key credit", s.refreshCredit)
 	}
-	out := make(map[string]openai.KeyCredit, len(c.keys))
-	for id, k := range c.keys {
-		out[id] = k
+	return maps.Clone(c.keys)
+}
+
+// providerCredit is keyInfo of the keys with a spending limit of their own.
+func (s *Service) providerCredit() map[string]openai.KeyCredit {
+	out := map[string]openai.KeyCredit{}
+	for id, k := range s.keyInfo() {
+		if k.Limit != nil && k.Remaining != nil {
+			out[id] = k
+		}
 	}
 	return out
 }
@@ -69,18 +77,18 @@ func (s *Service) refreshCredit(ctx context.Context) {
 	s.credit.store(got, s.Clock.Now())
 }
 
-// store replaces the cache with this round's reads. A key whose read failed keeps its last figure for
-// creditKeep (no warning that comes and goes with OpenRouter's hiccups); a key that answers without a
-// limit, or that is no longer configured, drops out.
+// store replaces the cache with this round's reads. A key whose read failed keeps what it said last for
+// creditKeep (no warning that comes and goes with OpenRouter's hiccups); a key that is no longer
+// configured drops out.
 func (c *creditCache) store(got map[string]creditRead, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	keys, read := map[string]openai.KeyCredit{}, map[string]time.Time{}
 	for id, r := range got {
 		switch {
-		case r.ok && r.k.Limit != nil && r.k.Remaining != nil:
+		case r.ok:
 			keys[id], read[id] = r.k, now
-		case !r.ok && now.Sub(c.read[id]) < creditKeep:
+		case now.Sub(c.read[id]) < creditKeep:
 			if old, had := c.keys[id]; had {
 				keys[id], read[id] = old, c.read[id]
 			}
@@ -89,18 +97,27 @@ func (c *creditCache) store(got map[string]creditRead, now time.Time) {
 	c.keys, c.read, c.at, c.running = keys, read, now, false
 }
 
+// keyExpiresSoon is how long before a key ends by itself the console says so.
+const keyExpiresSoon = 14 * 24 * time.Hour
+
 // creditAttention warns about a key whose remaining credit is below what the month's budget still
-// allows (or below creditDanger when no budget is set).
+// allows (or below creditDanger when no budget is set), about an account nobody has bought credit for,
+// and about a key that will end by itself.
 func (s *Service) creditAttention(spent, budget float64) []attention {
-	credit := s.providerCredit()
-	ids := make([]string, 0, len(credit))
-	for id := range credit {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	keys := s.keyInfo()
+	doc, now := s.Doc(), s.Clock.Now()
 	var att []attention
-	for _, id := range ids {
-		k := credit[id]
+	for _, id := range slices.Sorted(maps.Keys(keys)) {
+		k := keys[id]
+		if k.NeverPaid && len(doc.Providers[id].ByokOnly) == 0 { // the operator's own provider keys need no credit
+			att = append(att, attention{"warn", "key_never_paid", map[string]any{"provider": id}, "/connections"})
+		}
+		if left := k.Expires.Sub(now); !k.Expires.IsZero() && left > 0 && left <= keyExpiresSoon {
+			att = append(att, attention{"warn", "key_expires", map[string]any{"provider": id, "date": k.Expires.In(s.instanceZone()).Format("2006-01-02")}, "/connections"})
+		}
+		if k.Limit == nil || k.Remaining == nil {
+			continue
+		}
 		left := *k.Remaining
 		args := map[string]any{"provider": id, "left": fmtUSD(left), "limit": fmtUSD(*k.Limit)}
 		switch {

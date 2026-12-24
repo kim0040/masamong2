@@ -74,6 +74,13 @@ type DiscordStartupReporter interface {
 	StartupStatus() DiscordStartupStatus
 }
 
+// DiscordSettings is implemented by a gateway that knows which settings it works with.
+type DiscordSettings interface {
+	// RunsWith reports whether the gateway started with these settings and this token. It takes up others when the
+	// service starts again.
+	RunsWith(d config.Discord, token string) bool
+}
+
 // DiscordSender is implemented by a gateway that can send direct messages (scheduled deliveries).
 type DiscordSender interface {
 	// SendDM sends a card to a user, with a generated picture when imageID is set. A permanent refusal

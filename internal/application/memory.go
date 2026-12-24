@@ -308,7 +308,7 @@ func (s *Service) memoryActions(ctx context.Context, req action.Request) action.
 		began := time.Now()
 		out, err := s.ChatTurn(ctx, ci)
 		if err != nil {
-			return s.failErr(req, errcode.InvalidInput, "memory.failed", err, nil)
+			return s.chatFail(req, err)
 		}
 		res := map[string]any{"answer": out.Answer, "rag_state": out.RagState, "hits": len(out.Hits),
 			"intent": out.Intent, "retrieval": out.Retrieve, "timing_ms": out.Timing, "cost_usd": out.CostUSD, "tools": out.Tools,

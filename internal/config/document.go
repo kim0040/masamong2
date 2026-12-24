@@ -876,7 +876,7 @@ type Discord struct {
 	GuildIDs         []string `yaml:"guild_ids,omitempty" json:"guild_ids,omitempty"` // command registration scope; empty = global
 	CommandPrefix    string   `yaml:"command_prefix,omitempty" json:"command_prefix,omitempty"`
 	RegisterCommands bool     `yaml:"register_commands" json:"register_commands"`
-	MessageContent   bool     `yaml:"message_content" json:"message_content"` // privileged intent for prefix commands
+	MessageContent   bool     `yaml:"message_content" json:"message_content"` // read what is written in servers (a privileged intent); off: only @mentions and DMs
 }
 
 type Model struct {

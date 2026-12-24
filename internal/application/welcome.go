@@ -38,7 +38,10 @@ func (s *Service) Welcome(ctx context.Context, inv action.Invoker) Welcome {
 		if s.DMChatAllowed(ctx, inv.UserID) {
 			w.Talk = TalkFree
 		}
-	case !s.Doc().Discord.MessageContent: // Discord hands over no messages
+	case !s.Doc().Discord.MessageContent: // Discord hands over only the messages that mention the bot
+		if pol.Respond == "always" || pol.Respond == "mention" {
+			w.Talk = TalkCall
+		}
 	case pol.Respond == "always":
 		w.Talk = TalkFree
 	case pol.Respond == "mention":

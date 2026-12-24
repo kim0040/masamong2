@@ -137,7 +137,7 @@ add("banner", {
     "region": ("알림", "Notices"),
     "offline": ("서버와의 연결이 끊겨 다시 연결하는 중입니다. 화면에 표시된 내용은 최신 상태가 아닐 수 있습니다.", "Connection to the service was lost. Reconnecting; values on screen may be stale."),
     "paused": ("모든 응답이 일시 중지된 상태입니다", "All replies are paused"),
-    "restart_pending": ("저장소 설정이 변경되어 서비스를 다시 시작해야 적용됩니다.", "The storage change applies after the service restarts."),
+    "restart_pending": ("바꾼 설정은 서비스를 다시 시작해야 적용됩니다.", "A saved change applies after the service restarts."),
 })
 add("result", {"shown": ("{n}개 표시", "{n} shown"), "none": ("결과 없음", "No results")})
 add("attention", {
@@ -148,6 +148,9 @@ add("attention", {
     "budget_near": ("이번 달 예산의 {pct}%를 사용했습니다.", "{pct}% of this month's budget is used."), "jobs_failed": ("실패한 작업이 {n}개 있습니다.", "{n|# job|# jobs} failed."),
     "tool_unconfigured": ("{tool} 도구에 {provider} 키가 필요합니다.", "{tool} needs a {provider} key."),
     "restart_pending": ("다시 시작해야 적용되는 변경 사항이 있습니다.", "A change waits for a restart."),
+    "content_off": ("메시지 내용 읽기가 꺼져 있습니다. 서버에서는 @로 부른 메시지와 슬래시(/) 명령에만 답하고, 대화를 기억하지 못합니다.", "Reading message content is off. In servers the bot answers only @mentions and slash commands, and it remembers no conversation."),
+    "key_never_paid": ("{provider} 계정에 충전한 크레딧이 없습니다. 처음 주는 무료 사용량이 끝나면 봇이 답하지 못합니다.", "The {provider} account has never bought credit. When its small free allowance ends, the bot stops answering."),
+    "key_expires": ("{provider} 키가 {date}에 끝납니다. 그전에 새 키로 바꾸지 않으면 봇이 답하지 못합니다.", "The {provider} key ends on {date}. Replace it before then, or the bot stops answering."),
     "key_credit_low": ("{provider} 키에 남은 한도({left}달러)가 이번 달 남은 예산({room}달러)보다 적습니다. 키 한도가 먼저 바닥나면 봇이 답하지 못합니다.",
                        "Only ${left} is left on the {provider} key, less than this month's remaining budget (${room}). If the key runs out first, the bot cannot answer."),
     "key_credit_out": ("{provider} 키 한도가 거의 다 찼습니다(한도 {limit}달러 중 {left}달러 남음). 곧 모든 응답이 실패합니다.",
@@ -158,6 +161,7 @@ add("attention.fix", {
     "discord_down": ("연결 확인", "Check connection"), "discord_disabled": ("Discord 연결", "Connect Discord"), "budget_reached": ("예산 조정", "Adjust budget"),
     "budget_near": ("사용량 보기", "View usage"), "jobs_failed": ("작업 보기", "View jobs"), "tool_unconfigured": ("도구 설정", "Tool settings"),
     "restart_pending": ("다시 시작", "Restart"), "key_credit_low": ("사용량 보기", "View usage"), "key_credit_out": ("키 확인", "Check key"),
+    "content_off": ("켜러 가기", "Turn it on"), "key_never_paid": ("키 확인", "Check key"), "key_expires": ("키 확인", "Check key"),
 })
 add("status", {"daemon": ("서비스", "Service"), "discord": ("Discord", "Discord"), "db": ("데이터베이스", "Database"), "llm": ("대화 모델", "Model"), "memory": ("기억·색인", "Memory"), "jobs": ("작업 처리기", "Jobs")})
 add("state", {
@@ -792,7 +796,7 @@ add("conn", {
     "discord_enabled": ("Discord 연결 활성화", "Connect to Discord"), "restart_needed": ("설정을 변경하면 서비스를 다시 시작해야 적용됩니다.", "Takes effect after a restart."),
     "token": ("봇 토큰", "Bot token"), "set_token": ("토큰 설정", "Set token"), "prefix": ("! 명령어 접두사", "Command prefix"), "prefix_hint": ("! 대신 사용할 다른 기호를 지정할 수 있습니다.", "Use another symbol instead of !."),
     "slash": ("슬래시 명령어 등록", "Register slash commands"), "slash_hint": ("도구 설정이 변경되면 명령어 목록을 자동으로 동기화합니다.", "The command list re-syncs when tool settings change."),
-    "content_intent": ("메시지 내용 읽기 권한 사용", "Use the message content intent"), "content_intent_hint": ("! 명령어, 이름을 부르는 메시지, '모든 메시지' 응답 처리에 필요합니다. 꺼져 있으면 서버에서는 슬래시(/) 명령에만 답합니다. 개발자 포털에서도 활성화해야 합니다.", "Needed for ! commands, mentions and 'every message' mode. Without it the bot answers slash commands only in servers. Also enable it in the developer portal."),
+    "content_intent": ("메시지 내용 읽기 권한 사용", "Use the message content intent"), "content_intent_hint": ("서버의 대화를 읽고 기억하며, 이름으로 부른 말과 ! 명령에 답하는 데 필요합니다. 꺼져 있으면 서버에서는 @로 부른 메시지와 슬래시(/) 명령에만 답합니다. 개발자 포털에서도 켜야 합니다.", "Needed to read and remember server conversations, to answer to its name and for ! commands. Without it the bot answers only @mentions and slash commands in servers. Turn it on in the Developer Portal too."),
     "discord_saved": ("Discord 설정을 저장했습니다", "Discord settings saved"), "invite_failed": ("초대 링크를 생성할 수 없습니다", "Unable to build the invite link"),
     "remote": ("원격 접속", "Remote access"), "remote_desc": ("원격 서버에서 실행 중인 마사몽 인스턴스를 로컬 브라우저에서 안전하게 관리합니다.", "Manage Masamong running on a server from this computer's browser."),
     "bind": ("관리 화면 주소", "Console address"), "remote_easy": ("간편 접속", "Easy way"),
@@ -2373,7 +2377,9 @@ add("conn", {
     "bot_check": ("토큰 확인", "Check token"), "bot_checking": ("Discord에 확인하는 중…", "Asking Discord…"),
     "bot_found": ("{name} 봇 (ID {id})", "Bot {name} (ID {id})"), "bot_none": ("토큰을 저장하면 봇 ID를 자동으로 가져옵니다.", "Save the token and the bot ID is filled in for you."),
     "intent_on": ("메시지 읽기 권한(Message Content)이 개발자 포털에서 켜져 있습니다.", "Message Content is on in the Developer Portal."),
-    "intent_off": ("메시지 읽기 권한(Message Content)이 개발자 포털에서 꺼져 있습니다. 서버에서는 슬래시(/) 명령에만 답하고, 서버 대화는 읽지도 기억하지도 않습니다. DM은 영향이 없습니다.", "Message Content is off in the Developer Portal: in servers the bot answers slash commands only and neither reads nor remembers conversation. DMs are not affected."),
+    "intent_off": ("메시지 읽기 권한(Message Content)이 개발자 포털에서 꺼져 있습니다. 서버에서는 @로 부른 메시지와 슬래시(/) 명령에만 답하고, 서버 대화는 읽지도 기억하지도 않습니다. DM은 영향이 없습니다.", "Message Content is off in the Developer Portal: in servers the bot answers only @mentions and slash commands, and neither reads nor remembers conversation. DMs are not affected."),
+    "intent_unused": ("개발자 포털에서는 켜져 있지만 마사몽에서는 꺼져 있습니다. 켜야 봇이 서버의 대화를 읽고 기억합니다.", "It is on in the Developer Portal but off in Masamong. Turn it on so that the bot can read and remember server conversations."),
+    "intent_use": ("켜기", "Turn it on"),
     "intent_blocked": ("설정은 메시지 읽기를 쓰는데 개발자 포털에서 꺼져 있어 Discord가 연결을 거부합니다. 포털에서 켜거나 아래 스위치를 끄세요.", "Settings use message content but the Developer Portal has it off, so Discord refuses the connection. Turn it on there or switch it off below."),
     "intent_portal": ("개발자 포털 열기", "Open the Developer Portal"),
 })
@@ -3145,7 +3151,7 @@ add("why", {
     "see": ("기록 보기", "View record"),
     "discord_off": ("Discord 연결이 꺼져 있습니다.", "The Discord connection is switched off."),
     "discord_down": ("Discord에 연결되어 있지 않습니다.", "The bot is not connected to Discord."),
-    "content_off": ("메시지 내용 읽기가 꺼져 있어 서버의 대화를 읽지 못합니다. 슬래시 명령만 동작합니다.", "Reading message content is off, so the bot cannot read server conversations. Only slash commands work."),
+    "content_off": ("메시지 내용 읽기가 꺼져 있어 @로 부른 메시지와 슬래시 명령만 봇에게 전달됩니다.", "Reading message content is off: only @mentions and slash commands reach the bot."),
     "server_pending": ("이 서버는 아직 승인되지 않았습니다.", "This server is still waiting for approval."),
     "perms": ("Discord 권한이 부족합니다: {missing}", "Missing Discord permissions: {missing}"),
     "respond_off": ("이 방의 답변이 꺼져 있습니다.", "Answers are switched off in this room."),

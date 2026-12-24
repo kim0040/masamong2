@@ -14,6 +14,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -234,6 +235,16 @@ func (g *Gateway) setStartupStatus(status application.DiscordStartupStatus) {
 	g.startup = status
 	g.startupMu.Unlock()
 	g.svc.DiscordChanged()
+}
+
+// RunsWith reports whether the gateway works with these settings: it keeps the ones it started with until the service
+// starts again (application.DiscordSettings).
+func (g *Gateway) RunsWith(d config.Discord, token string) bool {
+	d.TokenRef = g.cfg.TokenRef // where the token is kept does not matter, only which one it is
+	if len(d.GuildIDs) == 0 && len(g.cfg.GuildIDs) == 0 {
+		d.GuildIDs = g.cfg.GuildIDs // nil and empty mean the same
+	}
+	return token == g.token && reflect.DeepEqual(d, g.cfg)
 }
 
 // StartupStatus is consumed by application doctor without depending on the Discord package.
@@ -1418,7 +1429,7 @@ func buttonRequest(parts []string, ictx InvokeContext, requestID string) (Comman
 	return Command{}, action.Request{}, false
 }
 
-// onMessage bridges conversation and prefix commands; DMs need no message-content intent. It runs in
+// onMessage bridges conversation and prefix commands; DMs and mentions need no message-content intent. It runs in
 // stages: drop what is not a person's new message, hold a server that waits for approval, then handle a
 // direct message or a server message.
 func (g *Gateway) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
@@ -1445,11 +1456,11 @@ func (g *Gateway) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 	g.onServerMessage(s, m, cmd, opts, isCmd)
 }
 
-// admitMessage drops what is not a person's new message: a server message without the content intent, a
+// admitMessage drops what is not a person's new message: one that came without its words (readable), a
 // replay, and every bot message (the bot's own "still looking" lines are recognised here, and its other
 // messages are observed as the channel moving on).
 func (g *Gateway) admitMessage(s *discordgo.Session, m *discordgo.MessageCreate) bool {
-	if m.Author == nil || (!g.cfg.MessageContent && m.GuildID != "") {
+	if m.Author == nil || !g.readable(m.Message) {
 		return false
 	}
 	if !g.seen.first(m.ID, time.Now()) {
@@ -1460,6 +1471,20 @@ func (g *Gateway) admitMessage(s *discordgo.Session, m *discordgo.MessageCreate)
 		return false
 	}
 	return true
+}
+
+// readable reports whether Discord hands over the words of this message. Without the content intent it does so only for
+// a direct message, for the bot's own messages and for one that mentions the bot, so a bot whose operator left the intent
+// off still answers "@bot hello".
+func (g *Gateway) readable(m *discordgo.Message) bool {
+	if g.cfg.MessageContent || m.GuildID == "" {
+		return true
+	}
+	p := g.botID.Load()
+	if p == nil || *p == "" {
+		return false
+	}
+	return m.Author != nil && m.Author.ID == *p || slices.ContainsFunc(m.Mentions, func(u *discordgo.User) bool { return u != nil && u.ID == *p })
 }
 
 func (g *Gateway) onBotMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
@@ -1888,12 +1913,11 @@ func (g *Gateway) toSomeone(m *discordgo.MessageCreate) bool {
 	return len(m.MentionRoles) > 0 || m.MentionEveryone
 }
 
-// onMessageUpdate applies an author's edit to what the bot stored (message text needs the privileged
-// message-content intent). Discord also sends updates when a link preview loads; only real edits
+// onMessageUpdate applies an author's edit to what the bot stored, when its words came along (readable). Discord also sends updates when a link preview loads; only real edits
 // (EditedTimestamp set) change anything.
 func (g *Gateway) onMessageUpdate(s *discordgo.Session, m *discordgo.MessageUpdate) {
 	defer crash.Recover(g.log, "discord message update")
-	if m.Message == nil || (!g.cfg.MessageContent && m.GuildID != "") || m.EditedTimestamp == nil || (m.Author != nil && m.Author.Bot) {
+	if m.Message == nil || !g.readable(m.Message) || m.EditedTimestamp == nil || (m.Author != nil && m.Author.Bot) {
 		return
 	}
 	g.merge.edit(m.ID, m.Content)
@@ -2027,6 +2051,9 @@ func messageAuthorName(m *discordgo.Message) string {
 // capture stores the message as channel memory when the instance, the channel and its parent allow it.
 func (g *Gateway) capture(m *discordgo.MessageCreate, place application.ChannelPlace) {
 	body := bodyOf(m.Message)
+	if !g.cfg.MessageContent { // the operator lets the bot read no conversation: a call to it is a turn, not a room's memory
+		return
+	}
 	if body == "" || !g.svc.CapturesMessage(m.GuildID, m.ChannelID, m.ID, place) || !g.svc.MemoryAllowed(m.Author.ID) { // never a DM
 		return
 	}

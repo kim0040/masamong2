@@ -389,7 +389,10 @@ func (r *Registry) probe(ctx context.Context, id string, fetched *openai.Catalog
 		// adapter-owned catalog the model browser reads; this probe's quota unit was reserved above.
 		a := r.LLM[id]
 		if a.API == openai.APIOpenRouter {
-			err = a.CheckKey(ctx)
+			var key openai.KeyCredit
+			if key, err = a.KeyInfo(ctx); err == nil {
+				out["key_info"] = key // an account without credit answers little: the first setup says so
+			}
 		}
 		if err == nil {
 			var cat openai.Catalog
