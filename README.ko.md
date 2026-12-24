@@ -2,11 +2,9 @@
 
 [English](README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [Español](README.es.md)
 
-![라이선스: MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-blue) ![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8) ![지원 운영체제: macOS · Windows · Linux · FreeBSD](https://img.shields.io/badge/%EC%A7%80%EC%9B%90%20%EC%9A%B4%EC%98%81%EC%B2%B4%EC%A0%9C-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20FreeBSD-lightgrey) ![Discord 봇](https://img.shields.io/badge/Discord-%EB%B4%87-5865F2)
+![라이선스: MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-blue) ![지원 운영체제: macOS · Windows · Linux · FreeBSD](https://img.shields.io/badge/%EC%A7%80%EC%9B%90%20%EC%9A%B4%EC%98%81%EC%B2%B4%EC%A0%9C-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20FreeBSD-lightgrey) ![Discord 봇](https://img.shields.io/badge/Discord-%EB%B4%87-5865F2)
 
 ![Masamong](assets/brand/deploy/readme-banner-ko.png)
-
-> 마사몽 2는 [마사몽](https://github.com/kim0040/masamong)(Python, 2025–2026, 보관됨)을 잇는 후속 버전입니다. 구 마사몽의 기능과 운영 경험을 이어받아 Go로 새로 만들었습니다. 구 마사몽은 2026-10-13부로 지원과 업데이트를 마쳤고, 구 마사몽의 개인 설정은 가져올 수 있습니다([방법](docs/STORAGE.md#이전-봇-개인-설정-가져오기-migrationapply)).
 
 **마사몽은 친구들 Discord 방에서 같이 수다 떠는 AI 봇입니다.** 방에서 오간 대화를 기억해 두었다가 "저번에 캠핑 어디로 가기로 했더라?" 같은 질문에 친구처럼 답하고, 날씨·주가·환율·맛집·뉴스 검색도 대화하다가 바로 해 줍니다. 봇 설정은 내 컴퓨터에서만 열리는 웹 관리 화면에서 합니다.
 
@@ -17,23 +15,140 @@
 - **바로 찾아주는 도구** — 날씨·특보·지진(국내), 주가, 환율, 웹 검색, 장소, 그림, 투표, 요약
 - **개인 편의** — 알림, 아침 운세 DM, 학교·편입 공지 구독
 - **비용 관리** — 월 예산과 도구별·사람별 한도
-- **내 컴퓨터에서** — 각자 자기 컴퓨터나 서버에 설치해 자기 API 키로 돌립니다. 관리 화면은 `127.0.0.1`에만 열리고, 연습 모드로 무료로 둘러볼 수 있습니다
+- **내 컴퓨터에서** — 내 컴퓨터나 서버에 설치해 내 API 키로 돌립니다. 관리 화면은 `127.0.0.1`에만 열리고, 연습 모드로 무료로 둘러볼 수 있습니다
+
+![홈: 서비스·Discord·DB·모델·기억 상태와 이번 달 비용](docs/images/readme/ko/home.png)
 
 현재 버전: `1.12.2`
 
-**목차**: [화면](#화면) · [할 수 있는 것](#할-수-있는-것) · [시작하기](#시작하기) · [AI로 설치](#ai-코딩-에이전트로-설치하기) · [Discord에서 쓰기](#4-discord에서-쓰기) · [비용과 외부 서비스](#비용과-외부-서비스) · [문서](#문서) · [개발](#개발) · [기여자](#기여자) · [라이선스](#라이선스) · [면책 조항](#면책-조항)
+**목차**: [준비물](#준비물) · [시작하기](#시작하기) · [안 될 때](#안-될-때) · [할 수 있는 것](#할-수-있는-것) · [화면](#화면) · [Discord에서 쓰기](#discord에서-쓰기) · [비용과 외부 서비스](#비용과-외부-서비스) · [업데이트와 삭제](#업데이트와-삭제) · [문서](#문서) · [개발자용](#개발자용) · [AI로 설치](#ai-코딩-에이전트로-설치하기) · [라이선스](#라이선스) · [면책 조항](#면책-조항)
 
-## 화면
+## 준비물
 
-| 첫 설정 | 홈 |
-|---|---|
-| ![첫 설정 화면: 데이터 폴더, 모델 키, Discord, 첫 방, 대화 시험 5단계](docs/images/readme/ko/setup.png) | ![홈: 서비스·Discord·DB·모델·기억 상태와 이번 달 비용](docs/images/readme/ko/home.png) |
-| **답변 실험실** — 방 설정 그대로 질문해 보고 근거·비용·시간을 확인 | **기억 탐색** — 봇이 기억하는 대화를 직접 찾아보고 정정·제외 |
-| ![답변 실험실](docs/images/readme/ko/lab.png) | ![기억 탐색](docs/images/readme/ko/memory.png) |
-| **방 설정** — 언제 답할지, 말투, 추가 규칙, 저장 전 답변 테스트 | **도구** — 날씨·특보·주가·환율·검색·장소 등 켜기/끄기와 한도 |
-| ![방 설정](docs/images/readme/ko/room.png) | ![도구](docs/images/readme/ko/tools.png) |
+- **계속 켜 둘 컴퓨터.** 봇은 이 컴퓨터가 켜져 있고 절전 상태가 아닐 때만 답합니다. 집 PC, Mac, 작은 리눅스 서버, Raspberry Pi(2 이상 또는 Zero 2 W)면 충분합니다(1코어, 메모리 512MB, 디스크 1GB).
+- **봇을 넣을 수 있는 Discord 서버.** 내가 만든 서버이거나 서버 관리하기 권한이 있는 서버여야 합니다.
+- **몇 달러를 충전한 AI 키.** OpenRouter가 가장 쉽습니다. 키 하나로 다 됩니다. 미리 충전하는 방식이고 가장 작은 충전은 5달러입니다(카드로는 세금 전 약 5.80달러). 답 하나에 보통 1센트가 안 들고, 월 예산(바꾸지 않으면 10달러)에 닿으면 멈춥니다.
 
-화면은 모두 **연습 모드**(가상 인물 4명의 샘플 대화, 오프라인 모의 모델)에서 찍었습니다. 실제 사람의 대화는 들어 있지 않습니다. 다른 언어 화면은 [언어별 스크린샷 모음](docs/images/readme/README.md)에서 볼 수 있습니다.
+마사몽 자체는 무료입니다. 먼저 둘러보고 싶으면 키도 Discord도 필요 없는 연습 모드를 쓰세요.
+
+## 시작하기
+
+### 빠른 설치
+
+봇을 돌릴 컴퓨터에 맞는 부분을 따라 하세요. Git도 Go도 관리자 권한도 필요 없습니다.
+
+#### Windows 10·11
+
+1. Windows 키를 누르고 `powershell`을 입력한 뒤 Enter를 누릅니다. (명령 프롬프트에서는 아래 줄이 동작하지 않습니다.)
+2. 아래 줄을 복사해 그 창에서 마우스 오른쪽 단추를 눌러 붙여 넣고 Enter를 누릅니다.
+
+   ```powershell
+   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+   ```
+
+3. 1~2분 기다리면 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 같은 창에 `masamong open`을 입력합니다.
+
+글자를 입력하지 않고 설치하려면 [masamong_windows_amd64.zip](https://github.com/kim0040/masamong2/releases/latest/download/masamong_windows_amd64.zip)을 내려받습니다(ARM 프로세서를 쓰는 컴퓨터는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지의 `masamong_windows_arm64.zip`). 파일을 마우스 오른쪽 단추로 눌러 **압축 풀기**를 하고, 새로 생긴 폴더에서 **Install Masamong**을 두 번 클릭합니다. Windows가 경고하면 **추가 정보**를 누르고 **실행**을 누릅니다.
+
+Windows나 백신 프로그램이 막아서 설치되지 않았다면 [Windows가 마사몽을 막을 때](https://github.com/kim0040/masamong2/wiki/문제-해결#windows가-마사몽을-막을-때)를 보세요.
+
+#### Mac (macOS 13 이상)
+
+1. Command+스페이스를 누르고 `터미널`을 입력한 뒤 Return을 누릅니다. 명령을 입력하는 창이 열립니다.
+2. 아래 줄을 복사해 Command+V로 붙여 넣고 Return을 누릅니다.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ```
+
+3. 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 `~/.local/bin/masamong open`을 입력합니다(새 창에서는 `masamong open`만 써도 됩니다).
+
+#### 화면이 있는 Linux, FreeBSD
+
+1. 터미널을 엽니다.
+2. 아래 줄을 붙여 넣고 Enter를 누릅니다. 앞에 `sudo`를 붙이지 마세요.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ```
+
+3. 브라우저에 첫 설정 화면이 열립니다. 열리지 않으면 `~/.local/bin/masamong open`을 입력합니다(새 창에서는 `masamong open`만 써도 됩니다).
+
+Debian, Ubuntu, Raspberry Pi OS에서 `curl`이 없다고 나오면 먼저 `sudo apt install curl`을 실행합니다.
+
+#### 화면 없는 서버나 Raspberry Pi
+
+1. 봇을 돌릴 사용자로 서버에 직접 로그인합니다(`ssh 사용자@서버`). `su`나 `sudo -i`로 바꿔 들어가지 마세요.
+2. 서버에서 아래 네 줄을 실행합니다.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
+   ~/.local/bin/masamong start
+   ~/.local/bin/masamong autostart on
+   loginctl enable-linger $USER
+   ```
+
+   차례대로 설치하고, 봇 서비스를 켜고, 서버를 다시 켜면 봇도 켜지게 하고, 로그아웃해도 계속 돌게 합니다. **마지막 줄을 빼먹지 마세요.** 없으면 로그아웃할 때 봇이 멈춥니다. systemd가 없는 시스템에서는 `autostart on`이 대신 `crontab -e`에 넣을 줄을 알려 줍니다.
+
+3. 내 컴퓨터에도 마사몽을 설치하되, 첫 설정 화면은 열지 않게 합니다. macOS·Linux에서는:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open
+   ```
+
+   Windows의 PowerShell에서는:
+
+   ```powershell
+   $env:MASAMONG_NO_BROWSER = '1'
+   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+   ```
+
+4. 그 창을 닫고 새 창을 연 뒤, `사용자@서버` 자리에 `ssh` 뒤에 쓰는 주소를 넣어 입력합니다.
+
+   ```bash
+   masamong connect 사용자@서버
+   ```
+
+   서버의 관리 화면(설정 화면)이 내 브라우저에 로그인된 채로 열립니다. SSH가 비밀번호를 두 번 물을 수 있습니다. 첫 설정은 여기에서 합니다.
+
+5. 다 했으면 Ctrl+C를 누릅니다. 봇은 서버에서 계속 돌아가고, 포트를 열 필요는 없습니다.
+
+SSH 키 파일을 쓰는 경우, 마사몽 없이 `ssh`만으로 여는 방법, 오류 메시지는 [위키 › 관리 콘솔](https://github.com/kim0040/masamong2/wiki/관리-콘솔)에 있습니다.
+
+---
+
+아래 줄로 내려받지 못하는 네트워크(GitHub의 스크립트 파일이 막힌 곳)에서는 [Releases](https://github.com/kim0040/masamong2/releases/latest) 페이지에서 내 컴퓨터에 맞는 파일을 받아 그 안의 설치 파일을 실행합니다. 방법은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치)에 있습니다.
+
+설치 줄은 내 운영체제와 프로세서에 맞는 릴리스를 내려받아 릴리스의 `SHA256SUMS`로 확인한 뒤 내 사용자 폴더에 설치합니다. macOS·Linux·FreeBSD에서는 프로그램 폴더가 PATH(명령을 찾는 폴더 목록)에 없으면 셸 설정 파일에 한 줄을 넣습니다. 같은 줄을 다시 실행하면 업데이트됩니다. 버전 고르기 같은 옵션은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치#설치-옵션)에 있습니다.
+
+### 첫 설정
+
+첫 설정 화면은 관리 화면의 일부이고, 비밀번호나 계정 없이 열립니다. 다섯 단계입니다.
+
+1. **기본 설정**: 봇이 답하는 언어를 고릅니다. 나머지는 그대로 두어도 됩니다.
+2. **AI 키**: [키를 만들고 크레딧을 충전해](https://github.com/kim0040/masamong2/wiki/빠른-시작#ai-키-만들기) 화면에 붙여 넣습니다. OpenRouter가 아닌 다른 회사 키를 쓰면 **…의 추천 모델 쓰기**, **이 모델 쓰기**도 누릅니다.
+3. **Discord**: [봇을 만들고](https://github.com/kim0040/masamong2/wiki/Discord-연결#1-봇-만들기) **Message Content Intent**를 켠 뒤 봇 토큰(봇의 긴 비밀번호)을 붙여 넣고 내 서버에 초대합니다.
+4. **첫 방**: 봇이 답할 채널, 답하는 때, 반응할 이름을 정합니다.
+5. **불러 보기**: Discord에서 봇을 부릅니다. 답했는지, 답하지 못했다면 왜인지 이 화면에 나옵니다.
+
+먼저 둘러보려면 첫 화면의 **연습 모드 시작**을 누릅니다. 샘플 데이터로 보여 주며, 키도 Discord도 비용도 필요 없습니다.
+
+### 인사해 보기
+
+고른 채널에서 `@`를 입력하고 목록에서 봇을 골라 인사를 보냅니다.
+
+봇은 컴퓨터가 켜져 있고 절전 상태가 아닐 때만 답합니다. 컴퓨터를 다시 켜도 봇이 켜지게 하려면 첫 설정 마지막 화면에서 **로그인 시 자동 실행**(서버는 **서버가 켜질 때 자동 실행**)을 켜거나 `masamong autostart on`을 실행합니다.
+
+관리 화면을 다시 열려면 시작 메뉴(Windows), 앱 메뉴(Linux), 내 홈 폴더의 응용 프로그램 폴더(Mac)에 있는 Masamong을 누르거나, 시계 옆이나 메뉴 막대의 아이콘을 누르거나, `masamong open`을 입력합니다. 서버라면 내 컴퓨터에서 `masamong connect 사용자@서버`를 입력합니다.
+
+### 안 될 때
+
+- **`masamong`을 찾을 수 없다고 나올 때:** 터미널 창을 새로 열거나 전체 경로를 씁니다: `~/.local/bin/masamong open` (Windows: `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open`).
+- **봇이 아무 말도 안 할 때:** 관리 화면의 **서버·방**에서 그 방을 열고 **왜 답이 없나요?**를 누릅니다.
+- **관리 화면이 안 열릴 때:** `masamong open`을 다시 실행합니다(서버는 `masamong connect 사용자@서버`).
+- **그 밖의 문제:** `masamong doctor`(상태 점검)를 실행하고 [문제 해결](https://github.com/kim0040/masamong2/wiki/문제-해결)을 본 뒤, 그래도 안 되면 [이슈를 남겨 주세요](https://github.com/kim0040/masamong2/issues/new/choose). 이슈에 키나 토큰을 적지 마세요.
+
+> Claude Code, Codex 같은 코딩 에이전트를 쓰나요? [마사몽 설치를 맡기세요](#ai-코딩-에이전트로-설치하기).
 
 ## 할 수 있는 것
 
@@ -41,172 +156,31 @@
 - **방 대화 기억**: 실시간 Discord 대화와 가져온 카카오톡 대화(CSV)를 기억해 답에 씁니다. 방마다 **연결해 둔 기억만** 찾고, 다른 방·서버·DM의 대화는 섞지 않습니다. 기억에 없는 일은 지어내지 않고 모른다고 합니다.
 - **도구**: 날씨(국내 기상청, 해외 Open-Meteo), 지진·기상특보 자동 알림(국내), 주가, 환율, 웹 검색, 국내 장소·맛집(카카오맵), 링크 읽기, 그림 그리기, 투표, 채널 요약, 수다왕 순위. 대화 중에 알아서 부르거나 `!날씨 서울`, `/날씨`처럼 명령으로 부릅니다. 도구가 답을 못 주면 오류 카드 대신 대화로 이어 갑니다.
 - **개인 편의**: "내일 3시에 알려줘" 알림(확인 후 예약), 아침 운세 DM, 학교·편입 공지 구독. 기능마다 따로 동의를 받고, 언제든 철회·삭제할 수 있습니다.
-- **국내 전용 기능**: 기상특보·지진(기상청), 장소 검색(카카오맵), 학교 공지는 한국만 다룹니다. 한국어가 아닌 언어와 해외 시간대로 설정한 새 인스턴스는 특보와 학교 공지가 꺼진 채 시작하고, **설정·기록 → 기능 스위치**에서 켤 수 있습니다. 날씨·주가·환율·웹 검색은 어디서나 됩니다.
+- **국내 전용 기능**: 기상특보·지진(기상청), 장소 검색(카카오맵), 학교 공지는 한국만 다룹니다. 한국어가 아닌 언어와 해외 시간대로 새로 설치하면 특보와 학교 공지가 꺼진 채 시작합니다. **도구 → 기능 켜기·끄기**에서 켤 수 있습니다. 날씨·주가·환율·웹 검색은 어디서나 됩니다.
 - **먼저 말 걸기**(선택): 아무도 답하지 않은 질문이나 약속을 보면 봇이 끼어듭니다. 끄기 / 판단만 기록 / 실제로 말 걸기 중에서 고릅니다.
 - **비용 관리**: 월 예산, 도구별 하루 한도, 사람별 한도, 모델별 비용 장부. 예산을 넘으면 멈춥니다.
 - **관리 화면**: 상태 점검, 대화 기록(봇이 왜 그렇게 답했는지 단계별로), 로그, 백업·복원, 진단. 화면은 `127.0.0.1`에만 열리고, 원격 서버는 SSH 터널로 접속합니다.
-- **연습 모드**: 키 없이, 돈 안 들이고 샘플 데이터로 둘러볼 수 있습니다.
+- **연습 모드**: 키 없이, 돈을 들이지 않고 샘플 데이터로 둘러볼 수 있습니다.
 
-## 시작하기
+## 화면
 
-가장 빠른 방법은 **Git도 Go도 필요 없습니다**. 명령 한 줄([빠른 설치](#빠른-설치))이 내 OS·CPU용 릴리스를 내려받아 설치합니다. **Git**과 **Go 1.27 이상**은 소스에서 직접 빌드할 때만 필요합니다. 첫 공개 릴리스는 **v1.0.0**이고, 모든 버전은 [Releases](https://github.com/kim0040/masamong2/releases) 페이지에 있습니다.
+| 첫 설정 | 홈 |
+|---|---|
+| ![첫 설정: 기본 설정, AI 키, Discord, 첫 방, 불러 보기](docs/images/readme/ko/setup.png) | ![홈: 서비스·Discord·DB·모델·기억 상태와 이번 달 비용](docs/images/readme/ko/home.png) |
+| **답변 실험실** — 방 설정 그대로 질문해 보고 근거·비용·시간을 확인 | **기억 탐색** — 봇이 기억하는 대화를 직접 찾아보고 정정·제외 |
+| ![답변 실험실](docs/images/readme/ko/lab.png) | ![기억 탐색](docs/images/readme/ko/memory.png) |
+| **방 설정** — 언제 답할지, 말투, 추가 규칙, 저장 전 답변 테스트 | **도구** — 날씨·특보·주가·환율·검색·장소 등 켜기/끄기와 한도 |
+| ![방 설정](docs/images/readme/ko/room.png) | ![도구](docs/images/readme/ko/tools.png) |
 
-관리자 권한은 필요 없습니다. 프로그램은 내 사용자 폴더에 설치되고, 지워도 데이터 폴더는 남습니다.
+화면은 모두 **연습 모드**(가상 인물 4명의 샘플 대화, 오프라인 모의 모델)에서 찍었습니다. 실제 사람의 대화는 들어 있지 않습니다. 다른 언어 화면은 [언어별 스크린샷 모음](docs/images/readme/README.md)에서 볼 수 있습니다.
 
-### 빠른 설치
+## 기억 넣기 (선택)
 
-macOS, Linux, FreeBSD:
+**기억 블록 → 가져오기**에서 카카오톡 대화 내보내기 파일(CSV)을 올립니다. 미리보기와 예상 시간·비용을 확인하면 뒤에서 검색할 수 있게 정리하고, 끝나면 원하는 방에 연결합니다. Discord 대화는 봇이 들어간 때부터 저절로 쌓이고, 봇이 꺼져 있던 동안의 대화도 최근 7일까지 다시 채웁니다. 다른 사람의 대화를 넣기 전에는 그 방 사람들에게 꼭 알리세요.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
-```
+## Discord에서 쓰기
 
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
-```
-
-스크립트가 내 OS·CPU용 릴리스를 내려받아 `SHA256SUMS`로 확인한 뒤 사용자 폴더에 설치합니다. macOS·Linux·FreeBSD에서는 설치 폴더가 PATH에 없으면 셸 설정 파일에 한 줄을 추가합니다(`--no-modify-path`로 건너뛸 수 있고, 옵션은 `| sh -s -- --no-modify-path`처럼 넘깁니다). 버전을 고르려면 `MASAMONG_VERSION=v1.0.0`을 씁니다(`curl -fsSL … | MASAMONG_VERSION=v1.0.0 sh`, PowerShell은 먼저 `$env:MASAMONG_VERSION = 'v1.0.0'`). 끝나면 새 터미널을 열어 `masamong open`을 실행하거나, 스크립트가 알려 준 전체 경로로 실행하세요.
-
-### AI 코딩 에이전트로 설치하기
-
-Claude Code, Codex, Cursor, Gemini CLI 같은 코딩 에이전트를 쓴다면 아래 프롬프트를 붙여 넣으세요. 에이전트가 [INSTALL.md](INSTALL.md)를 따라 그 컴퓨터에 설치합니다. 기본은 Git·Go가 필요 없는 릴리스 내려받기입니다. 명령은 실행 전에 보여 주고, 소스 빌드용 Git·Go처럼 더 설치해야 하는 것이 있으면 먼저 묻습니다.
-
-```text
-마사몽을 설치해 줘. 먼저 https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md 을 끝까지 읽고, 이 컴퓨터에서 그 단계를 차례대로 진행해 줘. Discord 토큰이나 API 키를 이 대화에 붙여 넣으라고 하지 마. 키는 내가 마사몽 관리 화면에 직접 넣을게.
-```
-
-터미널에서 한 줄로. macOS·Linux(bash, zsh)에서는:
-
-```bash
-claude "$(curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md)"     # Codex: codex "$(curl -fsSL …)"
-```
-
-PowerShell에서는 `$(curl …)`가 동작하지 않으니 프롬프트 문장을 그대로 넘기세요(bash, zsh, cmd에서도 됩니다):
-
-```powershell
-claude "마사몽을 설치해 줘. 먼저 https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md 을 끝까지 읽고, 이 컴퓨터에서 그 단계를 차례대로 진행해 줘. Discord 토큰이나 API 키를 이 대화에 붙여 넣으라고 하지 마. 키는 내가 마사몽 관리 화면에 직접 넣을게."
-codex "마사몽을 설치해 줘. 먼저 https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md 을 끝까지 읽고, 이 컴퓨터에서 그 단계를 차례대로 진행해 줘. Discord 토큰이나 API 키를 이 대화에 붙여 넣으라고 하지 마. 키는 내가 마사몽 관리 화면에 직접 넣을게."
-```
-
-Gemini CLI, Cursor 같은 다른 에이전트는 프롬프트를 에이전트 대화창에 붙여 넣으세요.
-
-INSTALL.md는 넘기기 전에 직접 읽어 볼 수 있는 평범한 안내문입니다. 키는 언제나 대화가 아니라 관리 화면에 넣습니다(관리 화면이 OS 키체인에 보관합니다).
-
-직접 설치하려면 아래 단계를 따르세요.
-
-### 1. 설치
-
-소스에서 빌드하려면 Git과 Go 1.27 이상이 필요합니다. 그럴 필요가 없다면 위의 [빠른 설치](#빠른-설치)를 쓰세요.
-
-<details open>
-<summary><b>macOS</b></summary>
-
-```bash
-# Go가 없으면: brew install go   (또는 https://go.dev/dl 의 .pkg)
-# 메뉴 막대 아이콘까지 빌드하려면 Xcode 명령줄 도구: xcode-select --install
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-./install.sh --app      # ~/Applications/Masamong.app 도 함께 만듦 (--app 없이도 됨)
-~/.local/bin/masamong open     # 또는 새 터미널에서: masamong open
-```
-
-메뉴 막대 아이콘으로 열고 닫을 수 있습니다. 로그인할 때 자동으로 켜려면 `masamong autostart on`.
-</details>
-
-<details>
-<summary><b>Windows 10 / 11</b></summary>
-
-PowerShell에서:
-
-```powershell
-# Git·Go가 없으면: winget install Git.Git GoLang.Go   (설치 후 PowerShell을 새로 열기)
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-masamong open
-```
-
-`%LOCALAPPDATA%\Programs\Masamong`에 설치되고 **사용자** PATH에 추가됩니다. 알림 영역 아이콘으로 열고 닫습니다.
-
-이미 열려 있던 PowerShell 창은 새 PATH를 보지 못하므로 `masamong open`은 **새** PowerShell 창에서 실행하세요. 같은 창에서 이어 가려면 전체 경로로 실행합니다(설치가 끝날 때 이 줄을 그대로 출력해 줍니다).
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open
-```
-
-Go(와 Git)가 없다면 릴리스의 `masamong_windows_amd64.zip`(ARM 노트북은 `arm64`)에서 `install.ps1`을 실행합니다. 스크립트만 있어도 됩니다. Go도 없고 옆에 프로그램도 없으면 Releases에서 그 ZIP을 내려받아 `SHA256SUMS`와 대조한 뒤에야 설치합니다.
-</details>
-
-<details>
-<summary><b>Linux (데스크톱 · 서버 · Raspberry Pi)</b></summary>
-
-```bash
-# Go는 배포판 패키지가 오래된 경우가 많으니 https://go.dev/doc/install 에서 받으세요 (go version → 1.27 이상)
-git clone https://github.com/kim0040/masamong2.git
-cd masamong2
-./install.sh            # ~/.local/bin 에 설치, PATH 자동 추가 (새 터미널 열기)
-~/.local/bin/masamong open           # 데스크톱이면 브라우저가 열림; 또는 새 터미널에서: masamong open
-```
-
-**화면 없는 서버**에서는 서비스만 켜고, 내 컴퓨터에서 SSH로 접속합니다.
-
-```bash
-# 서버에서
-masamong start
-masamong autostart on   # 재부팅 후에도 자동 시작 (systemd 사용자 서비스)
-loginctl enable-linger $USER   # 로그아웃해도 계속 돌게 (한 번만)
-
-# 내 컴퓨터에서 (masamong이 설치돼 있어야 함)
-masamong connect user@server
-```
-
-`masamong connect`를 실행하면 브라우저에 로그인된 관리 화면이 열립니다. 다 쓰면 `Ctrl+C`로 닫습니다(봇은 서버에서 계속 돌아갑니다). 관리 화면은 서버에서도 `127.0.0.1`에만 열리므로 포트를 바깥에 열 필요가 없습니다.
-
-처음이라면 [위키 › 관리 콘솔](https://github.com/kim0040/masamong2/wiki/관리-콘솔)의 "원격 서버의 콘솔 열기"를 따라 하세요. SSH 키 파일을 따로 쓰는 경우, 내 컴퓨터에 masamong 없이 `ssh`만으로 여는 방법, 오류 메시지별 해결이 단계별로 있습니다.
-</details>
-
-<details>
-<summary><b>업데이트 · 삭제</b></summary>
-
-릴리스로 설치했다면 콘솔 **유지보수 → 지금 업데이트**를 누르거나 빠른 설치 명령을 다시 실행하세요. 소스에서 빌드했다면:
-
-```bash
-cd masamong2 && git pull && ./install.sh        # 업데이트: 돌고 있던 서비스도 새 버전으로 다시 켜짐
-./install.sh --uninstall                         # 삭제 (Windows: install.ps1 -Uninstall, PATH 항목도 지움). 데이터는 남음
-```
-
-데이터 폴더: macOS `~/Library/Application Support/Masamong`, Linux `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. 다른 폴더로 따로 띄우려면 `masamong --data-root <폴더> open`.
-</details>
-
-설치 옵션과 문제 해결은 [위키 › 설치](https://github.com/kim0040/masamong2/wiki/설치), [위키 › 문제 해결](https://github.com/kim0040/masamong2/wiki/문제-해결).
-
-### 2. 관리 화면에서 첫 설정
-
-`masamong open`이 서비스를 띄우고 브라우저에 1회용 로그인 링크를 엽니다. 비밀번호나 계정 만들기는 없습니다. 첫 설정 마법사가 차례로 안내합니다.
-
-1. **데이터 폴더** 확인 — 모든 설정과 기억은 이 폴더에만 저장됩니다.
-2. **모델 키** — OpenRouter, CometAPI, OpenAI 호환 서비스, Gemini 등에서 받은 API 키를 넣으면 추천 모델이 정해집니다.
-3. **Discord 봇** — [Discord Developer Portal](https://discord.com/developers/applications)에서 앱과 봇을 만들고 **Message Content Intent**를 켠 뒤 토큰을 넣습니다. 화면에 나오는 초대 링크로 서버에 봇을 추가합니다.
-4. **첫 방** — 봇이 답할 채널과 말투를 고릅니다.
-5. **대화 시험** — 실제 채널에 보내지 않고 답을 미리 봅니다.
-
-키 없이 먼저 보고 싶으면 첫 화면의 **연습 모드 시작**을 누릅니다.
-
-### 3. 기억 넣기 (선택)
-
-**기억 블록 → 가져오기**에서 카카오톡 대화 내보내기 CSV를 올리면 미리보기 → 예상 시간·비용 확인 → 백그라운드 색인 순으로 진행되고, 끝나면 원하는 방에 연결합니다. Discord 대화는 봇이 들어간 뒤부터 자동으로 쌓이고, 봇이 꺼져 있던 동안의 대화도 최근 7일까지 다시 채웁니다. 다른 사람의 대화를 넣기 전에는 그 방 사람들에게 꼭 알리세요.
-
-### 4. Discord에서 쓰기
-
-그냥 말을 걸면 됩니다(방의 응답 조건에 따라 멘션이 필요할 수 있습니다).
-
-```text
-마사몽 이번 주말 서울 비 와?
-저번에 텐트 누가 챙기기로 했지?
-홍대 분위기 좋은 카페 찾아줘
-```
+그냥 말을 걸면 됩니다. "이번 주말 서울 비 와?", "저번에 텐트 누가 챙기기로 했지?"처럼요(방의 응답 조건에 따라 `@`로 불러야 할 수 있습니다).
 
 명령으로도 부를 수 있습니다. 느낌표 명령은 Message Content Intent가 켜져 있어야 합니다.
 
@@ -230,18 +204,20 @@ cd masamong2 && git pull && ./install.sh        # 업데이트: 돌고 있던 �
 
 ## 비용과 외부 서비스
 
-마사몽 프로그램 자체, 데이터베이스(SQLite), 관리 화면, 백업, 키워드 검색, 연습 모드는 **무료**이고 구독도 없습니다. 돈이 드는 것은 **직접 연결한 외부 API**뿐이고, 요금은 그 회사에 직접 냅니다.
+마사몽 프로그램, 데이터베이스(SQLite), 관리 화면, 백업, 키워드 검색, 연습 모드는 **무료**이고 구독도 없습니다. 돈이 드는 것은 **직접 연결한 외부 API**뿐이고, 요금은 그 회사에 직접 냅니다. API 키는 그 서비스를 쓰라고 내주는 비밀번호입니다.
 
 | 쓰는 곳 | 서비스 | 키 | 알아 둘 것 |
 |---|---|---|---|
-| 대화·기억 색인·그림 | OpenRouter, CometAPI, NanoGPT, Gemini, OpenAI 호환 | 필요 | 쓴 만큼 과금. 관리 화면의 월 예산으로 상한을 둡니다(한 번 대화에 보통 1센트 미만) |
-| 국내 날씨·특보·지진 | 기상청 | 필요(무료) | 키가 없으면 국내 날씨도 Open-Meteo로 대신함 |
+| 대화·기억 색인·그림 | OpenRouter, Gemini, OpenAI, Anthropic, CometAPI, NanoGPT, 그 밖의 OpenAI 호환 서비스 | 필요 | 쓴 만큼 냅니다. Gemini에는 하루 한도가 있는 무료 키가 있지만, 무료 등급의 대화는 Google이 제품 개선에 씁니다. Anthropic은 뜻으로 기억을 찾는 기능과 그림에 다른 회사 키가 하나 더 필요합니다 |
+| 국내 날씨·특보·지진 | 기상청 | 필요(무료) | 키가 없으면 국내 날씨는 Open-Meteo에서 가져오고, 특보와 지진은 키가 있어야 합니다 |
 | 해외 날씨 | Open-Meteo | 불필요 | 무료 API는 **비상업용만**, 출처 표시(CC BY 4.0) |
 | 장소·검색 | 카카오 | 필요(무료 쿼터) | |
-| 웹 검색 | Linkup, Tavily, Exa, Serper, Brave, TinyFish 등 | 필요 | 서비스별 요금 |
-| 주가 | Finnhub | 필요 | **개인용**. 받은 데이터를 다른 사람과 공유하려면 Finnhub 승인 필요 |
-| 환율 | ExchangeRate-API | 필요 | 데이터 **재배포 금지** |
-| 링크 읽기 | Jina Reader | 불필요 | 기본 꺼짐. 링크 주소를 외부로 보냄 |
+| 웹 검색 | Linkup, Tavily, Exa, Serper, Brave, TinyFish, 카카오 | 필요(하나면 됨) | 서비스별 요금. 무료로 시작할 수 있는 곳도 있습니다([도구와 한도](https://github.com/kim0040/masamong2/wiki/도구와-한도)) |
+| 주가 | Finnhub | 필요 | **개인용**. 받은 데이터를 다른 사람과 공유하려면 Finnhub 승인이 필요합니다 |
+| 환율 | ExchangeRate-API | 선택 | 키 없이도 됩니다. 데이터 **재배포 금지** |
+| 링크 읽기 | Jina Reader | 불필요 | 기본 꺼짐. 링크 주소를 외부로 보냅니다 |
+
+답 하나에는 보통 1센트가 안 듭니다. 한 달에 얼마가 드는지는 사람들이 얼마나 말하고 웹 검색을 얼마나 하느냐에 달려 있습니다. 관리 화면의 **비용·한도**에서 날짜별로 볼 수 있고, 월 예산(바꾸지 않으면 10달러)에 닿으면 봇이 멈춥니다.
 
 키를 넣지 않은 도구는 꺼진 것처럼 동작하고, 봇은 그 기능이 지금 안 된다고만 말합니다. 주가·환율처럼 데이터 공유 조건이 있는 서비스는 여럿이 보는 방에서 써도 되는지 각 약관을 확인하세요([추후 작업 › 외부 서비스 약관](docs/BACKLOG.md#2-외부-서비스-약관)).
 
@@ -249,12 +225,34 @@ cd masamong2 && git pull && ./install.sh        # 업데이트: 돌고 있던 �
 
 | 운영체제 | 아키텍처 |
 |---|---|
-| macOS 12 이상 | arm64, amd64 (메뉴 막대 아이콘) |
-| Linux | amd64, arm64, armv7(Raspberry Pi), riscv64 |
+| macOS 13 이상 | arm64, amd64 (메뉴 막대 아이콘) |
+| Linux | amd64, arm64, armv7(32비트 Raspberry Pi), riscv64 |
 | Windows 10 이상 | amd64, arm64 (알림 영역 아이콘) |
 | FreeBSD | amd64, arm64 (아이콘 없이 서비스·관리 화면) |
 
-콘솔에서 입력한 키·토큰은 macOS에서는 키체인에, Windows에서는 **자격 증명 관리자**에, Linux·FreeBSD에서는 데이터 폴더의 소유자 전용 파일(`0600`)에 저장합니다. 파일은 권한으로만 보호할 뿐 암호화하지 않습니다. Windows에서는 `--data-root`로 지정한 데이터 폴더도 내 계정·SYSTEM·Administrators만 접근하도록 좁힙니다. `MASAMONG_SECRET_STORE=file`을 설정하면 어디서나 파일로 저장합니다. 설정 파일·로그·백업에는 키 원문이 아니라 참조만 들어갑니다.
+Raspberry Pi는 2 이상이나 Zero 2 W가 필요합니다(Pi 1, Zero, Zero W는 안 됩니다).
+
+관리 화면에 입력한 키·토큰은 macOS에서는 키체인에, Windows에서는 **자격 증명 관리자**에, Linux·FreeBSD에서는 데이터 폴더의 소유자 전용 파일(`0600`)에 저장합니다. 파일은 권한으로만 보호할 뿐 암호화하지 않습니다. Windows에서는 `--data-root`로 지정한 데이터 폴더도 내 계정·SYSTEM·Administrators만 접근하도록 좁힙니다. `MASAMONG_SECRET_STORE=file`을 설정하면 어디서나 파일로 저장합니다. 설정 파일·로그·백업에는 키 원문이 아니라 참조만 들어갑니다.
+
+## 업데이트와 삭제
+
+**업데이트:** 관리 화면의 **유지보수 → 지금 업데이트**를 누르거나 설치 줄을 다시 실행합니다. 돌고 있던 봇은 새 버전으로 다시 켜집니다.
+
+**잠시 멈추기:** `masamong stop`과 `masamong autostart off`.
+
+**삭제**(macOS·Linux·FreeBSD):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --uninstall
+```
+
+Windows의 PowerShell에서는:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys
+```
+
+봇을 멈추고 프로그램을 지웁니다. 데이터 폴더는 남고 백업도 그 안에 있습니다: macOS `~/Library/Application Support/Masamong`, Linux·FreeBSD `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. `-RemoveKeys`는 마사몽이 Windows에 저장한 API 키와 봇 토큰도 지웁니다. 남겨 두려면 빼세요. 모두 지우려면 [완전히 지우기](https://github.com/kim0040/masamong2/wiki/설치#완전히-지우기)를 따라 하세요.
 
 ## 문서
 
@@ -262,7 +260,41 @@ cd masamong2 && git pull && ./install.sh        # 업데이트: 돌고 있던 �
 - [언어별 화면 모음](docs/images/readme/README.md) · [문서 목차](docs/README.md) · [추후 작업](docs/BACKLOG.md) · [저장소 지도](docs/REPO_MAP.md)
 - [기억 운영](docs/memory-operations.md) · [도구와 언어](docs/tools-and-languages.md) · [원문 데이터 처리 정책](docs/RAW_DATA_POLICY.md)
 
-## 개발
+## 개발자용
+
+### AI 코딩 에이전트로 설치하기
+
+Claude Code, Codex, Cursor, Gemini CLI 같은 코딩 에이전트를 쓴다면 아래 프롬프트를 붙여 넣으세요. 에이전트가 [INSTALL.md](INSTALL.md)를 따라 그 컴퓨터에 설치합니다. 기본은 Git·Go가 필요 없는 릴리스 내려받기입니다. 명령은 실행 전에 보여 주고, 소스 빌드용 Git·Go처럼 더 설치해야 하는 것이 있으면 먼저 묻습니다.
+
+```text
+마사몽을 설치해 줘. 먼저 https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md 을 끝까지 읽고, 이 컴퓨터에서 그 단계를 차례대로 진행해 줘. Discord 토큰이나 API 키를 이 대화에 붙여 넣으라고 하지 마. 키는 내가 마사몽 관리 화면에 직접 넣을게.
+```
+
+터미널에서 한 줄로도 됩니다(bash, zsh). PowerShell에서는 `$(curl …)`가 동작하지 않으니 위 프롬프트를 따옴표로 묶어 `claude`나 `codex` 뒤에 씁니다.
+
+```bash
+claude "$(curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md)"     # Codex: codex "$(curl -fsSL …)"
+```
+
+Gemini CLI, Cursor 같은 다른 에이전트는 프롬프트를 에이전트 대화창에 붙여 넣으세요.
+
+INSTALL.md는 넘기기 전에 직접 읽어 볼 수 있는 평범한 안내문입니다. 키는 언제나 대화가 아니라 관리 화면에 넣습니다. 관리 화면은 키를 macOS 키체인이나 Windows 자격 증명 관리자에, Linux·FreeBSD에서는 소유자만 읽는 파일에 보관합니다.
+
+### 소스에서 빌드하기
+
+코드를 고칠 때만 필요합니다. Git과 Go 1.27 이상이 있어야 합니다(macOS: `brew install git go`, 메뉴 막대 아이콘까지 만들려면 `xcode-select --install`. Windows: `winget install Git.Git GoLang.Go` 뒤 PowerShell을 새로 열기. Linux: 배포판의 Go는 오래된 경우가 많으니 https://go.dev/doc/install 에서 받기).
+
+```bash
+git clone https://github.com/kim0040/masamong2.git
+cd masamong2
+./install.sh      # macOS, Linux, FreeBSD. macOS에서 --app을 붙이면 ~/Applications/Masamong.app 도 만듦
+```
+
+Windows에서는 `./install.sh` 대신 `powershell -ExecutionPolicy Bypass -File .\install.ps1`을 실행합니다.
+
+업데이트는 `git pull` 뒤 설치 스크립트를 다시 실행합니다. 돌고 있던 서비스는 새 버전으로 다시 켜집니다. 삭제는 `./install.sh --uninstall`(Windows: `install.ps1 -Uninstall`)이고 데이터는 남습니다. 따로 하나 더 띄우려면 `masamong --data-root <폴더> open`.
+
+### 개발
 
 ```bash
 go test ./... && go vet ./...
@@ -281,6 +313,8 @@ make try       # 실제 인스턴스와 분리된 테스트 인스턴스(~/.masa
 마사몽은 대학생이 수업과 일상 사이 틈틈이 만들고 돌보는 개인 프로젝트입니다. 친구들과 매일 쓰면서 시간이 되는 만큼 조금씩 다듬고 있지만, 회사 제품처럼 매끈하지는 않아 거친 부분이나 아쉬운 점, 느린 답변이 있을 수 있습니다. 그래도 누군가에게 도움이 되었으면 하는 마음으로 공개했으니, 너그럽게 봐 주시고 편하게 써 주세요.
 
 버그 제보와 제안은 이슈로 남겨 주세요. 답이 늦을 수 있지만 하나씩 읽고 있습니다.
+
+> 마사몽 2는 [마사몽](https://github.com/kim0040/masamong)(Python, 2025–2026, 보관됨)을 잇는 후속 버전입니다. 구 마사몽의 기능과 운영 경험을 이어받아 Go로 새로 만들었습니다. 구 마사몽은 2026-10-13부로 지원과 업데이트를 마쳤고, 구 마사몽의 개인 설정은 가져올 수 있습니다([방법](docs/STORAGE.md#이전-봇-개인-설정-가져오기-migrationapply)).
 
 ## 라이선스
 
