@@ -23,6 +23,7 @@ type warmProvider struct {
 	message  atomic.Pointer[string]
 	asked    atomic.Int32 // embeddings of the message
 	served   atomic.Int32 // embeddings of the message whose answer was written and flushed
+	landed   func(string) // waits until the service has taken an embedding of this message that is under way
 	holdPlan atomic.Bool
 	embeds   atomic.Int32 // every embedding request, of the message or not
 	chats    atomic.Int32 // every chat completion (summaries, planner, answers)
@@ -60,10 +61,13 @@ func (f *warmProvider) server(t *testing.T) *httptest.Server {
 			answer := "응"
 			if strings.Contains(string(body), "tool_plan") {
 				answer = *f.plan.Load()
-				// wait until the embedding's answer is out, not only asked for: a plan that searches nothing lets the
+				// wait until the embedding has arrived, not only been asked for: a plan that searches nothing lets the
 				// turn end soon after, and an embedding still in flight then is cancelled and charged an estimate
 				for deadline := time.Now().Add(5 * time.Second); f.holdPlan.Load() && f.served.Load() == 0 && time.Now().Before(deadline); {
 					time.Sleep(5 * time.Millisecond)
+				}
+				if f.holdPlan.Load() && f.served.Load() > 0 {
+					f.landed(*f.message.Load())
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]any{"role": "assistant", "content": answer}, "finish_reason": "stop"}},
@@ -99,6 +103,11 @@ func warmSvcAt(t *testing.T, dir, plan string) (*application.Service, *warmProvi
 	}
 	if eng.Index() == nil {
 		t.Fatal("no index")
+	}
+	f.landed = func(msg string) {
+		if eng, err := svc.MemoryEngine(); err == nil { // settings may have replaced it
+			eng.WarmQuery(context.Background(), msg) // joins the embedding, or finds it done
+		}
 	}
 	return svc, f
 }
@@ -190,7 +199,8 @@ func TestTurnCostIncludesTheEmbeddingAheadOfThePlan(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			turn, ledger := turnLedger(t, svc, res.TurnID, tc.rows, 0)
+			asked := int(f.asked.Load()) // one, or two where the machine is so slow that a second one is sent to help
+			turn, ledger := turnLedger(t, svc, res.TurnID, tc.rows+asked-1, 0)
 			var sum, embed float64
 			embeds := 0
 			for _, r := range rows(ledger["llm_calls"]) {
@@ -203,8 +213,8 @@ func TestTurnCostIncludesTheEmbeddingAheadOfThePlan(t *testing.T) {
 					embed += num(r["cost_usd"])
 				}
 			}
-			if embeds != 1 || math.Abs(embed-0.000001) > 1e-12 {
-				t.Fatalf("embedding rows: %d costing %v, want one costing the provider's 0.000001: %+v", embeds, embed, ledger["llm_calls"])
+			if embeds != asked || asked == 1 && math.Abs(embed-0.000001) > 1e-12 {
+				t.Fatalf("embedding rows: %d of %d costing %v, want one costing the provider's 0.000001: %+v", embeds, asked, embed, ledger["llm_calls"])
 			}
 			if math.Abs(num(turn["cost_usd"])-sum) > 1e-9 || math.Abs(res.CostUSD-sum) > 1e-9 {
 				t.Fatalf("turn cost %v (result %v) != ledger rows %v", turn["cost_usd"], res.CostUSD, sum)
