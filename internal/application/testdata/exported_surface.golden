@@ -314,12 +314,13 @@ type Service struct
   method (*Service) AnswersHere(guildID string, channelID string, userID string) bool
   method (*Service) Backfill(ctx context.Context, trigger string, guildID string, channelID string) (BackfillReport, error)
   method (*Service) BackfillAfterConnect(ctx context.Context)
+  method (*Service) BackfillAfterResume(ctx context.Context)
   method (*Service) Blocked(userID string) bool
   method (*Service) BlockedIn(guildID string, userID string) bool
   method (*Service) CallsSomeoneElse(guildID string, channelID string, authorID string, text string) bool
   method (*Service) CancelPictureJobs(channelID string, messageIDs []string)
   method (*Service) CaptureLogs(l *log/slog.Logger) *log/slog.Logger
-  method (*Service) CapturesIn(guildID string, channelID string, place ChannelPlace) bool
+  method (*Service) CapturesMessage(guildID string, channelID string, messageID string, place ChannelPlace) bool
   method (*Service) ChannelPolicyFor(guildID string, channelID string) masamong/internal/config.ChannelPolicy
   method (*Service) ChatTurn(ctx context.Context, in ChatInput) (masamong/internal/chat.Result, error)
   method (*Service) ClaimDMNotice(userID string, kind string) bool

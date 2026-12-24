@@ -383,14 +383,53 @@ func TestAResumedSessionKeepsTheComparisonOfAnOlderGap(t *testing.T) {
 			g.session(since, time.Time{})
 			s.DiscordResumed(context.Background(), lost)
 			for range 2 {
-				connectRun(t, s)
+				g.asked()
+				s.BackfillAfterResume(context.Background())
 				keeps(t, s, slices.Concat(msgs[:6], msgs[7:])...)
 				if n := len(g.back); n != 2 {
 					t.Fatalf("the history was read back %d times, want once more for the older gap only", n)
 				}
 			}
+			if from := g.asked(); len(from) != 0 {
+				t.Errorf("a resumed session with nothing left to do reads the channel after %q", from)
+			}
 		})
 	}
+}
+
+// Whoever switches the reading back off means the run that is under way as well: what Discord answers from then on changes
+// nothing.
+func TestCatchUpThatIsSwitchedOffChangesNothingMore(t *testing.T) {
+	t.Parallel()
+	off := func(t *testing.T, s *Service) {
+		awayConfig(t, s, func(d *config.Document) { d.Memory.BackfillDays = -1 })
+	}
+	t.Run("a comparison", func(t *testing.T) {
+		t.Parallel()
+		s, g, msgs := pastRoom(t, 10)
+		live(t, s, msgs...)
+		loseConnection(s, g.awayGateway)
+		g.remove(msgs[6])
+		newSession(g.awayGateway)
+		g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) { off(t, s); return page, nil }
+		connectRun(t, s)
+		if len(g.back) != 1 {
+			t.Fatalf("the history was read back %d times", len(g.back))
+		}
+		keeps(t, s, msgs...)
+	})
+	t.Run("a page", func(t *testing.T) {
+		t.Parallel()
+		s, g, msgs := pastRoom(t, 30)
+		live(t, s, msgs[:10]...)
+		loseConnection(s, g.awayGateway)
+		newSession(g.awayGateway)
+		g.before = func(int) error { off(t, s); return nil }
+		if ch := connectRun(t, s); ch.Stored != 0 {
+			t.Errorf("the run stored %d messages", ch.Stored)
+		}
+		keeps(t, s, msgs[:10]...)
+	})
 }
 
 // A connection that keeps coming and going can owe a comparison for each loss. A few of them are kept: the one from before

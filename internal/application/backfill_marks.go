@@ -91,6 +91,11 @@ type catchUpState struct {
 	// comparing is held by the run that asks for a channel's comparisons. Another run waits, and finds them made or makes
 	// them itself. Nothing that ends a run waits for it.
 	comparing sync.Mutex
+	// onAway holds the rooms whose memory starts from a moment when the bot was away from Discord, with that moment as a
+	// message ID; "" is every room. A session that goes on brings what was posted before it, too (postedBeforeStart).
+	onAway sync.Map
+	// allOff says that the memory of every room was off when the settings were last looked at. Guarded by mu.
+	allOff bool
 	// warned holds the rooms whose unread gap is in the log already.
 	warned sync.Map
 	// stop ends the retries of the last run after a connect.
@@ -121,7 +126,7 @@ func (c *catchUpState) end(room string) {
 func (s *Service) whileCurrent(room string, began int, step func()) bool {
 	s.catchUp.mu.Lock()
 	defer s.catchUp.mu.Unlock()
-	if s.catchUp.ended[room] != began || !s.capturesRoom(room) {
+	if s.catchUp.ended[room] != began || !s.capturesRoom(room) || !s.catchesUp() {
 		return false
 	}
 	step()
@@ -195,6 +200,9 @@ func (s *Service) startsNow(ctx context.Context, room string, caughtUp bool) (is
 	live, lost := s.liveSince(time.Now()) // before the time that counts: a session that begins in between misses nothing
 	is.OnLast, err = s.newestStored(ctx, room, "")
 	is.On = snowflakeAt(s.Clock.Now())
+	if !live {
+		s.catchUp.onAway.Store(room, is.On)
+	}
 	if caughtUp && !live {
 		is.From = is.On
 		if !lost.IsZero() {
@@ -226,6 +234,12 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 		return err
 	}
 	doc, reads := s.Doc(), s.catchesUp()
+	if s.catchUp.allOff && doc.Memory.Capture {
+		if live, _ := s.liveSince(time.Now()); !live {
+			s.catchUp.onAway.Store("", snowflakeAt(s.Clock.Now()))
+		}
+	}
+	s.catchUp.allOff = !doc.Memory.Capture
 	oldest := snowflakeAt(s.Clock.Now().Add(-catchUpKeep))
 	set, setUp := map[string]catchUpRoom{}, map[string]bool{}
 	note := func(room string, captures, caughtUp bool) error {
@@ -273,6 +287,15 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 		return nil
 	}
 	return s.changeCatchUp(func(rooms map[string]catchUpRoom) { maps.Copy(rooms, set) })
+}
+
+// postedBeforeStart says that a message was posted before the memory of one of these rooms was switched on or deleted, while
+// the bot was away: Discord delivers it only now, with the session that goes on.
+func (s *Service) postedBeforeStart(messageID string, rooms ...string) bool {
+	return slices.ContainsFunc(append(rooms, ""), func(room string) bool {
+		start, ok := s.catchUp.onAway.Load(room)
+		return ok && idLess(messageID, start.(string))
+	})
 }
 
 // MarkDiscordGap notes from where messages may be missing, for every channel that is caught up on: the connector

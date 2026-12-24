@@ -114,10 +114,11 @@ func readyEvent(session string) string {
 type channelHistory struct {
 	next   http.RoundTripper
 	mu     sync.Mutex
-	msgs   []string // raw messages, oldest first
-	posted int      // how many of them were posted so far
-	from   []string // the IDs that were read on from
-	back   []string // the IDs that were read back from
+	msgs   []string      // raw messages, oldest first
+	posted int           // how many of them were posted so far
+	from   []string      // the IDs that were read on from
+	back   []string      // the IDs that were read back from
+	late   chan struct{} // the answer to the next one of these waits for it
 }
 
 func (h *channelHistory) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -125,10 +126,15 @@ func (h *channelHistory) RoundTrip(req *http.Request) (*http.Response, error) {
 		return h.next.RoundTrip(req)
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	late := make(chan struct{})
+	close(late)
+	defer func() { h.mu.Unlock(); <-late }()
 	var page []string
 	if before := req.URL.Query().Get("before"); before != "" {
 		h.back = append(h.back, before)
+		if h.late != nil {
+			late, h.late = h.late, nil
+		}
 		for _, m := range slices.Backward(h.msgs[:h.posted]) {
 			if later(before, rawID(m)) && len(page) < 100 {
 				page = append(page, m)
@@ -339,6 +345,79 @@ func TestEditsAndDeletionsMissedByALostConnectionAreApplied(t *testing.T) {
 	}
 	if n := readBack(); n != 1 {
 		t.Errorf("the history was read back %d times for one gap", n)
+	}
+}
+
+// The connection is lost again while the bot still asks for what was edited or deleted in the gap before. The session goes
+// on this time, and Discord says nothing about that older gap: the bot asks once more.
+func TestAnOlderGapIsComparedAfterAResume(t *testing.T) {
+	t.Parallel()
+	g, fake, history := awayRoom(t, 4)
+	g.registerHandlers(g.sess)
+	events := []string{readyEvent("one")}
+	for i, m := range history.msgs[1:] {
+		events = append(events, liveMessage(2+i, m))
+	}
+	first, second, late := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+socketSessions(t,
+		socketSession{events: events, drop: first},
+		socketSession{refuse: true, events: []string{readyEvent("two")}, drop: second},
+		socketSession{events: []string{dispatchEvent(2, "RESUMED", `{}`)}})+`"}`)
+	readBack := func() int {
+		history.mu.Lock()
+		defer history.mu.Unlock()
+		return len(history.back)
+	}
+	g.startConnect()
+	testutil.WaitFor(t, 20*time.Second, "the live messages", func() bool { return storedLines(t, g.svc) == 4 && readBack() == 1 })
+
+	history.mu.Lock()
+	history.msgs = slices.Delete(history.msgs, 2, 3)
+	history.posted, history.back, history.late = len(history.msgs), nil, late
+	history.mu.Unlock()
+	close(first)
+	testutil.WaitFor(t, 20*time.Second, "the question about the gap", func() bool { return readBack() == 1 })
+	close(second)
+	testutil.WaitFor(t, 20*time.Second, "the second loss", func() bool { _, lost := g.Session(); return !lost.IsZero() })
+	close(late)
+	testutil.WaitFor(t, 20*time.Second, "the deletion", func() bool { return storedLines(t, g.svc) == 3 })
+	if n := readBack(); n != 2 {
+		t.Errorf("the history was read back %d times, want once more after the resume", n)
+	}
+}
+
+// A room's memory is switched on while the connection is away. The session goes on and brings what was posted in between:
+// what is from before the switch stays out.
+func TestAResumedSessionBringsNothingFromBeforeTheSwitchOn(t *testing.T) {
+	t.Parallel()
+	g, fake, history := awayRoom(t, 2)
+	g.registerHandlers(g.sess)
+	capture := func(on bool) {
+		doc := testDoc(t, g)
+		doc.Guilds["g1"].Channels["room"] = config.ChannelPolicy{Respond: "command", Capture: on}
+		applyDoc(t, g, doc)
+	}
+	cut, on := make(chan struct{}), make(chan struct{})
+	at := time.Now().Add(time.Minute) // sure to be after the switch
+	later := strings.NewReplacer(rawID(history.msgs[1]), discordSnowflake(at), "line 1", "after the switch").Replace(history.msgs[1])
+	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+socketSessions(t,
+		socketSession{events: []string{readyEvent("one")}, drop: cut},
+		socketSession{hold: on, events: []string{liveMessage(2, history.msgs[1]), liveMessage(3, later), dispatchEvent(4, "RESUMED", `{}`)}})+`"}`)
+	capture(false)
+	g.startConnect()
+	testutil.WaitFor(t, 20*time.Second, "the first session", g.Connected)
+	close(cut)
+	testutil.WaitFor(t, 20*time.Second, "the loss", func() bool { _, lost := g.Session(); return !lost.IsZero() })
+	capture(true)
+	close(on)
+	testutil.WaitFor(t, 20*time.Second, "the message from after the switch", func() bool { return storedLines(t, g.svc) == 2 })
+	time.Sleep(200 * time.Millisecond)
+	var got string
+	if err := g.svc.Store.Reader().QueryRow(`SELECT group_concat(content,'|') FROM (SELECT content FROM memory_observations ORDER BY native_message_id)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "line 0|after the switch"; got != want {
+		t.Errorf("the room holds %q, want %q", got, want)
 	}
 }
 

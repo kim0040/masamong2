@@ -146,7 +146,7 @@ func (g *Gateway) noteThread(s *discordgo.Session, guildID, channelID string) ap
 		place.Parent = ch.ParentID
 		if !g.rememberThread(guildID, channelID, ch.ParentID) {
 			// a thread whose parent is not stored is not placed: its message is not stored where a channel
-			// has capture off (application.CapturesIn)
+			// has capture off (application.capturesIn)
 			return application.ChannelPlace{}
 		}
 	} else {
@@ -154,7 +154,7 @@ func (g *Gateway) noteThread(s *discordgo.Session, guildID, channelID string) ap
 	}
 	// a private thread is not the parent's room: only the people in it may read what is said there,
 	// so it does not join its memory rooms (it is a channel of its own); the parent's capture off still
-	// applies to it, through the place returned (application.CapturesIn) and the parent stored above
+	// applies to it, through the place returned (application.capturesIn) and the parent stored above
 	if ch.IsThread() && ch.Type != discordgo.ChannelTypeGuildPrivateThread {
 		g.svc.NoteThread(guildID, channelID, ch.ParentID, ch.OwnerID != "" && ch.OwnerID == g.botUserID())
 	}

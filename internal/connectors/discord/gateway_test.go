@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -237,6 +238,47 @@ func TestDiscordDeliveryEntrypointsReportAndClassifyFailures(t *testing.T) {
 	fake.setResponse("/channels/c/messages", http.StatusInternalServerError, `{"message":"temporary","code":0}`)
 	if said, ids, rep := g.sendReply(ctx, g.sess, "g", "c", nil, "answer"); said != "" || len(ids) != 0 || rep.Sent != 0 || rep.Class != errclass.Overloaded {
 		t.Fatalf("failed reply reported delivery: %q %v", said, ids)
+	}
+}
+
+// lostAnswer is a Discord whose first answer to a new message does not come through. Like Discord it makes one message of
+// posts with the same nonce.
+type lostAnswer struct {
+	*fakeDiscord
+	posts, messages []string // the nonces
+}
+
+func (l *lostAnswer) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "/messages") {
+		return l.fakeDiscord.RoundTrip(req)
+	}
+	var post struct {
+		Nonce   string `json:"nonce"`
+		Enforce bool   `json:"enforce_nonce"`
+	}
+	raw, _ := io.ReadAll(req.Body)
+	_ = json.Unmarshal(raw, &post)
+	if l.posts = append(l.posts, post.Nonce); !post.Enforce || !slices.Contains(l.messages, post.Nonce) {
+		l.messages = append(l.messages, post.Nonce)
+	}
+	if len(l.posts) == 1 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return l.fakeDiscord.RoundTrip(req)
+}
+
+// An answer that gets lost says nothing about the message. The operators do not get it twice, and a reminder does not come
+// twice.
+func TestADirectMessageWhoseAnswerIsLostComesOnce(t *testing.T) {
+	g, fake := gatewayWithFakeDiscord(t)
+	fastReplyBackoff(t)
+	lost := &lostAnswer{fakeDiscord: fake}
+	g.sess.Client = &http.Client{Transport: lost}
+	if err := g.SendDM(context.Background(), "u1", action.Card{Title: "private"}, ""); err != nil {
+		t.Fatalf("SendDM: %v", err)
+	}
+	if len(lost.posts) != 2 || len(lost.messages) != 1 {
+		t.Errorf("%d posts made %d messages", len(lost.posts), len(lost.messages))
 	}
 }
 

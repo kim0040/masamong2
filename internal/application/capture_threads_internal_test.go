@@ -131,7 +131,7 @@ func TestPrivateThreadFollowsItsStoredParent(t *testing.T) {
 	if s.roomCapturesNow("g1", "priv") {
 		t.Error("a catch-up may still read the private thread of a channel with capture off")
 	}
-	if s.CapturesIn("g1", "priv", ChannelPlace{}) {
+	if s.capturesIn("g1", "priv", ChannelPlace{}) {
 		t.Error("a message the connector could not place is stored in the private thread of a channel with capture off")
 	}
 }

@@ -374,6 +374,19 @@ func (s *Service) BackfillAfterConnect(ctx context.Context) {
 	}
 }
 
+// BackfillAfterResume is what the gateway runs when a session goes on after a lost connection. Discord brings what was posted
+// in between, but the loss may have cut off the run that read an older gap: that one goes on here.
+func (s *Service) BackfillAfterResume(ctx context.Context) {
+	if s.Store == nil {
+		return
+	}
+	rooms, err := s.catchUpRooms()
+	if err == nil && !anyRoom(rooms, func(r catchUpRoom) bool { return r.From != "" || len(r.Owed) > 0 }) {
+		return
+	}
+	s.BackfillAfterConnect(ctx)
+}
+
 // retryCatchUp reads failed channels again after a growing pause. rep is the run they failed in: the console goes on
 // showing that one, with what the retries added.
 func (s *Service) retryCatchUp(ctx context.Context, rep BackfillReport, failed []catchUpTarget) {

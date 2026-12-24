@@ -602,6 +602,68 @@ func TestAChannelSwitchedOnWhileAwayIsReadFromThatMoment(t *testing.T) {
 	}
 }
 
+// A session that goes on after a lost connection brings everything that was posted in between. What was posted before the
+// memory of a room was switched on, or deleted, stays out of it all the same.
+func TestNothingFromBeforeTheMemoryWasOnComesWithAResumedSession(t *testing.T) {
+	t.Parallel()
+	const bare, thread, other = "100100000000000302", "100100000000000303", "100100000000000304" // a channel without settings, a thread, one that always captures
+	set := func(t *testing.T, s *Service, all, own bool) {
+		t.Helper()
+		awayConfig(t, s, func(d *config.Document) {
+			d.Memory.Capture = all
+			d.Guilds[awayGuild].Channels[awayChannel] = config.ChannelPolicy{Respond: "mention", Capture: own}
+			d.Guilds[awayGuild].Channels[other] = config.ChannelPolicy{Respond: "mention", Capture: true}
+		})
+	}
+	id := func() string {
+		time.Sleep(2 * time.Millisecond) // an ID counts milliseconds
+		defer time.Sleep(2 * time.Millisecond)
+		return snowflakeAt(time.Now())
+	}
+	for _, tc := range []struct {
+		name     string
+		off, on  func(t *testing.T, s *Service)
+		away     bool
+		captured []string // the channels that keep what was posted before
+	}{
+		{"one channel", func(t *testing.T, s *Service) { set(t, s, true, false) }, func(t *testing.T, s *Service) { set(t, s, true, true) }, true, []string{bare, other}},
+		{"every channel", func(t *testing.T, s *Service) { set(t, s, false, true) }, func(t *testing.T, s *Service) { set(t, s, true, true) }, true, nil},
+		{"a deleted memory", func(t *testing.T, s *Service) {}, func(t *testing.T, s *Service) {
+			if r := s.Execute(context.Background(), action.Request{Action: "memory.blocks.delete", Input: testutil.MustJSON(t, map[string]any{"source_room": awayRoomKey, "confirm": awayRoomKey})}); !r.OK {
+				t.Fatalf("%+v", r.Error)
+			}
+		}, true, []string{bare, other}},
+		// Discord's clock and this computer's need not agree: with the bot there, each message counts as posted just now.
+		{"with the bot there", func(t *testing.T, s *Service) { set(t, s, true, false) }, func(t *testing.T, s *Service) { set(t, s, true, true) }, false, []string{awayChannel, bare, thread, other}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, g := awayService(t)
+			set(t, s, true, true)
+			live(t, s, said(1)...)
+			tc.off(t, s)
+			if tc.away {
+				loseConnection(s, g)
+			}
+			before := id()
+			tc.on(t, s)
+			after := id()
+			for _, c := range []string{awayChannel, bare, thread, other} {
+				place := ChannelPlace{Known: true}
+				if c == thread {
+					place.Parent = awayChannel
+				}
+				if got, want := s.CapturesMessage(awayGuild, c, before, place), slices.Contains(tc.captured, c); got != want {
+					t.Errorf("channel …%s keeps a message from before: %v, want %v", c[len(c)-3:], got, want)
+				}
+				if !s.CapturesMessage(awayGuild, c, after, place) {
+					t.Errorf("channel …%s does not keep a message from after", c[len(c)-3:])
+				}
+			}
+		})
+	}
+}
+
 // Deleting a channel's stored messages also forgets what it missed: the next catch-up does not bring back what was
 // said before the deletion.
 func TestADeletedRoomIsNotReadBack(t *testing.T) {

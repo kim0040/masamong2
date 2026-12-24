@@ -601,8 +601,8 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	}
 }
 
-// onResumed follows DiscordGo resuming the existing session. The READY backfill is intentionally omitted:
-// Discord replays missed gateway events on a successful resume.
+// onResumed follows DiscordGo resuming the existing session. Discord replays the missed gateway events then, so only what an
+// older gap still lacks is read back.
 func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	defer crash.Recover(g.log, "discord resumed")
 	if _, ok := g.beginWork(); !ok {
@@ -619,6 +619,14 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	}
 	if g.cfg.RegisterCommands {
 		g.work(func(ctx context.Context) { g.syncCommands(ctx) })
+	}
+	if g.cfg.MessageContent {
+		g.work(func(ctx context.Context) {
+			// the marks of the loss that is over are taken back first
+			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) && g.session.settled(ctx) {
+				g.svc.BackfillAfterResume(ctx)
+			}
+		})
 	}
 }
 
@@ -1227,10 +1235,16 @@ func (g *Gateway) SendDM(ctx context.Context, userID string, card action.Card, i
 			msg.Files = []*discordgo.File{f}
 		}
 	}
-	if _, err := g.sess.ChannelMessageSendComplex(ch.ID, msg, discordgo.WithContext(ctx)); err != nil {
-		return dmError(err)
+	nonce := newNonce() // a message that did arrive although the answer got lost is not sent twice
+	for attempt := 0; ; attempt++ {
+		_, err := postReply(ctx, g.sess, ch.ID, msg, nonce)
+		if err == nil {
+			return nil
+		}
+		if !classifyREST(err).Retryable() || attempt >= len(replyBackoff) || !sleepCtx(ctx, replyBackoff[attempt]) {
+			return dmError(err)
+		}
 	}
-	return nil
 }
 
 // dmError marks Discord's "cannot send messages to this user" (50007) as permanent.
@@ -1994,7 +2008,7 @@ func messageAuthorName(m *discordgo.Message) string {
 // capture stores the message as channel memory when the instance, the channel and its parent allow it.
 func (g *Gateway) capture(m *discordgo.MessageCreate, place application.ChannelPlace) {
 	body := bodyOf(m.Message)
-	if body == "" || !g.svc.CapturesIn(m.GuildID, m.ChannelID, place) || !g.svc.MemoryAllowed(m.Author.ID) { // CapturesIn: never a DM
+	if body == "" || !g.svc.CapturesMessage(m.GuildID, m.ChannelID, m.ID, place) || !g.svc.MemoryAllowed(m.Author.ID) { // never a DM
 		return
 	}
 	eng, err := g.svc.MemoryEngine()

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+
+	"masamong/internal/memory/engine"
 )
 
 // Whether a Discord room stores its messages follows one rule: memory is on by default, and turning it off
@@ -55,9 +57,9 @@ type ChannelPlace struct {
 	Parent string
 }
 
-// CapturesIn reports whether a message in a server channel may be stored as memory now: the instance stores
+// capturesIn reports whether a message in a server channel may be stored as memory now: the instance stores
 // and neither the channel nor its parent turns capture off.
-func (s *Service) CapturesIn(guildID, channelID string, place ChannelPlace) bool {
+func (s *Service) capturesIn(guildID, channelID string, place ChannelPlace) bool {
 	if guildID == "" || !s.Doc().Memory.Capture {
 		return false
 	}
@@ -79,6 +81,19 @@ func (s *Service) CapturesIn(guildID, channelID string, place ChannelPlace) bool
 		}
 	}
 	return s.captureAllowed(guildID, channelID, parent)
+}
+
+// CapturesMessage is capturesIn for one message that Discord delivers: what was posted while the room's memory was off stays
+// out of it, also when it comes in only now.
+func (s *Service) CapturesMessage(guildID, channelID, messageID string, place ChannelPlace) bool {
+	if !s.capturesIn(guildID, channelID, place) {
+		return false
+	}
+	parent := place.Parent
+	if parent == "" {
+		parent = s.threadParent(channelID)
+	}
+	return !s.postedBeforeStart(messageID, engine.RoomKey(guildID, channelID), engine.RoomKey(guildID, parent))
 }
 
 // captureAllowed is the rule for a room whose parent is known ("" for a channel).
