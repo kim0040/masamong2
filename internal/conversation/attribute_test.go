@@ -255,17 +255,57 @@ func TestSelectAndNumbered(t *testing.T) {
 	for i := range 20 {
 		lines = append(lines, ln(string(rune('a'+i)), "C", i*10, strings.Repeat("x", 100)))
 	}
-	kept, omitted := Select(lines, 500, 8)
+	kept, omitted := Select(lines, 500, 8, nil, nil)
 	if len(kept) != 8 || omitted != 12 {
 		t.Fatalf("kept %d omitted %d", len(kept), omitted)
 	}
-	kept, omitted = Select(lines[:3], 500, 8)
+	kept, omitted = Select(lines[:3], 500, 8, nil, nil)
 	if len(kept) != 3 || omitted != 0 {
 		t.Fatalf("small: %d %d", len(kept), omitted)
 	}
 	text, labels := Numbered([]Line{ln("1", "A", 0, "hi"), ln("2", bot, 400, "yo", reply("1"))}, "Masamong", 50)
 	if text != "[m1] Alex: hi\n[m2] (+6m) Masamong ↩m1: yo" || labels["m2"] != "2" {
 		t.Fatalf("%q %v", text, labels)
+	}
+}
+
+// In a transcript that is too long the lines next to a picked one go first, then the oldest of the conversation; what
+// the call was found to need stays like its newest lines.
+func TestSelectKeepsWhatWasPicked(t *testing.T) {
+	long, short := strings.Repeat("x", 500), "short"
+	lines := []Line{ln("pick", "A", 0, "whales are fish"), ln("next1", "A", 10, long), ln("next2", "B", 20, long)}
+	for i := range 12 {
+		lines = append(lines, ln(string(rune('a'+i)), "C", 100+i*10, short))
+	}
+	next := func(l Line) bool { return strings.HasPrefix(l.ID, "next") }
+	names := func(max int) string {
+		kept, omitted := Select(lines, max, 8, []string{"pick"}, next)
+		if len(kept)+omitted != len(lines) {
+			t.Fatalf("%d kept and %d left out of %d", len(kept), omitted, len(lines))
+		}
+		var ids []string
+		for _, l := range kept {
+			ids = append(ids, l.ID)
+		}
+		return strings.Join(ids, " ")
+	}
+	for max, want := range map[int]string{
+		10:   "pick e f g h i j k l",
+		160:  "pick d e f g h i j k l",
+		700:  "pick next2 a b c d e f g h i j k l",
+		5000: "pick next1 next2 a b c d e f g h i j k l",
+		0:    "pick next1 next2 a b c d e f g h i j k l", // no limit
+	} {
+		if got := names(max); got != want {
+			t.Errorf("%d characters: %s, want %s", max, got, want)
+		}
+	}
+	var picked []string
+	for _, l := range lines {
+		picked = append(picked, l.ID)
+	}
+	if kept, _ := Select(lines, 10, 4, picked, nil); len(kept) != 8 { // the newest four of those picked, and four more
+		t.Fatalf("%d lines past the limit", len(kept))
 	}
 }
 

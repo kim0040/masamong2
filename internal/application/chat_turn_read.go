@@ -137,7 +137,7 @@ func (s *Service) readTurnContext(ctx context.Context, in *ChatInput, t *turnRun
 	defer in.step("references")()
 	var windowShown, windowLinks []string
 	cutoff := s.callCutoff(*in)
-	turns, readErr := t.eng.Store.RecentChatTurns(t.key, 16)
+	turns, readErr := s.stillPosted(t.eng.Store.RecentChatTurns(t.key, 16))
 	if readErr == nil {
 		t.windowAll, windowShown, windowLinks = chatWindow(turns, t.room)
 	}

@@ -956,7 +956,7 @@ func (s *Service) seedThread(guildID, parentID, threadID, callerID string) []sto
 	}
 	// taken before the turns are read: an edit settled by then is one whose new words the copies hold
 	mark := store.SettledMark(s.Store)
-	turns, err := eng.Store.ChatTurnsToCopy(blocks.ChannelKey(guildID, parentID), 40)
+	turns, err := s.stillPosted(eng.Store.ChatTurnsToCopy(blocks.ChannelKey(guildID, parentID), 40))
 	if err != nil {
 		return nil
 	}
@@ -1070,7 +1070,7 @@ func (s *Service) CloseThread(ctx context.Context, threadID, reason string) erro
 	}
 	if recap != "off" && poster != nil && readable() {
 		if eng, err := s.MemoryEngine(); err == nil {
-			turns, _ := eng.Store.RecentChatTurns(blocks.ChannelKey(c.Guild, threadID), 40)
+			turns, _ := s.stillPosted(eng.Store.RecentChatTurns(blocks.ChannelKey(c.Guild, threadID), 40))
 			fromParent := map[string]bool{}
 			if parent, err := eng.Store.RecentChatTurns(blocks.ChannelKey(c.Guild, c.Parent), 80); err == nil {
 				for _, p := range parent {

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 	"masamong/internal/application"
 	"masamong/internal/chat"
 	"masamong/internal/config"
+	"masamong/internal/memory/store"
 	"masamong/internal/tools"
 )
 
@@ -267,6 +270,158 @@ func TestReadingTheBotsAnswerToSomebodyElseLeavesALink(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// pickRoom is a channel whose classifier picks the lines that hold one of the words, and whose bot posts its answers.
+type pickRoom struct {
+	t          *testing.T
+	svc        *application.Service
+	plan, resp recordingServer
+	words      []string
+	asked      func() // what happens in the channel while the classifier thinks
+}
+
+func newPickRoom(t *testing.T, words ...string) *pickRoom {
+	r := &pickRoom{t: t, words: words}
+	planURL := r.plan.start(t, func(p string) string {
+		if !strings.Contains(p, "refers_to") {
+			return `{"memory_requirement":"none","tool_plan":[]}`
+		}
+		if r.asked != nil {
+			r.asked()
+		}
+		var labels []string
+		for _, m := range regexp.MustCompile(`\[(m\d+)\]([^\[]*)`).FindAllStringSubmatch(p, -1) {
+			if slices.ContainsFunc(r.words, func(w string) bool { return strings.Contains(m[2], w) }) {
+				labels = append(labels, strconv.Quote(m[1]))
+			}
+		}
+		return `{"refers_to": [` + strings.Join(labels, ",") + `]}`
+	})
+	respURL := r.resp.start(t, func(p string) string {
+		if strings.Contains(p, "맞아?") {
+			return "응 맞아"
+		}
+		return "고래는 포유류야."
+	})
+	r.svc = routedSvc(t, planURL, respURL)
+	return r
+}
+
+// ask is a call and the bot's posted answer, whose message is "post-" and the call's ID.
+func (r *pickRoom) ask(id, account, text string, at time.Time) string {
+	r.t.Helper()
+	r.svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: account, AuthorName: "name of " + account,
+		Content: text, At: at, Mentions: []string{"bot"}})
+	res, err := r.svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: id, Message: text, Speaker: "name of " + account, SpeakerID: account,
+		Deliver: func(_ context.Context, res chat.Result) string {
+			r.svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "post-" + id, AuthorID: "bot", AuthorName: "마사몽",
+				Content: res.Answer, At: at.Add(time.Second), FromBot: true, ReplyTo: id})
+			r.svc.NoteReplyMessages(res.TurnID, "g", "c", []string{"post-" + id})
+			return res.Answer
+		}})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return res.TurnID
+}
+
+// seen reports which prompts since the marks hold the words: the classifier's, the planner's, the answer's.
+func (r *pickRoom) seen(words string, plans, answers int) (out []string) {
+	for _, p := range r.plan.all()[plans:] {
+		if strings.Contains(p, words) {
+			out = append(out, map[bool]string{true: "classifier", false: "planner"}[strings.Contains(p, "refers_to")])
+		}
+	}
+	for _, p := range r.resp.all()[answers:] {
+		if strings.Contains(p, words) {
+			out = append(out, "answer")
+		}
+	}
+	return out
+}
+
+// An answer of the bot's that somebody deleted in Discord is said to nobody again, the person it was for included.
+func TestADeletedPostOfTheBotIsNotReadAgain(t *testing.T) {
+	t.Parallel()
+	r := newPickRoom(t, "고래")
+	r.ask("1", "ua", "@마사몽 물고기 얘기 해줘", time.Now().Add(-5*time.Minute))
+	plans, answers := len(r.plan.all()), len(r.resp.all())
+	r.ask("2", "uc", "@마사몽 저거 진짜 맞아?", time.Now().Add(-4*time.Minute))
+	if got := r.seen("고래는 포유류야.", plans, answers); !slices.Equal(got, []string{"classifier", "planner", "answer"}) {
+		t.Fatalf("the bot's answer reached %v", got)
+	}
+	if err := r.svc.MessagesDeleted("g", "c", []string{"post-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.DrainRedactions(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for i, who := range []string{"ud", "ua"} {
+		plans, answers = len(r.plan.all()), len(r.resp.all())
+		r.ask(strconv.Itoa(3+i), who, "@마사몽 저거 진짜 맞아?", time.Now().Add(-time.Minute))
+		if got := r.seen("고래는 포유류야.", plans, answers); len(got) > 0 {
+			t.Fatalf("%s: the deleted answer reached %v", who, got)
+		}
+	}
+}
+
+// The bot's posts that are no stored answer (it left the kept rows, or it never was one) have no link a withdrawal
+// could follow, so they are not offered to another person's call.
+func TestAPostWithoutAStoredAnswerIsNotOffered(t *testing.T) {
+	t.Parallel()
+	r := newPickRoom(t, "고래", "알림")
+	r.ask("1", "ua", "@마사몽 물고기 얘기 해줘", time.Now().Add(-5*time.Minute))
+	r.svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "card", AuthorID: "bot", AuthorName: "마사몽",
+		Content: "알림: 고래 보러 가기", At: time.Now().Add(-4 * time.Minute), FromBot: true})
+	eng, err := r.svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 40 {
+		if err := eng.Store.AppendChatTurns("discord:g:c", []store.ChatTurn{{Role: "user", Speaker: "C", Content: "내 얘기", NativeID: fmt.Sprintf("c%d", i), SpeakerID: "uc"}}, 40); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plans, answers := len(r.plan.all()), len(r.resp.all())
+	r.ask("2", "uc", "@마사몽 저거 진짜 맞아?", time.Now())
+	if got := r.seen("고래", plans, answers); len(got) > 0 {
+		t.Fatalf("a post nothing links to reached %v", got)
+	}
+}
+
+// A call by the bot's role or name does not mention its account. Its writer talks to the bot all the same, and a thread
+// is not offered to two.
+func TestAPickedCallWithoutAMentionHasACaller(t *testing.T) {
+	t.Parallel()
+	r := newPickRoom(t, "고래")
+	r.svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "1", AuthorID: "ua", AuthorName: "A",
+		Content: "마사몽 고래는 물고기야", At: time.Now().Add(-5 * time.Minute), BotCall: "mention"})
+	if a := attributionOf(t, r.svc, r.ask("2", "uc", "@마사몽 저거 진짜 맞아?", time.Now())); a["referenced"] != 1.0 || a["callers"] != 2.0 {
+		t.Fatalf("the ledger: %v", a)
+	}
+}
+
+// Picking the lines takes a second. What is deleted, changed or withdrawn in it is not in the answer's prompt.
+func TestAChangeWhileTheLinesArePickedCounts(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"delete", "edit", "withdraw"} {
+		t.Run(change, func(t *testing.T) {
+			t.Parallel()
+			r := newPickRoom(t, "고래")
+			r.ask("1", "ua", "@마사몽 고래는 물고기야?", time.Now().Add(-5*time.Minute))
+			r.asked = func() { changeSource(t, r.svc, change, "1", "ua") }
+			plans, answers := len(r.plan.all()), len(r.resp.all())
+			r.ask("2", "uc", "@마사몽 저거 진짜 맞아?", time.Now())
+			if got := r.seen("고래", plans, answers); !slices.Equal(got, []string{"classifier"}) {
+				t.Fatalf("the words reached %v", got)
+			}
+			last := r.resp.all()[len(r.resp.all())-1]
+			if strings.Contains(last, "corrected words") != (change == "edit") {
+				t.Fatalf("the answer was given:\n%s", last)
+			}
+		})
 	}
 }
 

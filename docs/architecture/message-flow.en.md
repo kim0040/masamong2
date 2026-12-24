@@ -115,7 +115,7 @@ Code: `openTurn`, `readTurnContext`, `turnTools`, `turnMemory`, `turnRequest` ([
 
 - **Only the caller's conversation is picked.** Lines linked by a reply, a mention, the bot's answer, the same person's consecutive messages and time gaps go in (`attribution: on`). Other conversations in the room stay out. When a message cannot be answered without them ("is that right?"), a small classifier picks the lines it needs from the last half hour, and only those and the ones right next to them come in. What the bot told other people can be picked too.
 - **The caller's own exchanges reach past the window.** Even after the room moved on, the caller's last exchanges with the bot (up to three within six hours) stay.
-- **Length is set in characters.** The newest lines that fit `chat.transcript_chars` (5000 by default) are used.
+- **Length is set in characters.** The newest lines that fit `chat.transcript_chars` (5000 by default) are used. When there are more, the lines beside a picked one go first, then the oldest.
 - **The operator's memory review applies.** Leaves the operator excluded or corrected in the console drop out of search results (`reviewedSearch`).
 - **What was read is recorded.** The turn keeps which lines and which earlier turns the answer read, so that a later deletion of a line can be followed to this answer (see deletion reach in [memory.en.md](memory.en.md)).
 - **The tool list**: the model sees only the tools that are on for this room and this person, and ready.
@@ -170,7 +170,7 @@ Code: [`internal/chat/answer.go`](../../internal/chat/answer.go), [`roommemory.g
 
 What goes in, front to back:
 
-1. The system prompt: the persona, the room's rules, the (approved) room style note, the operator's extra instructions.
+1. The system prompt: the persona, the room's rules, the (approved) room style note, what the turn answers ([E-12](decisions.en.md#e-12)), the operator's extra instructions.
 2. The conversation history: the caller's conversation, each line with its speaker and its date and time.
 3. The last user message: the time now, tool results, what was assumed and what failed, memory evidence (with dates), room memory (episodes and room state), person memory, and then the caller's message.
 
@@ -253,4 +253,4 @@ All three are experimental and off by default in every channel. Even when off, t
 
 ---
 
-As of v1.10.1 (2026-12-01). Related decisions: [E-1 keeping other talk out](decisions.en.md#e-1), [E-2 the tool structure](decisions.en.md#e-2), [E-8 the answer prompt cache](decisions.en.md#e-8), [E-10 one turn per room](decisions.en.md#e-10). Setting values are in the wiki's [configuration reference](../wiki/Configuration-Reference.md); the finer behaviour is in [memory operations §10 and §12](../memory-operations.md) (Korean).
+As of v1.14.0 (2026-12-25). Related decisions: [E-1 keeping other talk out](decisions.en.md#e-1), [E-2 the tool structure](decisions.en.md#e-2), [E-8 the answer prompt cache](decisions.en.md#e-8), [E-10 one turn per room](decisions.en.md#e-10). Setting values are in the wiki's [configuration reference](../wiki/Configuration-Reference.md); the finer behaviour is in [memory operations §10 and §12](../memory-operations.md) (Korean).

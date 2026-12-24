@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "38fe5f367339cbc0",
-      "docs/architecture/decisions.md": "ab4782b14453b489"
+      "docs/architecture/decisions.en.md": "17c9f60dab50ca1c",
+      "docs/architecture/decisions.md": "059e08e8440a5ef4"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "d1db45f43aa8d808"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "c194505e33555e22",
-      "docs/architecture/message-flow.md": "ad085b1e445c787f"
+      "docs/architecture/message-flow.en.md": "43452077760a65b2",
+      "docs/architecture/message-flow.md": "27c18eca582733a8"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "987bf45168c18d18"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "a6f3e83ca7cd1212",
-      "docs/wiki/보안과-개인정보.md": "79f81dcaa872ef76"
+      "docs/wiki/Security-and-Privacy.md": "ccd05c987e94d793",
+      "docs/wiki/보안과-개인정보.md": "1a3d9519f13eb176"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "1d1552dd7fbbecc1",
-      "docs/wiki/설정-레퍼런스.md": "a001b4e40fc8c48e"
+      "docs/wiki/Configuration-Reference.md": "5a68cf27cba5999d",
+      "docs/wiki/설정-레퍼런스.md": "5904db1218827c1f"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "1a07403260d477b9",

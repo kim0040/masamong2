@@ -1,31 +1,56 @@
 package conversation
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// Select keeps the newest lines that fit maxChars of text, dropping the oldest first, but never fewer
-// than minLines (when there are that many): the context of a short call usually sits in the two to seven
-// lines before it, so those survive even a long tail. It returns the kept lines and how many were left
+// Select keeps the lines that fit maxChars of text: the newest ones, but never fewer than minLines (when there are
+// that many), since the context of a short call usually sits in the two to seven lines before it, and the lines the
+// call was found to need (picked, at most minLines of them). Of the rest the oldest are left out first, and the spare
+// ones, which only stand next to a picked line, before any other. It returns the kept lines and how many were left
 // out. lines must be in time order.
-func Select(lines []Line, maxChars, minLines int) ([]Line, int) {
+func Select(lines []Line, maxChars, minLines int, picked []string, spare func(Line) bool) ([]Line, int) {
 	if maxChars <= 0 || len(lines) == 0 {
 		return lines, 0
 	}
-	used := 0
-	keep := len(lines)
+	var sure, more, last []int // newest first
+	wanted, newest := 0, 0
 	for i := len(lines) - 1; i >= 0; i-- {
-		n := utf8.RuneCountInString(lines[i].Text) + utf8.RuneCountInString(lines[i].Author) + 4
-		if used+n > maxChars && len(lines)-i > minLines {
+		switch l := lines[i]; {
+		case spare != nil && spare(l):
+			last = append(last, i)
+		case slices.Contains(picked, l.ID) && wanted < minLines:
+			wanted++
+			sure = append(sure, i)
+		case newest < minLines:
+			newest++
+			sure = append(sure, i)
+		default:
+			more = append(more, i)
+		}
+	}
+	used := 0
+	keep := make([]bool, len(lines))
+	kept := 0
+	for n, i := range slices.Concat(sure, more, last) {
+		size := utf8.RuneCountInString(lines[i].Text) + utf8.RuneCountInString(lines[i].Author) + 4
+		if used+size > maxChars && n >= len(sure) {
 			break
 		}
-		used += n
-		keep = i
+		used += size
+		keep[i], kept = true, kept+1
 	}
-	return lines[keep:], keep
+	out := make([]Line, 0, kept)
+	for i, l := range lines {
+		if keep[i] {
+			out = append(out, l)
+		}
+	}
+	return out, len(lines) - kept
 }
 
 // Numbered lays lines out for a classifier or an extraction prompt: one line per message as

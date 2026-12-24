@@ -82,25 +82,28 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 	if mode == "off" || in.MessageID == "" || in.ChannelID == "" {
 		return convContext{}, false
 	}
-	lines, derived, stats := s.channelLines(in, eng)
-	botID := s.botAccount(lines)
-	found := false
-	for _, l := range lines {
-		if l.ID == in.MessageID {
-			found = true
-			break
+	var botID string
+	read := func() ([]conversation.Line, map[string]*derivedRequest, lineStats) {
+		lines, derived, stats := s.channelLines(in, eng)
+		botID = s.botAccount(lines)
+		if !slices.ContainsFunc(lines, func(l conversation.Line) bool { return l.ID == in.MessageID }) {
+			// An unobserved call still has its arrival clock. Using the time after
+			// admission here would place it after answers published while it waited.
+			lines = append(lines, conversation.Line{ID: in.MessageID, AuthorID: in.SpeakerID, Author: in.Speaker, At: s.callCutoff(in),
+				Text: in.Message, Mentions: []string{botID}})
 		}
+		return lines, derived, stats
 	}
-	if !found {
-		// An unobserved call still has its arrival clock. Using the time after
-		// admission here would place it after answers published while it waited.
-		lines = append(lines, conversation.Line{ID: in.MessageID, AuthorID: in.SpeakerID, Author: in.Speaker, At: s.callCutoff(in),
-			Text: in.Message, Mentions: []string{botID}})
-	}
+	lines, derived, stats := read()
 	att := conversation.Attribute(lines, []string{in.MessageID}, in.SpeakerID,
 		conversation.Options{BotID: botID, Names: conversation.NamesFrom(lines), OwnWindow: ownWindow, OwnExchanges: ownExchanges})
+	// Of the bot's lines only its stored answers can come in from another conversation: a withdrawal follows the link
+	// of one (postmortem 0006). A post that left the kept rows, or never was an answer, has none.
+	cands := slices.DeleteFunc(conversation.Keep(lines, att.Candidates), func(l conversation.Line) bool {
+		return l.Bot && !strings.HasPrefix(l.ID, answerLine)
+	})
 	out := convContext{ledger: map[string]any{"mode": mode, "included": len(att.Included), "excluded": att.Excluded,
-		"candidates": len(att.Candidates)}}
+		"candidates": len(cands)}}
 	stats.note(out.ledger, att)
 	reasons := map[string]int{}
 	for _, why := range att.Reasons {
@@ -109,21 +112,25 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 	out.ledger["reasons"] = reasons
 	needed := slices.Clone(att.Included) // the conversation and the lines the call needs, without the ones next to them
 	keep := needed
-	if mode == "on" && len(att.Candidates) > 0 {
-		cands := conversation.Keep(lines, att.Candidates)
-		refs, cost, state := s.resolveReference(ctx, in, cands, voice, llm)
+	var refs []string
+	if mode == "on" && len(cands) > 0 {
+		var cost float64
+		var state string
+		refs, cost, state = s.resolveReference(ctx, in, cands, voice, llm)
 		around := conversation.Around(cands, refs)
 		out.costUSD += cost
 		out.ledger["refer"] = state
 		out.ledger["referenced"], out.ledger["around"] = len(refs), len(around)-len(refs)
 		needed = append(needed, refs...)
 		keep = append(slices.Clone(needed), around...)
+		// the model took about a second: what was deleted, changed or withdrawn meanwhile is not told on
+		lines, derived, _ = read()
 	}
 	picked := conversation.Keep(lines, keep)
 	// how many people talk to the bot in this conversation (a thread is not offered to a group)
 	people := map[string]bool{}
 	for _, l := range picked {
-		if !l.Bot && containsString(needed, l.ID) && (containsString(l.Mentions, botID) || authorOfLine(lines, l.ReplyTo) == botID) {
+		if !l.Bot && containsString(needed, l.ID) && (l.ToBot || containsString(l.Mentions, botID) || authorOfLine(lines, l.ReplyTo) == botID) {
 			people[l.AuthorID] = true
 		}
 	}
@@ -153,7 +160,8 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 			context = append(context, l)
 		}
 	}
-	context, omitted := conversation.Select(context, s.Doc().Chat.TranscriptBudget(), transcriptMinLines)
+	context, omitted := conversation.Select(context, s.Doc().Chat.TranscriptBudget(), transcriptMinLines, refs,
+		func(l conversation.Line) bool { return !containsString(needed, l.ID) })
 	if omitted > 0 {
 		out.ledger["omitted"] = omitted
 	}
@@ -176,7 +184,7 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 			}
 			out.history = append(out.history, chat.Turn{Role: "user", Speaker: speaker, Content: l.Text, At: l.At})
 		}
-		id := strings.TrimPrefix(l.ID, "turn:")
+		id := strings.TrimPrefix(l.ID, answerLine)
 		out.sources = append(out.sources, id)
 		if !l.Bot {
 			out.sources = append(out.sources, corpus.DiscordLiveObservationID(room, id))
@@ -257,7 +265,7 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 	full := map[string]string{} // gated answer text for replies to a particular continuation span
 	cutoff := s.callCutoff(in)
 	requests := map[string]bool{}
-	if turns, err := eng.Store.RecentChatTurns(blocks.ChannelKey(in.GuildID, in.ChannelID), chatTurnsKept); err == nil {
+	if turns, err := s.stillPosted(eng.Store.RecentChatTurns(blocks.ChannelKey(in.GuildID, in.ChannelID), chatTurnsKept)); err == nil {
 		if err := s.timeChatTurns(in, turns); err != nil {
 			st.postedErrors++
 		}
@@ -300,7 +308,7 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 				}
 			case "assistant":
 				// named by its own link, not by the request's ID: reading the reply is not reading the request
-				answered[t.NativeID] = "turn:" + t.SourceIDs[0]
+				answered[t.NativeID] = answerLine + t.SourceIDs[0]
 				full[answered[t.NativeID]] = t.Content
 				if t.DeliveryTurn == "" {
 					legacy[t.NativeID] = answered[t.NativeID]
@@ -426,6 +434,46 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 		out = append(out, l)
 	}
 	return out, derived, st
+}
+
+// answerLine and an answer's own link name the line of a stored answer.
+const answerLine = "turn:"
+
+// stillPosted leaves out the answers of which somebody deleted a posted message in Discord: the bot does not say those
+// again. The operator's record of them stays. It takes what a read of the stored conversation returned.
+func (s *Service) stillPosted(turns []store.ChatTurn, err error) ([]store.ChatTurn, error) {
+	var given []string
+	for _, t := range turns {
+		if t.DeliveryTurn != "" {
+			given = append(given, t.DeliveryTurn)
+		}
+	}
+	if err != nil || len(given) == 0 {
+		return turns, err
+	}
+	db, err := s.adminDB()
+	if err != nil {
+		return nil, err
+	}
+	if !db.IsSQLite() {
+		return turns, nil // no tombstones there
+	}
+	raw, _ := json.Marshal(given)
+	rows, err := db.Reader().Query(`SELECT DISTINCT r.turn_id FROM json_each(?) j CROSS JOIN reply_messages r ON r.turn_id=j.value
+		CROSS JOIN privacy_tombstones t ON t.kind='message' AND t.source_id=r.message_id`, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	deleted := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		deleted[id] = true
+	}
+	return slices.DeleteFunc(turns, func(t store.ChatTurn) bool { return deleted[t.DeliveryTurn] }), rows.Err()
 }
 
 type derivedRequest struct {
