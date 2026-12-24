@@ -32,9 +32,9 @@ func stuckGateway(t *testing.T) (*Gateway, *fakeDiscord, *bytes.Buffer) {
 	return g, fake, &logs
 }
 
-// hang connects the bot to a gateway that asks for a new connection with the first thing it says. That stops DiscordGo for
-// good.
-func hang(t *testing.T, g *Gateway, fake *fakeDiscord) (asked <-chan struct{}) {
+// hang connects the bot, after a while, to a gateway that asks for a new connection with the first thing it says. That stops
+// DiscordGo for good.
+func hang(t *testing.T, g *Gateway, fake *fakeDiscord, after time.Duration) (asked <-chan struct{}) {
 	t.Helper()
 	up, said := websocket.Upgrader{}, make(chan struct{}, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,10 @@ func hang(t *testing.T, g *Gateway, fake *fakeDiscord) (asked <-chan struct{}) {
 	}))
 	t.Cleanup(srv.Close)
 	fake.setResponse("/gateway", http.StatusOK, `{"url":"ws`+strings.TrimPrefix(srv.URL, "http")+`"}`)
-	g.open = g.sess.Open
+	g.open = func() error {
+		time.Sleep(after)
+		return g.sess.Open()
+	}
 	g.startConnect()
 	return said
 }
@@ -57,13 +60,18 @@ func hang(t *testing.T, g *Gateway, fake *fakeDiscord) (asked <-chan struct{}) {
 // The bot is stopped before anybody has noticed that its session hangs. It does not use up the time the stop may take.
 func TestStoppingBeforeTheHangingSessionIsNoticed(t *testing.T) {
 	t.Parallel()
-	g, fake, _ := stuckGateway(t)
-	g.conn.lookEvery, g.conn.stopFor = time.Hour, 100*time.Millisecond
-	<-hang(t, g, fake)
-	time.Sleep(200 * time.Millisecond) // it has read that by now
-	stopping := time.Now()
-	if !g.Wait(10 * time.Second) {
-		t.Errorf("stopping waited %s for the session", time.Since(stopping))
+	for name, later := range map[string]time.Duration{"right away": 0, "after the session was found free once": 100 * time.Millisecond} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, fake, _ := stuckGateway(t)
+			g.conn.lookEvery, g.conn.stopFor = time.Hour, 100*time.Millisecond
+			<-hang(t, g, fake, later)
+			time.Sleep(200 * time.Millisecond) // it has read that by now
+			stopping := time.Now()
+			if !g.Wait(10 * time.Second) {
+				t.Errorf("stopping waited %s for the session", time.Since(stopping))
+			}
+		})
 	}
 }
 
@@ -72,7 +80,7 @@ func TestStoppingBeforeTheHangingSessionIsNoticed(t *testing.T) {
 func TestASessionThatHangsHasTheServiceRestarted(t *testing.T) {
 	t.Parallel()
 	g, fake, logs := stuckGateway(t)
-	hang(t, g, fake)
+	hang(t, g, fake, 0)
 	select {
 	case l := <-g.svc.LifecycleRequests():
 		if l != "restart" {

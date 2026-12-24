@@ -322,6 +322,31 @@ func TestReadyAndResumedHandlersAreIncludedInShutdownDrain(t *testing.T) {
 	}
 }
 
+// What is read back waits until the session has settled. A bot that stops before that does not wait for it.
+func TestStoppingDoesNotWaitForASessionToSettle(t *testing.T) {
+	t.Parallel()
+	for name, begin := range map[string]func(g *Gateway){
+		"READY": func(g *Gateway) {
+			g.onReady(&discordgo.Session{}, &discordgo.Ready{User: &discordgo.User{ID: "bot", Username: "test"}})
+		},
+		"RESUMED": func(g *Gateway) { g.onResumed(&discordgo.Session{}, &discordgo.Resumed{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, _ := gatewayWithFakeDiscord(t)
+			run, stop := context.WithCancel(context.Background())
+			g.ctx, g.cfg.MessageContent, g.catchUpWait = run, true, time.Minute
+			g.workCtx, g.cancelWork = context.WithCancel(context.Background()) // the time a reply in progress still has
+			defer g.cancelWork()
+			begin(g)
+			stop()
+			if !g.Wait(5 * time.Second) {
+				t.Error("the stop waited for the session to settle")
+			}
+		})
+	}
+}
+
 func botMessage(id, content string, mentions ...string) *discordgo.MessageCreate {
 	m := &discordgo.MessageCreate{Message: &discordgo.Message{ID: id, ChannelID: "c1", GuildID: "g1", Content: content, Author: &discordgo.User{ID: "u1", Username: "kim"}}}
 	for _, u := range mentions {

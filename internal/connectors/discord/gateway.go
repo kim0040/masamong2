@@ -591,14 +591,20 @@ func (g *Gateway) onReady(s *discordgo.Session, r *discordgo.Ready) {
 	}
 	// A Ready means a new session: whatever was posted since the last one never reached onMessage.
 	// (A resumed session replays missed events itself and sends no Ready.)
-	if g.cfg.MessageContent {
-		g.work(func(ctx context.Context) {
-			// what is missing is known once the losses before this session are noted
-			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) && g.session.settled(ctx) {
-				g.svc.BackfillAfterConnect(ctx)
-			}
-		})
+	// What is missing is known once the losses before this session are noted.
+	g.onceSettled(g.svc.BackfillAfterConnect)
+}
+
+// onceSettled runs fn a moment after a session began or went on. A bot that stops meanwhile does not wait for that moment.
+func (g *Gateway) onceSettled(fn func(ctx context.Context)) {
+	if !g.cfg.MessageContent {
+		return
 	}
+	g.work(func(ctx context.Context) {
+		if sleepCtx(g.runCtx(), durationOr(g.catchUpWait, guildSettle)) && g.session.settled(ctx) {
+			fn(ctx)
+		}
+	})
 }
 
 // onResumed follows DiscordGo resuming the existing session. Discord replays the missed gateway events then, so only what an
@@ -620,14 +626,8 @@ func (g *Gateway) onResumed(_ *discordgo.Session, _ *discordgo.Resumed) {
 	if g.cfg.RegisterCommands {
 		g.work(func(ctx context.Context) { g.syncCommands(ctx) })
 	}
-	if g.cfg.MessageContent {
-		g.work(func(ctx context.Context) {
-			// the marks of the loss that is over are taken back first
-			if sleepCtx(ctx, durationOr(g.catchUpWait, guildSettle)) && g.session.settled(ctx) {
-				g.svc.BackfillAfterResume(ctx)
-			}
-		})
-	}
+	// The marks of the loss that is over are taken back first.
+	g.onceSettled(g.svc.BackfillAfterResume)
 }
 
 // History reads a channel's messages after afterID (application.DiscordHistory). Each message of the page is

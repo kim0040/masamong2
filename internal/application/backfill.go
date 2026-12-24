@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -349,11 +350,20 @@ func (s *Service) wantsHistory(m HistoryMessage, agreed map[string]time.Time) (b
 
 // BackfillAfterConnect is what the gateway runs when a new session is ready.
 func (s *Service) BackfillAfterConnect(ctx context.Context) {
-	if s.Store == nil || s.Doc().Memory.Backfill() == 0 || len(s.capturingChannels()) == 0 {
+	s.awayIsOver()
+	if s.Store == nil || s.Doc().Memory.Backfill() == 0 {
+		return
+	}
+	s.catchUpNow(ctx, s.catchUpTargets())
+}
+
+// catchUpNow reads the targets, and once more after a while those that failed.
+func (s *Service) catchUpNow(ctx context.Context, targets []catchUpTarget) {
+	if len(targets) == 0 {
 		return
 	}
 	s.catchUp.retry(nil) // this run reads what an earlier one's retries were waiting for
-	rep, failed, err := s.catchUpOn(ctx, "connect", s.catchUpTargets())
+	rep, failed, err := s.catchUpOn(ctx, "connect", targets)
 	if rep.ran {
 		s.keepBackfillReport(rep, rep.Stored)
 	}
@@ -375,16 +385,21 @@ func (s *Service) BackfillAfterConnect(ctx context.Context) {
 }
 
 // BackfillAfterResume is what the gateway runs when a session goes on after a lost connection. Discord brings what was posted
-// in between, but the loss may have cut off the run that read an older gap: that one goes on here.
+// in between, but the loss may have cut off the run that read an older gap: for the rooms it did not finish, it goes on here.
 func (s *Service) BackfillAfterResume(ctx context.Context) {
-	if s.Store == nil {
+	s.awayIsOver()
+	if s.Store == nil || s.Doc().Memory.Backfill() == 0 {
 		return
 	}
 	rooms, err := s.catchUpRooms()
-	if err == nil && !anyRoom(rooms, func(r catchUpRoom) bool { return r.From != "" || len(r.Owed) > 0 }) {
+	if err != nil {
+		s.Log.Warn("discord: catch-up skipped", "err", err)
 		return
 	}
-	s.BackfillAfterConnect(ctx)
+	s.catchUpNow(ctx, slices.DeleteFunc(s.catchUpTargets(), func(t catchUpTarget) bool {
+		r := rooms[engine.RoomKey(t.guildID, t.channelID)]
+		return r.From == "" && len(r.Owed) == 0
+	}))
 }
 
 // retryCatchUp reads failed channels again after a growing pause. rep is the run they failed in: the console goes on

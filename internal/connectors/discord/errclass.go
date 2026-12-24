@@ -2,6 +2,7 @@ package discord
 
 import (
 	"errors"
+	"io"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -53,6 +54,9 @@ func classifyREST(err error) errclass.Class {
 	}
 	if c := errclass.Of(err); c != errclass.Unknown {
 		return c
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return errclass.Network // the answer broke off
 	}
 	// discordgo gives up on repeated 502s with a plain error instead of a RESTError
 	if strings.Contains(err.Error(), "Exceeded Max retries HTTP 5") {

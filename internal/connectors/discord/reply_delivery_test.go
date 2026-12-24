@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -54,6 +55,7 @@ func TestClassifyREST(t *testing.T) {
 		{"canceled", context.Canceled, errclass.Canceled},
 		{"deadline", context.DeadlineExceeded, errclass.Timeout},
 		{"wrapped net error", errors.Join(errors.New("post"), &net.OpError{Op: "dial", Err: errors.New("refused")}), errclass.Network},
+		{"an answer that breaks off", fmt.Errorf("post: %w", io.ErrUnexpectedEOF), errclass.Network},
 		{"other", errors.New("boom"), errclass.Unknown},
 	}
 	for _, c := range cases {

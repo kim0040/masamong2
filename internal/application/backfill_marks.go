@@ -289,13 +289,30 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 	return s.changeCatchUp(func(rooms map[string]catchUpRoom) { maps.Copy(rooms, set) })
 }
 
-// postedBeforeStart says that a message was posted before the memory of one of these rooms was switched on or deleted, while
-// the bot was away: Discord delivers it only now, with the session that goes on.
-func (s *Service) postedBeforeStart(messageID string, rooms ...string) bool {
-	return slices.ContainsFunc(append(rooms, ""), func(room string) bool {
+// postedBeforeStart says that a message was posted before the memory of its room, of the channel that a thread belongs to, or
+// of every room was switched on or deleted, while the bot was away: Discord delivers it only now, with the session that goes
+// on.
+func (s *Service) postedBeforeStart(guildID, channelID, messageID string, place ChannelPlace) bool {
+	away := false
+	s.catchUp.onAway.Range(func(any, any) bool { away = true; return false })
+	if !away {
+		return false // nearly always
+	}
+	rooms := []string{"", engine.RoomKey(guildID, channelID), engine.RoomKey(guildID, s.parentOf(guildID, channelID, place))}
+	return slices.ContainsFunc(rooms, func(room string) bool {
 		start, ok := s.catchUp.onAway.Load(room)
 		return ok && idLess(messageID, start.(string))
 	})
+}
+
+// awayIsOver forgets what postedBeforeStart goes by, once the bot is back and Discord has delivered what was posted
+// meanwhile: a clock that was wrong when a memory was switched on keeps nothing out any longer.
+func (s *Service) awayIsOver() {
+	s.catchUp.mu.Lock()
+	defer s.catchUp.mu.Unlock()
+	if live, _ := s.liveSince(time.Now()); live {
+		s.catchUp.onAway.Clear()
+	}
 }
 
 // MarkDiscordGap notes from where messages may be missing, for every channel that is caught up on: the connector

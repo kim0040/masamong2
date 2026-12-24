@@ -606,7 +606,12 @@ func TestAChannelSwitchedOnWhileAwayIsReadFromThatMoment(t *testing.T) {
 // memory of a room was switched on, or deleted, stays out of it all the same.
 func TestNothingFromBeforeTheMemoryWasOnComesWithAResumedSession(t *testing.T) {
 	t.Parallel()
-	const bare, thread, other = "100100000000000302", "100100000000000303", "100100000000000304" // a channel without settings, a thread, one that always captures
+	const (
+		bare   = "100100000000000302" // a channel without settings
+		thread = "100100000000000303"
+		other  = "100100000000000304" // it always captures
+		hidden = "100100000000000305" // a private thread, and Discord did not answer the question what it is
+	)
 	set := func(t *testing.T, s *Service, all, own bool) {
 		t.Helper()
 		awayConfig(t, s, func(d *config.Document) {
@@ -634,13 +639,16 @@ func TestNothingFromBeforeTheMemoryWasOnComesWithAResumedSession(t *testing.T) {
 			}
 		}, true, []string{bare, other}},
 		// Discord's clock and this computer's need not agree: with the bot there, each message counts as posted just now.
-		{"with the bot there", func(t *testing.T, s *Service) { set(t, s, true, false) }, func(t *testing.T, s *Service) { set(t, s, true, true) }, false, []string{awayChannel, bare, thread, other}},
+		{"with the bot there", func(t *testing.T, s *Service) { set(t, s, true, false) }, func(t *testing.T, s *Service) { set(t, s, true, true) }, false, []string{awayChannel, bare, thread, other, hidden}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s, g := awayService(t)
 			set(t, s, true, true)
 			live(t, s, said(1)...)
+			if err := s.NoteThreadParent(context.Background(), awayGuild, hidden, awayChannel); err != nil {
+				t.Fatal(err)
+			}
 			tc.off(t, s)
 			if tc.away {
 				loseConnection(s, g)
@@ -648,18 +656,25 @@ func TestNothingFromBeforeTheMemoryWasOnComesWithAResumedSession(t *testing.T) {
 			before := id()
 			tc.on(t, s)
 			after := id()
-			for _, c := range []string{awayChannel, bare, thread, other} {
-				place := ChannelPlace{Known: true}
-				if c == thread {
-					place.Parent = awayChannel
-				}
-				if got, want := s.CapturesMessage(awayGuild, c, before, place), slices.Contains(tc.captured, c); got != want {
-					t.Errorf("channel …%s keeps a message from before: %v, want %v", c[len(c)-3:], got, want)
-				}
-				if !s.CapturesMessage(awayGuild, c, after, place) {
-					t.Errorf("channel …%s does not keep a message from after", c[len(c)-3:])
+			all := []string{awayChannel, bare, thread, other, hidden}
+			keeps := func(messageID string, by []string) {
+				t.Helper()
+				for _, c := range all {
+					place := ChannelPlace{Known: c != hidden}
+					if c == thread {
+						place.Parent = awayChannel
+					}
+					if got, want := s.CapturesMessage(awayGuild, c, messageID, place), slices.Contains(by, c); got != want {
+						t.Errorf("channel …%s keeps the message: %v, want %v", c[len(c)-3:], got, want)
+					}
 				}
 			}
+			keeps(before, tc.captured)
+			keeps(after, all)
+			// Discord has delivered everything by then. Had the clock been ahead at the switch, this ends it.
+			newSession(g)
+			s.BackfillAfterConnect(context.Background())
+			keeps(before, all)
 		})
 	}
 }

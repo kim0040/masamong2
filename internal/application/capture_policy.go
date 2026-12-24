@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
-
-	"masamong/internal/memory/engine"
 )
 
 // Whether a Discord room stores its messages follows one rule: memory is on by default, and turning it off
@@ -66,34 +64,33 @@ func (s *Service) capturesIn(guildID, channelID string, place ChannelPlace) bool
 	if !s.captureOffInGuild(guildID) {
 		return true // nothing in this server is off, so no room or parent can be
 	}
-	parent := place.Parent
-	if parent == "" {
-		parent = s.threadParent(channelID)
+	parent := s.parentOf(guildID, channelID, place)
+	if parent == "" && !place.Known {
+		return false // it may be a thread of a channel turned off
 	}
+	return s.captureAllowed(guildID, channelID, parent)
+}
+
+// parentOf is the channel that a thread belongs to, "" when the room is no thread or nobody knows.
+func (s *Service) parentOf(guildID, channelID string, place ChannelPlace) string {
+	if place.Parent != "" {
+		return place.Parent
+	}
+	parent := s.threadParent(channelID)
 	if parent == "" && !place.Known {
 		// the connector could not tell whether this is a thread and the live table has no row: a stored row
-		// may still name the parent; without one it may be a thread of a channel turned off
+		// may still name the parent
 		if db, err := s.adminDB(); err == nil {
 			parent = storedThreadParent(db, guildID, channelID)
 		}
-		if parent == "" {
-			return false
-		}
 	}
-	return s.captureAllowed(guildID, channelID, parent)
+	return parent
 }
 
 // CapturesMessage is capturesIn for one message that Discord delivers: what was posted while the room's memory was off stays
 // out of it, also when it comes in only now.
 func (s *Service) CapturesMessage(guildID, channelID, messageID string, place ChannelPlace) bool {
-	if !s.capturesIn(guildID, channelID, place) {
-		return false
-	}
-	parent := place.Parent
-	if parent == "" {
-		parent = s.threadParent(channelID)
-	}
-	return !s.postedBeforeStart(messageID, engine.RoomKey(guildID, channelID), engine.RoomKey(guildID, parent))
+	return s.capturesIn(guildID, channelID, place) && !s.postedBeforeStart(guildID, channelID, messageID, place)
 }
 
 // captureAllowed is the rule for a room whose parent is known ("" for a channel).

@@ -379,19 +379,22 @@ func TestAResumedSessionKeepsTheComparisonOfAnOlderGap(t *testing.T) {
 			}
 			connectRun(t, s)
 			g.answer = nil
+			awayConfig(t, s, func(d *config.Document) { // a channel that misses nothing
+				d.Guilds[awayGuild].Channels["100100000000000309"] = config.ChannelPolicy{Respond: "mention", Capture: true}
+			})
 			since, _ := g.Session()
 			g.session(since, time.Time{})
 			s.DiscordResumed(context.Background(), lost)
-			for range 2 {
+			for _, requests := range []int{1, 0} {
 				g.asked()
 				s.BackfillAfterResume(context.Background())
 				keeps(t, s, slices.Concat(msgs[:6], msgs[7:])...)
 				if n := len(g.back); n != 2 {
 					t.Fatalf("the history was read back %d times, want once more for the older gap only", n)
 				}
-			}
-			if from := g.asked(); len(from) != 0 {
-				t.Errorf("a resumed session with nothing left to do reads the channel after %q", from)
+				if from := g.asked(); len(from) != requests {
+					t.Errorf("the resumed session reads the channels after %q, want %d requests", from, requests)
+				}
 			}
 		})
 	}

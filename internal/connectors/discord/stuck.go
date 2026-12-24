@@ -43,6 +43,11 @@ func (g *Gateway) watchSession(ctx context.Context, leave func()) {
 	}
 	// The bot stops, and the session may be stuck already although nobody has noticed it yet.
 	select {
+	case <-free: // that was so at the last look
+		go look()
+	default:
+	}
+	select {
 	case <-free:
 	case <-time.After(durationOr(g.conn.stopFor, stuckStop)):
 		leave()
