@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -206,6 +207,66 @@ func TestTheBotsAnswerToSomebodyElseComesIn(t *testing.T) {
 	pick = `["m1", "m2"]`
 	if a := attributionOf(t, svc, ask("3", "ud", "Dana", "@마사몽 둘 다 맞아?")); a["callers"] != 2.0 {
 		t.Fatalf("Alex's question is part of what Dana asks about: %v", a)
+	}
+}
+
+// An answer that read what the bot told somebody else rests on it like any other (postmortem 0006): when that person
+// deletes or changes the request, it goes if the request itself was read, and stays if only the bot's answer was; when
+// they withdraw, it goes either way.
+func TestReadingTheBotsAnswerToSomebodyElseLeavesALink(t *testing.T) {
+	t.Parallel()
+	for _, alone := range []bool{false, true} { // the bot's answer without the request it answered
+		for _, change := range []string{"delete", "edit", "withdraw"} {
+			t.Run(fmt.Sprintf("%s/alone=%v", change, alone), func(t *testing.T) {
+				t.Parallel()
+				var plan, resp recordingServer
+				planURL := plan.start(t, func(p string) string {
+					if strings.Contains(p, "refers_to") {
+						return `{"refers_to": ["m2"]}`
+					}
+					return `{"memory_requirement":"none","tool_plan":[]}`
+				})
+				respURL := resp.start(t, func(p string) string {
+					if strings.Contains(p, "맞아?") {
+						return "응 맞아"
+					}
+					return "고래는 포유류야."
+				})
+				svc := routedSvc(t, planURL, respURL)
+				asked := time.Now()
+				if alone {
+					asked = asked.Add(-4 * time.Minute) // further from the answer than the lines that come along
+				}
+				ask := func(id, account, name, text string, at time.Time) string {
+					t.Helper()
+					svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: account, AuthorName: name,
+						Content: text, At: at, Mentions: []string{"bot"}})
+					res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: id,
+						Message: text, Speaker: name, SpeakerID: account})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return res.TurnID
+				}
+				ask("1", "ua", "Alex", "@마사몽 고래는 물고기야?", asked)
+				second := ask("2", "uc", "Chris", "@마사몽 저거 진짜 맞아?", time.Now())
+				last := resp.all()[len(resp.all())-1]
+				if !strings.Contains(last, "고래는 포유류야.") || strings.Contains(last, "고래는 물고기야?") == alone {
+					t.Fatalf("the answer was given:\n%s", last)
+				}
+				changeSource(t, svc, change, "1", "ua")
+				if kept, want := answerKept(t, svc, second), alone && change != "withdraw"; kept != want {
+					t.Fatalf("the answer that read it was kept: %v, want %v", kept, want)
+				}
+				if n := chainCount(t, svc, `SELECT COUNT(*) FROM chat_turns WHERE content LIKE '%고래%'`); n != 0 {
+					t.Fatalf("%d rows still hold the exchange with Alex", n)
+				}
+				ask("3", "ud", "Dana", "@마사몽 뭐가 맞아?", time.Now())
+				if last := resp.all()[len(resp.all())-1]; strings.Contains(last, "고래") {
+					t.Fatalf("the next turn read it:\n%s", last)
+				}
+			})
+		}
 	}
 }
 
