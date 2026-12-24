@@ -102,7 +102,7 @@ In **Conversations**, look at each step's time (planner, tools, memory search, r
 
 - **The reply model is slow**: usually the provider's latency. Switch to a faster model (e.g. `deepseek-v4.1-flash`) or check the provider's status.
 - **Memory search is slow**: that is the rerank call; `memory.retrieve: hybrid` skips it and is much faster.
-- **A model hangs**: every role has a time limit (default 30 seconds for the planner, 90 for the reply); past it, the other chat model takes over. An empty reply also counts as a failure and goes to the other model. For models that think for a long time, raise the limit under **Connections → Models → prices** (`models.<role>.timeout_seconds`, 5–600 s).
+- **A model hangs**: every role has a time limit (default 30 seconds for the planner, 90 for the reply); past it, the other chat model takes over. An empty reply also counts as a failure and goes to the other model. For models that think for a long time, raise **Time limit (seconds)**: click the model's price under **Connections → Models** (`models.<role>.timeout_seconds`, 5–600).
 - **Only slow when many rooms are busy**: raise `limits.max_concurrent_turns` (check the provider's rate limit first).
 
 ## Model costs are higher than expected
@@ -157,12 +157,12 @@ Two daemons are trying to use the same data folder. Check the running daemon's P
 
 ## The service restarted by itself, or keeps stopping
 
-A service started from the icon, `masamong open` or `masamong start` runs under a supervisor (`masamongd --supervise`). After an abnormal exit the supervisor restarts it after 1 second and then longer intervals, and the next start records "crash" and the reason (`exit status 2`, `signal: killed`, …) under **Logs → Uptime**. With operator alerts on, a Discord DM arrives too.
+A service started from the icon, `masamong open` or `masamong start` runs under a supervisor (`masamongd --supervise`). After an abnormal exit the supervisor restarts it after 1 second and then longer intervals, and the next start records "crash" and the reason (`exit status 2`, `signal: killed`, …) under **Logs & diagnostics → Uptime**. With operator alerts on, a Discord DM arrives too.
 
 After 5 crashes within 10 minutes it assumes the same cause keeps failing and stops restarting. `masamong status` then says in one sentence how often the service stopped, why, and which command helps. If it says that the database is damaged, go on [below](#the-database-is-damaged-and-does-not-open). For another cause:
 
 1. Look at the end of `logs/daemon.out` for `supervisor:` lines and the `panic:` / `fatal error:` lines before them.
-2. If it started right after a settings change, roll back with **Settings → Change history** or `masamong config rollback`.
+2. If it started right after a settings change, roll back with **Maintenance → Settings file & history → Change history** or `masamong config rollback`.
 3. Start it again with `masamong start`; the reason it stopped is reported once more as an alert.
 
 ## The database is damaged and does not open

@@ -5,14 +5,14 @@
 
 ![Masamong](assets/brand/deploy/readme-banner-es.png)
 
-**Masamong es un bot de IA que convive en el servidor de Discord de tus amigos.** Recuerda lo que se dijo en la sala y responde a preguntas como «¿dónde decidimos ir de acampada?» como lo haría un amigo, y consulta el tiempo, las cotizaciones, los tipos de cambio, los sitios donde comer y las noticias en mitad de una conversación. Se configura en una consola web (la página de ajustes) que solo se abre en tu propio ordenador.
+**Masamong es un bot de IA que convive en el servidor de Discord de tus amigos.** Recuerda lo que se dijo en la sala y responde a preguntas como «¿dónde decidimos ir de acampada?» como lo haría un amigo, y consulta el tiempo, las cotizaciones de acciones, los tipos de cambio, los sitios donde comer y las noticias en mitad de una conversación. Se configura en una consola web (la página de ajustes) que solo se abre en tu propio ordenador.
 
 En resumen:
 
 - **Habla como un amigo** — una personalidad y reglas de respuesta para cada sala
 - **Recuerda la sala** — mensajes de Discord en vivo y chats de KakaoTalk importados; cada sala busca solo en su propia memoria
 - **Consulta cosas** — tiempo, avisos y terremotos (Corea), bolsa, tipos de cambio, búsqueda web, lugares, imágenes, encuestas, resúmenes
-- **Ayudantes personales** — recordatorios, una fortuna matutina por MD, suscripciones a avisos escolares (universidades coreanas)
+- **Ayudantes personales** — recordatorios, una predicción de la suerte cada mañana por MD, suscripciones a avisos escolares (universidades coreanas)
 - **Controla los costos** — un presupuesto mensual y límites por herramienta y por persona
 - **Se ejecuta en tu máquina** — instalas tu propia copia y usas tus propias claves de API (las contraseñas de los servicios de IA); la consola solo se abre en `127.0.0.1` y el modo de práctica te deja explorar gratis
 
@@ -38,7 +38,7 @@ Sigue la parte del equipo que va a ejecutar el bot. No necesitas Git, ni Go, ni 
 
 #### Windows 10 u 11
 
-1. Pulsa la tecla Windows, escribe `powershell` y pulsa Intro. (No el Símbolo del sistema: la línea de abajo no funciona allí.)
+1. Pulsa la tecla Windows, escribe `powershell` y pulsa Intro. (No el Símbolo del sistema: la línea de abajo no funciona allí).
 2. Copia esta línea, haz clic derecho en la ventana para pegarla y pulsa Intro.
 
    ```powershell
@@ -137,7 +137,7 @@ En el canal que elegiste, escribe `@`, elige el bot de la lista y saluda.
 
 El bot solo responde mientras el ordenador está encendido y sin suspender. Para que vuelva a arrancar después de un reinicio, activa **Iniciar cuando inicie sesión** en la última página de la configuración (en un servidor: **Iniciar con el servidor**), o ejecuta `masamong autostart on`.
 
-Para volver a abrir la consola: Masamong en el menú Inicio (Windows), en el menú de aplicaciones (Linux) o en la carpeta Aplicaciones de tu carpeta personal (Mac), su icono junto al reloj o en la barra de menús, o `masamong open`. Con un servidor, escribe `masamong connect user@server` en tu propio ordenador.
+Para volver a abrir la consola, abre Masamong desde el menú Inicio (Windows), el menú de aplicaciones (Linux) o la carpeta Aplicaciones de tu carpeta personal (Mac), usa su icono junto al reloj o en la barra de menús, o escribe `masamong open`. Con un servidor, escribe `masamong connect user@server` en tu propio ordenador.
 
 ### Si algo no funciona
 
@@ -152,10 +152,10 @@ Para volver a abrir la consola: Masamong en el menú Inicio (Windows), en el men
 
 - **Habla como un amigo**: cada sala recibe una personalidad (informal, formal o la tuya propia) y una regla de respuesta (cada mensaje / cuando lo llamen / solo comandos / desactivado). El coreano, el inglés, el japonés, el chino simplificado y el español vienen integrados.
 - **Recuerda la sala**: los mensajes de Discord en vivo y los chats de KakaoTalk importados (CSV) se convierten en memoria. Cada sala busca **solo en la memoria asociada a ella**; las demás salas, servidores y MD nunca se mezclan. Lo que no está en la memoria no se inventa.
-- **Herramientas**: tiempo (KMA en Corea, Open-Meteo en el resto del mundo), publicaciones automáticas de terremotos y avisos meteorológicos (Corea), cotizaciones, tipos de cambio, búsqueda web, lugares en Corea (Kakao Map), lectura de enlaces, imágenes, encuestas, resúmenes de canal, quién habló más. El bot las usa por su cuenta en la conversación, o tú usas comandos como `!clima Madrid` o `/clima`. Cuando una herramienta no tiene respuesta, el bot sigue hablando en lugar de mostrar una tarjeta de error.
-- **Ayudantes personales**: recordatorios («recuérdame mañana a las 3», confirmados antes de programarse), una fortuna matutina por MD, suscripciones a avisos escolares. Cada uno necesita su propio consentimiento, que puede retirarse y borrarse en cualquier momento.
-- **Solo para Corea**: los avisos meteorológicos y terremotos (KMA), la búsqueda de lugares (Kakao Map) y los avisos escolares solo cubren Corea. Una instancia configurada en otro idioma y zona horaria empieza con las alertas meteorológicas y los avisos escolares desactivados; actívalos en **Herramientas → Interruptores de funciones**. El tiempo, la bolsa, los tipos de cambio y la búsqueda web funcionan en todas partes.
-- **Intervención** (opcional): el bot puede meterse en preguntas sin responder o en planes. Desactivada / solo registrar la decisión / hablar de verdad.
+- **Herramientas**: tiempo (KMA en Corea, Open-Meteo en el resto del mundo), publicaciones automáticas de terremotos y avisos meteorológicos (Corea), cotizaciones de acciones, tipos de cambio, búsqueda web, lugares en Corea (Kakao Map), lectura de enlaces, imágenes, encuestas, resúmenes de canal, quién habló más. El bot las usa por su cuenta en la conversación, o tú usas comandos como `!clima Madrid` o `/clima`. Cuando una herramienta no tiene respuesta, el bot sigue hablando en lugar de mostrar una tarjeta de error.
+- **Ayudantes personales**: recordatorios («recuérdame mañana a las 3», confirmados antes de programarse), una predicción de la suerte cada mañana por MD, suscripciones a avisos escolares (universidades coreanas). Las predicciones y los avisos necesitan, cada uno, el consentimiento de la persona, que puede retirarse y borrarse en cualquier momento.
+- **Solo para Corea**: los avisos meteorológicos y terremotos (KMA), la búsqueda de lugares (Kakao Map) y los avisos escolares solo cubren Corea. Una instalación configurada en otro idioma y zona horaria empieza con los avisos meteorológicos y los avisos escolares desactivados; actívalos en **Herramientas → Interruptores de funciones**. El tiempo, la bolsa, los tipos de cambio y la búsqueda web funcionan en todas partes.
+- **Intervención** (opcional): el bot puede intervenir en preguntas sin responder o en planes. Desactivada / solo registrar la decisión / hablar de verdad.
 - **Control de costos**: presupuesto mensual, límites diarios por herramienta y por persona, un registro de costos por modelo. Se detiene al alcanzar el presupuesto.
 - **Consola**: comprobaciones de estado, historial de conversaciones (por qué el bot respondió como lo hizo, paso a paso), registros, copia de seguridad y restauración, diagnósticos. Solo se abre en `127.0.0.1`; a un servidor remoto se llega por un túnel SSH.
 - **Modo de práctica**: explora con datos de ejemplo, sin claves y sin costo.
@@ -165,7 +165,7 @@ Para volver a abrir la consola: Masamong en el menú Inicio (Windows), en el men
 | Primera configuración | Inicio |
 |---|---|
 | ![Primera configuración: lo básico, clave de IA, Discord, primera sala, saludar al bot](docs/images/readme/es/setup.png) | ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, gasto de este mes](docs/images/readme/es/home.png) |
-| **Laboratorio de respuestas** — pregunta con los ajustes de una sala y consulta la evidencia, el costo y el tiempo | **Explorador de memoria** — busca lo que el bot recuerda, corrígelo o exclúyelo |
+| **Laboratorio de respuestas** — pregunta con los ajustes de una sala y consulta la evidencia, el costo y el tiempo de respuesta | **Explorador de memoria** — busca lo que el bot recuerda, corrígelo o exclúyelo |
 | ![Laboratorio de respuestas](docs/images/readme/es/lab.png) | ![Explorador de memoria](docs/images/readme/es/memory.png) |
 | **Ajustes de sala** — cuándo responder, personalidad, reglas adicionales, probar antes de guardar | **Herramientas** — tiempo, alertas, bolsa, divisas, búsqueda, lugares: activación y límites |
 | ![Ajustes de sala](docs/images/readme/es/room.png) | ![Herramientas](docs/images/readme/es/tools.png) |
@@ -174,7 +174,7 @@ Todas las capturas son del **modo de práctica** (un chat de ejemplo entre cuatr
 
 ## Añadir memoria (opcional)
 
-En **Bloques de memoria → Importar un chat de KakaoTalk**, sube el chat exportado (CSV). Tras revisar la vista previa y el tiempo y costo estimados, se indexa en segundo plano; después, asocia el bloque a una sala. Los mensajes de Discord se recuerdan desde que el bot se une, y se rellenan hasta 7 días perdidos mientras estaba desconectado. Avisa a las personas de una sala antes de importar su conversación.
+En **Bloques de memoria → Importar un chat de KakaoTalk**, sube el chat exportado (CSV). Tras revisar la vista previa y el tiempo y costo estimados, se indexa en segundo plano; después, asocia el bloque a una sala. Los mensajes de Discord se recuerdan desde que el bot se une, y se recuperan hasta 7 días de mensajes perdidos mientras estaba desconectado. Avisa a las personas de una sala antes de importar su conversación.
 
 ## Usar el bot en Discord
 
@@ -195,7 +195,7 @@ Los comandos también funcionan. Los comandos con prefijo necesitan el Message C
 | `!resumen` | `/resumen` | Resumir la conversación reciente |
 | `!ranking` | `/ranking` | Quién habló más en esta sala |
 | `!recordar …` | `/recordar` | Fijar un recordatorio |
-| `!fortuna` | `/fortuna` | La fortuna de hoy |
+| `!fortuna` | `/fortuna` | La suerte de hoy |
 | `!ayuda` | `/ayuda` | Comandos disponibles ahora mismo |
 
 Lista completa y cómo cambiar los nombres: [wiki › Herramientas y límites](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits).
@@ -211,7 +211,7 @@ Masamong en sí, su base de datos (SQLite), la consola, las copias de seguridad,
 | Tiempo en el resto del mundo | Open-Meteo | no | La API gratuita es **solo para uso no comercial**; se requiere atribución (CC BY 4.0) |
 | Lugares, búsqueda | Kakao | sí (cuota gratuita) | |
 | Búsqueda web | Linkup, Tavily, Exa, Serper, Brave, TinyFish o Kakao | sí (basta con una) | Precio según el servicio; con algunos se puede empezar gratis ([Tools and limits](https://github.com/kim0040/masamong2/wiki/Tools-and-Limits)) |
-| Cotizaciones | Finnhub | sí | **Uso personal**; compartir los datos con otros requiere la aprobación de Finnhub |
+| Cotizaciones de acciones | Finnhub | sí | **Uso personal**; compartir los datos con otros requiere la aprobación de Finnhub |
 | Tipos de cambio | ExchangeRate-API | opcional | Funciona sin clave. **No se permite redistribuir** los datos |
 | Lectura de enlaces | Jina Reader | no | Desactivada por defecto; envía el enlace a un servicio externo |
 
@@ -230,7 +230,7 @@ Una herramienta sin su clave se comporta como si estuviera desactivada, y el bot
 
 La Raspberry Pi tiene que ser una 2 o posterior, o una Zero 2 W (no una Pi 1, Zero ni Zero W).
 
-Las claves y los tokens que escribes en la consola se guardan en el Llavero de macOS, en el **Administrador de credenciales** de Windows o, en Linux y FreeBSD, en un archivo solo para el propietario (`0600`) dentro de la carpeta de datos. Los archivos se protegen solo con permisos, no están cifrados; en Windows, una carpeta de datos indicada con `--data-root` también se restringe a tu cuenta, SYSTEM y Administrators. Con `MASAMONG_SECRET_STORE=file` se usan archivos en todos los sistemas. Los archivos de configuración, los registros y las copias de seguridad nunca contienen una clave, solo una referencia a ella.
+Las claves y los tokens que escribes en la consola se guardan en el Llavero de macOS, en el **Administrador de credenciales** de Windows o, en Linux y FreeBSD, en un archivo solo para el propietario (`0600`) dentro de la carpeta de datos. Esos archivos se protegen solo con permisos, no están cifrados; en Windows, una carpeta de datos indicada con `--data-root` también se restringe a tu cuenta, SYSTEM y Administrators. Con `MASAMONG_SECRET_STORE=file` se usan archivos en todos los sistemas. Los archivos de configuración, los registros y las copias de seguridad nunca contienen una clave, solo una referencia a ella.
 
 ## Actualizar y desinstalar
 
@@ -250,7 +250,7 @@ En Windows, en PowerShell:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys
 ```
 
-Esto detiene el bot y quita los programas. Tu carpeta de datos se conserva, con tus copias de seguridad dentro: macOS `~/Library/Application Support/Masamong`, Linux y FreeBSD `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. `-RemoveKeys` borra además las claves de API y el token del bot que Masamong guardó en Windows; quítalo para conservarlos. Para borrarlo todo, sigue [Remove Masamong completely](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely) (en inglés).
+Esto detiene el bot y quita los programas. Tu carpeta de datos se conserva, con tus copias de seguridad dentro: macOS `~/Library/Application Support/Masamong`, Linux y FreeBSD `~/.local/share/masamong`, Windows `%APPDATA%\Masamong`. `-RemoveKeys` borra además las claves de API y el token del bot que Masamong guardó en Windows; omite `-RemoveKeys` para conservarlos. Para borrarlo todo, sigue [Remove Masamong completely](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely) (en inglés).
 
 ## Documentación
 
@@ -267,7 +267,7 @@ La wiki está en inglés y coreano; los demás documentos están en coreano.
 ¿Usas Claude Code, Codex, Cursor, Gemini CLI u otro agente de programación? Pega este prompt. El agente instala Masamong en ese equipo siguiendo [INSTALL.md](INSTALL.md); por defecto, con la descarga de la versión publicada, que no necesita Git ni Go. Muestra cada comando antes de ejecutarlo y pregunta antes de instalar lo que haga falta, como Git y Go para compilar desde el código fuente.
 
 ```text
-Instálame Masamong. Primero lee entero https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md y luego sigue sus pasos uno a uno en este equipo. No me pidas pegar en este chat un token de Discord ni una clave de API; las escribiré yo en la consola de Masamong.
+Instálame Masamong. Primero lee entero https://raw.githubusercontent.com/kim0040/masamong2/main/INSTALL.md y luego sigue sus pasos uno a uno en este equipo. No me pidas pegar en este chat un token de Discord ni una clave de API; los escribiré yo en la consola de Masamong.
 ```
 
 Lo mismo en una línea desde una terminal (bash o zsh). En PowerShell, `$(curl …)` no funciona: pon el texto del prompt de arriba entre comillas después de `claude` o `codex`.
@@ -282,7 +282,7 @@ INSTALL.md son instrucciones en texto plano que puedes leer antes de dárselas. 
 
 ### Compilar desde el código fuente
 
-Solo hace falta para cambiar el código. Requiere Git y Go 1.27 o posterior (macOS: `brew install git go`, y `xcode-select --install` para el icono de la barra de menús; Windows: `winget install Git.Git GoLang.Go` y después abre una PowerShell nueva; Linux: el Go de la distribución suele ser antiguo, así que tómalo de https://go.dev/doc/install).
+Solo hace falta para cambiar el código. Requiere Git y Go 1.27 o posterior (macOS: `brew install git go`, y `xcode-select --install` para el icono de la barra de menús; Windows: `winget install Git.Git GoLang.Go` y después abre una PowerShell nueva; Linux: el Go de la distribución suele ser antiguo, así que descárgalo de https://go.dev/doc/install).
 
 ```bash
 git clone https://github.com/kim0040/masamong2.git
@@ -310,9 +310,9 @@ Estructura del código y reglas: [CONTRIBUTING.md](CONTRIBUTING.md) y [wiki › 
 
 - **Hyeonmin Kim (김현민)** — autor · [mini0227kim@gmail.com](mailto:mini0227kim@gmail.com)
 
-Masamong es un proyecto de tiempo libre de un estudiante universitario, creado y cuidado entre clases y la vida cotidiana. Se usa a diario con amigos y se mejora siempre que hay tiempo, pero no ha pasado por el pulido de un producto de empresa: puede que te encuentres con asperezas, comodidades que faltan o respuestas lentas. Se comparte con la esperanza de que te resulte útil de todos modos.
+Masamong es un proyecto de tiempo libre de un estudiante universitario, creado y cuidado entre clases y la vida cotidiana. Se usa a diario con amigos y se mejora siempre que hay tiempo, pero no ha pasado por el pulido de un producto de empresa: puede que te encuentres con detalles sin pulir, comodidades que faltan o respuestas lentas. Se comparte con la esperanza de que te resulte útil de todos modos.
 
-Los informes de errores y las ideas son bienvenidos como issues; las respuestas pueden tardar, pero se leen todas.
+Los informes de errores y las ideas son bienvenidos como incidencias; las respuestas pueden tardar, pero se leen todas las incidencias.
 
 > Masamong 2 es el sucesor de [Masamong](https://github.com/kim0040/masamong) (Python, 2025–2026; repositorio archivado). Hereda sus funciones y lo aprendido al operarlo, reescrito en Go. El Masamong original dejó de recibir soporte y actualizaciones el 2026-10-13, y su configuración personal se puede importar ([cómo](docs/STORAGE.md#이전-봇-개인-설정-가져오기-migrationapply)).
 
@@ -326,11 +326,11 @@ El código y la documentación de Masamong se publican bajo la [Licencia MIT](LI
 
 ## Aviso legal
 
-- **Este es un proyecto personal.** Masamong lo crea y mantiene una sola persona en su tiempo libre, no una empresa ni una organización. No hay ninguna promesa de soporte, actualizaciones o correcciones de seguridad.
+- **Este es un proyecto personal.** Una sola persona crea y mantiene Masamong en su tiempo libre, no una empresa ni una organización. No hay ninguna promesa de soporte, actualizaciones o correcciones de seguridad.
 - **Se ofrece tal cual.** Como dice la Licencia MIT, no hay garantía de ningún tipo, y el autor no es responsable de ningún daño derivado de su uso (pérdida de datos, facturas de API inesperadas, cuentas suspendidas, etc.).
-- **Las respuestas de la IA pueden ser erróneas.** No uses las respuestas del bot, incluidas cotizaciones, tipos de cambio, noticias y fortunas, para decisiones de inversión, salud, legales, de seguridad u otras decisiones importantes. Las fortunas son solo por diversión.
+- **Las respuestas de la IA pueden ser erróneas.** No uses las respuestas del bot, incluidas cotizaciones de acciones, tipos de cambio, noticias y predicciones de la suerte, para decisiones de inversión, salud, legales, de seguridad u otras decisiones importantes. Estas predicciones son solo por diversión.
 - **Las publicaciones de desastres no sustituyen a las alertas oficiales.** Las publicaciones de terremotos y avisos meteorológicos pueden llegar tarde o faltar. Obtén la información de seguridad en los canales oficiales (alertas de emergencia, el servicio meteorológico nacional).
-- **Tú pagas tus propios costos.** Todas las API externas se llaman con las claves de quien instala y se facturan a su cuenta. El límite de presupuesto ayuda, pero no puede garantizar que un proveedor no cobre más. Mantener las claves a salvo es tu responsabilidad.
+- **Tú pagas tus propios costos.** Todas las API externas se llaman con las claves de quien lo instala y se facturan a su cuenta. El límite de presupuesto ayuda, pero no puede garantizar que un proveedor no cobre más. Mantener las claves a salvo es tu responsabilidad.
 - **Los registros de conversaciones y los datos personales son responsabilidad del operador.** Masamong almacena las conversaciones de las salas y las usa como memoria. Quien lo instale debe avisar a las personas de la sala y obtener su consentimiento, y debe cumplir las leyes aplicables (como las de protección de datos personales) y las condiciones de Discord, KakaoTalk y los demás servicios. Las funciones de retirada del consentimiento y borrado ayudan, pero no sustituyen a las obligaciones legales.
 - **Cumple tú mismo las condiciones de cada servicio externo.** Algunas API gratuitas son solo para uso no comercial o prohíben compartir sus datos. Para un bot público o uso comercial, revisa las condiciones de cada servicio.
 - **Marcas registradas**: Discord, KakaoTalk, Kakao Map y los nombres de los servicios de IA y de datos pertenecen a sus propietarios. Masamong no está afiliado ni patrocinado por ninguno de ellos, ni cuenta con su respaldo.

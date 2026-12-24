@@ -117,7 +117,7 @@ Panics are now caught and logged, so this is rare, but exits that cannot be caug
 > - Each room keeps a mark of how far it is complete. A new message that comes in first, a read that fails halfway, the message limit or a restart do not lose the rest: the next read goes on from the mark. A room that could not be read is tried again after 1, 5 and 30 minutes, and then at the next connection. The log has one warning per such room.
 > - The period is `memory.backfill_days` (0 = 7 days, -1 = off, at most 30); each room reads at most `memory.backfill_max_messages` (0 = 4000) at once.
 > - The bot does not reply to filled-in messages, and messages from people who withdrew memory consent are not stored (the same rules as live collection). Edits and deletions reach memory through live events.
-> - Console: the room's **Memory → Catch up missed messages** shows the last result and fills now. CLI: `memory backfill`.
+> - Console: the room's **Memory → Catch up on missed messages** shows the last result and fills now. CLI: `memory backfill`.
 >
 > Below is the review from before the decision.
 

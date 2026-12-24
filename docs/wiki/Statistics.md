@@ -24,7 +24,7 @@ The totals hold **no message text, no names, no Discord IDs, no keys and no addr
 
 Totals are made from the records the bot already keeps (turns, the model call and tool ledgers, feedback, reminders, jobs) and are not pruned by age. A day that has been finished is not rewritten afterwards, so a total does not change when the records behind it are pruned. A person's withdrawal removes their records, not the totals: a total counts events and holds nothing that points to a person, and because finished days are never recalculated, no number shifts afterwards. Action counts are written in batches, so a crash can lose the last few minutes of them.
 
-See them in the console under **Stats & costs › Stats**.
+See them in the console under **Stats & costs › Statistics**.
 
 ## Turning collection off
 
@@ -61,7 +61,7 @@ The id is random and is made the first time you export. It lets two files from t
 
 ## How to send a file
 
-1. In the console, open **Stats & costs › Stats** and find **Export statistics**.
+1. In the console, open **Stats & costs › Statistics** and find **Export statistics**.
 2. Choose the period and press **Build the file**. The complete file is shown on the page, exactly as it will be saved.
 3. Read it. Press **Download the file** to save it.
 4. Send it yourself, for example by attaching it to an issue (remember that this is public) or by sending it privately to whoever asked for it. Nothing is sent for you.

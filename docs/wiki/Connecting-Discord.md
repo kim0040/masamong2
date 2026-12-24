@@ -178,8 +178,8 @@ Polls made with `/poll` or in conversation ("make a poll for lunch") use Discord
 
 The bot can step in with something useful on its own. It is off by default and needs both the global switch (`participation`) and the room's **Chiming in** option.
 
-- **Log only (shadow)**: the bot decides whether it would speak and writes the sentence to the log only, so you can check its judgment in the console first.
-- **Speak (conservative)**: it speaks, in one or two short sentences, only when strict checks pass.
+- **Record only (`shadow`)**: the bot decides whether it would speak and writes the sentence to the log only, so you can check its judgment in the console first.
+- **Speak up (`conservative`)**: it speaks, in one or two short sentences, only when strict checks pass.
 - **What it looks for**: a factual question nobody answered for a while (45 seconds by default), and plans with a clear date and time. For plans it shows a "Shall I set a reminder?" card and schedules a reminder only for whoever presses the button.
 - **Filtered before any model call**: messages calling the bot directly, private back-and-forth between two people, blocked people, people who withdrew consent (`/privacy`), the cooldown (180 seconds) and frequency limits (3 per hour, 10 per day).
 - If someone answers first or the conversation moves on while it waits, it stays quiet.

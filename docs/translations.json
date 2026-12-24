@@ -2,11 +2,11 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "a90fe6aa4f5ea676",
-      "README.ja.md": "4812df668ab6e469",
-      "README.ko.md": "be0871d1313370ee",
-      "README.md": "cc3abf703cdf4fbd",
-      "README.zh-Hans.md": "31b9a2106025d2aa"
+      "README.es.md": "3d31ca568dcb55d5",
+      "README.ja.md": "1f394115157428dd",
+      "README.ko.md": "4c4fb621400bed62",
+      "README.md": "692c9c223f706a16",
+      "README.zh-Hans.md": "1d711c72c1026f26"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "214d534b8ea7fd35",
@@ -69,8 +69,8 @@
       "docs/wiki/CLI-명령어.md": "55cc87f328ae24b0"
     },
     "wiki/Discord-연결": {
-      "docs/wiki/Connecting-Discord.md": "0bab3606910cca7c",
-      "docs/wiki/Discord-연결.md": "7a047f2c52a28908"
+      "docs/wiki/Connecting-Discord.md": "f8fceea8e9d2d6c2",
+      "docs/wiki/Discord-연결.md": "f32f80a14229d20b"
     },
     "wiki/Home": {
       "docs/wiki/English.md": "3540d38d932178f7",
@@ -81,32 +81,32 @@
       "docs/wiki/개발-가이드.md": "96a5d0320180a681"
     },
     "wiki/관리-콘솔": {
-      "docs/wiki/Admin-Console.md": "1914de36f9474c4c",
-      "docs/wiki/관리-콘솔.md": "4891951469fdd310"
+      "docs/wiki/Admin-Console.md": "499eac3162b84dcf",
+      "docs/wiki/관리-콘솔.md": "c5b77b4f044897b5"
     },
     "wiki/기억-블록": {
       "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
       "docs/wiki/기억-블록.md": "2ce5e628c78168a2"
     },
     "wiki/도구와-한도": {
-      "docs/wiki/Tools-and-Limits.md": "500d169f9b4fb6c6",
-      "docs/wiki/도구와-한도.md": "3c612e6ecc9b4f3e"
+      "docs/wiki/Tools-and-Limits.md": "0b8bea06a1952cec",
+      "docs/wiki/도구와-한도.md": "bd7c869e3e0eba13"
     },
     "wiki/동시-처리와-성능": {
       "docs/wiki/Concurrency-and-Performance.md": "40995c7d891446d2",
       "docs/wiki/동시-처리와-성능.md": "3654a00b8665ee52"
     },
     "wiki/릴리스-체크리스트": {
-      "docs/wiki/Release-Checklist.md": "18dbf65d5910e23a",
-      "docs/wiki/릴리스-체크리스트.md": "d08bee2ef0eac4b2"
+      "docs/wiki/Release-Checklist.md": "91be48236af87f7e",
+      "docs/wiki/릴리스-체크리스트.md": "8576a83b35949703"
     },
     "wiki/문제-해결": {
-      "docs/wiki/Troubleshooting.md": "bd8701140e438738",
-      "docs/wiki/문제-해결.md": "3e1dd3e5b0e8f093"
+      "docs/wiki/Troubleshooting.md": "662e44727d4f4223",
+      "docs/wiki/문제-해결.md": "5a90d02f620bbe2f"
     },
     "wiki/보류-중인-결정": {
-      "docs/wiki/Pending-Decisions.md": "a2de7eed491fe312",
-      "docs/wiki/보류-중인-결정.md": "70f3d837965d9195"
+      "docs/wiki/Pending-Decisions.md": "39924fbe8677b8da",
+      "docs/wiki/보류-중인-결정.md": "987bf45168c18d18"
     },
     "wiki/보안과-개인정보": {
       "docs/wiki/Security-and-Privacy.md": "a6f3e83ca7cd1212",
@@ -121,23 +121,23 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "ed9e6db1a3226196",
-      "docs/wiki/설정-레퍼런스.md": "0a023ad510372ef1"
+      "docs/wiki/Configuration-Reference.md": "d770d6e9bd57e1ee",
+      "docs/wiki/설정-레퍼런스.md": "4707461a54ef6273"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "4cfed891da8dcde0",
       "docs/wiki/설치.md": "405743b27b751dab"
     },
     "wiki/언어-설정": {
-      "docs/wiki/Languages.md": "6c01de7b0276a86d",
-      "docs/wiki/언어-설정.md": "d9c228fa6f4ed4bf"
+      "docs/wiki/Languages.md": "66f89a0f4480ef5a",
+      "docs/wiki/언어-설정.md": "40b666a4bd25146f"
     },
     "wiki/저장소와-백업": {
-      "docs/wiki/Storage-and-Backup.md": "6944116e55874d5b",
-      "docs/wiki/저장소와-백업.md": "4c68c5eba79fead3"
+      "docs/wiki/Storage-and-Backup.md": "4031cf887a7f8293",
+      "docs/wiki/저장소와-백업.md": "fadb3e275928e5c8"
     },
     "wiki/통계": {
-      "docs/wiki/Statistics.md": "4658e0420cfb98ce",
+      "docs/wiki/Statistics.md": "138930771453d649",
       "docs/wiki/통계.md": "bf837ca6f44fff47"
     }
   }

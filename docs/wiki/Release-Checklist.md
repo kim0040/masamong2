@@ -28,9 +28,9 @@ Automated checks use a fake Discord and fake models. Problems that only real Dis
 1. Create a test application and bot in the Discord Developer Portal and turn on **Message Content Intent**.
 2. Start an isolated test instance with `./start-test.command --reset` (data in `~/.masamong-try`). On Windows: `powershell -ExecutionPolicy Bypass -File .\start-test.ps1 -Reset` (data in `%USERPROFILE%\.masamong-try`).
 3. In setup, enter an OpenRouter key and the test bot's token; the console checks the key for real right away.
-4. Invite the bot to a test server, approve it under **Servers & rooms → Server approval**, and turn on replies and memory collection in the rooms you will use.
+4. Invite the bot to a test server, approve it under **Servers & rooms → Servers**, and turn on replies and memory collection in the rooms you will use.
 5. Add your Discord ID as an operator under **People & access**, and check that **Operator alerts → Send a test alert** arrives as a DM.
-6. Set a small **monthly budget** under settings (e.g. $5).
+6. Set a small monthly budget (e.g. $5) under **Stats & costs → Costs & limits**.
 
 ### Every day (5 minutes)
 

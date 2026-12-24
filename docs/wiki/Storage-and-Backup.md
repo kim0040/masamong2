@@ -22,13 +22,13 @@ There used to be an optional TiDB (MySQL-compatible) backend for large distribut
 - **Moving an existing TiDB instance**:
   1. Make a backup with the previous version (TiDB backups are logical JSON dumps).
   2. Remove `backend: tidb` from `storage.yaml`.
-  3. Start the current version and restore that backup under **Maintenance → Backup**.
+  3. Start the current version and restore that backup under **Maintenance → Backups**.
 
 The reasoning and what to check before ever turning it back on are in the [storage design document](https://github.com/kim0040/masamong2/blob/main/docs/STORAGE.md) (Korean).
 
 ## Personal settings from the previous bot (V1)
 
-Under **Maintenance → Import personal settings from the previous bot**, point to the V1 bot's SQLite file, review with **Preview** what will be imported and what is skipped and why, then import (`masamong migration apply --path V1.db [--confirm true]`).
+Under **Maintenance → Bring over the previous bot's personal settings**, point to the V1 bot's SQLite file, review with **Preview** what will be imported and what is skipped and why, then import (`masamong migration apply --path V1.db [--confirm true]`).
 
 - Only consent history, fortune birth data and university/transfer notice subscriptions are imported — no conversation text.
 - Only people who agreed to the current privacy policy version are imported, and data already in this instance is never overwritten.

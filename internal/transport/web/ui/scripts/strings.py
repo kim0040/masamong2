@@ -3625,7 +3625,7 @@ add("display_page", {
     "i18n.locale_hint": ("서버나 방이 따로 정하지 않은 곳에서 쓰는 언어입니다.", "Used where a server or room does not set its own."),
     "i18n.timezone": ("시간대", "Timezone"),
     "i18n.timezone_hint": ("백업·요약 같은 예약 작업의 기준 시각입니다. 예: Asia/Seoul", "The reference clock for scheduled work like backups and summaries. Example: Asia/Seoul"),
-    "i18n.polite": ("새 방은 공손한 말투로 시작", "New rooms start polite"),
+    "i18n.polite": ("새 방은 존댓말로 시작", "New rooms start polite"),
     "i18n.polite_hint": ("말투를 정하지 않은 방이 반말 친구 대신 다정한 존댓말로 답합니다.", "Rooms without a persona answer in a warm polite voice instead of the casual friend."),
     "i18n.saved": ("봇 언어 설정을 저장했습니다", "Bot language saved"),
 })
