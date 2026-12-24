@@ -125,31 +125,46 @@ func TestSearchAfterTheLoopCountsTheFeesPaid(t *testing.T) {
 	})
 }
 
-// A search that is dropped after it paid still costs what it paid, in the turn's cost and in the guard's spending,
-// and takes no call from the tools still to come. The first search's reranker, when it searched twice, is on the
-// guard already (searchMemory) and comes back for the turn's cost. A search that never ran cost nothing.
-func TestDiscardedSearchKeepsItsCostAndTakesNoCall(t *testing.T) {
+// A search that is dropped after it paid still costs the turn what it paid, both reranks when it searched twice. A
+// search that never ran cost nothing.
+func TestDiscardedSearchKeepsItsCost(t *testing.T) {
 	discarded := func(mem memoryRun) *earlyMemory {
 		done := make(chan struct{})
 		close(done)
 		return &earlyMemory{cancel: func() {}, done: done, mem: mem}
 	}
-	g := &Guard{MaxCalls: 1}
 	sr := search.Result{Trace: map[string]any{"rerank_cost_usd": 0.0003}}
-	if got := discarded(memoryRun{ran: true, sr: sr, firstRerank: 0.0002}).discard(g); math.Abs(got-0.0005) > 1e-12 {
+	if got := discarded(memoryRun{ran: true, sr: sr, firstRerank: 0.0002}).discard(); math.Abs(got-0.0005) > 1e-12 {
 		t.Fatalf("turn cost %v, want both reranks", got)
 	}
-	calls, spent, _ := g.Totals()
-	if calls != 0 || math.Abs(spent-0.0003) > 1e-12 {
-		t.Fatalf("guard: %d calls, spent %v", calls, spent)
-	}
-	if got := discarded(memoryRun{}).discard(g); got != 0 {
+	if got := discarded(memoryRun{}).discard(); got != 0 {
 		t.Fatalf("a search that never ran cost %v", got)
 	}
 }
 
-// A search that widened its window pays two reranks: the first goes on the guard when it widens (searchMemory),
-// the second when the search is dropped, and the turn counts each once.
+// What a search beside the tool loop spent is on the guard when the search ends, not when its result is read: a web
+// search that is checked in between counts it. The call it is counts once, when it is read.
+func TestASearchIsChargedWhenItEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const fee = 0.002
+		req := latencyRequest()
+		req.Guard = &Guard{MaxCalls: 8, MaxUSD: 0.15}
+		rt := &Runtime{Memory: plainMemory{&latencyMemory{started: time.Now(), cost: fee}}}
+		early := rt.startEarlyMemory(context.Background(), req, "camping", search.Intent{}, 0, time.Now(), newSpanLog(time.Now()))
+		<-early.done
+		if calls, spent, _ := req.Guard.Totals(); calls != 0 || math.Abs(spent-fee) > 1e-12 {
+			t.Fatalf("ended: %d calls, spent %v, want its %v", calls, spent, fee)
+		}
+		turn := &turn{rt: rt, req: req, res: Result{Timing: map[string]int{}, Assess: Assessment{MemoryState: "search"}}}
+		turn.readMemory(&turnPlan{}, early.wait(), true)
+		if calls, spent, _ := req.Guard.Totals(); calls != 1 || math.Abs(spent-fee) > 1e-12 || math.Abs(turn.res.CostUSD-fee) > 1e-12 {
+			t.Fatalf("read: %d calls, spent %v, the turn's cost %v; want one call and %v once", calls, spent, turn.res.CostUSD, fee)
+		}
+	})
+}
+
+// A search that widened its window pays two reranks: both are on the guard when it ends (searchMemory), and dropping
+// it counts each once in the turn's cost.
 func TestDroppedWidenedSearchCountsBothReranksOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		req := latencyRequest()
@@ -161,7 +176,7 @@ func TestDroppedWidenedSearchCountsBothReranksOnce(t *testing.T) {
 		}
 		done := make(chan struct{})
 		close(done)
-		cost := (&earlyMemory{cancel: func() {}, done: done, mem: mem}).discard(req.Guard)
+		cost := (&earlyMemory{cancel: func() {}, done: done, mem: mem}).discard()
 		calls, spent, _ := req.Guard.Totals()
 		if want := 0.0005; math.Abs(cost-want) > 1e-12 || math.Abs(spent-want) > 1e-12 || calls != 0 {
 			t.Fatalf("turn cost %v, guard spent %v, %d calls; want both %v and no call", cost, spent, calls, want)

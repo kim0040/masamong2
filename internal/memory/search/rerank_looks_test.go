@@ -18,16 +18,17 @@ type readerModel struct {
 	score map[string]float64 // by a word of the piece; 0.2 for every other
 	looks [][]string
 	fail  int
+	stray bool // it also answers about pieces it was not given
 }
 
 func (m *readerModel) Available(float64) bool { return true }
 
 func (m *readerModel) Rerank(_ context.Context, _ string, docs []string, _ int) (RerankResult, error) {
 	m.looks = append(m.looks, docs)
-	if len(m.looks) == m.fail {
-		return RerankResult{}, errors.New("no answer")
-	}
 	res := RerankResult{Model: "reader", CostUSD: 0.001 * float64(len(docs)), Latency: time.Millisecond}
+	if len(m.looks) == m.fail {
+		return res, errors.New("no answer") // billed all the same
+	}
 	of := func(i int) float64 {
 		for w, s := range m.score {
 			if strings.Contains(docs[i], w) {
@@ -49,6 +50,9 @@ func (m *readerModel) Rerank(_ context.Context, _ string, docs []string, _ int) 
 	})
 	for _, i := range res.Indices {
 		res.Scores = append(res.Scores, of(i))
+	}
+	if m.stray {
+		res.Indices, res.Scores = append([]int{len(docs), -1}, res.Indices...), append([]float64{.95, .94}, res.Scores...)
 	}
 	return res, nil
 }
@@ -123,12 +127,18 @@ func TestTheRerankModelReadsTheRestOnlyWhenItMust(t *testing.T) {
 					t.Errorf("the trace does not say that the second look failed: %v", res.Trace["rerank_second_error"])
 				}
 			}
-			n := 0
+			n, asked := 0, 0
 			for _, l := range answered {
 				n += l
 			}
-			if got := res.Trace["rerank_cost_usd"].(float64); math.Abs(got-.001*float64(n)) > 1e-9 || res.Trace["rerank_read"] != n || len(res.Trace["rerank_order"].([]string)) != n {
-				t.Errorf("cost %v, read %v, order of %d; %d pieces were read", got, res.Trace["rerank_read"], len(res.Trace["rerank_order"].([]string)), n)
+			for _, l := range looks {
+				asked += l
+			}
+			if res.Trace["rerank_read"] != n || len(res.Trace["rerank_order"].([]string)) != n {
+				t.Errorf("read %v, order of %d; %d pieces were read", res.Trace["rerank_read"], len(res.Trace["rerank_order"].([]string)), n)
+			}
+			if got, ms := res.Trace["rerank_cost_usd"].(float64), res.Trace["rerank_latency_ms"].(float64); math.Abs(got-.001*float64(asked)) > 1e-9 || math.Abs(ms-float64(len(looks))) > 1e-9 {
+				t.Errorf("cost %v and %v ms for %d looks at %d pieces, the one that failed among them", got, ms, len(looks), asked)
 			}
 			if sc := res.Trace["rerank_scores"].([]float64); !slices.IsSortedFunc(sc, func(a, b float64) int {
 				if a > b {
@@ -141,6 +151,39 @@ func TestTheRerankModelReadsTheRestOnlyWhenItMust(t *testing.T) {
 				t.Errorf("the scores of both looks are not in one order: %v", sc)
 			}
 		})
+	}
+}
+
+// Two looks say what one look at the whole pool would: the same pieces in the same order, equal scores in the pool's.
+// An answer about a piece that was not in a look belongs to none.
+func TestTwoLooksSayWhatOneWould(t *testing.T) {
+	const pieces = 24
+	var leafVecs, msgVecs [][]float32
+	for i := range pieces {
+		a := float64(i) * math.Pi / 2 / pieces
+		leafVecs = append(leafVecs, uv(float32(math.Cos(a)), float32(math.Sin(a))))
+		msgVecs = append(msgVecs, nil, nil)
+	}
+	ix := tinyIndex(t, "r", leafVecs, msgVecs)
+	ix.Cfg.RerankEnough = .7
+	order := func(first int, stray bool) ([]string, []float64) {
+		t.Helper()
+		ix.Cfg.RerankFirst = first
+		m := &readerModel{score: map[string]float64{"zz02": .6, "zz40": .6, "zz30": .65}, stray: stray}
+		res, err := ix.Retrieve(context.Background(), Request{Query: "unrelated words", QueryVector: []float32{1, 0}, Ranking: retrieval.Rerank,
+			Intent: Intent{Kind: "other", Source: "planner"}, Scope: Scope{Rooms: []string{"r"}}, RemainingUSD: 1}, nil, m)
+		if err != nil || (first > 0) != (len(m.looks) == 2) {
+			t.Fatalf("%d looks, %v", len(m.looks), err)
+		}
+		return res.Trace["rerank_order"].([]string), res.Trace["rerank_scores"].([]float64)
+	}
+	ids, scores := order(0, false)
+	for _, first := range []int{4, 6, 11} {
+		for _, stray := range []bool{false, true} {
+			if got, sc := order(first, stray); !slices.Equal(got, ids) || !slices.Equal(sc, scores) {
+				t.Errorf("%d pieces first, stray answers %v:\n%v\n%v\nwant\n%v\n%v", first, stray, got, sc, ids, scores)
+			}
+		}
 	}
 }
 

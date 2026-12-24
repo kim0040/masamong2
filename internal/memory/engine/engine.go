@@ -943,6 +943,21 @@ type reranker struct {
 	e      *Engine
 	within time.Duration // of all the looks of a search together, from the first one on; 0 = no limit
 	until  time.Time
+	booked bool // a look of this search is in the month's spending
+}
+
+// book adds what a look cost to the month's spending. The calls there are searches that asked the rerank model, since
+// that is what the Lab's price of a search divides by: a second look adds its cost to the same one.
+func (r *reranker) book(cost *float64, fallback float64) {
+	usd, calls := fallback, 1
+	if cost != nil {
+		usd = *cost
+	}
+	if r.booked {
+		calls = 0
+	}
+	r.booked = true
+	_ = r.e.Store.AddSpend("rerank", usd, calls)
 }
 
 // Available is false where the rerank role's provider has no rerank endpoint (OpenAI, Gemini): search
@@ -980,21 +995,21 @@ func (r *reranker) Rerank(ctx context.Context, q string, docs []string, topN int
 		r.e.recordCall(ctx, CallInfo{Role: "rerank", Model: r.e.Models.Rerank, Provider: r.e.CallProviders.Rerank, Latency: latency, PromptTokens: res.TotalTokens},
 			res.CostUSD, 0.0005, err)
 	}
-	if err != nil {
-		if res.CostUSD != nil {
-			// a rerank in parts whose later part failed: the parts that answered were billed
-			r.e.spend("rerank", res.CostUSD, 0)
-		}
-		return search.RerankResult{}, err
-	}
-	r.e.spend("rerank", res.CostUSD, 0.0005)
-	model := res.Model
-	if model == "" {
-		model = r.e.Models.Rerank
-	}
 	cost := 0.0
 	if res.CostUSD != nil {
 		cost = *res.CostUSD
+	}
+	if err != nil {
+		if res.CostUSD != nil {
+			// a rerank in parts whose later part failed: the parts that answered were billed
+			r.book(res.CostUSD, 0)
+		}
+		return search.RerankResult{CostUSD: cost, Latency: time.Since(began)}, err
+	}
+	r.book(res.CostUSD, 0.0005)
+	model := res.Model
+	if model == "" {
+		model = r.e.Models.Rerank
 	}
 	return search.RerankResult{Indices: res.Indices, Scores: res.Scores, Model: model, CostUSD: cost, Latency: res.Elapsed}, nil
 }

@@ -61,9 +61,9 @@ func (e *earlyMemory) wait() memoryRun {
 	return e.mem
 }
 
-// discard gives the search up and waits for it to end. It returns what it spent by then, also added to the
-// guard's spending (not its call count). A nil search is no search.
-func (e *earlyMemory) discard(g *Guard) float64 {
+// discard gives the search up and waits for it to end. It returns what it spent by then, which is on the guard already
+// (searchMemory) and takes no call from the tools still to come. A nil search is no search.
+func (e *earlyMemory) discard() float64 {
 	if e == nil {
 		return 0
 	}
@@ -72,9 +72,7 @@ func (e *earlyMemory) discard(g *Guard) float64 {
 	if !mem.ran {
 		return 0
 	}
-	rerank, _ := mem.sr.Trace["rerank_cost_usd"].(float64)
-	g.Spend(rerank) // its cost only: a search nobody used takes no call from the tools still to come
-	return rerank + mem.firstRerank
+	return rerankCost(mem.sr) + mem.firstRerank
 }
 
 // warmRun is the embedding of the turn's message started ahead of the plan (QueryWarmer).
@@ -136,14 +134,14 @@ func (p *prefetch) take() memoryRun {
 }
 
 // drop gives the early search up (a second plan wants another search or none) and returns what it spent.
-func (p *prefetch) drop(g *Guard) float64 {
-	spent := p.early.discard(g)
+func (p *prefetch) drop() float64 {
+	spent := p.early.discard()
 	p.early = nil
 	return spent
 }
 
 // close gives up an early search nobody took and waits for the embedding to end.
-func (p *prefetch) close(g *Guard) {
-	p.early.discard(g)
+func (p *prefetch) close() {
+	p.early.discard()
 	p.warm.wait()
 }

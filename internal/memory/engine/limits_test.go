@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -155,6 +156,12 @@ func TestTheLooksOfASearchShareTheRerankersTime(t *testing.T) {
 	}
 	if took := time.Since(started); took >= hang {
 		t.Fatalf("the second look waited %v", took)
+	}
+	// and one search is what the month counts, with what both looks cost
+	var calls int
+	var usd float64
+	if err := e.Store.DB.DB.QueryRow(`SELECT calls, usd FROM memory_spend WHERE kind='rerank'`).Scan(&calls, &usd); err != nil || calls != 1 || math.Abs(usd-.0002) > 1e-9 {
+		t.Fatalf("the month counts %d searches for $%v (%v)", calls, usd, err)
 	}
 }
 

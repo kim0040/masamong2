@@ -389,33 +389,45 @@ func (ix *Index) rerankPool(ctx context.Context, rr Reranker, req Request, f *Fu
 		first = order[:min(n, len(order))]
 	}
 	res, err := look(first)
-	if err != nil || len(first) == len(pool) || req.Intent.Optional || slices.ContainsFunc(res.Scores, func(s float64) bool { return s >= cfg.RerankEnough }) {
+	if err != nil || len(first) == len(pool) || req.Intent.Optional {
 		return first, res, err
 	}
-	rest := slices.DeleteFunc(slices.Clone(pool), setOf(first...).Has)
-	more, err := look(rest)
-	if err != nil {
-		trace["rerank_second_error"] = errorKind(err)
-		return first, res, nil
+	// one order of both looks: the pieces are told apart by their place in the pool, which also settles a tie, as one
+	// look at the whole pool would. An answer about a piece the look was not given is about none.
+	place := make(map[string]int, len(pool))
+	for i, id := range pool {
+		place[id] = i
 	}
-	read := slices.Concat(first, rest)
 	type scored struct {
 		at    int
 		score float64
 	}
 	var all []scored
-	for i, at := range res.Indices {
-		all = append(all, scored{at, res.Scores[i]})
+	add := func(ids []string, r RerankResult) {
+		for i, at := range r.Indices {
+			if at >= 0 && at < len(ids) && i < len(r.Scores) {
+				all = append(all, scored{place[ids[at]], r.Scores[i]})
+			}
+		}
 	}
-	for i, at := range more.Indices {
-		all = append(all, scored{len(first) + at, more.Scores[i]})
+	add(first, res)
+	if slices.ContainsFunc(all, func(s scored) bool { return s.score >= cfg.RerankEnough }) {
+		return first, res, nil
 	}
-	slices.SortStableFunc(all, func(a, b scored) int { return cmp.Compare(b.score, a.score) })
-	both := RerankResult{Model: res.Model, CostUSD: res.CostUSD + more.CostUSD, Latency: res.Latency + more.Latency}
+	rest := slices.DeleteFunc(slices.Clone(pool), setOf(first...).Has)
+	more, err := look(rest)
+	res.CostUSD, res.Latency = res.CostUSD+more.CostUSD, res.Latency+more.Latency // a look that failed took them too
+	if err != nil {
+		trace["rerank_second_error"] = errorKind(err)
+		return first, res, nil
+	}
+	add(rest, more)
+	slices.SortStableFunc(all, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.at, b.at)) })
+	res.Indices, res.Scores = nil, nil
 	for _, s := range all {
-		both.Indices, both.Scores = append(both.Indices, s.at), append(both.Scores, s.score)
+		res.Indices, res.Scores = append(res.Indices, s.at), append(res.Scores, s.score)
 	}
-	return read, both, nil
+	return pool, res, nil
 }
 
 // ErrEmptyQuery is returned for a blank query.
@@ -508,6 +520,9 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 			}
 			applied = string(fb) + "_fallback"
 			trace["rerank_error"] = errorKind(err)
+			if res.CostUSD > 0 {
+				trace["rerank_cost_usd"] = res.CostUSD // the parts of it that answered were billed
+			}
 			trace["ranking_auto_reason"] = fbReason
 			ranked = fusionIDs[:min(topK, len(fusionIDs))]
 		} else {

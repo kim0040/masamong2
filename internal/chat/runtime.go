@@ -178,7 +178,7 @@ func (rt *Runtime) Answer(ctx context.Context, req Request) (Result, error) {
 	req.OnProgress = progressOnce(req.OnProgress) // one call per stage across the loop and the planner's steps
 	t.req = req
 	t.nowT, t.local, t.timeRef = turnTime(req)
-	defer t.pf.close(req.Guard)
+	defer t.pf.close()
 	p := t.planTurn(ctx)
 	planned, mem, searchMemory := t.runPlan(ctx, &p)
 	t.readMemory(&p, mem, searchMemory)
@@ -285,7 +285,7 @@ func (t *turn) planTurn(ctx context.Context) turnPlan {
 			plan, assessed, intent = t.readPlan(planRaw, plannerTools)
 			if t.pf.early != nil && (assessed.MemoryState != "search" || !reflect.DeepEqual(intent, t.pf.early.intent)) {
 				// the second plan wants another search or none: what the first one found is not used
-				t.res.CostUSD += t.pf.drop(req.Guard)
+				t.res.CostUSD += t.pf.drop()
 			}
 		}
 	}
@@ -463,13 +463,13 @@ func (t *turn) readMemory(p *turnPlan, mem memoryRun, searchMemory bool) {
 			res.RagState = "memory_unavailable" // hits that were left out later: the answer is told, not given an empty block
 		}
 		res.Retrieve = compactTrace(sr.Trace)
-		rerank, _ := sr.Trace["rerank_cost_usd"].(float64)
+		rerank := rerankCost(sr)
 		if relaxed {
 			res.Retrieve["time_relaxed"] = true
 			res.Retrieve["rerank_cost_usd"] = firstRerank + rerank // both searches (the first is already counted)
 		}
 		res.CostUSD += rerank
-		req.Guard.Note(rerank)
+		req.Guard.Note(0) // the search counts as a call; what it cost is on the guard since it ended (searchMemory)
 	case "blocked_disabled":
 		res.RagState = "memory_search_disabled"
 	}
@@ -693,22 +693,31 @@ func (rt *Runtime) searchMemory(ctx context.Context, req Request, msg string, in
 	}()
 	out.sr, out.err = rt.Memory.Search(ctx, engine.SearchRequest{Query: msg, Intent: intent, Rooms: req.Rooms, Ranking: req.Ranking,
 		RemainingUSD: remaining, Now: nowT, Limits: memoryLimits})
+	// What the reranker cost is spent now, also for a search beside the tool loop that is read later: the paying steps
+	// checked from here on count it. It takes no call from the tools before it is read (readMemory).
+	first := rerankCost(out.sr)
+	req.Guard.Spend(first)
 	noteLateMemory(ctx, out.sr, out.err)
 	sr := out.sr
 	if out.err == nil && len(sr.Hits) == 0 && sr.Trace["abstain_reason"] == "empty_in_allowed_scope" && (intent.Recent || (intent.Time != nil && intent.Time.Kind != "" && intent.Time.Kind != "any")) {
 		wide := intent
 		wide.Time, wide.Recent = nil, false
-		first, _ := sr.Trace["rerank_cost_usd"].(float64)
 		again, err2 := rt.Memory.Search(ctx, engine.SearchRequest{Query: msg, Intent: wide, Rooms: req.Rooms, Ranking: req.Ranking,
 			RemainingUSD: max(0, remaining-first), Now: nowT, Limits: memoryLimits})
 		if err2 == nil {
-			req.Guard.Spend(first) // the first search's reranker: its cost counts, it takes no call from the tools
+			req.Guard.Spend(rerankCost(again))
 			out.sr, out.relaxed, out.firstRerank, out.intent = again, true, first, wide
 		} else {
 			slog.Default().WarnContext(ctx, "chat: memory search without the time window failed", "error", errKind(err2))
 		}
 	}
 	return out
+}
+
+// rerankCost is what the rerank model cost in a search.
+func rerankCost(sr search.Result) float64 {
+	usd, _ := sr.Trace["rerank_cost_usd"].(float64)
+	return usd
 }
 
 // complete asks model for an answer; heard, when set, listens to it.

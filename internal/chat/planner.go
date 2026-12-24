@@ -666,8 +666,9 @@ func (p Plan) memoryQuery() string {
 // Intent converts the plan into the retrieval intent (bot_plan.intent_from_plan). ok=false when the
 // planner emitted no intent fields (the retriever then uses its neutral intent).
 func (p Plan) Intent() (search.Intent, bool) {
+	optional := p.Parsed && p.MemoryRequirement == "optional"
 	if !p.Parsed || !p.hasIntentFields {
-		return search.Intent{Kind: "other", Source: "none"}, false
+		return search.Intent{Kind: "other", Source: "none", Optional: optional}, false
 	}
 	t := p.Time
 	if t == nil {
@@ -685,7 +686,7 @@ func (p Plan) Intent() (search.Intent, bool) {
 		Recent: p.TimeScope == "recent" || t.Kind == "recent", Intro: p.QuestionKind == "person_intro", Sensitive: p.Sensitive,
 		Kind: kind, Targets: append([]string{}, p.PersonTargets...), Time: t, SemanticQuery: p.SemanticQuery,
 		KeyTerms: p.KeyTerms, MemorySearchQuery: p.memoryQuery(), Unresolved: p.Unresolved, Source: "planner",
-		Optional: p.MemoryRequirement == "optional",
+		Optional: optional,
 	}, true
 }
 

@@ -26,6 +26,9 @@ func TestParsePlanStrictAndIntent(t *testing.T) {
 	if !ok || !it.Recent || it.Kind != "person_fact" || it.Source != "planner" || it.SemanticQuery == "" || it.Optional {
 		t.Fatalf("%+v", it)
 	}
+	if it, _ := ParsePlan(`{"memory_requirement":"optional","tool_plan":[{"tool_name":"memory.search","parameters":{"query":"캠핑"}}]}`).Intent(); !it.Optional {
+		t.Fatal("an optional plan without the intent's fields asks for the memory")
+	}
 	if it, _ := ParsePlan(`{"memory_requirement":"optional","question_kind":"other","tool_plan":[{"tool_name":"memory.search","parameters":{"query":"캠핑"}}]}`).Intent(); !it.Optional {
 		t.Fatal("the search does not know that the question can do without it")
 	}
