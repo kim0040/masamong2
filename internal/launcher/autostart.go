@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -37,6 +38,20 @@ type Autostart struct {
 	// Linger, for systemd: "on" when this user's services run without a login, "off" when they stop at the last
 	// logout and wait for the next login, "unknown" when it could not be read; empty where there is no such thing.
 	Linger string `json:"linger,omitempty"`
+}
+
+// AutostartError says why starting at login could not be registered with systemd.
+type AutostartError struct {
+	Reason  string // no_systemd | no_session | failed
+	Detail  string
+	Command string // the command for a crontab line that starts Masamong
+}
+
+func (e *AutostartError) Error() string {
+	if e.Detail != "" {
+		return e.Detail
+	}
+	return "start at login could not be changed: " + e.Reason
 }
 
 func instanceID(dataRoot string) string {
@@ -122,6 +137,29 @@ func autostartPath(dataRoot string) (string, string) {
 // lingerDir has one file per user whose services run without a login (systemd-logind; tests point it elsewhere).
 var lingerDir = "/var/lib/systemd/linger"
 
+// systemdSystemDir is systemd's runtime folder; without it the system does not run systemd.
+var systemdSystemDir = "/run/systemd/system"
+
+// runUserRoot holds one runtime folder per user id.
+var runUserRoot = "/run/user"
+
+// systemdLink is the link that systemd's default.target wants: it exists only while the unit is enabled.
+func systemdLink(unitPath string) string {
+	return filepath.Join(filepath.Dir(unitPath), "default.target.wants", filepath.Base(unitPath))
+}
+
+// autostartCrontabLine is the command of the crontab line that starts Masamong on a system without systemd.
+func autostartCrontabLine(dataRoot string) string {
+	cli := "masamong"
+	if c, _, err := Binaries(); err == nil {
+		cli = c
+	}
+	if filepath.Clean(dataRoot) != filepath.Clean(DefaultDataRoot()) {
+		return cli + ` --data-root "` + dataRoot + `" start`
+	}
+	return cli + " start"
+}
+
 func lingerState() string {
 	const unknown = "unknown"
 	u, err := user.Current()
@@ -152,6 +190,14 @@ func AutostartStatus(dataRoot string) Autostart {
 		key, name := filepath.Dir(path), filepath.Base(path)
 		out, err := exec.Command("reg", "query", key, "/v", name).CombinedOutput()
 		st.Enabled = err == nil && strings.Contains(string(out), name)
+	case "systemd":
+		if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") != "" {
+			_, err := os.Stat(path)
+			st.Enabled = err == nil
+		} else {
+			_, err := os.Lstat(systemdLink(path))
+			st.Enabled = err == nil
+		}
 	default:
 		_, err := os.Stat(path)
 		st.Enabled = err == nil
@@ -175,7 +221,7 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 		if !enabled {
 			return st, nil
 		}
-		return st, errors.New(st.Note)
+		return st, &AutostartError{Reason: "no_systemd", Detail: st.Note, Command: autostartCrontabLine(dataRoot)}
 	}
 	if !enabled {
 		switch method {
@@ -184,6 +230,9 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 		case "systemd":
 			if os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
 				_ = exec.Command("systemctl", "--user", "disable", filepath.Base(path)).Run()
+			}
+			if err := os.Remove(systemdLink(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return AutostartStatus(dataRoot), err
 			}
 			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return AutostartStatus(dataRoot), err
@@ -246,14 +295,80 @@ func SetAutostart(dataRoot string, enabled bool) (Autostart, error) {
 		return AutostartStatus(dataRoot), err
 	}
 	if method == "systemd" && os.Getenv("MASAMONG_AUTOSTART_NO_EXEC") == "" {
-		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-		if out, err := exec.Command("systemctl", "--user", "enable", filepath.Base(path)).CombinedOutput(); err != nil {
-			st := AutostartStatus(dataRoot)
-			st.Note = "systemctl --user enable failed: " + strings.TrimSpace(string(out))
-			return st, nil
-		}
+		return enableSystemd(dataRoot, path)
 	}
 	return AutostartStatus(dataRoot), nil
+}
+
+// enableSystemd runs systemctl for the unit that was just written. A registration that was already enabled
+// before the call keeps working even when systemctl fails now; a new one is removed again and reported.
+func enableSystemd(dataRoot, unitPath string) (Autostart, error) {
+	_, linkErr := os.Lstat(systemdLink(unitPath))
+	wasEnabled := linkErr == nil
+	fail := func(reason, detail string) (Autostart, error) {
+		if wasEnabled {
+			st := AutostartStatus(dataRoot)
+			st.Note = detail
+			return st, nil
+		}
+		_ = os.Remove(systemdLink(unitPath))
+		_ = os.Remove(unitPath)
+		return AutostartStatus(dataRoot), &AutostartError{Reason: reason, Detail: detail, Command: autostartCrontabLine(dataRoot)}
+	}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return fail("no_systemd", err.Error())
+	}
+	if st, err := os.Stat(systemdSystemDir); err != nil || !st.IsDir() {
+		detail := "systemd is not running on this system"
+		if err != nil {
+			detail = err.Error()
+		}
+		return fail("no_systemd", detail)
+	}
+	run := func(env []string) (ok bool, reason, detail string) {
+		reload := exec.Command("systemctl", "--user", "daemon-reload")
+		reload.Env = env
+		reloadOut, reloadErr := reload.CombinedOutput()
+		enable := exec.Command("systemctl", "--user", "enable", filepath.Base(unitPath))
+		enable.Env = env
+		out, err := enable.CombinedOutput()
+		if err == nil && reloadErr == nil {
+			return true, "", ""
+		}
+		text := strings.TrimSpace(string(out))
+		if text == "" {
+			text = strings.TrimSpace(string(reloadOut))
+		}
+		detail = text
+		if detail == "" {
+			if err != nil {
+				detail = err.Error()
+			} else {
+				detail = reloadErr.Error()
+			}
+		}
+		all := string(out) + "\n" + string(reloadOut)
+		if strings.Contains(all, "Failed to connect to bus") || strings.Contains(all, "XDG_RUNTIME_DIR") {
+			return false, "no_session", detail
+		}
+		return false, "failed", detail
+	}
+	ok, reason, detail := run(os.Environ())
+	if !ok && reason == "no_session" && os.Getenv("XDG_RUNTIME_DIR") == "" {
+		// a shell opened with su or sudo -i lacks the runtime folder of a user whose services can run
+		if dir := filepath.Join(runUserRoot, strconv.Itoa(os.Geteuid())); dirExists(dir) {
+			ok, reason, detail = run(append(os.Environ(), "XDG_RUNTIME_DIR="+dir))
+		}
+	}
+	if !ok {
+		return fail(reason, detail)
+	}
+	return AutostartStatus(dataRoot), nil
+}
+
+func dirExists(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.IsDir()
 }
 
 func xmlEscape(s string) string {

@@ -22,6 +22,7 @@
 | cli | — |
 | common | — |
 | config | — |
+| connect | — |
 | daemon | — |
 | date | — |
 | disaster | — |

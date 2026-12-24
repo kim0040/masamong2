@@ -1824,7 +1824,7 @@ add("tray", {
     "setup": ("Masamong · 초기 설정이 필요합니다", "Masamong · setup needed"),
     "restarting": ("Masamong · 재시작하는 중…", "Masamong · restarting…"), "open": ("관리 콘솔 열기", "Open console"), "start": ("Masamong 시작 및 관리 콘솔 열기", "Start and open console"),
     "pause": ("응답 일시 중지", "Pause replies"), "resume": ("응답 재개", "Resume replies"), "restart": ("서비스 재시작", "Restart"),
-    "autostart": ("부팅 시 자동 시작", "Start at login"), "stop": ("Masamong 서비스 종료", "Stop Masamong"), "quit": ("트레이 아이콘 종료", "Close icon"),
+    "autostart": ("로그인할 때 자동 시작", "Start at login"), "stop": ("Masamong 서비스 종료", "Stop Masamong"), "quit": ("트레이 아이콘 종료", "Close icon"),
 })
 
 

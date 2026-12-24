@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"masamong/internal/action"
@@ -482,6 +484,32 @@ func (s *Service) runtimeHistory(req action.Request) action.Result {
 		"started_at": started.UTC().Format(time.RFC3339), "sample": s.practice})
 }
 
+// autostartFailure names the sentence for a failed change of starting at login and the values it needs.
+func autostartFailure(err error) (string, []any) {
+	var ae *launcher.AutostartError
+	if !errors.As(err, &ae) {
+		return "autostart.failed", nil
+	}
+	switch ae.Reason {
+	case "no_systemd":
+		return "autostart.no_systemd", []any{"line", ae.Command}
+	case "no_session":
+		return "autostart.no_session", nil
+	}
+	return "autostart.failed", nil
+}
+
+// inWSL reports whether this runs under Windows Subsystem for Linux; tests replace it.
+var inWSL = detectWSL
+
+func detectWSL() bool {
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	raw, err := os.ReadFile("/proc/sys/kernel/osrelease")
+	return err == nil && strings.Contains(strings.ToLower(string(raw)), "microsoft")
+}
+
 // autostartAction reads or changes starting at login for this data folder (current OS user only).
 func (s *Service) autostartAction(req action.Request) action.Result {
 	if s.practice {
@@ -495,7 +523,9 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 		st, err := launcher.SetAutostart(s.DataRoot, boolVal(in, "enabled"))
 		s.startup.drop()
 		if err != nil {
-			return s.failErr(req, errcode.IO, "autostart.failed", err, map[string]any{"autostart": st})
+			key, pairs := autostartFailure(err)
+			s.Log.Error("start at login was not changed", "key", key, "err", err) // the sentence points to the log
+			return s.refuse(req, errcode.IO, key, pairs...)
 		}
 		return s.autostartResult(req, st)
 	}
@@ -508,11 +538,27 @@ func (s *Service) autostartResult(req action.Request, st launcher.Autostart) act
 	c := uiCatalog()
 	locale := c.Resolve(orDefault(req.Locale, s.alertLocale()))
 	switch {
-	case !st.Enabled:
-	case st.Linger == "off":
-		out["notice"] = c.T(locale, "maint.autostart_linger") + " loginctl enable-linger"
-	case st.Linger == "unknown":
-		out["notice"] = c.T(locale, "maint.autostart_linger_unknown") + " loginctl show-user --property=Linger $USER"
+	case st.Enabled && st.Method == "systemd":
+		out["message"] = c.T(locale, "autostart.on_server")
+	case st.Enabled:
+		out["message"] = c.T(locale, "autostart.on_desktop")
+	default:
+		out["message"] = c.T(locale, "autostart.is_off", "command", launcher.CommandFor(s.DataRoot, "autostart on"))
+	}
+	var notices []string
+	if st.Enabled {
+		switch st.Linger {
+		case "off":
+			notices = append(notices, c.T(locale, "maint.autostart_linger")+" loginctl enable-linger")
+		case "unknown":
+			notices = append(notices, c.T(locale, "maint.autostart_linger_unknown")+" loginctl show-user --property=Linger $USER")
+		}
+	}
+	if inWSL() {
+		notices = append(notices, c.T(locale, "autostart.wsl"))
+	}
+	if len(notices) > 0 {
+		out["notice"] = strings.Join(notices, " ")
 	}
 	return action.OK(req, out)
 }

@@ -92,6 +92,7 @@ func onceLink(dataRoot, bind string) (string, error) {
 func launchCommand(ctx context.Context, act string, opt Options, input json.RawMessage, stdout, stderr io.Writer, stdoutTTY bool) int {
 	in := map[string]any{}
 	_ = json.Unmarshal(input, &in)
+	tr := func(key string, args ...any) string { return i18n.New().T(opt.Locale, key, args...) }
 	flag := func(k string) bool { v, _ := in[k].(bool); return v }
 	str := func(k string) string { v, _ := in[k].(string); return v }
 	var progress io.Writer
@@ -106,7 +107,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 			port = int(v)
 		}
 		if err := launcher.Connect(ctx, launcher.ConnectOptions{Host: str("host"), RemoteDataRoot: str("remote_data_root"),
-			RemoteCommand: str("remote_command"), LocalPort: port, Log: stderr}); err != nil && ctx.Err() == nil {
+			RemoteCommand: str("remote_command"), LocalPort: port, Log: stderr, Locale: opt.Locale}); err != nil && ctx.Err() == nil {
 			fmt.Fprintln(stderr, "masamong connect:", err)
 			return 1
 		}
@@ -150,7 +151,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		return action.Result{OK: false, Action: act, Error: &action.Error{Code: "IO", Message: err.Error()}}
 	}
 	openOptions := func(noBrowser bool) launcher.Options {
-		o := launcher.Options{DataRoot: root, NoBrowser: noBrowser, Log: progress, OnceURL: onceURL, Token: token, Wait: openWait, MaxWait: openMaxWait,
+		o := launcher.Options{DataRoot: root, Locale: opt.Locale, NoBrowser: noBrowser, Log: progress, OnceURL: onceURL, Token: token, Wait: openWait, MaxWait: openMaxWait,
 			// on stderr for scripts too: `masamong connect` on another computer shows it from there
 			Waiting: func() { fmt.Fprintln(stderr, i18n.New().T(opt.Locale, "daemon.starting_wait")) }}
 		if !web.Embedded() {
@@ -188,7 +189,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		}
 		// the icon is a courtesy: the service is stopped even when the icon cannot be closed
 		if err := stopTray(root); err != nil {
-			fmt.Fprintf(stderr, "masamong stop: the notification-area icon could not be closed (%v); stopping the service anyway\n", err)
+			fmt.Fprintf(stderr, "masamong stop: %s\n", tr("daemon.tray_not_closed", "error", err))
 		}
 		stopped := false
 		if recorded || launcher.Running(root, "daemon.lock") { // else there is nobody to show a token to, and none is made
@@ -200,9 +201,9 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				return emit(notStopped(err), "")
 			}
 		}
-		msg := "masamong was not running"
+		msg := tr("daemon.was_not_running")
 		if stopped {
-			msg = "masamong stopped"
+			msg = tr("daemon.stopped")
 		}
 		return emit(action.Result{OK: true, Action: act, Output: map[string]any{"stopped": stopped, "data_root": root}}, msg)
 	case "launcher.restart":
@@ -218,7 +219,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				if err != nil {
 					return emit(fail(err), "")
 				}
-				return emit(action.Result{OK: true, Action: act, Output: map[string]any{"restarting": true, "bind": info.Bind}}, "masamong is restarting")
+				return emit(action.Result{OK: true, Action: act, Output: map[string]any{"restarting": true, "bind": info.Bind}}, tr("daemon.restarting"))
 			}
 		}
 		act = "launcher.start" // not running: start it
@@ -236,19 +237,19 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 			return emit(out, "")
 		}
 		withTray()
-		human := fmt.Sprintf("masamong is running at http://%s", res.Bind)
+		human := tr("daemon.running_at", "bind", res.Bind)
 		if res.Maintenance {
-			human = "masamong is stopped for maintenance"
+			human = tr("daemon.maintenance_stopped")
 		}
 		if act == "launcher.open" {
 			if !res.Maintenance {
-				human = fmt.Sprintf("opened the console at http://%s", res.Bind)
+				human = tr("daemon.opened_console", "bind", res.Bind)
 				if !res.Browser {
-					human = fmt.Sprintf("open this address (valid for 2 minutes): %s", res.URL)
+					human = tr("daemon.open_this_address", "url", res.URL)
 				}
 			}
 		}
-		human += addressNotes(root, opt.Locale, act == "launcher.open")
+		human += addressNotes(root, opt.Locale)
 		return emit(out, human)
 	case "launcher.status":
 		info, ok := launcher.ReadInfo(root)
@@ -275,28 +276,28 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 				}
 			}
 		}
-		human := "masamong is not running (start it with: masamong start)"
+		human := tr("daemon.not_running")
 		if out["running"] == true {
 			if out["maintenance"] == true {
-				human = "masamong is stopped for maintenance"
-				out["message"] = human
+				human = tr("daemon.maintenance_stopped")
+				out["message"] = "masamong is stopped for maintenance"
 			} else {
-				human = fmt.Sprintf("masamong is running at http://%v (pid %v, version %v)", out["bind"], out["pid"], out["version"])
+				human = tr("daemon.running_status", "bind", out["bind"], "pid", out["pid"], "version", out["version"])
 				if out["paused"] == true {
-					human += " — replies are paused"
+					human += " " + tr("daemon.replies_paused")
 				}
-				human += addressNotes(root, opt.Locale, false)
+				human += addressNotes(root, opt.Locale)
 			}
 		} else if info, off := launcher.WithoutConsole(root); off {
 			// nothing answers for it, but it runs: "not running" would make somebody start a second one
-			human = i18n.New().T(opt.Locale, "daemon.no_console")
+			human = tr("daemon.no_console")
 			out["running"], out["console"], out["pid"], out["version"], out["started"], out["message"] = true, false, info.PID, info.Version, info.Started, human
 			if info.Supervisor > 0 {
 				out["supervisor_pid"] = info.Supervisor
 			}
 		} else if web.Embedded() && launcher.MayBeStarting(root) {
 			// "not running" would make somebody start it again, or end it in the middle of a migration
-			human = i18n.New().T(opt.Locale, "daemon.starting")
+			human = tr("daemon.starting")
 			out["starting"], out["message"] = true, human
 		} else if note, ok := launcher.ReadCrashNote(root); ok && note.GaveUp && !note.Mended {
 			human = gaveUp(note, root, opt.Locale)
@@ -310,7 +311,7 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 			if err != nil {
 				return emit(fail(err), "")
 			}
-			return emit(action.Result{OK: true, Action: act, Output: map[string]any{"bind": res.Bind, "icon": false}}, "no menu bar icon here; masamong is running at http://"+res.Bind)
+			return emit(action.Result{OK: true, Action: act, Output: map[string]any{"bind": res.Bind, "icon": false}}, tr("daemon.no_tray_icon", "bind", res.Bind))
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 		defer stop()

@@ -8,6 +8,8 @@ import (
 	_ "embed"
 	"encoding/binary"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -39,6 +41,35 @@ func Supported() bool { return launcher.DesktopSession() }
 // ErrRunning means another tray already serves this data folder.
 var ErrRunning = errors.New("the Masamong icon is already running")
 
+// programGoneAfter is how long the program file must stay missing before the icon closes itself.
+const programGoneAfter = 10 * time.Second
+
+// runningProgram is the resolved path of this program; empty when it cannot be read.
+func runningProgram() string {
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(self); err == nil {
+		return resolved
+	}
+	return self
+}
+
+// goneProgram says whether the icon should close: the program file is missing at this look and was
+// already missing at first (zero when the earlier look saw it). It returns when the missing file was
+// first seen, for the next look. Two looks at least ten seconds apart keep an update that replaces the
+// file by a rename from ending the icon.
+func goneProgram(first, now time.Time, exists bool) (gone bool, next time.Time) {
+	if exists {
+		return false, time.Time{}
+	}
+	if first.IsZero() {
+		return false, now
+	}
+	return now.Sub(first) >= programGoneAfter, first
+}
+
 // Run shows the icon until the operator quits it. It starts the service when it is not running.
 func Run(ctx context.Context, o Options) error {
 	lock, err := launcher.AcquireNamedLock(o.DataRoot, "tray.lock")
@@ -49,7 +80,11 @@ func Run(ctx context.Context, o Options) error {
 	if o.Lang == "" {
 		o.Lang = SystemLang()
 	}
-	t := &trayApp{o: o, tx: texts(o.Lang), ctx: ctx}
+	program := ""
+	if runtime.GOOS != "windows" { // a running program cannot be deleted there
+		program = runningProgram()
+	}
+	t := &trayApp{o: o, tx: texts(o.Lang), ctx: ctx, program: program}
 	systray.Run(t.ready, func() {})
 	return nil
 }
@@ -70,6 +105,9 @@ type trayApp struct {
 	o   Options
 	tx  map[string]string
 	ctx context.Context
+
+	program        string    // resolved path of the running program, checked for a clean removal
+	programMissing time.Time // when that file was first seen missing
 
 	mu      sync.Mutex // ensure/refresh run on their own goroutines
 	client  *launcher.Client
@@ -132,7 +170,7 @@ func (t *trayApp) ready() {
 // openOptions is how the icon opens the console. Token is what lets Open prove the recorded address is this
 // data folder's console before it builds a sign-in link for it.
 func (t *trayApp) openOptions(browser bool) launcher.Options {
-	return launcher.Options{DataRoot: t.o.DataRoot, NoBrowser: !browser, OnceURL: t.o.OnceURL, Token: t.o.Token}
+	return launcher.Options{DataRoot: t.o.DataRoot, Locale: t.o.Lang, NoBrowser: !browser, OnceURL: t.o.OnceURL, Token: t.o.Token}
 }
 
 // ensure starts (or finds) the service; browser=true also opens the console.
@@ -269,6 +307,15 @@ func (t *trayApp) loop() {
 			systray.Quit()
 			return
 		case <-tick.C:
+			if t.program != "" {
+				_, err := os.Stat(t.program)
+				var gone bool
+				gone, t.programMissing = goneProgram(t.programMissing, time.Now(), !errors.Is(err, os.ErrNotExist))
+				if gone {
+					systray.Quit()
+					return
+				}
+			}
 			go t.refresh()
 		case <-t.open.ClickedCh:
 			if t.opening.CompareAndSwap(false, true) { // further clicks would each open a page of their own at the end
