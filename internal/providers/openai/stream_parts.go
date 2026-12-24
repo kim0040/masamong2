@@ -171,6 +171,7 @@ func (p *anthropicParts) add(name string, data []byte) (string, bool) {
 		}
 		_ = json.Unmarshal(ev.Message, &m)
 		keep(&p.model, m.Model)
+		delete(m.Usage, "output_tokens") // no count of the answer, whose first word is still to come; not every host sends one later
 		p.count(m.Usage)
 	case "content_block_start":
 		p.begin(ev.Index, ev.Block)

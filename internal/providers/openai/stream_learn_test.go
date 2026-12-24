@@ -227,6 +227,52 @@ func TestAStreamThatDoesNotSayWhatItUsed(t *testing.T) {
 	}
 }
 
+// Nor is an answer counted by a host that says only what it was asked: the Messages format does so before the first word,
+// with an output of nothing or one token, and not every host that speaks it says more at the end. An answer without words
+// has nothing else to count.
+func TestAStreamThatCountsOnlyWhatItWasAsked(t *testing.T) {
+	t.Parallel()
+	stop := "event: message_stop\n" + `data: {"type":"message_stop"}` + "\n\n"
+	zero := `data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":0}}` + "\n\ndata: [DONE]\n\n"
+	for name, c := range map[string]struct {
+		api    API
+		text   string
+		stream string
+		prompt int
+		asked  string // what the two calls asked for
+	}{
+		"no count at the end": {APIAnthropic, "streamed words", anthropicStart + anthropicText("streamed words") +
+			"event: message_delta\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}` + "\n\n" + stop, 140, "stream plain"},
+		"no reason either": {APIAnthropic, "streamed words", anthropicStart + anthropicText("streamed words") + stop, 140, "stream plain"},
+		"a count of zero":  {APICompatible, "streamed words", chatChunk("streamed words", "stop") + zero, 12, "stream+usage plain"},
+		"no words":         {APICompatible, "", chatChunk("", "stop") + zero, 12, "stream+usage stream+usage"},
+	} {
+		host, a := newStreamHost(t, c.api, func(_ int, body map[string]any, w http.ResponseWriter, _ *http.Request) {
+			switch {
+			case body["stream"] == true:
+				events(w, c.stream)
+			case c.api == APIAnthropic:
+				answerJSON(w, `{"content":[{"type":"text","text":"plain"}],"stop_reason":"end_turn","usage":{"input_tokens":4,"output_tokens":2}}`)
+			default:
+				answerJSON(w, plainAnswer)
+			}
+		})
+		a.Price = func(string) (float64, float64, bool) { return 1e-6, 2e-6, true }
+		out, err := a.Chat(context.Background(), ask(&heardText{}))
+		if err != nil || out.Content != c.text {
+			t.Fatalf("%s: %v %q", name, err, out.Content)
+		}
+		written := EstimateTokens(c.text)
+		if out.PromptTokens != c.prompt || out.CompletionTokens != written || out.CostUSD == nil || math.Abs(*out.CostUSD-float64(c.prompt)*1e-6-float64(written)*2e-6) > 1e-12 {
+			t.Errorf("%s: %d + %d tokens, want %d + %d", name, out.PromptTokens, out.CompletionTokens, c.prompt, written)
+		}
+		_, _ = a.Chat(context.Background(), ask(&heardText{}))
+		if got := wishes(host.requests()); got != c.asked {
+			t.Errorf("%s: asked for %s, want %s", name, got, c.asked)
+		}
+	}
+}
+
 // A host that ends its streams without saying why would cost a second call for every answer: it is asked without from the
 // next answer on, whether or not this one could still be asked for again.
 func TestAStreamThatEndsInTheMiddleSpeaksAgainstItsHost(t *testing.T) {
@@ -325,7 +371,7 @@ func TestABrokenStreamIsPaidFor(t *testing.T) {
 
 // A host that ends its stream with an error has not said what the answer used: its last count is from before the text
 // (Anthropic counts one token of the output before the first word). The text that came is paid for, whether or not a part
-// of it had been passed on. An error before the first word costs what the host said.
+// of it had been passed on. An error before the first word costs the input the host counted.
 func TestAStreamThatEndsWithAnErrorIsPaidFor(t *testing.T) {
 	t.Parallel()
 	const in, out = 1e-6, 1e-5
@@ -339,13 +385,13 @@ func TestAStreamThatEndsWithAnErrorIsPaidFor(t *testing.T) {
 		"anthropic": {APIAnthropic, anthropicStart + anthropicText(text) + overloaded, 140, EstimateTokens(text)},
 		"a host that counts along": {APICompatible, `data: {"choices":[{"index":0,"delta":{"role":"assistant"}}],"usage":{"prompt_tokens":12,"completion_tokens":1}}` + "\n\n" +
 			chatChunk(text, "") + `data: {"error":{"code":502,"message":"gone"}}` + "\n\n", 12, EstimateTokens(text)},
-		"before the first word": {APIAnthropic, anthropicStart + overloaded, 140, 1},
+		"before the first word": {APIAnthropic, anthropicStart + overloaded, 140, 0},
 	} {
 		for _, holdAt := range []string{"", "Words"} {
 			_, a := newStreamHost(t, c.api, func(_ int, _ map[string]any, w http.ResponseWriter, _ *http.Request) { events(w, c.stream) })
 			a.Price = func(string) (float64, float64, bool) { return in, out, true }
 			res, err := a.Chat(context.Background(), ask(&heardText{holdAt: holdAt}))
-			if err == nil || errors.Is(err, ErrBrokenOff) != (holdAt != "" && c.written > 1) {
+			if err == nil || errors.Is(err, ErrBrokenOff) != (holdAt != "" && c.written > 0) {
 				t.Errorf("%s, passed on %q: %v", name, holdAt, err)
 			}
 			want := float64(c.prompt)*in + float64(c.written)*out
