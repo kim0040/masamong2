@@ -1,0 +1,30 @@
+{
+  "version": "v1.15.0",
+  "date": "2026-12-25",
+  "user": {
+    "en": [
+      "Replies come sooner, by our calculation about 2 seconds on average. The bot prepares its answer while it waits for the rest of your message. What it says stays the same.",
+      "Told that a fact in its answer is wrong, the bot looks it up again before it replies. Teasing it does not start a search."
+    ],
+    "ko": [
+      "답이 더 빨리 옵니다(계산으로는 평균 2초쯤). 이어질 말을 기다리는 동안 답을 미리 준비하기 때문입니다. 답의 내용은 그대로입니다.",
+      "봇이 답한 사실이 틀렸다고 하면 다시 찾아보고 답합니다. 놀리는 말에는 검색하지 않습니다."
+    ]
+  },
+  "operator": {
+    "en": [
+      "Behaviour change: model calls that are almost certainly needed are made early (chat.prepare_ahead; off turns it off, also on the Tools page). Unused ones cost about $0.2-0.9 a month at 650 replies.",
+      "A message deleted or edited within 1.5 seconds may already have reached the model provider. Nothing is sent early to a provider with a daily_limit, to a model server of your own, or with pictures.",
+      "New command: masamong memory summaries rewrite. It finds the summaries that a length limit before v1.14 cut off in the middle of a sentence, and writes only those again.",
+      "That command counts and estimates first. It costs money only with --dry_run false.",
+      "Upgrading: nothing is deleted, summarised or embedded again by itself."
+    ],
+    "ko": [
+      "동작 변경: 거의 확실히 필요한 모델 호출을 미리 보냅니다(chat.prepare_ahead, off로 끄며 도구 화면에도 있음). 쓰이지 않은 호출의 비용은 한 달에 답 650개 기준 $0.2~0.9쯤입니다.",
+      "보낸 지 1.5초 안에 지우거나 고친 메시지도 이미 모델 공급자에게 갔을 수 있습니다. daily_limit이 있는 공급자, 직접 운영하는 모델 서버, 사진이 있는 메시지에는 미리 보내지 않습니다.",
+      "새 명령: masamong memory summaries rewrite. v1.14 이전의 길이 한도 때문에 문장 중간에서 끊긴 요약을 찾아 그것만 다시 씁니다.",
+      "이 명령은 먼저 개수와 예상 비용만 보여 줍니다. --dry_run false를 붙였을 때만 비용이 듭니다.",
+      "업데이트할 때: 저절로 지우거나 다시 요약·임베딩하는 것은 없습니다."
+    ]
+  }
+}

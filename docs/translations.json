@@ -2,11 +2,11 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "76318850b12dac68",
-      "README.ja.md": "c944f2a9a6c7d57e",
-      "README.ko.md": "5dc8a497199bf8a6",
-      "README.md": "3663abab149198f7",
-      "README.zh-Hans.md": "bbcb59d20fbbd8e1"
+      "README.es.md": "d22848aa21d3fabe",
+      "README.ja.md": "8eb999149a28925f",
+      "README.ko.md": "62cbc6cd58ce77e8",
+      "README.md": "584ff9b5bd378708",
+      "README.zh-Hans.md": "da8b8c76ae1b0912"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "42d69c945037dde7",
@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "17c9f60dab50ca1c",
-      "docs/architecture/decisions.md": "059e08e8440a5ef4"
+      "docs/architecture/decisions.en.md": "5dd07297b482d6a9",
+      "docs/architecture/decisions.md": "d7ca4ccfa876f8a7"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "43452077760a65b2",
-      "docs/architecture/message-flow.md": "27c18eca582733a8"
+      "docs/architecture/message-flow.en.md": "9728bbbab66c523a",
+      "docs/architecture/message-flow.md": "74d63587801f8fa0"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
@@ -73,8 +73,8 @@
       "docs/wiki/Discord-연결.md": "f32f80a14229d20b"
     },
     "wiki/Home": {
-      "docs/wiki/English.md": "964c741d63bdb927",
-      "docs/wiki/Home.md": "de8ec7e49378354b"
+      "docs/wiki/English.md": "98e94195a17de2fb",
+      "docs/wiki/Home.md": "efae5194d3f4ee59"
     },
     "wiki/개발-가이드": {
       "docs/wiki/Development-Guide.md": "915529245675d0fa",
@@ -93,8 +93,8 @@
       "docs/wiki/도구와-한도.md": "5d9149906afad951"
     },
     "wiki/동시-처리와-성능": {
-      "docs/wiki/Concurrency-and-Performance.md": "ef88af0acf734a76",
-      "docs/wiki/동시-처리와-성능.md": "8f2b4fce6322a3f7"
+      "docs/wiki/Concurrency-and-Performance.md": "5c2d24b504028222",
+      "docs/wiki/동시-처리와-성능.md": "e2a55606afd3935e"
     },
     "wiki/릴리스-체크리스트": {
       "docs/wiki/Release-Checklist.md": "3f43f2af13582612",
@@ -109,8 +109,8 @@
       "docs/wiki/보류-중인-결정.md": "987bf45168c18d18"
     },
     "wiki/보안과-개인정보": {
-      "docs/wiki/Security-and-Privacy.md": "ccd05c987e94d793",
-      "docs/wiki/보안과-개인정보.md": "1a3d9519f13eb176"
+      "docs/wiki/Security-and-Privacy.md": "db1301018fe08af6",
+      "docs/wiki/보안과-개인정보.md": "64552d40f95d3186"
     },
     "wiki/부하-테스트와-장기-운영": {
       "docs/wiki/Load-Testing-and-Long-Running.md": "b4a19204f17cf330",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "5a68cf27cba5999d",
-      "docs/wiki/설정-레퍼런스.md": "5904db1218827c1f"
+      "docs/wiki/Configuration-Reference.md": "d2551cf133ea5433",
+      "docs/wiki/설정-레퍼런스.md": "331ceeac1b4e4240"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "1a07403260d477b9",
