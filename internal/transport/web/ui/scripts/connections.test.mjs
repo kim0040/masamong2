@@ -213,8 +213,7 @@ test('a saved level fits a model when the list does not rule it out', () => {
   assert.equal(c.effortFits({ reasoning: true, efforts: ['low'] }, ''), true)
 })
 
-test('setupKeyStatus: conflict is unknown, rejection invalid, other failures check_failed, unverified stays unverified, success splits on the response role', () => {
-  assert.equal(c.setupKeyStatus({ error: { code: 'CONFIG_CONFLICT' } }, true), 'unknown')
+test('setupKeyStatus: rejection is invalid, other failures check_failed, unverified stays unverified, success splits on the response role', () => {
   assert.equal(c.setupKeyStatus({ error: { code: 'PROVIDER_REJECTED' } }, true), 'invalid')
   // a network/format failure is not a rejected key: it is a failed check the operator can retry
   for (const code of ['PROVIDER_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_FORMAT', 'IO']) {

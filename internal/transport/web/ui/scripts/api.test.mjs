@@ -49,7 +49,7 @@ test('a failure with a name shows its own sentence, one without shows the senten
   const originalFetch = globalThis.fetch
   try {
     const api = await load()
-    const hints = { IO: 'could not read or write', INVALID_INPUT: 'check the input', PROVIDER_REJECTED: 'the service refused', TOOL_LIMITED: 'raise the limit', CONFIG_CONFLICT: 'reload and save again', BUDGET_EXCEEDED: 'change the budget' }
+    const hints = { IO: 'could not read or write', INVALID_INPUT: 'check the input', PROVIDER_REJECTED: 'the service refused', TOOL_LIMITED: 'raise the limit', CONFIG_CONFLICT: 'reload and save again', BUDGET_EXCEEDED: 'change the budget', generic: 'Something went wrong.' }
     api.setErrorHints((code) => hints[code] ?? '')
     const says = async (error) => {
       globalThis.fetch = async () => ({ status: 200, json: async () => ({ ok: false, error }) })
@@ -64,6 +64,8 @@ test('a failure with a name shows its own sentence, one without shows the senten
     // a service that failed: "something went wrong" adds nothing, its status does
     assert.equal(await says({ code: 'PROVIDER_REJECTED', message_key: 'generic.error', message: 'Something went wrong.', args: { provider: 'exa', status: 401 } }), 'the service refused (HTTP 401)')
     assert.equal(await says({ code: 'PROVIDER_REJECTED', message_key: 'generic.error', message: 'Something went wrong.', args: { provider: 'exa', status: 0 } }), 'the service refused')
+    assert.equal(await says({ code: 'INVALID_INPUT', message_key: 'generic.error', message: 'Something went wrong.' }), 'check the input')
+    assert.equal(await says({ code: 'IO', message_key: 'generic.error', message: 'the paid request was already sent', args: { provider: 'exa' } }), 'could not read or write (the paid request was already sent)')
     // sentences for the chat or the terminal, where the console names the menu
     assert.equal(await says({ code: 'CONFIG_CONFLICT', message_key: 'config.conflict', message: 'review the revision' }), 'reload and save again')
     assert.equal(await says({ code: 'BUDGET_EXCEEDED', message_key: 'summary.budget', message: 'the budget is used up' }), 'change the budget')

@@ -7,8 +7,18 @@ export function barHeight(el: HTMLElement) {
   const watch = new ResizeObserver(set)
   watch.observe(el)
   set()
+  // Safari does not know scroll-padding when Tab moves the focus: a field in the window but under the bar stays there
+  const clear = (e: KeyboardEvent) => {
+    const at = document.activeElement
+    if (e.key !== 'Tab' || !at || el.contains(at) || at.closest('dialog')) return
+    const { top, bottom } = at.getBoundingClientRect()
+    const under = bottom - el.getBoundingClientRect().top
+    if (under > 0) scrollBy(0, Math.min(under + 16, Math.max(0, top - 16)))
+  }
+  document.addEventListener('keyup', clear)
   return () => {
     watch.disconnect()
+    document.removeEventListener('keyup', clear)
     style.removeProperty('--savebar-h')
   }
 }

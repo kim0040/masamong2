@@ -206,13 +206,12 @@ export function filterModels(models: any[], role: string, filter: string, sort: 
 
 // ---- setup key check ----
 
-export type SetupKeyStatus = 'unknown' | 'ready' | 'invalid' | 'unverified' | 'verified_unassigned' | 'check_failed'
+export type SetupKeyStatus = 'ready' | 'invalid' | 'unverified' | 'verified_unassigned' | 'check_failed'
 
-/** The setup wizard's model-key state from one providers.test answer: a replaced key mid-check says
- * nothing (unknown), an explicit rejection is an invalid key, any other failure is the check itself
- * (network, format, overloaded) and gets a retry, never the "provider did not accept this key" words. */
+/** The setup wizard's model-key state from one providers.test answer: an explicit rejection is an invalid
+ * key, any other failure is the check itself (network, format, overloaded) and gets a retry, never the
+ * "provider did not accept this key" words. */
 export function setupKeyStatus(r: any, responseUses: boolean): SetupKeyStatus {
-  if (r?.error?.code === 'CONFIG_CONFLICT') return 'unknown'
   if (!r?.ok) return r?.error?.code === 'PROVIDER_REJECTED' ? 'invalid' : 'check_failed'
   if (r.output?.key_check === 'unverified') return 'unverified'
   return responseUses ? 'ready' : 'verified_unassigned'

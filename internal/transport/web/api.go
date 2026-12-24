@@ -316,6 +316,7 @@ func buildI18n(fsys fs.FS, lang string) i18nPayload {
 			}
 		}
 	}
+	out["error.generic"] = i18n.New().T(lang, "generic.error") // the page knows by it a failure that says nothing more
 	body, _ := json.Marshal(map[string]any{"lang": lang, "strings": out})
 	sum := sha256.Sum256(body)
 	var zipped bytes.Buffer

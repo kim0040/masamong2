@@ -106,9 +106,11 @@
   const CREDIT = 'https://openrouter.ai/settings/credits'
   const keyChecks = latest()
   const keySaves = latest()
+  const botChecks = latest()
   onDestroy(() => {
     keyChecks.cancel()
     keySaves.cancel()
+    botChecks.cancel()
     restarting = false
     left = true
   })
@@ -181,9 +183,8 @@
         hostTouched = true
       }
     }
-    const id = hostTouched ? keyTarget : pid
     // A refresh never overwrites an active check or a fresh result; only the blank states retry.
-    if (r.ok && !savingKey && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
+    if (r.ok && !savingKey && (modelStatus === 'unknown' || modelStatus === 'missing')) void checkConfiguredKey(shownAccount())
     discordEnabled = !!cfg.doc?.discord?.enabled
     const ch = await call('channels.list')
     if (!live()) return newest
@@ -258,8 +259,10 @@
   }
   const responseUses = (id: string) => cfg.doc?.models?.response?.provider === id && !!cfg.doc?.models?.response?.model
   const hasKey = (id: string) => providerRows.some((p: any) => p.id === id && p.configured)
-  function checkConfiguredKey(id: string) {
-    if (hasKey(id)) void checkKey(id)
+  // whose key the step is about: the company picked here, or the one the answer model uses
+  const shownAccount = () => (hostTouched ? keyTarget : modelProvider())
+  async function checkConfiguredKey(id: string, tries = 3) {
+    if (hasKey(id)) await checkKey(id, tries)
     else modelStatus = 'missing'
   }
   async function showHosts() {
@@ -276,28 +279,34 @@
     err = errKey = ''
     keyProblem = ''
     keyInfo = null
-    checkConfiguredKey(keyTarget)
+    void checkConfiguredKey(keyTarget)
   }
-  function checkAgain() {
+  async function checkAgain() {
     onTo('key-state', document.activeElement) // it says that the key is being checked, and then the result
     if (hosts.length) return void checkKey(keyTarget)
     modelStatus = 'unknown'
-    void refresh()
+    await tick()
+    const shown = document.getElementById('key-state')
+    await refresh()
+    onTo('key', shown) // no key is saved: the state is gone, and the form is what comes next
   }
-  async function checkKey(id = modelProvider()) {
+  async function checkKey(id = modelProvider(), tries = 3): Promise<void> {
     const hostAtStart = hostId
     const responseAtStart = responseProvider
     modelStatus = 'checking'
     const live = keyChecks.start()
     const r = await call('providers.test', { id, list_only: true })
     if (!live()) return
-    if (hostId !== hostAtStart || responseProvider !== responseAtStart) {
-      // the operator moved to another host or the response role moved while the check was away:
-      // this answer says nothing about what is on screen now
-      modelStatus = 'unknown'
+    // The key was replaced, or the step is about another company by now: this answer says nothing about what is saved,
+    // so that is looked at instead.
+    const moved = hostId !== hostAtStart || responseProvider !== responseAtStart
+    if (moved || r.error?.code === 'CONFIG_CONFLICT') {
+      if (tries > 1) return moved ? checkConfiguredKey(shownAccount(), tries - 1) : checkKey(id, tries - 1)
+      modelStatus = 'check_failed'
+      keyProblem = ''
+      keyInfo = null
       return
     }
-    // a replaced key mid-check is not an invalid new key: the proof belonged to the old credential.
     // Only an explicit rejection is an invalid key; a network/format failure is the check, not the key.
     modelStatus = setupKeyStatus(r, responseUses(id))
     keyProblem = r.ok ? '' : (r.error?.message ?? '')
@@ -402,11 +411,12 @@
       await checkBot()
       if (botReason === 'token_rejected') return
       editToken = false
-      onTo('bot-state', pressed)
+      if (bot) onTo('bot-state', pressed) // now: a restart takes a while
       await applyDiscord()
     } finally {
       busy = false
       lookIfAsked()
+      onTo(botReason === 'token_rejected' ? 'dt' : 'bot-state', pressed)
     }
   }
   async function applyDiscord() {
@@ -469,15 +479,19 @@
     if (cur === 'discord' && done.discord && rooms.choices.length) void goTo('room')
   }
   async function checkBot() {
+    const live = botChecks.start()
     botErr = ''
     botReason = ''
     const checked = await askBot()
     await loadConfig(true) // the token and the bot's ID were written there
+    if (!live()) return // asked again meanwhile: this answer is about the token before
     if (checked.bot && checked.bot.bot_id !== bot?.bot_id) invite = '' // the link was another bot's
     bot = checked.bot
     botReason = checked.reason
     if (checked.message !== undefined) botErr = checked.message
-    if (bot && !invite) invite = (await fetchInvite()).url
+    if (!bot || invite) return
+    const { url } = await fetchInvite()
+    if (live()) invite = url
   }
   // what was said about the room that was picked before does not hold for another one
   function otherRoom() {
@@ -489,7 +503,9 @@
       pickErr = t('setup.room.pick_first')
       return void focusFirstInvalid()
     }
-    badID = { guild: !/^\d{5,25}$/.test(guildId.trim()), channel: !/^\d{5,25}$/.test(channelId.trim()) }
+    guildId = guildId.trim() // a pasted ID brings its spaces along
+    channelId = channelId.trim()
+    badID = { guild: !/^\d{5,25}$/.test(guildId), channel: !/^\d{5,25}$/.test(channelId) }
     if (badID.guild || badID.channel) {
       idErr = t('setup.room.ids_invalid')
       await tick() // the boxes are in a part that opens for this
@@ -499,7 +515,7 @@
     gates = []
     busy = true
     try {
-      const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond })
+      const r = await call('channels.configure', { guild_id: guildId, channel_id: channelId, respond })
       if (!r.ok) return (err = r.error?.message ?? '')
       await loadConfig(true)
       respondPicked = '' // saved: it is what the room says now
@@ -517,7 +533,7 @@
   // Whether the bot can answer there. Right after a restart it may only be connecting: that is given half a minute.
   async function roomIsOpen(): Promise<boolean> {
     for (let i = 0; !left; i++) {
-      const r = await call('channels.why', { guild_id: guildId.trim(), channel_id: channelId.trim() })
+      const r = await call('channels.why', { guild_id: guildId, channel_id: channelId })
       const now = r.ok ? stillBlocked(r.output.gates) : []
       if (i >= 15 || !onlyConnecting(now)) {
         gates = now
@@ -590,7 +606,11 @@
       <div class="row wrap"><Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>
   {/if}
   {#if keyInfo?.expires}<p class="small">{t('setup.model.expires', { date: dateIn(keyInfo.expires) })}</p>{/if}
-  {#if needsModels}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/if}
+  {#if needsModels}{@render recommended()}{/if}
+{/snippet}
+
+{#snippet recommended()}
+  {#key keyTarget}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/key}
 {/snippet}
 
 {#snippet keyForm()}
@@ -788,7 +808,7 @@
             {@render failure()}
           {:else if cur === 'test'}
             {@const noModel = !done.model}
-            {#if needsModels}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />
+            {#if needsModels}{@render recommended()}
             {:else if noModel && modelStatus !== 'checking' && modelStatus !== 'unknown'}
               <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.test.needs_key')}</span><div><Button size="sm" onclick={() => goTo('model')}>{t('setup.test.to_key')}</Button></div></div></div>
             {/if}

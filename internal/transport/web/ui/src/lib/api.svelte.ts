@@ -151,8 +151,8 @@ function withHint(e: ActionError): string {
   if (!hint) return e.message
   if (saidBetterHere.has(key)) return hint
   if (key && key !== 'generic.error' && !saidByBoth.has(key)) return e.message || hint
-  // a service that failed: its message says no more than that, its HTTP status does
-  const detail = key === 'generic.error' && e.args?.provider ? (e.args.status ? `HTTP ${e.args.status}` : '') : e.message
+  // "An error occurred." adds nothing to it; the HTTP status of a service does
+  const detail = e.message !== hintFor('generic') ? e.message : e.args?.status ? `HTTP ${e.args.status}` : ''
   return detail ? `${hint} (${detail})` : hint
 }
 

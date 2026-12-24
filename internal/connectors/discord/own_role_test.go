@@ -15,7 +15,12 @@ import (
 func withRoles(t *testing.T, g *Gateway, botID string) {
 	t.Helper()
 	if g.sess == nil {
-		g.sess = &discordgo.Session{State: discordgo.NewState()}
+		sess, err := discordgo.New("Bot test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess.Client = &http.Client{Transport: &fakeDiscord{}}
+		g.sess = sess
 	}
 	g.botID.Store(&botID)
 	if err := g.sess.State.GuildAdd(&discordgo.Guild{ID: "g",
