@@ -91,23 +91,24 @@ func (p *Pack) VisionText() Vision {
 // text, with named groups: h, m, m2, half, before, ampm (hours), mo, mon, d, y (dates), n, unit, half, half2, sum
 // (in/after). The text of a group pre or post has to stand around the words but is not read with them.
 type Time struct {
-	RelativeDays map[string]int    `json:"relative_days"` // today 0, tomorrow 1, ...
-	Weekdays     [7][]string       `json:"weekdays"`      // Sunday first: each day's words
-	ThisWeek     []string          `json:"this_week"`     // before a weekday: this week's
-	NextWeek     []string          `json:"next_week"`     // before a weekday: next week's
-	AM           []string          `json:"am"`            // before or after an hour: morning
-	PM           []string          `json:"pm"`            // before or after an hour: afternoon, evening
-	DayParts     map[string]string `json:"day_parts"`     // a time of day without a clock: lunch -> "12:00"
-	Months       [12][]string      `json:"months"`        // January first: month words for the mon group ([] when unused)
-	Hours        []string          `json:"hours"`         // clock patterns (h, optional m or half, optional ampm)
-	Dates        []string          `json:"dates"`         // calendar patterns (mo or mon, d)
-	DayOfMonth   []string          `json:"day_of_month"`  // a day in this or next month (d)
-	After        []string          `json:"after"`         // "in 30 minutes" (n, unit)
-	Units        map[string]string `json:"units"`         // unit word -> minute | hour | day | week
-	Fillers      []string          `json:"fillers"`       // words around a time that are not the reminder's text
-	PlanWords    []string          `json:"plan_words"`    // words of making plans (meet, let's go): a plan candidate
-	Question     []string          `json:"question"`      // words that make a sentence a question besides "?"
-	Recall       []string          `json:"recall"`        // words of asking the group's memory (when did we, who said)
+	RelativeDays map[string]int    `json:"relative_days"`       // today 0, tomorrow 1, ...
+	Weekdays     [7][]string       `json:"weekdays"`            // Sunday first: each day's words
+	ThisWeek     []string          `json:"this_week"`           // before a weekday: this week's
+	NextWeek     []string          `json:"next_week"`           // before a weekday: next week's
+	AM           []string          `json:"am"`                  // before or after an hour: morning
+	PM           []string          `json:"pm"`                  // before or after an hour: afternoon, evening
+	DayParts     map[string]string `json:"day_parts"`           // a time of day without a clock: lunch -> "12:00"
+	Months       [12][]string      `json:"months"`              // January first: month words for the mon group ([] when unused)
+	Hours        []string          `json:"hours"`               // clock patterns (h, optional m or half, optional ampm)
+	Dates        []string          `json:"dates"`               // calendar patterns (mo or mon, d)
+	DayFirst     bool              `json:"day_first,omitempty"` // 5/10 is in October
+	DayOfMonth   []string          `json:"day_of_month"`        // a day in this or next month (d)
+	After        []string          `json:"after"`               // "in 30 minutes" (n, unit)
+	Units        map[string]string `json:"units"`               // unit word -> minute | hour | day | week
+	Fillers      []string          `json:"fillers"`             // words around a time that are not the reminder's text
+	PlanWords    []string          `json:"plan_words"`          // words of making plans (meet, let's go): a plan candidate
+	Question     []string          `json:"question"`            // words that make a sentence a question besides "?"
+	Recall       []string          `json:"recall"`              // words of asking the group's memory (when did we, who said)
 
 	// What follows is optional: a pack without it reads less, never something else.
 	Noon         []string            `json:"noon,omitempty"`          // beside an hour: around noon (점심 1시 is 13:00)
@@ -117,9 +118,9 @@ type Time struct {
 	DayHalves    map[string]string   `json:"day_halves,omitempty"`    // a relative day that says the half of the day too: 明晚 -> night
 	WeekdayShort [7][]string         `json:"weekday_short,omitzero"`  // short words, read right beside a time or in a repetition: fri
 	WeekdayRange []string            `json:"weekday_range,omitempty"` // between two weekdays: from the one to the other
-	WeeksAhead   map[string]int      `json:"weeks_ahead,omitempty"`   // before a weekday, besides this_week and next_week: 다다음주 -> 2
+	WeeksAhead   map[string]int      `json:"weeks_ahead,omitempty"`   // before a weekday, besides this_week and next_week: 다다음주 -> 2, 지난 -> -1
 	WeekAfter    map[string]int      `json:"week_after,omitempty"`    // the same said after the weekday: friday next week
-	MonthsAhead  map[string]int      `json:"months_ahead,omitempty"`  // this month 0, next month 1
+	MonthsAhead  map[string]int      `json:"months_ahead,omitempty"`  // this month 0, next month 1, last month -1
 	YearsAhead   map[string]int      `json:"years_ahead,omitempty"`   // this year 0, next year 1
 	Weekend      []string            `json:"weekend,omitempty"`       // the weekend: its Saturday
 	MonthEnd     []string            `json:"month_end,omitempty"`     // patterns of a month's last day
@@ -132,8 +133,12 @@ type Time struct {
 	UntilAfter   []string            `json:"until_after,omitempty"`   // the same after a day: 까지
 	FromBefore   []string            `json:"from_before,omitempty"`   // with a repetition, before a day, a week or a month: it begins then (starting)
 	FromAfter    []string            `json:"from_after,omitempty"`    // the same after it: 부터
-	RepeatOf     []string            `json:"repeat_of,omitempty"`     // patterns right after a repetition whose words only describe something: 매일 [먹는] 약
-	Weeks        map[string]int      `json:"weeks,omitempty"`         // a whole week, with no weekday: next week 1
+	RepeatOf     []string            `json:"repeat_of,omitempty"`     // patterns right before (…$) or after (^…) a repetition whose words only describe something: 매일 [먹는] 약, the pill [I take] every day
+	HourOf       []string            `json:"hour_of,omitempty"`       // the same around a clock time: [the] 7 o'clock shop, 9시에 [여는] 가게
+	Again        []string            `json:"again,omitempty"`         // patterns right before (…$) or after (^…) a day or a clock time that comes again and again: 격월 [9시]; refused when no rule reads it
+	Join         []string            `json:"join,omitempty"`          // between two clock times that are both meant: 9시[와] 17시
+	Between      []string            `json:"between,omitempty"`       // before or after two such times that are a beginning and an end: [between] 9 and 10, 9시와 10시 [사이]
+	Weeks        map[string]int      `json:"weeks,omitempty"`         // a whole week, with no weekday: next week 1, last week -1
 	Nth          map[string]int      `json:"nth,omitempty"`           // before a weekday: which one of the month (셋째 주 금요일); the last is -1
 	NthOf        map[string]int      `json:"nth_of,omitempty"`        // the same in words that need the month beside them: "last friday" alone is over
 	NthMonth     []string            `json:"nth_month,omitempty"`     // patterns of the month of such a weekday, besides months_ahead (mo or mon; neither: this one)

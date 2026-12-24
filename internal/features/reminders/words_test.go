@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -129,7 +130,7 @@ var everyday = map[string][]said{
 		{"내년부터 매주 월요일 오전 9시 회의", "2027-01-04 09:00", "회의", "weekly 1"},
 		{"매달 25일 금요일 모임 준비 9시", "10-25 09:00 | 10-25 21:00", "금요일 모임 준비", "monthly 25"},
 		{"일주일에 한 번 월요일 9시 청소", "09-28 21:00 | 10-05 09:00", "청소", "weekly"},
-		{"한 달에 한 번 5일 9시 정산", "10-05 09:00 | 10-05 21:00", "정산", "monthly"},
+		{"한 달에 한 번 5일 9시 정산", "10-05 09:00 | 10-05 21:00", "정산", "monthly 5"},
 		// a weekday of a month
 		{"다음 달 첫째 월요일 9시 회의", "10-05 09:00 | 10-05 21:00", "회의", ""},
 		{"다음 달 마지막 주 금요일 오후 6시 회식", "10-30 18:00", "회식", ""},
@@ -434,6 +435,8 @@ func TestTheTimeOfDayMayStandWithWhatToRemind(t *testing.T) {
 		{"내일", "call at 3pm", "09-29 15:00"},
 		{"내일", "빨래", "09-29 09:00"},
 		{"내일 아침", "3시 회의 준비", "09-29 08:00"},
+		{"내일 아침", "9시 회의", "09-29 09:00"},
+		{"매일 저녁", "7시 스트레칭", "09-28 19:00"},
 		{"내일 7시", "3시 회의 준비", "09-29 07:00 | 09-29 19:00"},
 	} {
 		w, err := Parse(c.when, now, kst, ko.Time, Options{DefaultTime: "09:00", Then: c.what})
@@ -467,7 +470,7 @@ func TestTheTimeWordsOfEveryPackWork(t *testing.T) {
 	for _, tag := range lang.Available() {
 		p, _ := lang.Get(tag)
 		w := p.Time
-		patterns := slices.Concat(w.Hours, w.Dates, w.DayOfMonth, w.After, w.Before, w.Amounts, w.MonthEnd, w.During, w.NthMonth, w.RepeatOf)
+		patterns := slices.Concat(w.Hours, w.Dates, w.DayOfMonth, w.After, w.Before, w.Amounts, w.MonthEnd, w.During, w.NthMonth, w.RepeatOf, w.HourOf, w.Again)
 		for kind, list := range w.Repeat {
 			if !slices.Contains(repeatKinds, kind) {
 				t.Errorf("%s: unknown kind of repetition %q", tag, kind)
@@ -516,6 +519,13 @@ func TestAnyMixtureOfWords(t *testing.T) {
 		for _, c := range everyday[tag] {
 			pieces = append(pieces, strings.Fields(c.text)...)
 		}
+	}
+	raw, err := os.ReadFile("testdata/sentences.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(raw)) {
+		pieces = append(pieces, strings.Fields(strings.Split(line, "\t")[1])...)
 	}
 	pieces = append(pieces, "\x00", "İ", "ẞ", "99시", "0시", "24시", "2월 30일", "0일", "1000000일 뒤", "99999999999999999999시간 뒤", "0.0001분 뒤", "🙂", "")
 	words := lang.For("ko", "ko").Time

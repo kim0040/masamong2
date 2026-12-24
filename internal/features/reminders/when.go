@@ -58,6 +58,8 @@ var (
 var (
 	isoDate   = `(?P<pre>^|\D)(?P<y>\d{4})-(?P<mo>\d{1,2})-(?P<d>\d{1,2})(?P<post>\D|$)`
 	slashDate = `(?P<pre>^|[^\d/])(?P<mo>\d{1,2})/(?P<d>\d{1,2})(?P<post>[^\d/]|$)`
+	// three numbers, one of them a year: 2026/10/5, 2026. 10. 5., 26.10.5, 10/5/2026
+	threeDate = `(?P<pre>^|[^a-z\d./\-])(?P<a>\d{1,4})(?P<sep>[/.\-])\s?(?P<b>\d{1,2})(?P<sep2>[/.\-])\s?(?P<c>\d{1,4})\.?(?P<post>[^\d./\-]|$)`
 	clockTime = `(?P<pre>^|[^\d:])(?P<h>\d{1,2}):(?P<m>\d{2})(?P<post>[^\d:]|$)`
 )
 
@@ -181,7 +183,7 @@ func boundary(s string, i, j int, w string) bool {
 type Options struct {
 	DefaultTime string // a day without a time of day: this clock time ("09:00")
 	Once        bool   // leave the words of a repetition alone
-	Then        string // where to look for the time of day before the default one: what to remind ("매일" and "오전 10시 스트레칭")
+	Then        string // where to look for the time of day when the text says none, or only a part of the day: what to remind ("매일" and "오전 10시 스트레칭")
 
 	at *clockRead // the time of day found there
 }
@@ -201,7 +203,7 @@ func Parse(input string, now time.Time, loc *time.Location, words lang.Time, opt
 			best, err, read = w, werr, also
 		}
 	}
-	if err == nil && opt.Then != "" && best.Candidates[0].Precision == DayOnly {
+	if err == nil && opt.Then != "" && best.Candidates[0].Precision != Minute {
 		if at, ok := timeOfDay(opt.Then, now, words); ok {
 			opt.Then, opt.at = "", &at
 			return Parse(input, now, loc, words, opt)
@@ -339,18 +341,23 @@ func (r *reading) read(opt Options) (When, error) {
 	}
 
 	clocks, odd := r.clocks()
+	if r.rep != nil && r.severalTimes(clocks) { // there is no rule with two times
+		r.rep.Kind = RepeatOther
+	}
+	// a time that only describes something ("the 7 o'clock shop") counts when there is no other
+	if meant := slices.DeleteFunc(slices.Clone(clocks), func(c clockRead) bool { return r.around(c.span, r.w.HourOf) }); len(meant) > 0 {
+		clocks = meant
+	}
 	if asked := r.asked(clocks); len(asked) > 0 {
 		clocks = asked
 	}
-	for i := 1; r.rep != nil && i < len(clocks); i++ { // "매일 7시, 19시": there is no rule with two times
-		if r.small(r.low[clocks[i-1].to:max(clocks[i-1].to, clocks[i].from)], r.halves()) == "" {
-			r.rep.Kind = RepeatOther
-		}
-	}
 	var said []dayRead
 	if ahead.IsZero() {
-		said = r.days(clocks)
-		if r.rep != nil {
+		said = r.withoutOver(r.days(clocks), clocks)
+		if r.rep == nil && !opt.Once && r.again(said, clocks) {
+			r.rep = &Repeat{Kind: RepeatOther}
+			said = valid(said)
+		} else if r.rep != nil {
 			var once bool
 			if said, once = r.repeatDays(r.lastDay(said), clocks); once {
 				opt.Once = true
@@ -404,14 +411,16 @@ func (r *reading) read(opt Options) (When, error) {
 					return When{}, ErrNoTime
 				}
 			}
-			if opt.at != nil {
-				clock = *opt.at
-				r.matched = append(r.matched, clock.said)
+		}
+		if opt.at != nil {
+			if c, ok := opt.at.within(clock); ok {
+				clock = c
+				r.matched = append(r.matched, c.said)
 			}
 		}
 	}
 	if day.IsZero() && r.rep == nil {
-		if err := r.whichDay(&clock.span); errors.Is(err, ErrWhichDay) {
+		if err := r.whichDay(&clock.span); err != ErrNoTime {
 			return When{}, err
 		}
 	}
@@ -553,23 +562,37 @@ func (r *reading) clocks() (clocks []clockRead, odd []span) {
 	})
 	slices.SortFunc(clocks, func(a, b clockRead) int { return a.from - b.from })
 	// a stretch of time counts from its beginning: "9시부터 10시까지 회의", "9~10시", "3-4pm"
-	var until []string
-	for _, w := range r.rangeWords() {
-		until = append(until, regexp.QuoteMeta(w))
-	}
-	begins := `(?:^|[^\d:/.\-])(\d{1,2})\b\s*(?:` + strings.Join(until, "|") + `)\s*$`
+	const bare = `(?:^|[^\d:/.\-])(\d{1,2})\b\s*(?:`
+	begins, joins := re(bare+strings.Join(quoted(r.rangeWords()), "|")+`)\s*$`), re(bare+strings.Join(quoted(r.w.Join), "|")+`)\s*$`)
 	for i := len(clocks) - 1; i >= 0; i-- {
 		c := &clocks[i]
-		if i > 0 && r.stretch(r.low[clocks[i-1].to:max(c.from, clocks[i-1].to)]) {
+		if i > 0 {
 			from := &clocks[i-1]
-			from.end = max(c.to, c.end)
-			if from.half == "" && c.hour > 12 {
-				from.half = "24" // "9시~18시"
+			between := r.low[from.to:max(c.from, from.to)]
+			joined := r.joined(between, nil) && r.hasWord(between, r.w.Join)
+			if joined {
+				from.end = max(c.to, c.end) // "내일 9시와 17시에 약": the reminder is for the first, and says both
 			}
-			clocks = slices.Delete(clocks, i, i+1)
-			continue
+			if r.stretch(between) || joined && r.framed(from.from, c.to) {
+				from.end = max(c.to, c.end)
+				last, _ := utf8.DecodeLastRuneInString(r.low[:c.to])
+				switch {
+				case from.half != "":
+				case c.hour > 12:
+					from.half = "24" // "9시~18시"
+				case from.hour <= c.hour && latin(last): // "entre las 9 y las 10 de la mañana"
+					from.half = c.half
+				}
+				clocks = slices.Delete(clocks, i, i+1)
+				continue
+			}
 		}
-		g := re(begins).FindStringSubmatchIndex(r.low[:c.from])
+		g := begins.FindStringSubmatchIndex(r.low[:c.from])
+		if g == nil && len(r.w.Join) > 0 { // "between 9 and 10am"
+			if g = joins.FindStringSubmatchIndex(r.low[:c.from]); g != nil && !r.framed(g[2], c.to) {
+				g = nil
+			}
+		}
 		if g == nil || i > 0 && g[2] < clocks[i-1].to {
 			continue
 		}
@@ -592,6 +615,101 @@ func (r *reading) stretch(between string) bool {
 	return slices.ContainsFunc(r.rangeWords(), func(w string) bool {
 		rest, ok := strings.CutPrefix(between, w)
 		return ok && r.small(rest, r.halves()) == ""
+	})
+}
+
+// framed reports whether the words around two clock times make them a beginning and an end: "between 9 and 10", "9시와
+// 10시 사이".
+func (r *reading) framed(from, to int) bool {
+	before, after := strings.TrimRight(r.low[:from], " "), strings.TrimLeft(r.low[to:], " ")
+	return slices.ContainsFunc(r.w.Between, func(w string) bool {
+		return strings.HasSuffix(before, w) && boundary(before, len(before)-len(w), len(before), w) || strings.HasPrefix(after, w) && boundary(after, 0, len(w), w)
+	})
+}
+
+// separators are the signs between the parts of a list.
+const separators = ",、，·・/&+;"
+
+// joined reports whether nothing stands between two clock times but what makes them a list ("9시와 17시", "9am, 5pm"), and
+// more.
+func (r *reading) joined(between string, more []string) bool {
+	if r.hasWord(between, r.w.Ask) {
+		return false // "call at 9 and remind me at 8:45"
+	}
+	between = strings.Map(func(c rune) rune {
+		if strings.ContainsRune(separators, c) {
+			return ' '
+		}
+		return c
+	}, between)
+	return r.small(between, slices.Concat(r.halves(), r.w.Join, more)) == ""
+}
+
+// hasWord reports whether one of the words is in s.
+func (r *reading) hasWord(s string, words []string) bool {
+	for range (&text{low: s}).words(words) {
+		return true
+	}
+	return false
+}
+
+// severalTimes reports whether a repetition has more than one time of day: "매일 7시, 19시", "매일 9, 17시", "매주 월요일 9시,
+// 수요일 5시".
+func (r *reading) severalTimes(clocks []clockRead) bool {
+	var days []string
+	for d := range 7 {
+		days = slices.Concat(days, r.w.Weekdays[d], r.w.WeekdayShort[d])
+	}
+	alone := re(`(?:^|[^\d:/.\-])(\d{1,2})\s*(?:[` + separators + `]|` + strings.Join(append(quoted(r.w.Join), `\x00`), "|") + `)([^\d]*)$`)
+	for i, c := range clocks {
+		before := 0
+		if i > 0 {
+			before = min(max(clocks[i-1].to, clocks[i-1].end), c.from)
+			between := r.low[before:c.from]
+			listed := strings.ContainsAny(between, separators) || r.hasWord(between, r.w.Join)
+			if r.joined(between, nil) || listed && r.joined(between, days) {
+				return true
+			}
+		}
+		g := alone.FindStringSubmatchIndex(r.low[:c.from]) // "매일 9, 17시"
+		if g == nil || g[2] < before || r.small(r.low[g[4]:g[5]], r.halves()) != "" {
+			continue
+		}
+		if r.rule.to <= g[2] {
+			before = max(before, r.rule.to)
+		}
+		if r.small(r.low[before:g[2]], r.halves()) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func quoted(words []string) []string {
+	out := make([]string, 0, len(words))
+	for _, w := range words {
+		out = append(out, regexp.QuoteMeta(w))
+	}
+	return out
+}
+
+// around reports whether one of the patterns fits the words right before a place ("…$") or right after it ("^…"). When
+// what follows them is a word of asking they describe nothing: "매일 울리는 알림".
+func (r *reading) around(at span, patterns []string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		low, e := r.low[:at.from], re(p)
+		if strings.HasPrefix(p, "^") {
+			low = r.low[at.to:]
+		}
+		if e == nil {
+			return false
+		}
+		g := e.FindStringSubmatchIndex(low)
+		if g == nil {
+			return false
+		}
+		i := 2 * e.SubexpIndex("post")
+		return i < 0 || g[i] < 0 || !slices.ContainsFunc(r.w.Ask, func(w string) bool { return strings.HasPrefix(low[g[i]:], w) })
 	})
 }
 
@@ -627,20 +745,30 @@ func (r *reading) clock(m match) (clockRead, bool) {
 }
 
 // asked are the clock times beside the words of the request, when the text says several: "3시 회의 2시 50분에 알려줘",
-// "remind me at 9 to call the 7 o'clock shop".
-func (r *reading) asked(clocks []clockRead) (asked []clockRead) {
+// "remind me at 9 to call the 7 o'clock shop". One with a comma between counts less: "call at 9, remind me at 8:45".
+func (r *reading) asked(clocks []clockRead) []clockRead {
 	if len(clocks) < 2 {
 		return nil
 	}
+	var near, apart []clockRead
 	for _, c := range clocks {
+		beside, comma := false, true
 		for at := range r.words(r.w.Ask) {
 			if r.beside(at, c.span) {
-				asked = append(asked, c)
-				break
+				beside, comma = true, comma && strings.ContainsAny(r.low[min(at.to, c.to):max(at.from, c.from)], separators+".")
 			}
 		}
+		switch {
+		case beside && !comma:
+			near = append(near, c)
+		case beside:
+			apart = append(apart, c)
+		}
 	}
-	return asked
+	if len(near) > 0 {
+		return near
+	}
+	return apart
 }
 
 // nearest is the clock time that is closest to a day or to words already read, else the first one in the text.
@@ -648,7 +776,7 @@ func (r *reading) nearest(clocks []clockRead, said []dayRead) (clockRead, bool) 
 	if len(clocks) == 0 {
 		return clockRead{}, false
 	}
-	return slices.MinFunc(clocks, func(a, b clockRead) int {
+	best := slices.MinFunc(clocks, func(a, b clockRead) int {
 		gap := func(c clockRead) int {
 			near := math.MaxInt
 			for _, d := range said {
@@ -660,7 +788,11 @@ func (r *reading) nearest(clocks []clockRead, said []dayRead) (clockRead, bool) 
 			return near
 		}
 		return cmp.Compare(gap(a), gap(b))
-	}), true
+	})
+	if i := slices.IndexFunc(clocks, func(c clockRead) bool { return c.from < best.from && c.end >= best.to }); i >= 0 {
+		best = clocks[i] // the first of a list
+	}
+	return best, true
 }
 
 // beside reports whether nothing lies between the two places but spaces, words already read and small words.
@@ -675,7 +807,7 @@ func (r *reading) beside(a, b span) bool {
 func (r *reading) small(s string, more []string) string {
 	words := slices.Concat(r.w.Fillers, r.w.Particles, more)
 	for {
-		s = strings.TrimLeft(s, " ,()"+blank)
+		s = strings.TrimLeft(s, " ,、，()"+blank)
 		cut := 0
 		for _, w := range words {
 			if w = strings.ToLower(w); len(w) > cut && strings.HasPrefix(s, w) && boundary(s, 0, len(w), w) {
@@ -693,7 +825,11 @@ func (r *reading) small(s string, more []string) string {
 // ("다음 주 9시 회의"). Behind the time it does so only at the end of the text: "9시에 다음 주 식단 짜기" is about the menu.
 func (r *reading) whichDay(clock *span) error {
 	for _, words := range []map[string]int{r.w.Weeks, r.w.MonthsAhead, r.w.YearsAhead} {
-		for at := range r.words(slices.Collect(maps.Keys(words))) {
+		for at, w := range r.words(slices.Collect(maps.Keys(words))) {
+			over := words[w] < 0 // "지난주 9시 회의"
+			if over && clock == nil {
+				continue
+			}
 			ask := false // "9시 회의 다음 주에 알려줘"
 			for w := range r.words(r.w.Ask) {
 				ask = ask || r.beside(at, w)
@@ -701,6 +837,9 @@ func (r *reading) whichDay(clock *span) error {
 			if clock == nil || ask || at.from < clock.from && r.beside(at, *clock) ||
 				at.from > clock.from && strings.Trim(r.low[clock.to:at.from], " "+blank) == "" && r.small(r.low[at.to:], nil) == "" {
 				r.known = append(r.known, at)
+				if over {
+					return ErrPast
+				}
 				return ErrWhichDay
 			}
 		}
@@ -711,11 +850,26 @@ func (r *reading) whichDay(clock *span) error {
 // halfOfDay looks for the half of the day of a clock time that did not say it: a word right beside the words read
 // ("오후 3시", "3 in the afternoon"), or the one that came with the day.
 func (r *reading) halfOfDay(c *clockRead) {
-	if c.half != "" {
-		return
+	if c.half == "" {
+		r.findHalf(c)
 	}
-	best, near, spaced := span{}, 99, true
+	// said once more it goes with the time: "tomorrow morning at 6:45am", "내일 아침 오전 9시"
 	for at, w := range r.words(r.halves()) {
+		before := strings.TrimRight(r.low[:at.from], " ")
+		if at.to <= c.from && r.small(r.low[at.to:c.from], nil) == "" && (before == "" || strings.HasSuffix(before, blank)) &&
+			(clockRead{hour: c.hours()[0] % 24}).in(r.halfOf(w)) {
+			r.cut(at)
+		}
+	}
+}
+
+func (r *reading) findHalf(c *clockRead) {
+	best, near, spaced := span{}, 99, true
+	others, _ := r.clocks()
+	for at, w := range r.words(r.halves()) {
+		if slices.ContainsFunc(others, func(o clockRead) bool { return o.overlaps(at) }) {
+			continue // "今晩9時 朝7時開店のパン屋に電話"
+		}
 		first, _ := utf8.DecodeRuneInString(w)
 		for _, u := range r.used {
 			gap := at.gap(u)
@@ -724,7 +878,7 @@ func (r *reading) halfOfDay(c *clockRead) {
 			case gap > 4 || latin(first) && gap > 3:
 				continue
 			case latin(first) || strings.Trim(between, " "+blank) == "":
-			case at.from > u.from || r.small(between, nil) != "": // "夜の9時", not "7시에 저녁 약속"
+			case at.from > u.from || r.small(between, nil) != "": // "夜の9時", "朝、9時", not "7시에 저녁 약속"
 				continue
 			}
 			if !latin(first) && at.from > c.from {
@@ -753,8 +907,10 @@ func (r *reading) halfOfDay(c *clockRead) {
 // in the evening, and about 저녁밥.
 func (r *reading) cut(at span) {
 	next, _ := utf8.DecodeRuneInString(r.low[at.to:])
-	short := utf8.RuneCountInString(r.low[at.from:at.to]) == 1 // 晚饭
-	if (short || len(r.w.Particles) > 0) && unicode.IsLetter(next) && !r.particle(r.low[at.to:]) {
+	last, _ := utf8.DecodeLastRuneInString(r.low[:at.to])
+	short := utf8.RuneCountInString(r.low[at.from:at.to]) == 1                                    // 晚饭
+	begins := !short && unicode.Is(unicode.Katakana, next) && !unicode.Is(unicode.Katakana, last) // 夕方クリーニング
+	if (short || len(r.w.Particles) > 0) && unicode.IsLetter(next) && !begins && !r.particle(r.low[at.to:]) {
 		r.known = append(r.known, at)
 		return
 	}
@@ -816,7 +972,7 @@ func (r *reading) partOfDay(day dayRead, opt Options) (clockRead, bool) {
 	parts := slices.Collect(maps.Keys(r.w.DayParts))
 	for _, words := range [][]string{r.w.Noon, parts} { // "lunch at noon": noon is the time
 		for at, w := range r.words(words) {
-			if c, ok := read(r.w.DayParts[w], DayPart); ok && c.within(r.half) {
+			if c, ok := read(r.w.DayParts[w], DayPart); ok && c.in(r.half) {
 				for whole := range r.words(r.halves()) { // "in the morning"
 					if whole.from <= at.from && at.to <= whole.to {
 						at = whole
@@ -843,8 +999,38 @@ func (r *reading) partOfDay(day dayRead, opt Options) (clockRead, bool) {
 	return c, true
 }
 
-// within reports whether the time is in that half of the day: "tonight lunch prep" is not about noon.
-func (c clockRead) within(half string) bool {
+// within is the time of day found in what to remind, for a text that says the default time or a part of the day. It
+// counts when it lies in that part: "9시 회의" for "내일 아침", not "3시 회의".
+func (c clockRead) within(said clockRead) (clockRead, bool) {
+	if said.precision == DayOnly {
+		return c, true
+	}
+	var from, to int
+	half := "pm"
+	switch h := said.hour; {
+	case c.precision != Minute || said.precision != DayPart || h == 0 || h == 12: // noon and midnight are clock times
+		return c, false
+	case h < 8:
+		from, to, half = 0, 7, "dawn"
+	case h < 12:
+		from, to, half = 5, 11, "am"
+	case h < 17:
+		from, to = 12, 18
+	case h < 20:
+		from, to = 16, 22
+	default:
+		from, to, half = 18, 27, "night"
+	}
+	c.half = cmp.Or(c.half, half)
+	if c.hour = c.hours()[0]; c.hour < from || c.hour > to {
+		return c, false
+	}
+	c.half = "24"
+	return c, true
+}
+
+// in reports whether the time is in that half of the day: "tonight lunch prep" is not about noon.
+func (c clockRead) in(half string) bool {
 	switch half {
 	case "am":
 		return c.hour < 12
@@ -900,7 +1086,7 @@ func (r *reading) times(day dayRead, c clockRead) []time.Time {
 			// "오늘 새벽 4시", "tonight at 2:30am", "오늘 자정": the coming one
 			case today && (c.half == "dawn" || r.half == "night" && h < 6 || c.precision == DayPart && h == 0):
 				t = at(day.Time, h+24)
-			case day.next != nil: // a weekday, a day of the month: the next one
+			case day.next != nil && (r.rep == nil || r.rep.open()): // a weekday, a day of the month: the next one
 				t = at(day.next(), h)
 			}
 		}
@@ -977,7 +1163,8 @@ func rest(input string, used []span, fillers []string) string {
 		}
 	}
 	tokens := strings.Fields(emptyBrackets.ReplaceAllString(strings.Join(parts, " "+cut+" "), " "+cut+" "))
-	norm := func(w string) string { return strings.ToLower(strings.Trim(w, ",.!?~")) }
+	const signs = ",.!?~、，。！？"
+	norm := func(w string) string { return strings.ToLower(strings.Trim(w, signs)) }
 	// the filler spans, longest first at each place
 	var spans []span
 	for i := 0; i < len(tokens); {
@@ -1039,5 +1226,5 @@ func rest(input string, used []span, fillers []string) string {
 			kept = append(kept, tk)
 		}
 	}
-	return strings.Join(strings.Fields(strings.Trim(strings.Join(kept, " "), " ,.!?~")), " ")
+	return strings.Join(strings.Fields(strings.Trim(strings.Join(kept, " "), " "+signs)), " ")
 }

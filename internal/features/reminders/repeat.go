@@ -25,8 +25,8 @@ type Repeat struct {
 // repeatKinds are the kinds of lang.Time.Repeat in the order they are looked for. The groups of their patterns: n (hours),
 // days (weekly), d (monthly), and am, noon, pm or night around the part of the day in "every morning".
 //
-// days is several weekdays with no "every" ("월수금 7시", "mon to fri 8am"): a repetition when a clock time is said too,
-// else a stretch of days ("토요일부터 일요일까지 여행").
+// days is several weekdays with no "every" ("월수금 7시", "mon to fri 8am"): a repetition when a clock time is said too, or
+// a part of the day after them ("화목 저녁"), else a stretch of days ("토요일부터 일요일까지 여행").
 // several is a repetition with more than one time ("하루 세 번"), and there is no rule for it either.
 var repeatKinds = []string{"several", "hours", "two_days", "weekdays", "weekends", "weekly", "days", "month_end", "monthly", "daily", "other"}
 
@@ -50,7 +50,7 @@ func (r *reading) repetition() {
 			case "weekends":
 				rep.Kind, rep.Weekdays = RepeatWeekly, []int{0, 6}
 			case "days":
-				if clocks, _ := r.clocks(); len(clocks) == 0 {
+				if clocks, _ := r.clocks(); len(clocks) == 0 && !r.workdays(m.g["days"], m.to) {
 					continue
 				}
 				rep.Kind, rep.Weekdays = RepeatWeekly, r.weekdays(m.g["days"])
@@ -94,6 +94,14 @@ func (r *reading) repetition() {
 	}
 }
 
+// workdays reports whether a part of the day follows the weekdays and makes them a repetition. From one day to another it
+// does so when they begin on a Monday: "월~금 아침 운동", not "금요일부터 일요일까지 저녁 여행".
+func (r *reading) workdays(days string, end int) bool {
+	from := strings.TrimSpace(days)
+	return r.partAfter(end) && (!r.hasWord(days, r.rangeWords()) ||
+		slices.ContainsFunc(slices.Concat(r.w.Weekdays[1], r.w.WeekdayShort[1]), func(w string) bool { return strings.HasPrefix(from, w) }))
+}
+
 // weekdays are the weekdays of a list as people write it: "월수금", "mon, wed and fri", "월~금".
 func (r *reading) weekdays(s string) []int {
 	type word struct {
@@ -132,6 +140,11 @@ func (r *reading) weekdays(s string) []int {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// open reports whether the day of the repetition is not said yet: "매주" with its weekday elsewhere.
+func (p *Repeat) open() bool {
+	return p.Kind == RepeatWeekly && len(p.Weekdays) == 0 || p.Kind == RepeatMonthly && p.Day == 0
 }
 
 // first is the first occurrence at or after a moment.
