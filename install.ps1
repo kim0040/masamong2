@@ -220,6 +220,7 @@ function Remove-UserPathEntry([string]$Entry) {
 # A field of an object, or nothing when it has none of that name: a caller's Set-StrictMode reaches the piped script,
 # and there a field that an older version does not answer would end it.
 function Get-Field($Object, [string]$Name) {
+  if ($null -eq $Object) { return }
   $field = $Object.PSObject.Properties[$Name]
   if ($null -ne $field) { return $field.Value }
 }

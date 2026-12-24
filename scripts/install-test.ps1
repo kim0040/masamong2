@@ -406,6 +406,7 @@ try {
     $strictMessage = ''
     try { & { Set-StrictMode -Version Latest; Stop-InstalledPrograms $slowDir $olderRoots } } catch { $strictMessage = $_.Exception.Message }
     Check ($strictMessage -eq '' -and (Get-InstallTestStops) -eq 1) "the same goes in a window with Set-StrictMode ($strictMessage)"
+    Check ($null -eq (Get-Field $null 'x') -and $null -eq (Get-Field ([pscustomobject]@{ y = 1 }) 'x') -and (Get-Field ([pscustomobject]@{ x = $false }) 'x') -eq $false) 'a field that is not there is nothing'
 
     Reset-InstallTest @($service) @('{"running":false}')
     $olderMessage = ''
@@ -899,7 +900,7 @@ try { Get-Content -LiteralPath $PipedFile -Raw | Invoke-Expression } catch { "it
     Check ($said -match 'it ends with: no network here' -and $said -match 'the lock is free: True') "a download that fails is what a person hears, also with Set-StrictMode, and the lock is let go of ($said)"
 
     # --- a computer that runs only approved scripts ---
-    $said = & powershell -NoProfile -ExecutionPolicy Bypass -Command ('$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; Get-Content -LiteralPath "' + $pipedFile + '" -Raw | Invoke-Expression') 2>&1 | Out-String -Width 400
+    $said = & powershell -NoProfile -ExecutionPolicy Bypass -Command "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; Get-Content -LiteralPath '$pipedFile' -Raw | Invoke-Expression" 2>&1 | Out-String -Width 400
     Check ((Test-Said $said 'only approved scripts on this computer') -and $said -notmatch 'no network here' -and -not (Test-Path -LiteralPath $env:LOCALAPPDATA)) "where PowerShell runs only approved scripts the first line says so ($said)"
   } finally {
     $ErrorActionPreference = 'Stop'
