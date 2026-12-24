@@ -243,6 +243,7 @@ flowchart TB
 | 방 기억 추출·방 상태·방 말투 | 기억 워커 회차 | `memory.derived_budget_usd`(월 3달러 기본, 0이면 끔). 한도에 가까우면 방 상태부터 멈춘다 | `memory_spend` |
 | 질의 임베딩·재순위 | 답할 때 | 답 하나의 예산과 외부 호출 수, 월 예산 | `llm_calls`, 턴 기록 |
 | 사람 기억 백필 | 운영자가 시작할 때만 | 서버별 합계 한도 | `memory_spend`(종류 `people_backfill`) |
+| 잘린 요약 다시 쓰기 | 운영자가 시작할 때만 | 실행할 때 정한 예산 | `memory_spend`, `llm_calls` |
 
 어림 계산(값은 공급자와 모델에 따라 다르다):
 

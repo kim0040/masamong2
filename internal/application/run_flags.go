@@ -1,6 +1,9 @@
 package application
 
-import "sync/atomic"
+import (
+	"sync"
+	"sync/atomic"
+)
 
 // runFlags are the service's "one at a time" marks for background passes. Each is set while its pass
 // runs (or is claimed) and belongs to one service: the real instance and the practice instance in the
@@ -20,4 +23,5 @@ type runFlags struct {
 	updateNews   atomic.Bool // the release notes announcement is running (updatenews_announce.go)
 	updateCheck  atomic.Bool // the update check is running (updates.go)
 	updateApply  atomic.Bool // a program update is being installed (selfupdate.go)
+	rewrite      sync.Mutex  // cut summaries are being written again; a job waits for it (memory_rewrite.go)
 }

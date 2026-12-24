@@ -892,6 +892,49 @@ func (e *Engine) cachedSummaryText(body string) (string, bool) {
 	return "", false
 }
 
+// askSummary has the summary model write one leaf's summary, on b.
+func (e *Engine) askSummary(ctx context.Context, body string, b *budget) (openai.ChatResult, error) {
+	a := e.summaryLLM()
+	if a == nil {
+		return openai.ChatResult{}, errors.New("memory: summary provider not configured")
+	}
+	began := time.Now()
+	res, err := a.Chat(ctx, e.summaryRequest(body))
+	latency := res.Elapsed
+	if latency <= 0 {
+		latency = time.Since(began)
+	}
+	if a.Configured() && e.Models.Summary != "" {
+		logged := err
+		if err == nil && strings.TrimSpace(res.Content) == "" {
+			logged = emptyReply{res.FinishReason}
+		}
+		e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
+	}
+	if err != nil {
+		return res, err
+	}
+	b.add(res.CostUSD, fallbackSummaryCall)
+	e.spend("summary", res.CostUSD, fallbackSummaryCall)
+	return res, nil
+}
+
+// summaryVector is the vector of a summary as it is stored: a kept one, or a new one on b.
+func (e *Engine) summaryVector(ctx context.Context, summary string, b *budget) ([]byte, error) {
+	if v, ok := e.cachedDocument(summary); ok {
+		return v, nil
+	}
+	res, err := e.embedDocs(ctx, []string{summary}, 0.000003)
+	if err != nil {
+		return nil, err
+	}
+	b.add(res.CostUSD, 0.000003)
+	e.spend("embed", res.CostUSD, 0.000003)
+	v := e.fitDims(res.Vectors[0])
+	search.Normalize(v)
+	return search.EncodeFloat16(v), nil
+}
+
 func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *budget, progress Progress) (int, int, string) {
 	space := e.EmbedSpace()
 	var todo []store.PendingLeaf
@@ -937,31 +980,12 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 				if cached, ok := e.cachedSummaryText(p.Body); ok {
 					summary = cached
 				} else {
-					a := e.summaryLLM()
-					if a == nil {
-						failed.Store(true)
-						return
-					}
-					began := time.Now()
-					res, err := a.Chat(ctx, e.summaryRequest(p.Body))
-					latency := res.Elapsed
-					if latency <= 0 {
-						latency = time.Since(began)
-					}
-					if a.Configured() && e.Models.Summary != "" {
-						logged := err
-						if err == nil && strings.TrimSpace(res.Content) == "" {
-							logged = emptyReply{res.FinishReason}
-						}
-						e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
-					}
+					res, err := e.askSummary(ctx, p.Body, b)
 					if err != nil {
 						failed.Store(true)
 						return
 					}
 					fresh = true
-					b.add(res.CostUSD, fallbackSummaryCall)
-					e.spend("summary", res.CostUSD, fallbackSummaryCall)
 					if strings.TrimSpace(res.Content) == "" {
 						empties.Add(1)
 						return
@@ -978,22 +1002,13 @@ func (e *Engine) summarize(ctx context.Context, items []store.PendingLeaf, b *bu
 			vec := summaryVecs[summary]
 			vecMu.Unlock()
 			if vec == nil {
-				if v, ok := e.cachedDocument(summary); ok {
-					vec = v
-				} else {
-					res, err := e.embedDocs(ctx, []string{summary}, 0.000003)
-					if err != nil {
-						failed.Store(true)
-						if err := e.Store.SaveSummary(e.wanted(space), p.LeafID, summary, nil, p.Body); err != nil && !errors.Is(err, store.ErrTooLate) {
-							storeFailed.Store(true)
-						}
-						return
+				var err error
+				if vec, err = e.summaryVector(ctx, summary, b); err != nil {
+					failed.Store(true)
+					if err := e.Store.SaveSummary(e.wanted(space), p.LeafID, summary, nil, p.Body); err != nil && !errors.Is(err, store.ErrTooLate) {
+						storeFailed.Store(true)
 					}
-					b.add(res.CostUSD, 0.000003)
-					e.spend("embed", res.CostUSD, 0.000003)
-					v := e.fitDims(res.Vectors[0])
-					search.Normalize(v)
-					vec = search.EncodeFloat16(v)
+					return
 				}
 				vecMu.Lock()
 				summaryVecs[summary] = vec

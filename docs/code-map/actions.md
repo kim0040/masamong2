@@ -94,6 +94,7 @@ internal/catalog의 모든 Action: CLI 명령, 콘솔 경로와 internal/applica
 | memory.reviews | executable | read | `memory reviews` | `/memory` | [memory_review.go · memoryReviewAction](../../internal/application/memory_review.go) |
 | memory.search | executable | read | `memory search` | `/memory` | [memory.go · memoryActions](../../internal/application/memory.go) |
 | memory.state.show | executable | read | `memory state show` | `/memory` | [episodes_actions.go · stateShow](../../internal/application/episodes_actions.go) |
+| memory.summaries.rewrite | executable | external_write | `memory summaries rewrite` | `/blocks` | [memory_rewrite.go · summariesRewrite](../../internal/application/memory_rewrite.go) |
 | messages.search | executable | read | `messages search` | `/memory` | [memory.go · memoryActions](../../internal/application/memory.go) |
 | migration.apply | executable | internal_write | `migration apply` | `/maintenance` | [migration.go · migrationApply](../../internal/application/migration.go) |
 | models.embed_width | executable | internal_write | `models embed-width` | `/connections` | [embed_width.go · modelsEmbedWidth](../../internal/application/embed_width.go) |

@@ -86,6 +86,10 @@ func buildAll() []Descriptor {
 		exec("memory.blocks.prepare", "memory blocks prepare", "/blocks", "external_write"),
 		exec("memory.blocks.update", "memory blocks update", "/blocks", "internal_write"),
 		exec("memory.blocks.delete", "memory blocks delete", "/blocks", "internal_write"),
+		// memory.summaries.rewrite (operator only): input rooms, budget_usd, limit, dry_run (yes unless told no), background;
+		// output {found, rooms, estimate} of a dry run, else counts, spent_usd and stopped_by, or the job. It writes only the
+		// summaries again that an old output limit cut off (internal/application/memory_rewrite.go)
+		exec("memory.summaries.rewrite", "memory summaries rewrite", "/blocks", "external_write"),
 		exec("personas.list", "personas list", "/persona", "read"),
 		exec("personas.apply", "personas apply", "/persona", "internal_write"),
 		exec("imports.start", "imports start", "/blocks", "internal_write"),

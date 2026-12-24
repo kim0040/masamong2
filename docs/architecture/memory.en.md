@@ -243,6 +243,7 @@ Cost examples and the procedure are in [memory operations §14-1](../memory-oper
 | Room memory extraction, room state, room style | The memory worker's pass | `memory.derived_budget_usd` (3 dollars a month by default, 0 turns it off). Near the cap, room state stops first | `memory_spend` |
 | Query embeddings and reranking | At answer time | The budget and call count of one reply, the monthly budget | `llm_calls`, the turn record |
 | The people backfill | Only when the operator starts it | The total cap per server | `memory_spend` (kind `people_backfill`) |
+| Writing cut summaries again | Only when the operator starts it | The budget set for the run | `memory_spend`, `llm_calls` |
 
 Rough sums (the figures depend on the provider and the model):
 

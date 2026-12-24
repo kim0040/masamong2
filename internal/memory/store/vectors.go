@@ -266,10 +266,17 @@ func (s *Store) Spaces() ([]string, error) {
 
 // SaveSummary stores a summary and (optionally) its vector, if they are still wanted (writeWanted).
 func (s *Store) SaveSummary(wanted func() bool, id, summary string, vec []byte, expectedBody ...string) error {
-	return s.writeWanted(wanted, func(tx *sql.Tx) error {
-		_, err := s.saveSummaryTx(tx, id, summary, vec, expectedBody)
+	_, err := s.ReplaceSummary(wanted, id, summary, vec, expectedBody...)
+	return err
+}
+
+// ReplaceSummary is SaveSummary; written is false when the leaf is gone or its text changed.
+func (s *Store) ReplaceSummary(wanted func() bool, id, summary string, vec []byte, expectedBody ...string) (written bool, err error) {
+	err = s.writeWanted(wanted, func(tx *sql.Tx) error {
+		written, err = s.saveSummaryTx(tx, id, summary, vec, expectedBody)
 		return err
 	})
+	return written && err == nil, err
 }
 
 // saveSummaryTx is SaveSummary in tx; written is false when the leaf is gone or its text changed.

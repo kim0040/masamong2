@@ -49,8 +49,8 @@
       "docs/architecture/glossary.md": "7c997c7020946a37"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "d4bd3c064be2a564",
-      "docs/architecture/memory.md": "d1db45f43aa8d808"
+      "docs/architecture/memory.en.md": "350041af8936b249",
+      "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
       "docs/architecture/message-flow.en.md": "43452077760a65b2",
@@ -65,8 +65,8 @@
       "docs/architecture/system.md": "8035a7a185287005"
     },
     "wiki/CLI-명령어": {
-      "docs/wiki/CLI-Commands.md": "c95649478a3fe6b1",
-      "docs/wiki/CLI-명령어.md": "55cc87f328ae24b0"
+      "docs/wiki/CLI-Commands.md": "53b8e6ddd165bf8d",
+      "docs/wiki/CLI-명령어.md": "27903dee7c1b2fd5"
     },
     "wiki/Discord-연결": {
       "docs/wiki/Connecting-Discord.md": "f8fceea8e9d2d6c2",
@@ -85,8 +85,8 @@
       "docs/wiki/관리-콘솔.md": "c5b77b4f044897b5"
     },
     "wiki/기억-블록": {
-      "docs/wiki/Memory-Blocks.md": "2649ea1fa9c7f19b",
-      "docs/wiki/기억-블록.md": "2ce5e628c78168a2"
+      "docs/wiki/Memory-Blocks.md": "fa2e9393b2f08ae7",
+      "docs/wiki/기억-블록.md": "6a05026a627a02dd"
     },
     "wiki/도구와-한도": {
       "docs/wiki/Tools-and-Limits.md": "fb11b7dcdf43d09f",

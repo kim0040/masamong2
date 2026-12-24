@@ -162,6 +162,7 @@ var actionInputs = map[string][]Input{
 	"memory.reviews":                text("kind"),
 	"memory.search":                 all(text("query", "q", "guild_id", "channel_id", "ranking"), list("rooms", "targets"), whole("top_k")),
 	"memory.state.show":             text("guild_id", "channel_id"),
+	"memory.summaries.rewrite":      all(list("rooms"), usd("budget_usd"), whole("limit"), yesNo("dry_run", "background")),
 	"messages.search":               all(text("query", "q", "guild_id", "channel_id"), list("rooms"), whole("top_k")),
 	"migration.apply":               all(text("path"), yesNo("confirm")),
 	"models.embed_width":            all(whole("dimensions"), text("direction"), yesNo("include_embed", "reindex")),
