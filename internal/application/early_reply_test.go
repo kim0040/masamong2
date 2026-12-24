@@ -356,12 +356,14 @@ func TestAnAnswerThatBreaksOffIsGoneOnWith(t *testing.T) {
 	t.Parallel()
 	pack := lang.For("ko")
 	for name, c := range map[string]struct {
+		second string // what had come of the rest
 		goesOn bool
 		rest   string
 		calls  int
 	}{
-		"goes on":       {true, "둘째 문단은 여기.\n그리고 끝.", 2},
-		"does not come": {false, "둘째 문단은 여기. " + pack.Chat.IncompleteAnswer, 3}, // the other chat role's host is asked too
+		"goes on":                 {"둘째 문단은 여기.", true, "둘째 문단은 여기.\n그리고 끝.", 2},
+		"does not come":           {"둘째 문단은 여기.", false, "둘째 문단은 여기. " + pack.Chat.IncompleteAnswer, 3}, // the other chat role's host is asked too
+		"no sentence of it comes": {"둘째 문단은 여", false, pack.Chat.IncompleteAnswer, 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -369,7 +371,7 @@ func TestAnAnswerThatBreaksOffIsGoneOnWith(t *testing.T) {
 			host := newWritingHost(t, func(n int, _ hostRequest, w answerWriter) {
 				switch {
 				case n == 1:
-					w.say(firstWords + "\n\n둘째 문단은 여기.")
+					w.say(firstWords + "\n\n" + c.second)
 					p.isThere()
 					w.cut()
 				case c.goesOn:
@@ -393,7 +395,7 @@ func TestAnAnswerThatBreaksOffIsGoneOnWith(t *testing.T) {
 				t.Fatalf("asked %d times, want %d", len(asked), c.calls)
 			}
 			last := asked[1].Messages[len(asked[1].Messages)-2:]
-			if last[0].Role != "assistant" || last[0].Content != firstWords+"\n\n둘째 문단은 여기." || last[1].Content != pack.Chat.ContinueAnswer {
+			if last[0].Role != "assistant" || last[0].Content != firstWords+"\n\n"+c.second || last[1].Content != pack.Chat.ContinueAnswer {
 				t.Fatalf("the request to go on: %+v", last)
 			}
 		})

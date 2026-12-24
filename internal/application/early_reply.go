@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"masamong/internal/chat"
@@ -79,13 +80,11 @@ func (e *earlyReply) rest(res *chat.Result, err error, safe func(string) string)
 	if !e.out() {
 		return res.Answer
 	}
-	left := chat.AfterFirstPart(answer, e.part)
-	if res.Answer != answer { // the prompt was recited further down: the sentence said instead follows the first part
-		left = res.Answer
-		res.Answer = e.part + "\n\n" + left
-	} else if left == "" {
-		res.Answer = e.part // the answer was cut before the end of the part
+	left := chat.AfterFirstPart(answer, e.part) // nothing, when the answer was cut before the end of the part
+	if res.Answer != answer {
+		left = res.Answer // the prompt was recited further down: this sentence is said instead
 	}
+	res.Answer = strings.TrimSpace(e.part + "\n\n" + left) // as the channel shows it
 	return left
 }
 
