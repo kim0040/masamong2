@@ -12,7 +12,7 @@ const nav = (l) => new Map(Object.entries(texts[l]).filter(([k]) => k.startsWith
 // button of the same page, a tool, a tab inside a page, or a heading in a fortune.
 const notMenus = [
   'discord.check_refused', 'room.perms_fix', 'setup.discord.content_blocked', 'setup.discord.content_off', 'setup.discord.how1', 'setup.discord.how2', 'setup.discord.how3',
-  'setup.discord.invite_hint', 'setup.room.hidden', 'setup.room.id_hint', 'tool.desc.search.web', 'tour.room.1.body',
+  'setup.discord.invite_hint', 'setup.room.hidden', 'setup.room.id_hint', 'setup.room.memory', 'tool.desc.search.web', 'tour.room.1.body',
 ]
 const bracketed = Object.entries(texts.ko)
   .filter(([k]) => !notMenus.includes(k) && !k.startsWith('fortune.'))

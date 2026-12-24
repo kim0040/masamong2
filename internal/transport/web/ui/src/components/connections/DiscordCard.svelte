@@ -43,6 +43,7 @@
     botErr = ''
     const checked = await askBot()
     botBusy = false
+    if (checked.bot && checked.bot.bot_id !== bot?.bot_id) invite = '' // a link made before was another bot's
     bot = checked.bot
     if (checked.message !== undefined) botErr = checked.message || t('common.failed')
   }

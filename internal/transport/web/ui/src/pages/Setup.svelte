@@ -3,7 +3,8 @@
   import { brand } from 'virtual:brand'
   import { useTitle } from '../lib/title.svelte'
   import { fly } from 'svelte/transition'
-  import { focusFirstInvalid } from '../lib/focus'
+  import { focusAfter, focusFirstInvalid } from '../lib/focus'
+  import { barHeight } from '../lib/barheight'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
   import { call, session, loadSession, practice, setPractice, canLoadProtectedActions } from '../lib/api.svelte'
   import { saveSecret } from '../lib/secret'
@@ -25,7 +26,7 @@
   import Button from '../components/Button.svelte'
   import Input from '../components/Input.svelte'
   import Field from '../components/Field.svelte'
-    import Select from '../components/Select.svelte'
+  import Select from '../components/Select.svelte'
   import Status from '../components/Status.svelte'
   import CopyButton from '../components/CopyButton.svelte'
   import UseRecommended from '../components/setup/UseRecommended.svelte'
@@ -63,7 +64,10 @@
   // which of the two ID boxes is wrong
   let badID = $state({ guild: false, channel: false })
   let pickErr = $state('')
-  let respond = $state('mention')
+  // how the room answers now, until somebody picks something else here
+  let respondPicked = $state('')
+  const savedRoom = $derived(cfg.doc?.guilds?.[guildId.trim()]?.channels?.[channelId.trim()])
+  const respond = $derived(respondPicked || savedRoom?.respond || 'mention')
   let testMsg = $state('')
   let busy = $state(false)
   let err = $state('')
@@ -93,9 +97,12 @@
   let savingKey = $state(false)
   const customResponseAccount = $derived(!!responseProvider && !responseHost)
   const embedReady = $derived(providerRows.some((p: any) => p.id === cfg.doc?.models?.embed?.provider && p.configured))
-  const keyWorks = $derived(modelStatus === 'ready' || modelStatus === 'verified_unassigned')
-  // the form is put away while a saved key is looked at and once one works, but never under somebody who uses it
-  const keyFormOpen = $derived(editKey || savingKey || !(keyWorks || modelStatus === 'checking' || modelStatus === 'unknown'))
+  // 'unverified': the company shows its models without a key, so only the first answer proves one
+  const keyAccepted = $derived(modelStatus === 'ready' || modelStatus === 'verified_unassigned' || modelStatus === 'unverified')
+  const usesKey = $derived(!!cfg.doc?.models?.response?.model && responseProvider === keyTarget)
+  const needsModels = $derived(modelStatus === 'verified_unassigned' || (modelStatus === 'unverified' && !usesKey))
+  // the form is put away while a saved key is looked at and once one is accepted, but never under somebody who uses it
+  const keyFormOpen = $derived(editKey || savingKey || !(keyAccepted || modelStatus === 'checking' || modelStatus === 'unknown'))
   const CREDIT = 'https://openrouter.ai/settings/credits'
   const keyChecks = latest()
   const keySaves = latest()
@@ -119,6 +126,9 @@
   // The bot connects when the service starts and works with the settings of that moment (restart_needed: they have
   // changed since). The restart is part of the Discord step: the next one lists the rooms Discord names.
   let gateway = $state({ started: false, live: false })
+  // live: connected with the settings as they are now. The bot of a token that was replaced is connected too until the
+  // restart, and so is the service that is about to end.
+  const connectionOf = (o: any) => ({ started: !!o?.gateway, live: !!o?.live && !o?.restart_needed })
   let restartNeeded = $state(false)
   let restarting = $state(false)
   let connectProblem = $state('') // why Discord refused the connection, in words
@@ -136,9 +146,9 @@
 
   const done = $derived<Record<string, boolean>>({
     welcome: !!session.value?.ready,
-    model: modelStatus === 'ready',
+    model: modelStatus === 'ready' || (modelStatus === 'unverified' && usesKey),
     discord: discordEnabled && !!bot && readsRooms && gateway.live, // Discord answered for the token, and the bot is there and can read
-    room: !!(guildId && channelId && cfg.doc?.guilds?.[guildId]?.channels?.[channelId]),
+    room: !!savedRoom,
     test: called || !!answer,
   })
 
@@ -161,9 +171,16 @@
     providerRows = r.output?.providers ?? []
     modelProviderCaps = r.output?.model_providers ?? {}
     const pid = modelProvider()
-    const cap = modelProviderCaps[pid]
-    const known = hosts.find((h) => h.id === cap?.host)
+    const known = hosts.find((h) => h.id === modelProviderCaps[pid]?.host)
     if (known && !hostTouched) hostId = known.id
+    if (known && !hostTouched && !hasKey(pid)) {
+      // a key of another company was saved here before, and the models were not changed yet
+      const other = hosts.find((h) => hasKey(h.id) && modelProviderCaps[h.id]?.host === h.id)
+      if (other) {
+        hostId = other.id
+        hostTouched = true
+      }
+    }
     const id = hostTouched ? keyTarget : pid
     // A refresh never overwrites an active check or a fresh result; only the blank states retry.
     if (r.ok && !savingKey && (modelStatus === 'unknown' || modelStatus === 'missing')) checkConfiguredKey(id)
@@ -171,7 +188,7 @@
     const ch = await call('channels.list')
     if (!live()) return newest
     tokenSaved = !!ch.output?.discord_token
-    gateway = { started: !!ch.output?.gateway, live: !!ch.output?.live }
+    gateway = connectionOf(ch.output)
     restartNeeded = !!ch.output?.restart_needed
     if (gateway.live) connectProblem = ''
     if (tokenSaved && !bot && !busy) void checkBot()
@@ -203,7 +220,13 @@
     document.getElementById('step-title')?.focus()
   }
   const goTo = (s: Step) => go(steps.indexOf(s))
-  // the card may be longer than the window: what went wrong is brought into view
+  // where reading and Tab go on when the button that was pressed is gone with what it did
+  const onTo = (id: string, pressed: Element | null) => void focusAfter(pressed, id, 'step-title')
+  let nav = $state<HTMLElement>()
+  $effect(() => {
+    if (nav) return barHeight(nav) // the buttons stand over the bottom of the page (lib/barheight.ts)
+  })
+  // the step may be longer than the window: what went wrong is brought into view
   $effect(() => {
     if (err || gates.length) void tick().then(() => document.querySelector('.form [data-see]')?.scrollIntoView({ block: 'nearest' }))
   })
@@ -234,8 +257,9 @@
     }
   }
   const responseUses = (id: string) => cfg.doc?.models?.response?.provider === id && !!cfg.doc?.models?.response?.model
+  const hasKey = (id: string) => providerRows.some((p: any) => p.id === id && p.configured)
   function checkConfiguredKey(id: string) {
-    if (providerRows.some((p: any) => p.id === id && p.configured)) void checkKey(id)
+    if (hasKey(id)) void checkKey(id)
     else modelStatus = 'missing'
   }
   async function showHosts() {
@@ -255,6 +279,7 @@
     checkConfiguredKey(keyTarget)
   }
   function checkAgain() {
+    onTo('key-state', document.activeElement) // it says that the key is being checked, and then the result
     if (hosts.length) return void checkKey(keyTarget)
     modelStatus = 'unknown'
     void refresh()
@@ -289,6 +314,7 @@
     // save belongs to the host/account/key the operator saw when they pressed the button.
     const chosen = host
     const target = keyTarget
+    const pressed = document.activeElement
     busy = savingKey = true
     err = errKey = ''
     const live = keySaves.start()
@@ -327,26 +353,31 @@
       // Saving a key never reroutes a model. Ready means exactly two things: the key is proven and the
       // response role already names this account; any other verified key is offered its host's models.
       await checkKey(target)
-      if (onTarget() && keyWorks) editKey = false
+      if (onTarget() && keyAccepted) editKey = false
       keyInUse()
     } finally {
       busy = savingKey = false
+      onTo('key-state', pressed)
     }
   }
   // the roles now use the models of this key
   async function rolesChanged() {
+    const pressed = document.activeElement
     await refresh()
     await checkKey(keyTarget)
     keyInUse()
+    onTo('key-state', pressed)
   }
   // the bot answers with this key: the company was chosen, and the form can go
   function keyInUse() {
-    if (modelStatus === 'ready') hostTouched = editKey = false
+    if (done.model) hostTouched = editKey = false
   }
   async function makeInvite() {
+    const pressed = document.activeElement
     const r = await fetchInvite()
     if (r.url) invite = r.url
     else err = r.message
+    onTo('invite', pressed)
   }
   // Nobody uses the bot while no room is set: the restart comes by itself then, and by hand for a bot in use.
   const inUse = $derived(Object.values<any>(cfg.doc?.guilds ?? {}).some((g) => Object.keys(g?.channels ?? {}).length))
@@ -359,6 +390,7 @@
       err = t('setup.discord.token_required')
       return void document.getElementById('dt')?.focus()
     }
+    const pressed = document.activeElement
     busy = true
     try {
       if (typed) {
@@ -370,6 +402,7 @@
       await checkBot()
       if (botReason === 'token_rejected') return
       editToken = false
+      onTo('bot-state', pressed)
       await applyDiscord()
     } finally {
       busy = false
@@ -392,6 +425,7 @@
   async function lookAgain() {
     if (busy || restarting) return void (askedAgain = true)
     askedAgain = false
+    const pressed = document.activeElement
     busy = true
     const known = bot
     try {
@@ -401,21 +435,24 @@
     } finally {
       busy = false
       lookIfAsked()
+      onTo('bot-state', pressed)
     }
   }
   async function restartForDiscord() {
     err = connectProblem = ''
+    const pressed = document.activeElement
     const r = await call('runtime.restart')
     if (!r.ok) return void (err = r.error?.message ?? t('common.failed'))
     noteLifecycle('restart')
     restarting = true
     restartNeeded = false
     gateway = { started: true, live: false }
-    await pause(2500) // the old service has closed its console by the first look
+    onTo('bot-state', pressed)
+    await pause(2500)
     for (let i = 0; restarting && !gateway.live && i < 40; i++) {
       const ch = await call('channels.list')
       if (ch.ok) {
-        gateway = { started: !!ch.output.gateway, live: !!ch.output.live }
+        gateway = connectionOf(ch.output)
         // a refused token or a missing permission does not get better by waiting: the doctor has the sentence
         const f = gateway.live || i % 4 !== 3 ? undefined : (await call('runtime.doctor')).output?.features?.discord
         if (f?.status === 'error') {
@@ -436,10 +473,16 @@
     botReason = ''
     const checked = await askBot()
     await loadConfig(true) // the token and the bot's ID were written there
+    if (checked.bot && checked.bot.bot_id !== bot?.bot_id) invite = '' // the link was another bot's
     bot = checked.bot
     botReason = checked.reason
     if (checked.message !== undefined) botErr = checked.message
     if (bot && !invite) invite = (await fetchInvite()).url
+  }
+  // what was said about the room that was picked before does not hold for another one
+  function otherRoom() {
+    gates = []
+    pickErr = idErr = ''
   }
   async function saveRoom() {
     if (rooms.choices.length && !channelId.trim()) {
@@ -456,9 +499,10 @@
     gates = []
     busy = true
     try {
-      const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond, memory_use: 'on' })
+      const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond })
       if (!r.ok) return (err = r.error?.message ?? '')
       await loadConfig(true)
+      respondPicked = '' // saved: it is what the room says now
       const list = names.split(',').map((x) => x.trim()).filter(Boolean)
       if (readsRooms && list.length && list.join() !== (cfg.doc?.instance?.bot_names ?? []).join()) {
         const n = await patchConfig([{ path: ['instance', 'bot_names'], value: list }], { quiet: true })
@@ -537,16 +581,16 @@
 {/snippet}
 
 {#snippet keyState()}
-  <div><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'verified_unassigned' ? 'info' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
+  <div id="key-state" role="status" tabindex="-1"><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'verified_unassigned' || modelStatus === 'unverified' ? 'info' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
   {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
   {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
-  {#if modelStatus === 'unverified'}<p class="err" role="alert">{t('setup.model.unverified_body')}</p>{/if}
-  {#if keyInfo?.never_paid && keyWorks}
+  {#if modelStatus === 'unverified'}<p class="small">{t('setup.model.unverified_body')}</p>{/if}
+  {#if keyInfo?.never_paid && keyAccepted}
     <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.never_paid')}</span>
       <div class="row wrap"><Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>
   {/if}
   {#if keyInfo?.expires}<p class="small">{t('setup.model.expires', { date: dateIn(keyInfo.expires) })}</p>{/if}
-  {#if modelStatus === 'verified_unassigned'}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/if}
+  {#if needsModels}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/if}
 {/snippet}
 
 {#snippet keyForm()}
@@ -585,18 +629,24 @@
   {@render failure()}
 {/snippet}
 
+{#snippet connection()}
+  {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span>{t('setup.discord.restarting')}</span></div>
+  {:else if needsRestart}<div class="callout warn" role="status"><span class="ic"><I.RotateCcw size={16} /></span><div class="body"><span>{t('setup.discord.restart_needed')}</span><div><Button size="sm" variant="primary" onclick={restartForDiscord}>{t('maint.restart_now')}</Button></div></div></div>
+  {:else if discordEnabled && !gateway.live}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{connectProblem || t('setup.discord.not_live')}</span><div><Button size="sm" href="/connections">{t('setup.model.open_connections')}</Button></div></div></div>{/if}
+{/snippet}
+
 {#snippet inviteLink()}
-  {#if invite}<div class="row"><Button size="sm" href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button><CopyButton text={invite} /></div>
+  {#if invite}<div class="row"><Button id="invite" size="sm" href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button><CopyButton text={invite} /></div>
   {:else}<div><Button size="sm" icon={I.Link} onclick={makeInvite}>{t('room.invite_make')}</Button></div>{/if}
 {/snippet}
 
 {#snippet roomIds()}
   <div class="form-grid">
     <Field id="gid" label={t('setup.room.guild')} hint={t('setup.room.id_hint')} error={badID.guild ? idErr || undefined : undefined}>
-      {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={() => (idErr = '')} aria-describedby={describedby} />{/snippet}
+      {#snippet children({ id, describedby, invalid })}<Input {id} bind:value={guildId} inputmode="numeric" mono {invalid} oninput={otherRoom} aria-describedby={describedby} />{/snippet}
     </Field>
     <Field id="cid" label={t('setup.room.channel')} error={badID.channel && !badID.guild ? idErr || undefined : undefined}>
-      {#snippet children({ id, describedby })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={badID.channel && !!idErr} aria-describedby={describedby ?? (badID.channel && idErr ? 'gid-err' : undefined)} oninput={() => (idErr = pickErr = '')} />{/snippet}
+      {#snippet children({ id, describedby })}<Input {id} bind:value={channelId} inputmode="numeric" mono invalid={badID.channel && !!idErr} aria-describedby={describedby ?? (badID.channel && idErr ? 'gid-err' : undefined)} oninput={otherRoom} />{/snippet}
     </Field>
   </div>
 {/snippet}
@@ -669,20 +719,18 @@
             {@render failure()}
           {:else if cur === 'model'}
             {#if modelStatus !== 'missing'}{@render keyState()}{/if}
-            {#if modelStatus === 'ready' && cfg.doc?.limits?.monthly_budget_usd > 0}<p class="small">{t('setup.model.budget', { usd: usd(cfg.doc.limits.monthly_budget_usd, 0) })}</p>{/if}
+            {#if done.model && cfg.doc?.limits?.monthly_budget_usd > 0}<p class="small">{t('setup.model.budget', { usd: usd(cfg.doc.limits.monthly_budget_usd, 0) })}</p>{/if}
             {#if keyFormOpen}{@render keyForm()}
-            {:else if keyWorks}<div><Button size="sm" onclick={async () => { editKey = true; await tick(); document.getElementById('key')?.focus() }}>{t('setup.model.change_key')}</Button></div>{/if}
+            {:else if keyAccepted}<div><Button size="sm" onclick={async () => { editKey = true; await tick(); document.getElementById('key')?.focus() }}>{t('setup.model.change_key')}</Button></div>{/if}
           {:else if cur === 'discord'}
             {#if bot}
-              <div><Status tone={gateway.live ? 'ok' : 'info'} label={t(gateway.live ? 'setup.discord.live' : 'setup.discord.found', { name: bot.bot_name })} /></div>
+              <div id="bot-state" role="status" tabindex="-1"><Status tone={gateway.live ? 'ok' : 'info'} label={t(gateway.live ? 'setup.discord.live' : 'setup.discord.found', { name: bot.bot_name })} /></div>
               {#if !bot.message_content_portal}
                 <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t(bot.message_content_blocked ? 'setup.discord.content_blocked' : 'setup.discord.content_off')}</span>
                   <div class="row wrap"><Button size="sm" href={bot.portal_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('conn.intent_portal')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} loading={askedAgain || (busy && !restarting)} onclick={lookAgain}>{t('setup.model.check_retry')}</Button></div>
                   {#if botErr}<span class="xs muted">{botErr}</span>{/if}</div></div>
               {/if}
-              {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span>{t('setup.discord.restarting')}</span></div>
-              {:else if needsRestart}<div class="callout warn" role="status"><span class="ic"><I.RotateCcw size={16} /></span><div class="body"><span>{t('setup.discord.restart_needed')}</span><div><Button size="sm" variant="primary" onclick={restartForDiscord}>{t('maint.restart_now')}</Button></div></div></div>
-              {:else if discordEnabled && !gateway.live}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{connectProblem || t('setup.discord.not_live')}</span><div><Button size="sm" href="/connections">{t('setup.model.open_connections')}</Button></div></div></div>{/if}
+              {@render connection()}
               <div class="invite">
                 <p class="small"><strong>{t('setup.discord.invite')}</strong></p>
                 {#if inServers.length}<p class="small">{t('setup.discord.in_servers', { names: inServers.join(', ') })}</p>{/if}
@@ -693,7 +741,8 @@
               {#if editToken}{@render tokenForm()}
               {:else}{@render failure()}<div><Button size="sm" variant="ghost" onclick={async () => { editToken = true; await tick(); document.getElementById('dt')?.focus() }}>{t('setup.discord.change_token')}</Button></div>{/if}
             {:else}
-              {#if discordEnabled && tokenSaved && !busy}<div><Status tone="warn" label={t('setup.discord.unverified')} /></div>{/if}
+              {#if discordEnabled && tokenSaved && !busy}<div id="bot-state" role="status" tabindex="-1"><Status tone="warn" label={t('setup.discord.unverified')} /></div>{/if}
+              {#if botErr && botReason !== 'token_rejected'}{@render connection()}{/if}
               <ol class="how">
                 <li>{t('setup.discord.how1')} <a href={DISCORD_PORTAL} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></li>
                 <li>{t('setup.discord.how2')}</li>
@@ -704,7 +753,7 @@
           {:else if cur === 'room'}
             {#if rooms.choices.length}
               <Field id="pick" label={t('setup.room.pick')} error={pickErr || undefined}>
-                {#snippet children({ id, describedby, invalid })}<Select {id} value={channelId} {invalid} aria-describedby={describedby} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; pickErr = idErr = '' } }} options={[{ value: '', label: t('setup.room.pick_first') }, ...rooms.choices]} />{/snippet}
+                {#snippet children({ id, describedby, invalid })}<Select {id} value={channelId} {invalid} aria-describedby={describedby} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; otherRoom() } }} options={[{ value: '', label: t('setup.room.pick_first') }, ...rooms.choices]} />{/snippet}
               </Field>
             {:else if needsRestart || !bot}
               <div class="callout warn"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t(needsRestart ? 'setup.discord.restart_needed' : 'setup.room.bot_first')}</span><div><Button size="sm" onclick={() => goTo('discord')}>{t('setup.room.to_discord')}</Button></div></div></div>
@@ -717,7 +766,7 @@
               <div class="inside">{@render roomIds()}</div>
             </details>
             <Field id="resp" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${respond}`)}>
-              {#snippet children({ id, describedby })}<Select {id} bind:value={respond} aria-describedby={describedby} options={['mention', 'always', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
+              {#snippet children({ id, describedby })}<Select {id} value={respond} onchange={(e) => (respondPicked = (e.currentTarget as HTMLSelectElement).value)} aria-describedby={describedby} options={['mention', 'always', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
             </Field>
             {#if readsRooms}
               {#if respond === 'mention' || respond === 'always'}
@@ -732,14 +781,14 @@
             {#if gates.length}
               <div class="callout warn" role="status" data-see><span class="ic"><I.TriangleAlert size={16} /></span><div class="body">
                 <strong>{t('setup.room.blocked')}</strong>
-                <ul class="gates">{#each gates as g (g.key)}<li><span>{gateText(g)}</span> {#if stepOf[g.key]}<button type="button" class="link" onclick={() => goTo(stepOf[g.key])}>{t('why.go')}</button>{:else}<a href={g.route}>{t('why.go')}</a>{/if}</li>{/each}</ul>
+                <ul class="gates">{#each gates as g (g.key)}<li><span id="gate-{g.key}">{gateText(g)}</span> {#if stepOf[g.key]}<button type="button" class="link" aria-describedby="gate-{g.key}" onclick={() => goTo(stepOf[g.key])}>{t('why.go')}</button>{:else}<a href={g.route} aria-describedby="gate-{g.key}">{t('why.go')}</a>{/if}</li>{/each}</ul>
                 <div><Button size="sm" icon={I.RotateCcw} loading={busy} onclick={lookAtRoom}>{t('setup.model.check_retry')}</Button></div>
               </div></div>
             {/if}
             {@render failure()}
           {:else if cur === 'test'}
-            {@const noModel = modelStatus !== 'ready'}
-            {#if modelStatus === 'verified_unassigned'}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />
+            {@const noModel = !done.model}
+            {#if needsModels}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />
             {:else if noModel && modelStatus !== 'checking' && modelStatus !== 'unknown'}
               <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.test.needs_key')}</span><div><Button size="sm" onclick={() => goTo('model')}>{t('setup.test.to_key')}</Button></div></div></div>
             {/if}
@@ -755,12 +804,14 @@
                   {#snippet children({ id, describedby })}<Input {id} bind:value={testMsg} placeholder={t('setup.test.example')} disabled={noModel} aria-describedby={describedby} />{/snippet}
                 </Field>
                 <div class="row"><Button type="submit" loading={busy} disabled={noModel} icon={I.Send}>{t('setup.test.send')}</Button></div>
-                {#if answer}
-                  <div class="bubble" in:fly={{ y: 8, duration: 260 * d }}>
-                    <img src="/brand/logo-mark.svg" alt="" width="28" height="28" />
-                    <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{t('lab.cost_time', { cost: answer.cost.toFixed(4), ms: answer.ms })}</p></div>
-                  </div>
-                {/if}
+                <div role="status">
+                  {#if answer}
+                    <div class="bubble" in:fly={{ y: 8, duration: 260 * d }}>
+                      <img src="/brand/logo-mark.svg" alt="" width="28" height="28" />
+                      <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{t('lab.cost_time', { cost: answer.cost.toFixed(4), ms: answer.ms })}</p></div>
+                    </div>
+                  {/if}
+                </div>
                 {@render failure()}
               </div>
             </details>
@@ -768,7 +819,7 @@
           {/if}
         </form>
 
-        <div class="nav">
+        <div class="nav" bind:this={nav}>
           {#if step > 0}<Button variant="ghost" onclick={() => go(step - 1)} icon={I.ChevronLeft}>{t('setup.back')}</Button>{/if}
           <span class="spacer"></span>
           {#if cur === 'welcome'}
@@ -870,12 +921,12 @@
     background: var(--accent);
     color: var(--on-accent);
   }
-  /* Every step has the same frame: a header of fixed height, the step's card filling the space left
-     (scrolling inside when it holds more), and the buttons always on the same line at the bottom. */
+  /* Every step has the same frame: a header of fixed height, the step's card, and the buttons always on the same
+     line at the bottom. A step that is longer than the window scrolls with the page, under the buttons. */
   .main {
     display: flex;
     justify-content: center;
-    padding: var(--s-8) var(--s-6);
+    padding: var(--s-8) var(--s-6) 0;
     outline: none;
     overflow: clip; /* hides the step slide-in without becoming a scroll box (the sticky buttons need that) */
   }
@@ -1035,37 +1086,37 @@
     font-size: var(--text-sm);
   }
   .nav {
+    --side: var(--s-2); /* wider than the card: its outline goes under as well */
+    position: sticky;
+    bottom: 0;
     display: flex;
     flex: none;
     gap: var(--s-2);
     align-items: center;
-    min-height: 40px;
-    margin-top: var(--s-2);
+    margin: 0 calc(-1 * var(--side));
+    padding: var(--s-3) var(--side) calc(var(--s-3) + env(safe-area-inset-bottom));
+    background: var(--bg);
+    box-shadow: 0 -1px 0 var(--border);
   }
   @media (min-width: 901px) {
-    .setup {
-      height: 100dvh;
-    }
     .rail {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
       overflow-y: auto;
     }
-    main {
-      min-height: 0; /* the step area is the window's height, not its content's, so the card can scroll */
-    }
+    /* as tall as the window even with little in it, so that the buttons do not move from step to step */
     .panel {
-      height: 100%;
-      max-height: 920px;
-    }
-    /* the card is as tall as its step (scrolling when that is more than fits); the buttons stay at the
-       bottom so they do not move from step to step */
-    .form {
-      flex: 0 1 auto;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
+      align-self: start;
+      min-height: min(100dvh - var(--s-8), 920px);
     }
     .nav {
       margin-top: auto;
+    }
+  }
+  @media (min-width: 901px) and (max-height: 760px) {
+    .art {
+      display: none;
     }
   }
   @media (max-width: 900px) {
@@ -1105,14 +1156,8 @@
     .main {
       padding: var(--s-6) var(--s-4) 0;
     }
-    /* on a phone the buttons stay at the bottom of the screen while the step scrolls */
     .nav {
-      position: sticky;
-      bottom: 0;
-      margin: 0 calc(-1 * var(--s-4));
-      padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom));
-      background: var(--bg);
-      box-shadow: 0 -1px 0 var(--border);
+      --side: var(--s-4);
     }
   }
 </style>

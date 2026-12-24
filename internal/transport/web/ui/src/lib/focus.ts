@@ -9,3 +9,14 @@ export async function focusFirstInvalid() {
   el?.closest('details')?.setAttribute('open', '')
   el?.focus()
 }
+
+/** A button that is gone with what it did takes the focus with it: reading and Tab go on at the element with this ID,
+ * where what came of it stands. "pressed" is what had the focus when it started; nobody who moved on is called back. */
+export async function focusAfter(pressed: Element | null, ...ids: string[]) {
+  await tick()
+  if (!pressed || pressed.isConnected || (document.activeElement && document.activeElement !== document.body)) return
+  for (const id of ids) {
+    const el = document.getElementById(id)
+    if (el) return el.focus()
+  }
+}

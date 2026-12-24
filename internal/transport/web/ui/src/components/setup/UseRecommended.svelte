@@ -3,6 +3,7 @@
   // Nothing moves without the second press. (Connections has the full dialog, with prices and single roles.)
   import { t } from '../../lib/i18n.svelte'
   import { call } from '../../lib/api.svelte'
+  import { focusAfter } from '../../lib/focus'
   import Button from '../Button.svelte'
   import * as I from '../../lib/icons'
 
@@ -16,6 +17,7 @@
   const changes = $derived((picks ?? []).filter((p) => p.changed && !(p.role === 'embed' && indexed)))
   const noEmbed = $derived(!!picks && !embedReady && !picks.some((p) => p.role === 'embed'))
   async function look() {
+    const pressed = document.activeElement
     busy = true
     error = ''
     const r = await call('models.recommend', { provider })
@@ -23,6 +25,7 @@
     if (!r.ok) return void (error = r.error?.message ?? t('common.failed'))
     picks = r.output.picks ?? []
     indexed = !!r.output.embed_indexed
+    void focusAfter(pressed, 'rec-picks')
   }
   async function apply() {
     busy = true
@@ -39,12 +42,12 @@
   <div class="body">
     <p>{t('setup.rec.body')}</p>
     {#if picks && changes.length}
-      <dl>
+      <dl id="rec-picks" tabindex="-1">
         {#each changes as p (p.role)}<div><dt>{t(`role.${p.role}`)}</dt><dd class="mono break">{p.model}</dd></div>{/each}
       </dl>
       {#if kept}<p class="xs muted">{t('setup.rec.embed_kept')}</p>{/if}
       {#if noEmbed}<p class="xs muted">{t('setup.rec.no_embed')}</p>{/if}
-    {:else if picks}<p role="status">{t('setup.rec.none')}</p>{/if}
+    {:else if picks}<p id="rec-picks" tabindex="-1">{t('setup.rec.none')}</p>{/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
     <div class="row wrap">
       {#if !picks}<Button size="sm" variant="primary" loading={busy} onclick={look}>{t('setup.rec.look', { name })}</Button>
