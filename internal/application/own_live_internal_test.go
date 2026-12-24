@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +203,25 @@ func TestEditedAddressUsesOnlyCurrentRevision(t *testing.T) {
 		if line.MentionsOthers != tc.others || len(line.Mentions) != tc.mentions || line.ToBot {
 			t.Fatalf("incorrect edited address for %q", tc.text)
 		}
+	}
+}
+
+// Two readers of a room may be at it at once (a turn and what was made ready for it): what a reader makes of a line is
+// its own, and the room's window stays as it is.
+func TestReadingARoomLeavesItsWindowAlone(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	s.SetDiscord(botCalled{})
+	eng, err := s.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.noteLive(ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "m", AuthorID: "p", Content: "마사몽 질문", BotCall: "mention", Mentions: []string{"bot", "7"}, At: time.Now()})
+	lines, _, _ := s.channelLines(ChatInput{GuildID: "g", ChannelID: "c", MessageID: "m"}, eng)
+	if len(lines) != 1 || !slices.Equal(lines[0].Mentions, []string{"999", "7"}) {
+		t.Fatalf("read %+v", lines)
+	}
+	if kept := s.liveLines("g", "c")[0].Mentions; !slices.Equal(kept, []string{"bot", "7"}) {
+		t.Fatalf("the window now has %v", kept)
 	}
 }

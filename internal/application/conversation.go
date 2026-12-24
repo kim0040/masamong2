@@ -447,9 +447,12 @@ func (s *Service) channelLines(in ChatInput, eng *engine.Engine) (lines []conver
 		if l.Bot && l.AuthorID == "" {
 			l.AuthorID = bot
 		}
-		for i, m := range l.Mentions {
-			if m == "bot" {
-				l.Mentions[i] = bot
+		if slices.Contains(l.Mentions, "bot") {
+			l.Mentions = slices.Clone(l.Mentions) // the room's window holds the same list, for everyone who reads it
+			for i, m := range l.Mentions {
+				if m == "bot" {
+					l.Mentions[i] = bot
+				}
 			}
 		}
 		out = append(out, l)
