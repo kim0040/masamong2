@@ -23,7 +23,7 @@ func learnAreas(t *testing.T, svc *application.Service, now time.Time, rows ...s
 	t.Helper()
 	feed := &kmaFeed{warnings: rows}
 	pointAt(t, svc, "kma", feed.server(t).URL, "KMA_TEST_KEY", "k")
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	application.DisasterTickForTest(svc, context.Background())
 }
 

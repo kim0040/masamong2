@@ -14,6 +14,7 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/errcode"
 	"masamong/internal/features/participation"
+	"masamong/internal/testutil"
 )
 
 var statsKST = func() *time.Location {
@@ -26,7 +27,7 @@ var statsKST = func() *time.Location {
 
 // statsRollupService is a service with a movable clock (2026-10-11 09:00 UTC, 18:00 in Seoul) and the
 // instance zone set to zone.
-func statsRollupService(t *testing.T, zone string) (*Service, *movableClock) {
+func statsRollupService(t *testing.T, zone string) (*Service, *testutil.Clock) {
 	t.Helper()
 	s, clk := deliveryService(t)
 	statsSetZone(s, zone)
@@ -284,7 +285,7 @@ func TestStatsFinishedDayOutlivesItsPrunedSource(t *testing.T) {
 	// written before the service went down for 120 days, never rolled up
 	llm("2026-10-11", 3)
 	llm("2026-10-12", 1)
-	clk.t = clk.t.AddDate(0, 0, 120)
+	clk.Set(clk.Now().AddDate(0, 0, 120))
 	if st := s.runScheduledRetention(ctx); !st.OK {
 		t.Fatal(st.Error)
 	}
@@ -296,7 +297,7 @@ func TestStatsFinishedDayOutlivesItsPrunedSource(t *testing.T) {
 			t.Errorf("%s: %d calls after the prune, want %d", day, got, want)
 		}
 	}
-	last := statsLastFinishable(clk.t, statsKST)
+	last := statsLastFinishable(clk.Now(), statsKST)
 	if days := statsDaysOf(t, s, statsGroupLLM); days[len(days)-1] != last || len(days) != 3+120 {
 		t.Fatalf("days after the downtime: %d through %s, want through %s", len(days), days[len(days)-1], last)
 	}
@@ -332,10 +333,10 @@ func TestStatsPruneWaitsForUnrolledDays(t *testing.T) {
 	t.Parallel()
 	s, clk := statsRollupService(t, "Asia/Seoul")
 	ctx := context.Background()
-	old := clk.t.AddDate(0, 0, -100)
+	old := clk.Now().AddDate(0, 0, -100)
 	statsLLM(t, s, old, "chat", "gpt-x", 1, 10, 1, 500, 0.001, "", "stop", "")
 	statsLLM(t, s, old.AddDate(0, 0, 5), "chat", "gpt-x", 1, 10, 1, 500, 0.001, "", "stop", "")
-	oldDay := clk.t.AddDate(0, 0, -410).In(statsKST).Format("2006-01-02")
+	oldDay := clk.Now().AddDate(0, 0, -410).In(statsKST).Format("2006-01-02")
 	statsMust(t, s, `INSERT INTO activity_counts(day, guild_id, channel_id, user_id, name, n, last_at) VALUES(?, 'g', 'c', 'u1', '', 4, ?)`, oldDay, stamp(old))
 	// tools: finished through one old day; a row of that day and one of the next, both past ledger_days
 	toolDay := old.In(statsKST).Format("2006-01-02")
@@ -407,9 +408,9 @@ func TestStatsPruneWaitsForUnrolledDays(t *testing.T) {
 	d := s.Doc()
 	d.Stats.Enabled = &off
 	s.setDoc(d, s.Revision())
-	statsLLM(t, s, clk.t.AddDate(0, 0, -200), "chat", "gpt-x", 1, 1, 1, 1, 0, "", "", "")
+	statsLLM(t, s, clk.Now().AddDate(0, 0, -200), "chat", "gpt-x", 1, 1, 1, 1, 0, "", "", "")
 	before := rec["llm_calls"]
-	clk.t = clk.t.Add(48 * time.Hour)
+	clk.Add(48 * time.Hour)
 	res, err = s.retentionPass(ctx)
 	if err != nil || res.stats != nil || len(res.held) != 0 {
 		t.Fatalf("statistics off: %+v %v", res, err)
@@ -445,18 +446,18 @@ func TestStatsBackfillAfterUpgradeSkipsPartialDays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, clk := statsRollupService(t, "Asia/Seoul")
 			if c.upgraded {
-				if err := s.kvSet("schedule:usage_gc", scheduleState{LastRun: stamp(clk.t.Add(-time.Hour)), OK: true}); err != nil {
+				if err := s.kvSet("schedule:usage_gc", scheduleState{LastRun: stamp(clk.Now().Add(-time.Hour)), OK: true}); err != nil {
 					t.Fatal(err)
 				}
 			}
-			day := func(back int) string { return clk.t.AddDate(0, 0, -back).In(statsKST).Format("2006-01-02") }
+			day := func(back int) string { return clk.Now().AddDate(0, 0, -back).In(statsKST).Format("2006-01-02") }
 			for _, back := range c.back {
 				statsLLM(t, s, statsDayStart(day(back), statsKST).Add(12*time.Hour), "chat", "gpt-x", 1, 1, 1, 1, 0, "", "", "")
 			}
 			statsRollupNow(t, s, statsRollupInput{Group: statsGroupLLM})
 			days := statsDaysOf(t, s, statsGroupLLM)
-			want := c.from(clk.t, day)
-			if len(days) == 0 || days[0] != want || days[len(days)-1] != statsLastFinishable(clk.t, statsKST) {
+			want := c.from(clk.Now(), day)
+			if len(days) == 0 || days[0] != want || days[len(days)-1] != statsLastFinishable(clk.Now(), statsKST) {
 				t.Fatalf("backfill %v .. %v, want from %s", days[0], days[len(days)-1], want)
 			}
 		})
@@ -480,7 +481,7 @@ func TestStatsRollupZoneChangeCountsEveryRowOnce(t *testing.T) {
 	statsSetZone(s, "UTC")
 	turn(utc(10, 10, 16))
 	turn(utc(10, 11, 12))
-	clk.t = utc(10, 12, 9)
+	clk.Set(utc(10, 12, 9))
 	statsRollupNow(t, s, statsRollupInput{Group: statsGroupTurns})
 	if n := statsN(t, s, "2026-10-11", "turns.count", "outcome=answered"); n != 2 {
 		t.Fatalf("first UTC day after the change: %d turns, want 2 (none lost in the gap)", n)
@@ -489,7 +490,7 @@ func TestStatsRollupZoneChangeCountsEveryRowOnce(t *testing.T) {
 	statsSetZone(s, "Asia/Seoul")
 	turn(utc(10, 11, 20)) // inside the finished UTC day: must not be counted again on the next day
 	turn(utc(10, 12, 5))
-	clk.t = utc(10, 13, 9)
+	clk.Set(utc(10, 13, 9))
 	statsRollupNow(t, s, statsRollupInput{Group: statsGroupTurns})
 	if n := statsN(t, s, "2026-10-12", "turns.count", "outcome=answered"); n != 1 {
 		t.Fatalf("first Seoul day after the change: %d turns, want 1 (no overlap)", n)
@@ -534,8 +535,8 @@ func TestStatsRollupZoneChangeCountsEveryRowOnce(t *testing.T) {
 func TestStatsRollupStopsBetweenDaysOnClose(t *testing.T) {
 	t.Parallel()
 	s := privacyService(t)
-	clk := &movableClock{t: time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC)}
-	s.Clock = clk
+	clk := testutil.NewClock(time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC))
+	s.SetClockForTest(clk)
 	statsSetZone(s, "Asia/Seoul")
 	first := "2026-09-21"
 	for i := 0; i < 20; i++ {
@@ -576,7 +577,7 @@ func TestStatsRollupStopsBetweenDaysOnClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s2.Close() })
-	s2.Clock = clk
+	s2.SetClockForTest(clk)
 	statsSetZone(s2, "Asia/Seoul")
 	if days := statsDaysOf(t, s2, statsGroupTurns); !slices.Equal(days, []string{"2026-09-21", "2026-09-22", "2026-09-23"}) {
 		t.Fatalf("finished before Close: %v", days)

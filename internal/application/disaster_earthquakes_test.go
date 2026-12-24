@@ -106,7 +106,7 @@ func (w *quakeWatch) check(at string, list ...string) string {
 		w.t.Fatal(err)
 	}
 	w.now = time.Date(w.now.Year(), w.now.Month(), w.now.Day(), clockTime.Hour(), clockTime.Minute(), 0, 0, kma.KST)
-	w.svc.Clock = clock.Fixed{T: w.now}
+	w.svc.SetClockForTest(clock.Fixed{T: w.now})
 	w.feed.mu.Lock()
 	w.feed.quakes = list
 	w.feed.mu.Unlock()

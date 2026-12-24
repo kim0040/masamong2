@@ -15,6 +15,7 @@ import (
 
 	"masamong/internal/application"
 	"masamong/internal/config"
+	"masamong/internal/testutil"
 )
 
 // unsteadyKMA is KMA and the worldwide weather source on one server. KMA's calls (earthquakes, warnings,
@@ -105,12 +106,12 @@ type watching struct {
 	kma  *unsteadyKMA
 	gw   *dmGateway
 	logs *lockedBuffer
-	now  *stepClock // the service reads the time in the background too
+	now  *testutil.Clock // the service reads the time in the background too
 }
 
 func watchKMA(t *testing.T) *watching {
 	t.Helper()
-	w := &watching{kma: newUnsteadyKMA(t), gw: &dmGateway{}, logs: &lockedBuffer{}, now: &stepClock{t: time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC)}}
+	w := &watching{kma: newUnsteadyKMA(t), gw: &dmGateway{}, logs: &lockedBuffer{}, now: testutil.NewClock(time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC))}
 	w.Service = setupSvcLog(t, func(*application.Service) *slog.Logger { return slog.New(slog.NewTextHandler(w.logs, nil)) })
 	pointAt(t, w.Service, "kma", w.kma.srv.URL, "KMA_TEST_KEY", "k")
 	if r := exec(w.Service, "config.patch", map[string]any{"ops": []any{
@@ -125,14 +126,14 @@ func watchKMA(t *testing.T) *watching {
 		d.Access.Operators, d.I18n.DefaultLocale, d.I18n.Timezone = []string{"op1"}, "ko", "Asia/Seoul"
 	})
 	w.SetDiscord(&areaGateway{w.gw})
-	w.Clock = w.now
+	w.SetClockForTest(w.now)
 	return w
 }
 
 // minutes lets n scheduler minutes pass and says in which of them the weather warnings were asked for.
 func (w *watching) minutes(n int) (warnings []int) {
 	for i := 1; i <= n; i++ {
-		w.now.Advance(time.Minute)
+		w.now.Add(time.Minute)
 		before := w.kma.count("warnings")
 		application.DisasterTickForTest(w.Service, context.Background())
 		if w.kma.count("warnings") > before {
@@ -413,7 +414,7 @@ func TestAnOutageFromBeforeALongPauseIsNotReported(t *testing.T) {
 	if m := w.messages(); len(m) != 1 {
 		t.Fatalf("the outage was not told: %q", m)
 	}
-	w.now.Advance(10 * time.Hour)
+	w.now.Add(10 * time.Hour)
 	w.restart(t)
 	if c := w.state(t, "earthquake"); c["status"] != "never" {
 		t.Fatalf("before the first check: %v", c)
@@ -457,7 +458,7 @@ func TestAlertsTurnedOffDuringAnOutageAreNoReturn(t *testing.T) {
 	if m := w.messages(); len(m) != 0 {
 		t.Fatalf("turning the alerts off was told as a return: %q", m)
 	}
-	w.now.Advance(72 * time.Hour)
+	w.now.Add(72 * time.Hour)
 	turn(true)
 	w.minutes(1)
 	if items := w.items(t); len(items) != 0 {

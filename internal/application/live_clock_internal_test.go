@@ -14,11 +14,11 @@ import (
 func TestLiveEditOrderingFollowsTheServiceClock(t *testing.T) {
 	s := privacyService(t)
 	base := time.Now().Add(-time.Hour).UTC()
-	s.Clock = clock.Fixed{T: base}
+	s.SetClockForTest(clock.Fixed{T: base})
 	s.noteLive(ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "m", AuthorID: "p",
 		Content: "마사몽 질문", BotCall: "mention", Mentions: []string{"bot"}, At: base})
 	in := ChatInput{GuildID: "g", ChannelID: "c", MessageID: "m", started: time.Now(), clockStart: base}
-	s.Clock = clock.Fixed{T: base.Add(time.Minute)}
+	s.SetClockForTest(clock.Fixed{T: base.Add(time.Minute)})
 	s.liveEdit("g", "c", "m", "수정됨") // a service-minute after the turn began
 	s.liveToBot(in)
 	if s.liveLines("g", "c")[0].ToBot {

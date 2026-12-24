@@ -45,17 +45,17 @@ func TestAStuckConnectionRestartsTheServiceOnceAnHour(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = again.Close() })
-	again.Clock = clock.Fixed{T: now}
+	again.SetClockForTest(clock.Fixed{T: now})
 	again.RestartStuckDiscord()
 	if asked(again) {
 		t.Fatal("a new process forgot the last restart")
 	}
-	again.Clock = clock.Fixed{T: now.Add(2 * time.Minute)}
+	again.SetClockForTest(clock.Fixed{T: now.Add(2 * time.Minute)})
 	again.RestartStuckDiscord()
 	if !asked(again) {
 		t.Fatal("no restart after an hour")
 	}
-	again.Clock = clock.Fixed{T: now.Add(-24 * time.Hour)} // the clock was wrong and is set right
+	again.SetClockForTest(clock.Fixed{T: now.Add(-24 * time.Hour)}) // the clock was wrong and is set right
 	again.RestartStuckDiscord()
 	if !asked(again) {
 		t.Fatal("no restart while the clock is behind the last one")

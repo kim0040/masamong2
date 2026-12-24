@@ -67,14 +67,14 @@ func TestThreadDeletionRetryWarnsOncePerInterval(t *testing.T) {
 		s.ThreadDeleted(id)
 	}
 	for i := 0; i < 3; i++ {
-		clk.t = clk.t.Add(time.Minute)
+		clk.Add(time.Minute)
 		s.closeIdleThreads(context.Background())
 	}
 	warned := func() int { return strings.Count(logs.String(), "thread deletion write failed; retrying") }
 	if n := warned(); n != 1 {
 		t.Fatalf("%d warnings in the first interval, want 1", n)
 	}
-	clk.t = clk.t.Add(threadDeleteWarnEvery)
+	clk.Add(threadDeleteWarnEvery)
 	s.closeIdleThreads(context.Background())
 	if n := warned(); n != 2 {
 		t.Fatalf("%d warnings after the interval, want 2", n)

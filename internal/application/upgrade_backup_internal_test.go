@@ -18,24 +18,6 @@ import (
 	"masamong/internal/testutil"
 )
 
-// steppedClock is a clock a test moves while the service's goroutines read it.
-type steppedClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *steppedClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
-}
-
-func (c *steppedClock) add(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(d)
-}
-
 // openVersion opens the instance as the daemon of a version does.
 func openVersion(t *testing.T, dir string, clk clock.Clock, version string) *Service {
 	t.Helper()
@@ -319,7 +301,7 @@ func (l *lockedBuffer) Write(p []byte) (int, error) {
 func TestAFailedUpgradeBackupIsMadeAnHourLater(t *testing.T) {
 	// sequential: it sets the package's maintenance hook
 	dir := instanceOf(t, "0.2.0")
-	clk := &steppedClock{t: time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)}
+	clk := testutil.NewClock(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC))
 	s := openVersion(t, dir, clk, "0.3.0")
 	doc := s.Doc()
 	doc.Backup.Schedule = "off" // only the upgrade's backup is made here
@@ -332,7 +314,7 @@ func TestAFailedUpgradeBackupIsMadeAnHourLater(t *testing.T) {
 			t.Fatal(err)
 		}
 		old = append(old, name)
-		clk.add(time.Second)
+		clk.Add(time.Second)
 	}
 	s.upgrade = upgradeBackup{copied: make(chan struct{})} // those copies were not this version's
 	stop := stopBackupsAt(t, s, "backup:snapshot", "backup:check")
@@ -382,11 +364,11 @@ func TestAFailedUpgradeBackupIsMadeAnHourLater(t *testing.T) {
 		t.Fatal("work still waits after the backup failed")
 	}
 	quiet("a minute later")
-	clk.add(59 * time.Minute)
+	clk.Add(59 * time.Minute)
 	quiet("59 minutes later")
 
 	// the second try copies, and its check finds the copy damaged
-	clk.add(time.Minute)
+	clk.Add(time.Minute)
 	s.schedulerTickContext(ctx)
 	stop.wait(t, "backup:snapshot")
 	stop.goOn(t, nil)
@@ -397,7 +379,7 @@ func TestAFailedUpgradeBackupIsMadeAnHourLater(t *testing.T) {
 	quiet("right after the second try")
 
 	// the third one is whole. Only now does the oldest of four go, as with every upgrade
-	clk.add(time.Hour)
+	clk.Add(time.Hour)
 	s.schedulerTickContext(ctx)
 	stop.wait(t, "backup:snapshot")
 	stop.goOn(t, nil)
@@ -417,7 +399,7 @@ func TestAFailedUpgradeBackupIsMadeAnHourLater(t *testing.T) {
 	if got := attentionKeys(s); slices.ContainsFunc(got, func(k string) bool { return strings.Contains(k, "upgrade_backup") }) {
 		t.Fatalf("the operator is still told: %v", got)
 	}
-	clk.add(2 * time.Hour)
+	clk.Add(2 * time.Hour)
 	quiet("after the good one")
 }
 

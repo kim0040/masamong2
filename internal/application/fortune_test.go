@@ -151,7 +151,7 @@ func TestMorningBriefingIsWrittenEarlyAndSentOnce(t *testing.T) {
 	gw := &dmGateway{}
 	svc.SetDiscord(gw)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	at := func(h, m int) { svc.Clock = clock.Fixed{T: time.Date(2026, 9, 29, h, m, 0, 0, seoul)} }
+	at := func(h, m int) { svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 9, 29, h, m, 0, 0, seoul)}) }
 	ctx := context.Background()
 	at(7, 0) // too early
 	application.RunFortuneMorningForTest(svc, ctx)
@@ -169,19 +169,19 @@ func TestMorningBriefingIsWrittenEarlyAndSentOnce(t *testing.T) {
 	}
 	// quiet hours hold the next day's briefing until they end
 	_ = as(svc, "preferences.set", map[string]any{"quiet_start": "06:00", "quiet_end": "09:00"}, dm)
-	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 30, 7, 30, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 9, 30, 7, 30, 0, 0, seoul)})
 	application.RunFortuneMorningForTest(svc, ctx)
 	if len(gw.sent) != 1 {
 		t.Fatal("held by quiet hours")
 	}
-	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 30, 9, 1, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 9, 30, 9, 1, 0, 0, seoul)})
 	application.RunFortuneMorningForTest(svc, ctx)
 	if len(gw.sent) != 2 {
 		t.Fatalf("sent after quiet hours: %d", len(gw.sent))
 	}
 	// withdrawn consent stops delivery
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "withdraw"}, dm)
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 1, 7, 31, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 1, 7, 31, 0, 0, seoul)})
 	application.RunFortuneMorningForTest(svc, ctx)
 	if len(gw.sent) != 2 {
 		t.Fatal("no briefing without consent")
@@ -200,7 +200,7 @@ func TestFortuneTagReadingBecomesACard(t *testing.T) {
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
 	at := time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)
-	svc.Clock = clock.Fixed{T: at}
+	svc.SetClockForTest(clock.Fixed{T: at})
 	dm := person("u1", true)
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 	_ = as(svc, "fortune.subscribe", map[string]any{"op": "register", "birth_date": "1995-06-15"}, dm)
@@ -237,7 +237,7 @@ func TestFortuneTagReadingBecomesACard(t *testing.T) {
 	gw := &dmGateway{}
 	svc.SetDiscord(gw)
 	due := time.Date(2026, 10, 16, 7, 30, 0, 0, seoul)
-	svc.Clock = clock.Fixed{T: due}
+	svc.SetClockForTest(clock.Fixed{T: due})
 	application.RunFortuneMorningForTest(svc, context.Background())
 	if len(gw.sent) != 1 {
 		t.Fatalf("sent %d", len(gw.sent))
@@ -274,7 +274,7 @@ func TestFortunePublicPromptHasNoComputedFacts(t *testing.T) {
 	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)})
 	dm := person("u1", true)
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 	_ = as(svc, "fortune.subscribe", map[string]any{"op": "register", "birth_date": "1995-06-15"}, dm)
@@ -307,7 +307,7 @@ func TestFortuneAnimals(t *testing.T) {
 	applyDoc(t, svc, func(d *config.Document) { d.I18n.Timezone = "Asia/Seoul" })
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 21, 0, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 21, 0, 0, 0, seoul)})
 	r := as(svc, "fortune.query", map[string]any{"what": "animals"}, person("nobody", false))
 	if !r.OK || r.Output["status"] != "ok" || calls.Load() != 0 {
 		t.Fatalf("%+v (model calls %d)", r, calls.Load())
@@ -363,14 +363,14 @@ func TestBriefingFollowsTheSendTime(t *testing.T) {
 			d.I18n.DefaultLocale = "ko"
 		})
 		serveAnyServer(t, svc)
-		svc.Clock = clock.Fixed{T: c.due.Add(-2 * time.Hour)}
+		svc.SetClockForTest(clock.Fixed{T: c.due.Add(-2 * time.Hour)})
 		dm := person("u1", true)
 		_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 		_ = as(svc, "fortune.subscribe", map[string]any{"op": "register", "birth_date": "1995-06-15"}, dm)
 		_ = as(svc, "fortune.subscribe", map[string]any{"op": "subscribe", "time": c.at}, dm)
 		gw := &dmGateway{}
 		svc.SetDiscord(gw)
-		svc.Clock = clock.Fixed{T: c.due}
+		svc.SetClockForTest(clock.Fixed{T: c.due})
 		application.RunFortuneMorningForTest(svc, context.Background())
 		srv.Close()
 		if len(gw.sent) != 1 || len(prompts) != 1 {

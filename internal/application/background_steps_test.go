@@ -50,7 +50,7 @@ func TestACrashingStepLeavesTheRestOfTheMinuteRunning(t *testing.T) {
 		t.Fatal(c.Error)
 	}
 	now = time.Date(2026, 9, 29, 15, 0, 30, 0, seoul)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	broken := true
 	minute := application.SchedulerMinutesForTest(svc, 0, func(step string) {
 		if broken && step == "action statistics" {

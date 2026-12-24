@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,6 +41,25 @@ func (c *credentialStandIns) setForTest(t testing.TB, name, value string) {
 	}
 	c.refs.Store("env:"+name, "file:"+path)
 }
+
+// changingClock is the clock of every service these tests open.
+type changingClock struct{ now atomic.Pointer[clock.Clock] }
+
+func (c *changingClock) Now() time.Time { return (*c.now.Load()).Now() }
+
+func init() {
+	given := clockOf
+	clockOf = func(c clock.Clock) clock.Clock {
+		c = given(c)
+		changing := &changingClock{}
+		changing.now.Store(&c)
+		return changing
+	}
+}
+
+// SetClockForTest gives a running service another clock. Its background work reads the time as well, so a test never
+// writes to the field Clock.
+func (s *Service) SetClockForTest(c clock.Clock) { s.Clock.(*changingClock).now.Store(&c) }
 
 // OpenOptionsForTest are what a test gives a service before it starts.
 type OpenOptionsForTest struct {

@@ -318,14 +318,20 @@ func OpenLogged(dataRoot string, clk clock.Clock, webBuild bool, log *slog.Logge
 	return openService(dataRoot, clk, webBuild, true, log, nil)
 }
 
+// clockOf is the clock a service runs on: the one it is opened with, or the computer's. The tests of this package put it
+// into one they can change while the service's background work reads the time (export_test.go).
+var clockOf = func(given clock.Clock) clock.Clock {
+	if given == nil {
+		return clock.Real{}
+	}
+	return given
+}
+
 // newService is a service without its database, which openService opens.
 func newService(dataRoot string, clk clock.Clock, webBuild, daemon bool, log *slog.Logger, hook func(*serviceHooks)) *Service {
-	if clk == nil {
-		clk = clock.Real{}
-	}
 	s := &Service{
 		DataRoot: dataRoot,
-		Clock:    clk,
+		Clock:    clockOf(clk),
 		I18n:     i18n.New(),
 		CfgPath:  filepath.Join(dataRoot, "config.yaml"),
 		WebBuild: webBuild,

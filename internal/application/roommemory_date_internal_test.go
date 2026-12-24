@@ -43,7 +43,7 @@ func TestRoomEventLineShowsTheYearOfAnotherYear(t *testing.T) {
 		{time.Date(2027, 1, 1, 0, 30, 0, 0, seoul), map[string]string{"last": "2026-12-31", "first": "01-01"}},
 		{time.Date(2026, 12, 31, 23, 59, 30, 0, seoul), map[string]string{"old": "2024-12-20", "last": "12-31"}},
 	} {
-		s.Clock = clock.Fixed{T: c.now}
+		s.SetClockForTest(clock.Fixed{T: c.now})
 		for id, want := range c.want {
 			if err := eng.Store.DB.WithWriter(func(tx *sql.Tx) error {
 				l, ok := s.liveLine(tx, "discord:1:10:"+id, seoul, seoul)

@@ -100,7 +100,7 @@ func stageRestoreTest(t *testing.T) (*Service, string) {
 func TestConcurrentBackupsAllSurvive(t *testing.T) {
 	t.Parallel()
 	s := maintenanceService(t, false)
-	s.Clock = clock.Fixed{T: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)}
+	s.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)})
 	var wg sync.WaitGroup
 	names := make(chan string, 32)
 	errs := make(chan error, 32)

@@ -29,12 +29,12 @@ func taskWithSearch(t *testing.T, plan string, services func(svc *application.Se
 	services(svc)
 	gw := &postGateway{}
 	svc.SetDiscord(gw)
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 20, 0, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 20, 0, 0, 0, seoul)})
 	if r := as(svc, "reminders.propose", map[string]any{"kind": "task", "when": "오전 9시", "repeat": "daily", "what": "캠핑장 요금",
 		"task": "가평 캠핑장 요금을 찾아 정리해 줘"}, viaChat("u1")); r.Output["status"] != "scheduled" {
 		t.Fatalf("set: %+v", r)
 	}
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 16, 9, 0, 20, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 16, 9, 0, 20, 0, seoul)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.postCount() != 1 {
 		t.Fatalf("posted: %+v", gw.posts)

@@ -66,7 +66,7 @@ func dailyDeliveryService(t *testing.T, now time.Time, zone, date, fortuneTime, 
 		VALUES('daily-notice','transfer_test','transfer','Transfer admission','https://example.invalid/notice','fingerprint',?,?)`, stamp, stamp); err != nil {
 		t.Fatal(err)
 	}
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	svc.SetDiscord(sender)
 	return svc
 }
@@ -96,7 +96,7 @@ func TestOvernightQuietHoursDeliverTheOriginalDailySlot(t *testing.T) {
 			}
 			loc, _ := time.LoadLocation(tc.zone)
 			morning := time.Date(tc.date.Year(), tc.date.Month(), tc.date.Day()+1, 7, 0, 0, 0, loc)
-			svc.Clock = clock.Fixed{T: morning}
+			svc.SetClockForTest(clock.Fixed{T: morning})
 			runDailyDeliveries(svc)
 			if sender.sends != 2 {
 				t.Fatalf("daily delivery was skipped or duplicated: sends=%d", sender.sends)
@@ -129,12 +129,12 @@ func TestNewDailySubscriptionWaitsForItsFirstSlot(t *testing.T) {
 	if sender.sends != 0 {
 		t.Fatalf("new subscription received a prior-day delivery before its first slot: sends=%d", sender.sends)
 	}
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 5, 23, 0, 0, 0, time.UTC)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 5, 23, 0, 0, 0, time.UTC)})
 	runDailyDeliveries(svc)
 	if sender.sends != 0 {
 		t.Fatalf("quiet hours should still defer the first slot: sends=%d", sender.sends)
 	}
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 6, 7, 0, 0, 0, time.UTC)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 6, 7, 0, 0, 0, time.UTC)})
 	runDailyDeliveries(svc)
 	if sender.sends != 2 {
 		t.Fatalf("first subscription-day slot was skipped: sends=%d", sender.sends)
@@ -159,7 +159,7 @@ func TestUnknownDailyDMOutcomesAreNotRetriedButDefiniteFailuresAre(t *testing.T)
 	sender := &scriptedDailySender{outcomes: []error{unknown, unknown}}
 	svc := dailyDeliveryService(t, now, "UTC", date, "09:00", "09:00", sender)
 	runDailyDeliveries(svc)
-	svc.Clock = clock.Fixed{T: now.Add(3 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(3 * time.Minute)})
 	runDailyDeliveries(svc)
 	if sender.sends != 2 {
 		t.Fatalf("unknown outcomes were sent again: sends=%d", sender.sends)
@@ -180,7 +180,7 @@ func TestUnknownDailyDMOutcomesAreNotRetriedButDefiniteFailuresAre(t *testing.T)
 	definite := &scriptedDailySender{outcomes: []error{application.ErrNotDelivered, application.ErrNotDelivered, nil, nil}}
 	svc = dailyDeliveryService(t, now, "UTC", date, "09:00", "09:00", definite)
 	runDailyDeliveries(svc)
-	svc.Clock = clock.Fixed{T: now.Add(3 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(3 * time.Minute)})
 	runDailyDeliveries(svc)
 	if definite.sends != 4 {
 		t.Fatalf("clear failures were not retried exactly once: sends=%d", definite.sends)

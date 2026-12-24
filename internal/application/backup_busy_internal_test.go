@@ -477,7 +477,7 @@ func TestABackupAnswersOnlyToItsOwnName(t *testing.T) {
 func TestAClockThatWentBackCostsNoNewBackup(t *testing.T) {
 	t.Parallel()
 	const keep = 3
-	clk := &steppedClock{t: time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)}
+	clk := testutil.NewClock(time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC))
 	s := openVersion(t, instanceOf(t, "0.2.0"), clk, "0.2.0")
 	doc := s.Doc()
 	doc.Backup.Keep = keep
@@ -497,11 +497,11 @@ func TestAClockThatWentBackCostsNoNewBackup(t *testing.T) {
 		for i := range 8 {
 			switch i {
 			case 3:
-				clk.add(-24 * time.Hour) // the three there are from tomorrow now
+				clk.Add(-24 * time.Hour) // the three there are from tomorrow now
 			case 6:
-				clk.add(30 * 24 * time.Hour) // the network is back
+				clk.Add(30 * 24 * time.Hour) // the network is back
 			}
-			clk.add(time.Minute)
+			clk.Add(time.Minute)
 			made = append(made, backUp())
 			left, _ := listedBackups(t, s)
 			left = slices.DeleteFunc(left, func(name string) bool { return backupKindOf(name, nil) != kind })

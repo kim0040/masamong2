@@ -21,14 +21,17 @@ import (
 	"masamong/internal/action"
 	"masamong/internal/application"
 	"masamong/internal/chat"
-	"masamong/internal/clock"
 	"masamong/internal/config"
 	"masamong/internal/errclass"
+	"masamong/internal/testutil"
 )
+
+// setClock moves the time of a service that svcForTest or scenarioService opened: its background work may be reading it.
+func setClock(svc *application.Service, at time.Time) { svc.Clock.(*testutil.Clock).Set(at) }
 
 func svcForTest(t *testing.T) *application.Service {
 	t.Helper()
-	svc, err := application.Open(t.TempDir(), nil, false)
+	svc, err := application.Open(t.TempDir(), &testutil.Clock{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +421,7 @@ func TestReadyDisconnectResumeRestoresScheduledDeliveryGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, time.October, 5, 10, 0, 0, 0, seoul)
-	svc.Clock = clock.Fixed{T: now}
+	setClock(svc, now)
 	sess := &discordgo.Session{} // injected fake session; handlers do not perform REST during READY/RESUMED
 	g := &Gateway{svc: svc, cfg: config.Discord{}, log: slog.New(slog.NewTextHandler(io.Discard, nil)), sess: sess, ctx: context.Background()}
 	defer g.Wait(5 * time.Second)
@@ -458,7 +461,7 @@ func TestReadyDisconnectResumeRestoresScheduledDeliveryGate(t *testing.T) {
 	if !confirmed.OK {
 		t.Fatalf("reminder confirmation: %+v", confirmed.Error)
 	}
-	svc.Clock = clock.Fixed{T: now.Add(6 * time.Minute)}
+	setClock(svc, now.Add(6*time.Minute))
 	if svc.Discord() == nil || !svc.Discord().Connected() {
 		t.Fatal("the reminder scheduler's Connected gate stayed closed after resume")
 	}

@@ -16,7 +16,7 @@ func TestRetentionDropsOldImplicitFeedback(t *testing.T) {
 	}
 	for i, age := range []time.Duration{3650 * 24 * time.Hour, time.Hour} {
 		if _, err := db.DB.Exec(`INSERT INTO turn_feedback(turn_id,user_hash,source,rating,reason,at) VALUES(?,?,?,0,'',?)`,
-			"turn_"+string(rune('a'+i)), "hash", implicitSource+"recall", clk.t.Add(-age).UTC().Format(time.RFC3339)); err != nil {
+			"turn_"+string(rune('a'+i)), "hash", implicitSource+"recall", clk.Now().Add(-age).UTC().Format(time.RFC3339)); err != nil {
 			t.Fatal(err)
 		}
 	}

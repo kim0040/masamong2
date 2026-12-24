@@ -113,7 +113,7 @@ func TestDMQuotasAreAtomicPersistAndResetAtInstanceMidnight(t *testing.T) {
 				d.Tools["chat.respond"] = tools.Settings{Limits: tools.Limits{PerDay: tc.chatLimit}}
 			})
 			at := time.Date(2026, 10, 13, 14, 59, 0, 0, time.UTC)
-			svc.Clock = clock.Fixed{T: at}
+			svc.SetClockForTest(clock.Fixed{T: at})
 			if _, err := svc.ChatTurn(context.Background(), dmInput("11111")); err != nil {
 				t.Fatal(err)
 			}
@@ -151,7 +151,7 @@ func TestDMQuotasAreAtomicPersistAndResetAtInstanceMidnight(t *testing.T) {
 			if !reopened.ClaimDMNotice(tc.secondUser, tc.scope) || reopened.ClaimDMNotice(tc.secondUser, tc.scope) {
 				t.Fatal("notice was not daily")
 			}
-			reopened.Clock = clock.Fixed{T: at.Add(time.Minute)}
+			reopened.SetClockForTest(clock.Fixed{T: at.Add(time.Minute)})
 			if _, err := reopened.ChatTurn(context.Background(), dmInput(tc.secondUser)); err != nil {
 				t.Fatal("instance midnight did not reset quota")
 			}

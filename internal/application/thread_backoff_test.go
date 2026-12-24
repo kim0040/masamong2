@@ -25,7 +25,7 @@ func TestThreadOffersBackOffWhenNobodyTakesThemUp(t *testing.T) {
 	n := 0
 	// a conversation of `turns` long answers from one person at the given time; reports whether an offer came
 	round := func(at time.Time, turns int) (offered bool) {
-		svc.Clock = clock.Fixed{T: at}
+		svc.SetClockForTest(clock.Fixed{T: at})
 		for i := 0; i < turns; i++ {
 			n++
 			id := "m" + string(rune('a'+n%26)) + time.Duration(n).String()
@@ -64,11 +64,11 @@ func TestThreadOffersBackOffWhenNobodyTakesThemUp(t *testing.T) {
 		t.Fatal("the channel rests")
 	}
 	svc = restartServiceForTest(t, svc)
-	svc.Clock = clock.Fixed{T: t0.Add(5 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(5 * time.Hour)})
 	if !svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("a restart keeps the rest: it is read from the log")
 	}
-	svc.Clock = clock.Fixed{T: t0.Add(2*time.Hour + 6*time.Hour + time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(2*time.Hour + 6*time.Hour + time.Minute)})
 	if svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("6 hours after the second offer the channel is asked again")
 	}
@@ -79,20 +79,20 @@ func TestOpenedThreadEndsTheBackoffAndRestLengthens(t *testing.T) {
 	t.Parallel()
 	svc := setupSvc(t)
 	t0 := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: t0}
+	svc.SetClockForTest(clock.Fixed{T: t0})
 	for i := 0; i < 3; i++ {
 		svc.LogThreadOfferForTest("g", "c", t0.Add(time.Duration(i)*2*time.Hour))
 	}
 	// offers at 0h, 2h, 4h: three passed over → 12h from the last
-	svc.Clock = clock.Fixed{T: t0.Add(4*time.Hour + 11*time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(4*time.Hour + 11*time.Hour)})
 	if !svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("three passed over: 12h rest from the last offer")
 	}
-	svc.Clock = clock.Fixed{T: t0.Add(4*time.Hour + 12*time.Hour + time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(4*time.Hour + 12*time.Hour + time.Minute)})
 	if svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("the 12h rest is over")
 	}
-	svc.Clock = clock.Fixed{T: t0.Add(5 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(5 * time.Hour)})
 	svc.ThreadOpened(context.Background(), "g", "c", "th", "uc", "")
 	if svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("an opened thread starts it over")
@@ -105,12 +105,12 @@ func TestThreadBackoffReadsRowsOfOneInstantInTheOrderTheyWereWritten(t *testing.
 	t.Parallel()
 	svc := setupSvc(t)
 	at := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: at}
+	svc.SetClockForTest(clock.Fixed{T: at})
 	svc.LogThreadOfferForTest("g", "c", at.Add(-time.Hour))
 	svc.LogThreadOfferForTest("g", "c", at) // before the thread was opened
 	svc.ThreadOpened(context.Background(), "g", "c", "th", "uc", "")
 	svc.LogThreadOfferForTest("g", "c", at) // after it, one instant later in the log
-	svc.Clock = clock.Fixed{T: at.Add(time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: at.Add(time.Hour)})
 	// newest first: offer, opened, offer, offer → one offer passed over since the thread: no rest
 	if svc.ThreadBackedOffForTest("g", "c") {
 		t.Fatal("the offer written after the opened thread was counted with the ones before it")

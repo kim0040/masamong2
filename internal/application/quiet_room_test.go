@@ -41,7 +41,7 @@ func TestTheEndOfAConversationIsIndexed(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	pass := func(after time.Duration) int32 {
 		t.Helper()
-		svc.Clock = clock.Fixed{T: now.Add(after)}
+		svc.SetClockForTest(clock.Fixed{T: now.Add(after)})
 		eng, err := svc.MemoryEngine()
 		if err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestAQuietRoomStartsNothingElse(t *testing.T) {
 	_ = eng.DirtyRooms()
 
 	calls := f.calls.Load()
-	svc.Clock = clock.Fixed{T: now.Add(2 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(2 * time.Hour)})
 	eng.Now = svc.Clock.Now
 	svc.MemoryPassForTest(context.Background())
 	if n := f.calls.Load() - calls; n != 0 {
@@ -148,7 +148,7 @@ func TestTheEndOfAConversationOutlivesTheProcess(t *testing.T) {
 	var recorded atomic.Pointer[[]string]
 	asked := func() { q := svc.IndexQueueForTest(); recorded.Store(&q) }
 	f.asked.Store(&asked)
-	svc.Clock = clock.Fixed{T: now.Add(40 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(40 * time.Minute)})
 	engineOf(t, svc).Now = svc.Clock.Now
 	svc.MemoryPassForTest(context.Background())
 	if q := recorded.Load(); q == nil || !slices.Equal(*q, []string{"discord:g:talk"}) {

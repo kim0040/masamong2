@@ -14,8 +14,8 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/application"
-	"masamong/internal/clock"
 	"masamong/internal/features/privacy"
+	"masamong/internal/testutil"
 )
 
 // A day of personal features the way people use them in Discord: a "!" command goes through the
@@ -24,7 +24,7 @@ import (
 
 func scenarioService(t *testing.T) *application.Service {
 	t.Helper()
-	svc, err := application.Open(t.TempDir(), nil, false)
+	svc, err := application.Open(t.TempDir(), &testutil.Clock{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func scenarioService(t *testing.T) *application.Service {
 		t.Fatalf("approval: %+v", r.Error)
 	}
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 28, 10, 0, 0, 0, seoul)}
+	setClock(svc, time.Date(2026, 9, 28, 10, 0, 0, 0, seoul))
 	return svc
 }
 

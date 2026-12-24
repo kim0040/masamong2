@@ -72,7 +72,7 @@ func TestFortunePublicPromptHasNoBirthData(t *testing.T) {
 	})
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)})
 	dm := person("u1", true)
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 	if r := as(svc, "fortune.subscribe", map[string]any{"op": "register", "text": "1995-06-15 23:40 남 부산광역시"}, dm); r.Output["status"] != "registered" {

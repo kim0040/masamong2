@@ -210,7 +210,7 @@ func TestStatsActionFlushTickThrottles(t *testing.T) {
 	if got := len(s.actionStats.counts); got != 1 {
 		t.Fatalf("unthrottled tick: %d", got)
 	}
-	clk.t = clk.t.Add(statsFlushEvery + time.Minute)
+	clk.Add(statsFlushEvery + time.Minute)
 	s.statsFlushTick(ctx)
 	if got := len(s.actionStats.counts); got != 0 {
 		t.Fatalf("due tick did not flush: %d", got)
@@ -221,7 +221,7 @@ func TestStatsActionFlushTickThrottles(t *testing.T) {
 	if _, err := db.DB.Exec(`DROP TABLE stats_daily`); err != nil {
 		t.Fatal(err)
 	}
-	clk.t = clk.t.Add(statsFlushEvery + time.Minute)
+	clk.Add(statsFlushEvery + time.Minute)
 	s.statsFlushTick(ctx)
 	if got := len(s.actionStats.counts); got != 1 {
 		t.Fatalf("failed tick lost counts: %d", got)

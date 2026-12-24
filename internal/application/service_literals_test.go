@@ -21,6 +21,9 @@ import (
 //
 // The count is per file, exact in both directions: a site that is removed must leave the list too,
 // so the list never describes code that is gone.
+//
+// It also finds what gives a service another clock by writing to the field: that races with the service's background
+// work, which the race detector sees only now and then.
 
 type literalSites struct {
 	n   int
@@ -60,6 +63,7 @@ var serviceLiterals = map[string]literalSites{
 func TestServiceIsBuiltOnlyWhereTheListSays(t *testing.T) {
 	root := moduleRoot(t)
 	got := map[string]int{}
+	var problems []string
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -122,6 +126,12 @@ func TestServiceIsBuiltOnlyWhereTheListSays(t *testing.T) {
 				if fn, ok := n.Fun.(*ast.Ident); ok && fn.Name == "new" && len(n.Args) == 1 && isService(n.Args[0]) {
 					got[rel]++
 				}
+			case *ast.AssignStmt:
+				for _, to := range n.Lhs {
+					if field, ok := to.(*ast.SelectorExpr); ok && field.Sel.Name == "Clock" {
+						problems = append(problems, fmt.Sprintf("%s writes to a service's Clock, which its background work may be reading: use SetClockForTest, or open it with a testutil.Clock", rel))
+					}
+				}
 			}
 			return true
 		})
@@ -131,7 +141,6 @@ func TestServiceIsBuiltOnlyWhereTheListSays(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var problems []string
 	for file, n := range got {
 		want, ok := serviceLiterals[file]
 		switch {

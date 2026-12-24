@@ -25,7 +25,7 @@ func TestMemoryLedgerCheckpointsSkipsOrphansAndFlushesOnClose(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
-	s.Clock = clock.Fixed{T: now}
+	s.SetClockForTest(clock.Fixed{T: now})
 	s.noteMemoryLLMCall(context.Background(), llmCall{Role: "embed", Model: "m", CostUSD: 0.001})
 	long := observability.WithJob(context.Background(), "job-long")
 	for i := 0; i < 2*memoryLedgerCheckpointCalls+500; i++ {
@@ -33,7 +33,7 @@ func TestMemoryLedgerCheckpointsSkipsOrphansAndFlushesOnClose(t *testing.T) {
 	}
 	slow := observability.WithJob(context.Background(), "job-slow")
 	s.noteMemoryLLMCall(slow, llmCall{Role: "rerank", Model: "r"})
-	s.Clock = clock.Fixed{T: now.Add(memoryLedgerCheckpointAge)}
+	s.SetClockForTest(clock.Fixed{T: now.Add(memoryLedgerCheckpointAge)})
 	s.noteMemoryLLMCall(slow, llmCall{Role: "rerank", Model: "r"}) // a minute later: checkpoint
 	s.noteMemoryLLMCall(slow, llmCall{Role: "rerank", Model: "r"}) // held until Close
 	if err := s.Close(); err != nil {

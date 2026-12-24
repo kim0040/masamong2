@@ -175,7 +175,7 @@ func TestNoticesCollectPersonalizeAndDeliver(t *testing.T) {
 	gw := &dmGateway{}
 	svc.SetDiscord(gw)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Now().In(seoul).Truncate(24 * time.Hour).Add(30 * time.Hour)} // tomorrow, well after 08:00
+	svc.SetClockForTest(clock.Fixed{T: time.Now().In(seoul).Truncate(24 * time.Hour).Add(30 * time.Hour)}) // tomorrow, well after 08:00
 	application.DeliverNoticesForTest(svc, context.Background())
 	application.DeliverNoticesForTest(svc, context.Background())
 	if len(gw.sent) != 1 || !strings.Contains(gw.sent[0].Text, "국가장학금") {
@@ -183,7 +183,7 @@ func TestNoticesCollectPersonalizeAndDeliver(t *testing.T) {
 	}
 	// transfer: public recent list needs no consent; subscribing does. The clock goes back to real time
 	// before subscribing starts a background collection that reads it.
-	svc.Clock = clock.Real{}
+	svc.SetClockForTest(clock.Real{})
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "transfer_notice", "decision": "grant", "confirmed": true}, u)
 	if r := as(svc, "notices.subscribe", map[string]any{"kind": "transfer", "op": "subscribe", "universities": "화성대"}, u); r.OK {
 		t.Fatal("unknown university")

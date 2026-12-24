@@ -26,7 +26,7 @@ func TestDisasterFeatureSwitchStopsTheWatcher(t *testing.T) {
 	now := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 	tick := func(d time.Duration) {
 		now = now.Add(d)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, context.Background())
 	}
 	feed.quakes = []string{quake("202609300900", "경북 경주시 남남서쪽 9km 지역", 35.76, 129.19, 4.2, "")}

@@ -11,6 +11,7 @@ import (
 
 	"masamong/internal/clock"
 	"masamong/internal/providers"
+	"masamong/internal/testutil"
 )
 
 // Somebody who asks for the weather waits less than ten seconds for KMA before the other source is asked,
@@ -31,8 +32,8 @@ func TestKMALimitsLeaveTimeForTheRest(t *testing.T) {
 func TestKMAAnswerTimesAreLogged(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	now := time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC)
-	s := &Service{Log: slog.New(slog.NewTextHandler(&logs, nil)), Clock: clock.Fixed{T: now}}
+	now := testutil.NewClock(time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC))
+	s := &Service{Log: slog.New(slog.NewTextHandler(&logs, nil)), Clock: now}
 	ctx := context.Background()
 	for i := 1; i <= 20; i++ {
 		s.noteKMA(ctx, kmaEarthquakes, time.Duration(i)*100*time.Millisecond, nil)
@@ -47,7 +48,7 @@ func TestKMAAnswerTimesAreLogged(t *testing.T) {
 		t.Fatalf("nothing is due yet: %s", logs.String())
 	}
 
-	s.Clock = clock.Fixed{T: now.Add(kmaReportEvery)}
+	now.Add(kmaReportEvery)
 	s.noteKMA(ctx, kmaWarnings, 400*time.Millisecond, nil)
 	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], "request=earthquake answered=20 median_ms=1100 p95_ms=1900 max_ms=2000 timeouts=1 failed=0") ||

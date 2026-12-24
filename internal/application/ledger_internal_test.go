@@ -20,7 +20,7 @@ func TestCallLedgersKeepNinetyDays(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, age := range []time.Duration{91 * 24 * time.Hour, 89 * 24 * time.Hour} {
-		at := clk.t.Add(-age).Format(time.RFC3339)
+		at := clk.Now().Add(-age).Format(time.RFC3339)
 		if _, err := db.DB.Exec(`INSERT INTO llm_calls(turn_id, role, created_at) VALUES('t', 'response', ?)`, at); err != nil {
 			t.Fatal(err)
 		}

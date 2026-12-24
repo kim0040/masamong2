@@ -220,7 +220,7 @@ func TestBirthDateIsComparedInTheBirthZone(t *testing.T) {
 	// the stored-profile path (fortuneChart) and registration read the clock in the birth zone
 	s := privacyService(t)
 	withZone(t, s, "Asia/Seoul")
-	s.Clock = clock.Fixed{T: time.Date(2026, 11, 2, 20, 0, 0, 0, time.UTC)} // 05:00 on the 3rd in Seoul
+	s.SetClockForTest(clock.Fixed{T: time.Date(2026, 11, 2, 20, 0, 0, 0, time.UTC)}) // 05:00 on the 3rd in Seoul
 	if c := s.fortuneChart(fortuneProfile{BirthDate: "2026-11-03"}, s.Clock.Now(), false); !c.valid {
 		t.Fatal("a birth on the zone's today got no chart")
 	}
@@ -228,7 +228,7 @@ func TestBirthDateIsComparedInTheBirthZone(t *testing.T) {
 		t.Fatal("tomorrow got a chart")
 	}
 	withZone(t, s, "America/New_York")
-	s.Clock = clock.Fixed{T: time.Date(2026, 11, 3, 2, 0, 0, 0, time.UTC)} // 21:00 on the 2nd in New York
+	s.SetClockForTest(clock.Fixed{T: time.Date(2026, 11, 3, 2, 0, 0, 0, time.UTC)}) // 21:00 on the 2nd in New York
 	if c := s.fortuneChart(fortuneProfile{BirthDate: "2026-11-03"}, s.Clock.Now(), false); c.valid {
 		t.Fatal("a date that is still tomorrow in the birth zone got a chart")
 	}

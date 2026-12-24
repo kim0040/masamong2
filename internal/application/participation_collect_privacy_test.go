@@ -326,12 +326,12 @@ func TestCollectRecordsNamedBotWhereNoCheckRuns(t *testing.T) {
 // features.next is set once, by the first of: the bot called, the source replied to by someone else, the same
 // author speaking again; and a quiet window ends as silent.
 func TestCollectRecordsWhatHappenedNext(t *testing.T) {
-	newCollect := func(t *testing.T) (*application.Service, *stepClock, func(), func()) {
+	newCollect := func(t *testing.T) (*application.Service, *testutil.Clock, func(), func()) {
 		t.Helper()
 		svc, _, _ := partSvc(t, "collect")
 		finishWait, drain := application.ManualParticipationForTest(svc)
-		clk := &stepClock{t: time.Now()}
-		svc.Clock = clk
+		clk := testutil.NewClock(time.Now())
+		svc.SetClockForTest(clk)
 		return svc, clk, func() {
 			t.Helper()
 			if !finishWait("g", "c") {
@@ -389,7 +389,7 @@ func TestCollectRecordsWhatHappenedNext(t *testing.T) {
 				if second.MessageID != "m2" || second.State != "collected" || nextNow(t, svc, second.ID) != "" || !application.CollectWatchingRowForTest(svc, second.ID) {
 					t.Fatal("the second question should still be followed")
 				}
-				clk.Advance(10 * time.Minute)
+				clk.Add(10 * time.Minute)
 				application.SweepCollectNext(svc)
 				if got := nextNow(t, svc, second.ID); got != "silent" || application.CollectWatchingRowForTest(svc, second.ID) {
 					t.Fatalf("second question after expiry: next = %q", got)
@@ -419,7 +419,7 @@ func TestCollectRecordsWhatHappenedNext(t *testing.T) {
 		if got := nextNow(t, svc, row.ID); got != "" || application.CollectWatching(svc) != 1 {
 			t.Fatalf("swept inside the window: next %q", got)
 		}
-		clk.Advance(200 * time.Millisecond)
+		clk.Add(200 * time.Millisecond)
 		application.SweepCollectNext(svc)
 		if got := nextNow(t, svc, row.ID); got != "silent" {
 			t.Fatalf("next = %q", got)
@@ -435,7 +435,7 @@ func TestCollectRecordsWhatHappenedNext(t *testing.T) {
 		say(svc, "m1", "u1", "누가 텐트 챙기기로 했지?")
 		finishWait()
 		row := plRows(t, svc)[0]
-		clk.Advance(80 * time.Millisecond)
+		clk.Add(80 * time.Millisecond)
 		observe(svc, application.ObservedMessage{MessageID: "m2", AuthorID: "u2", Content: "나야", ReplyTo: "m1"})
 		drain()
 		if got := nextNow(t, svc, row.ID); got != "silent" {

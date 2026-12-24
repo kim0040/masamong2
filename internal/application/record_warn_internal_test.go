@@ -35,7 +35,7 @@ func TestRecordWriteFailureWarnsOnceAMinute(t *testing.T) {
 	if !strings.Contains(logs.String(), "level=WARN") {
 		t.Fatalf("failure not at WARN level\n%s", logs.String())
 	}
-	clk.t = clk.t.Add(61 * time.Second)
+	clk.Add(61 * time.Second)
 	s.logConversation(d)
 	if !strings.Contains(logs.String(), "suppressed=1") {
 		t.Fatalf("suppressed count missing\n%s", logs.String())
@@ -92,7 +92,7 @@ func TestReminderStatusWriteFailureWarns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	due := clk.t.Add(-time.Minute).UTC().Format(time.RFC3339)
+	due := clk.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	if _, err := db.DB.Exec(`INSERT INTO reminders(id,owner_id,owner_name,guild_id,channel_id,destination,content,timezone,locale,due_at,status,version,created_at,updated_at)
 		VALUES('r1','u1','U','g1','c1','channel','call mom','UTC','en',?,'scheduled',1,'','')`, due); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestReminderStatusWriteFailureWarns(t *testing.T) {
 	}
 	p := &breakingPoster{drop: func() { _, _ = db.DB.Exec(`DROP TABLE reminders`) }}
 	s.SetDiscord(p)
-	s.deliverRows(context.Background(), rows, clk.t)
+	s.deliverRows(context.Background(), rows, clk.Now())
 	if p.posts != 1 {
 		t.Fatalf("posts = %d", p.posts)
 	}
@@ -122,7 +122,7 @@ func TestReminderStatusWriteRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	due := clk.t.Add(-time.Minute).UTC().Format(time.RFC3339)
+	due := clk.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	if _, err := db.DB.Exec(`INSERT INTO reminders(id,owner_id,owner_name,guild_id,channel_id,destination,content,timezone,locale,due_at,status,version,created_at,updated_at)
 		VALUES('r1','u1','U','g1','c1','channel','call mom','UTC','en',?,'scheduled',1,'','')`, due); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestReminderStatusWriteRecorded(t *testing.T) {
 		t.Fatalf("due list: %v %d", err, len(rows))
 	}
 	s.SetDiscord(&breakingPoster{})
-	s.deliverRows(context.Background(), rows, clk.t)
+	s.deliverRows(context.Background(), rows, clk.Now())
 	var status, delivered string
 	if err := db.DB.QueryRow(`SELECT status, delivered_id FROM reminders WHERE id='r1'`).Scan(&status, &delivered); err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestReminderLiveMatchesCancellable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := clk.t.UTC().Format(time.RFC3339)
+	created := clk.Now().UTC().Format(time.RFC3339)
 	statuses := []string{"proposed", "scheduled", "paused", "sending", "sent", "failed", "missed", "cancelled", "unknown"}
 	for _, repeat := range []bool{false, true} {
 		for _, st := range statuses {

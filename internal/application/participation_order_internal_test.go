@@ -28,7 +28,7 @@ func (s *Service) watching(key string) bool {
 
 // partOrderService has participation on, with the channels "a" and "b" in mode, and the work Observe
 // starts queued until drain runs it.
-func partOrderService(t *testing.T, mode string) (s *Service, clk *movableClock, drain func()) {
+func partOrderService(t *testing.T, mode string) (s *Service, clk *testutil.Clock, drain func()) {
 	t.Helper()
 	s, clk = banterLimitsService(t)
 	_, drain = ManualParticipationForTest(s)
@@ -69,7 +69,7 @@ func TestObserveMovesTheRoomOnBeforeItReadsTheStore(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, clk, drain := partOrderService(t, "conservative")
 			withdrawMemory(t, s, "no-memory")
-			s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m1", AuthorID: "u1", AuthorName: "u1", Content: partQuestion, At: clk.t})
+			s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m1", AuthorID: "u1", AuthorName: "u1", Content: partQuestion, At: clk.Now()})
 			s.part.mu.Lock()
 			c := s.part.chans["g:a"]
 			cand := c.pending
@@ -85,7 +85,7 @@ func TestObserveMovesTheRoomOnBeforeItReadsTheStore(t *testing.T) {
 			go func() {
 				defer close(observed)
 				s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "no-memory", AuthorName: "x",
-					Content: "그럼 버너는 누가 챙기지?", At: clk.t})
+					Content: "그럼 버너는 누가 챙기지?", At: clk.Now()})
 			}()
 			waitsInStore(t, "(*Service).Observe(")
 			if inFlight {
@@ -119,13 +119,13 @@ func TestObserveDecidesInTheOrderMessagesCame(t *testing.T) {
 	s, clk, drain := partOrderService(t, "conservative")
 	withdrawMemory(t, s, "no-memory")
 	withdrawMemory(t, s, "no-memory-2")
-	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "u0", AuthorName: "u0", Content: "안녕", At: clk.t})
+	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "u0", AuthorName: "u0", Content: "안녕", At: clk.Now()})
 	release := holdReaders(t, s)
 	observed := make(chan struct{}, 2)
 	say := func(id, author, text string) {
 		go func() {
 			defer func() { observed <- struct{}{} }()
-			s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: id, AuthorID: author, AuthorName: author, Content: text, At: clk.t})
+			s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: id, AuthorID: author, AuthorName: author, Content: text, At: clk.Now()})
 		}()
 	}
 	say("m1", "no-memory", partQuestion)
@@ -161,7 +161,7 @@ func TestObserveUsesTheModeCurrentAfterTheMuteRestore(t *testing.T) {
 	go func() {
 		defer close(called)
 		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m1", AuthorID: "u1", AuthorName: "u1",
-			Content: "마사몽 이거 알아?", At: clk.t, Addressed: true, BotCall: "mention"})
+			Content: "마사몽 이거 알아?", At: clk.Now(), Addressed: true, BotCall: "mention"})
 	}()
 	waitsInStore(t, "(*Service).Observe(")
 	doc := s.Doc() // a snapshot others read: its maps are replaced, not changed
@@ -170,7 +170,7 @@ func TestObserveUsesTheModeCurrentAfterTheMuteRestore(t *testing.T) {
 	s.setDoc(doc, s.Revision())
 	release()
 	<-called
-	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.t})
+	s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.Now()})
 	drain()
 	s.part.mu.Lock()
 	c := s.part.chans["g:a"]
@@ -191,7 +191,7 @@ func TestObserveSettlesAWatchThatBeganWhileItRead(t *testing.T) {
 	}
 	if _, err := db.DB.Exec(`INSERT INTO participation_log(id, guild_id, channel_id, message_id, created_at, mode, kind, state, reason, score,
 		message, draft, features, cost_usd, author_ref, evidence_state) VALUES('pl_seed','g','a','src',?,'collect','question',?,'unanswered',0,'','','{"kind":"question"}',0,?,1)`,
-		clk.t.UTC().Format(time.RFC3339), partCollected, personRef("u1")); err != nil {
+		clk.Now().UTC().Format(time.RFC3339), partCollected, personRef("u1")); err != nil {
 		t.Fatal(err)
 	}
 	s.Paused("g", "a") // the thread lookup is warm: only the new entry's mute restore reads the store
@@ -200,12 +200,12 @@ func TestObserveSettlesAWatchThatBeganWhileItRead(t *testing.T) {
 	go func() {
 		defer close(answered)
 		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2",
-			Content: "도윤이가 챙긴대", At: clk.t, ReplyTo: "src", ReplyAuthorID: "u1", ToSomeone: true})
+			Content: "도윤이가 챙긴대", At: clk.Now(), ReplyTo: "src", ReplyAuthorID: "u1", ToSomeone: true})
 	}()
 	waitsInStore(t, "(*Service).Observe(")
 	s.part.mu.Lock()
 	c := s.partChannel("g:a")
-	c.watches = append(c.watches, nextWatch{row: "pl_seed", msg: "src", author: "u1", until: clk.t.Add(collectNextWindow)})
+	c.watches = append(c.watches, nextWatch{row: "pl_seed", msg: "src", author: "u1", until: clk.Now().Add(collectNextWindow)})
 	s.part.mu.Unlock()
 	release()
 	<-answered
@@ -230,7 +230,7 @@ func TestConsiderCandidateReadsTheModeBeforeTheLock(t *testing.T) {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	cand := &partCandidate{key: "g:unlisted", guild: "g", channel: "unlisted", kind: "question", timer: timer,
-		msg: partMsg{id: "m1", author: "blocked-user", name: "x", text: partQuestion, at: clk.t}}
+		msg: partMsg{id: "m1", author: "blocked-user", name: "x", text: partQuestion, at: clk.Now()}}
 	s.part.mu.Lock()
 	c := s.partChannel(cand.key)
 	c.backoffLoaded, c.pending = true, cand
@@ -256,18 +256,18 @@ func TestAFinalCheckFailsOnceAHeldCallSetsTheAfterCallPause(t *testing.T) {
 	go func() {
 		defer close(called)
 		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m1", AuthorID: "u1", AuthorName: "u1",
-			Content: "마사몽 이거 알아?", At: clk.t, Addressed: true, BotCall: "mention"})
+			Content: "마사몽 이거 알아?", At: clk.Now(), Addressed: true, BotCall: "mention"})
 	}()
 	waitsInStore(t, "(*Service).restorePartMute(")
 	s.part.mu.Lock()
 	s.partChannel("g:a").backoffLoaded = true // as a concurrent restore would
 	s.part.mu.Unlock()
 	// the question that came after the call is judged and drafted now; Observe's own reads for it would wait here too
-	question := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.t}
+	question := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u2", AuthorName: "u2", Content: partQuestion, At: clk.Now()}
 	arrived := s.arriveObserved("g:a", question)
 	s.part.mu.Lock()
 	cand := &partCandidate{key: "g:a", guild: "g", channel: "a", kind: "question", version: arrived.version, gen: arrived.gen,
-		lastCall: s.part.chans["g:a"].lastCall, msg: partMsg{id: "m2", author: "u2", name: "u2", text: partQuestion, at: clk.t}}
+		lastCall: s.part.chans["g:a"].lastCall, msg: partMsg{id: "m2", author: "u2", name: "u2", text: partQuestion, at: clk.Now()}}
 	s.part.mu.Unlock()
 	if !s.stillCurrent(cand) {
 		t.Fatal("precondition: nothing speaks against the draft before the call is handled")
@@ -278,7 +278,7 @@ func TestAFinalCheckFailsOnceAHeldCallSetsTheAfterCallPause(t *testing.T) {
 	s.part.mu.Lock()
 	lastCall := s.part.chans["g:a"].lastCall
 	s.part.mu.Unlock()
-	if !lastCall.Equal(clk.t) {
+	if !lastCall.Equal(clk.Now()) {
 		t.Fatalf("precondition: the call set the after-call pause (lastCall %v)", lastCall)
 	}
 	if s.stillCurrent(cand) {
@@ -319,7 +319,7 @@ func TestObserveReadsTheAuthorsAnswerAtTheRetryLimit(t *testing.T) {
 	s.partChannel("g:a").backoffLoaded = true // no mute restore: one clock read per try
 	s.part.mu.Unlock()
 	tries := 0
-	s.Clock = &lockClock{t: clk.t, onLock: func() {
+	s.SetClockForTest(&lockClock{t: clk.Now(), onLock: func() {
 		tries++
 		switch {
 		case tries < partRereads:
@@ -327,10 +327,10 @@ func TestObserveReadsTheAuthorsAnswerAtTheRetryLimit(t *testing.T) {
 			s.cfg.Store(&next)
 		case tries == partRereads: // a collected row begins waiting during the last try's reads
 			c := s.part.chans["g:a"]
-			c.watches = append(c.watches, nextWatch{row: "pl_seed", msg: "src", author: "u1", until: clk.t.Add(collectNextWindow)})
+			c.watches = append(c.watches, nextWatch{row: "pl_seed", msg: "src", author: "u1", until: clk.Now().Add(collectNextWindow)})
 		}
-	}}
-	m := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u1", AuthorName: "u1", Content: partQuestion, At: clk.t}
+	}})
+	m := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u1", AuthorName: "u1", Content: partQuestion, At: clk.Now()}
 	c, r := s.lockObserved("g:a", m, false)
 	done := s.advanceWatches(c, m, r.counted)
 	s.part.mu.Unlock()

@@ -42,7 +42,7 @@ func TestJobRowsStampTheServiceClock(t *testing.T) {
 	}
 
 	later := t0.Add(2 * time.Hour)
-	svc.Clock = clock.Fixed{T: later}
+	svc.SetClockForTest(clock.Fixed{T: later})
 	if err := svc.updateJob(j.ID, `payload=?`, []any{`{"p":1}`}, "", "", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestLiveWindowRevisedAtStampsTheServiceClock(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 3, 4, 5, 6, 7, 123456789, time.UTC)
 	s := privacyService(t)
-	s.Clock = clock.Fixed{T: t0}
+	s.SetClockForTest(clock.Fixed{T: t0})
 	m := ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "m", AuthorID: "person", Content: "one", At: t0.Add(-time.Minute)}
 	s.noteLive(m)
 	if got := s.liveLines("g", "c")[0].RevisedAt; !got.IsZero() {
@@ -122,7 +122,7 @@ func TestLiveWindowRevisedAtStampsTheServiceClock(t *testing.T) {
 		t.Fatalf("a re-observed change revised at %v, want %v", got, t0)
 	}
 	later := t0.Add(time.Hour)
-	s.Clock = clock.Fixed{T: later}
+	s.SetClockForTest(clock.Fixed{T: later})
 	s.liveEdit("g", "c", "m", "three")
 	if got := s.liveLines("g", "c")[0].RevisedAt; !got.Equal(later) {
 		t.Fatalf("an edit revised at %v, want %v", got, later)

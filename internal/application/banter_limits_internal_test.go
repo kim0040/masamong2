@@ -13,15 +13,15 @@ import (
 // These tests pin the banter ladder's limits and what is stored for a restart, so the change that moved
 // the store reads and writes out of banter.mu (fix plan R03) is checked to keep them.
 
-func banterLimitsService(t *testing.T) (*Service, *movableClock) {
+func banterLimitsService(t *testing.T) (*Service, *testutil.Clock) {
 	t.Helper()
 	s, clk := deliveryService(t)
-	clk.t = time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	clk.Set(time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC))
 	return s, clk
 }
 
 // reopenForTest closes s and opens its data folder again, as a restart does, with the same clock.
-func reopenForTest(t *testing.T, s *Service, clk *movableClock) *Service {
+func reopenForTest(t *testing.T, s *Service, clk *testutil.Clock) *Service {
 	t.Helper()
 	dir := s.DataRoot
 	if err := s.Close(); err != nil {
@@ -32,7 +32,7 @@ func reopenForTest(t *testing.T, s *Service, clk *movableClock) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = next.Close() })
-	next.Clock = clk
+	next.SetClockForTest(clk)
 	return next
 }
 
@@ -91,11 +91,11 @@ func TestBanterLadderLimitsPerChannel(t *testing.T) {
 	}
 	want("a", "")
 	want("b", "line")
-	clk.t = clk.t.Add(time.Hour + time.Second)
+	clk.Add(time.Hour + time.Second)
 	want("a", "line")
 
 	for i := range banterFastPerMin {
-		s.noteLive(ObservedMessage{GuildID: "g", ChannelID: "fast", MessageID: fmt.Sprintf("m%d", i), AuthorID: "u1", Content: "ㅋㅋ", At: clk.t})
+		s.noteLive(ObservedMessage{GuildID: "g", ChannelID: "fast", MessageID: fmt.Sprintf("m%d", i), AuthorID: "u1", Content: "ㅋㅋ", At: clk.Now()})
 	}
 	want("fast", "emoji")
 }
@@ -119,7 +119,7 @@ func TestBanterDislikeMutesLinesNotEmoji(t *testing.T) {
 	if got := s.banterStep("g", "b"); got != "line" {
 		t.Fatalf("another channel is not muted: %q", got)
 	}
-	clk.t = clk.t.Add(banterMute + time.Second)
+	clk.Add(banterMute + time.Second)
 	if got := s.banterStep("g", "a"); got != "line" {
 		t.Fatalf("after the mute: %q, want line", got)
 	}
@@ -152,7 +152,7 @@ func TestBanterStateSurvivesRestart(t *testing.T) {
 		t.Fatalf("the mute did not survive a restart: %q", got)
 	}
 
-	clk.t = clk.t.Add(banterMute + time.Second)
+	clk.Add(banterMute + time.Second)
 	s = reopenForTest(t, s, clk)
 	if got := s.banterStep("g", "a"); got != "line" {
 		t.Fatalf("expired lines still count: %q", got)
@@ -170,7 +170,7 @@ func TestBanterTurnsCappedAndPruned(t *testing.T) {
 	s, clk := banterLimitsService(t)
 	s.banterStep("g", "a")
 	for i := range 205 {
-		clk.t = clk.t.Add(time.Second)
+		clk.Add(time.Second)
 		s.noteBanter("g", "a", "line", fmt.Sprintf("turn-%03d", i))
 	}
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM banter_turns`); n != 200 {
@@ -182,7 +182,7 @@ func TestBanterTurnsCappedAndPruned(t *testing.T) {
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM banter_turns WHERE turn_id='turn-204'`); n != 1 {
 		t.Fatal("the newest turn was dropped")
 	}
-	clk.t = clk.t.Add(25 * time.Hour)
+	clk.Add(25 * time.Hour)
 	s.banterStep("g", "a")
 	s.noteBanter("g", "a", "line", "turn-late")
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM banter_turns`); n != 1 {
@@ -261,30 +261,12 @@ func TestBanterDecisionsDoNotWaitForTheStore(t *testing.T) {
 	})
 }
 
-// syncClock is a clock the test moves while the service's goroutines read it.
-type syncClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *syncClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
-}
-
-func (c *syncClock) Advance(d time.Duration) {
-	c.mu.Lock()
-	c.t = c.t.Add(d)
-	c.mu.Unlock()
-}
-
 // The first 👎 lookup reads the stored turns while a banter line is noted: the noted turn stays, in memory
 // and in the store, so a 👎 on it still mutes lines (Sol review of E8, finding 2).
 func TestBanterTurnNotedWhileTheTurnsAreReadIsKept(t *testing.T) {
 	s, mc := banterLimitsService(t)
-	clk := &syncClock{t: mc.t}
-	s.Clock = clk
+	clk := testutil.NewClock(mc.Now())
+	s.SetClockForTest(clk)
 	if s.banterStep("g", "a") != "line" {
 		t.Fatal("precondition: a line is allowed")
 	}
@@ -292,7 +274,7 @@ func TestBanterTurnNotedWhileTheTurnsAreReadIsKept(t *testing.T) {
 	looked := make(chan struct{})
 	go func() { defer close(looked); s.banterDisliked("turn-unknown") }() // the first lookup reads the turns
 	waitsInStore(t, "(*Service).loadBanterTurns(")
-	clk.Advance(2 * time.Minute) // past any slack for a clock that runs on while the store waits
+	clk.Add(2 * time.Minute) // past any slack for a clock that runs on while the store waits
 	noted := make(chan struct{})
 	go func() { defer close(noted); s.noteBanter("g", "a", "line", "turn-new") }()
 	testutil.WaitFor(t, lockScopeWait, "the note in memory", func() bool {
@@ -317,13 +299,13 @@ func TestBanterTurnNotedWhileTheTurnsAreReadIsKept(t *testing.T) {
 // run, as before E8; one further ahead is deleted (Sol round-2 review of E8, regression R3).
 func TestBanterTurnSlightlyAheadAfterAClockRollbackIsKept(t *testing.T) {
 	s, clk := banterLimitsService(t)
-	start := clk.t
+	start := clk.Now()
 	s.banterStep("g", "a")
 	s.noteBanter("g", "a", "line", "turn-near")
-	clk.t = start.Add(2 * time.Minute)
+	clk.Set(start.Add(2 * time.Minute))
 	s.banterStep("g", "b")
 	s.noteBanter("g", "b", "line", "turn-far")
-	clk.t = start.Add(-30 * time.Second)
+	clk.Set(start.Add(-30 * time.Second))
 	s = reopenForTest(t, s, clk)
 	s.banterDisliked("turn-unknown") // the first lookup reads the stored turns
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM banter_turns WHERE turn_id='turn-near'`); n != 1 {
@@ -332,7 +314,7 @@ func TestBanterTurnSlightlyAheadAfterAClockRollbackIsKept(t *testing.T) {
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM banter_turns WHERE turn_id='turn-far'`); n != 0 {
 		t.Fatalf("the turn 2.5 min ahead: %d rows, want 0", n)
 	}
-	clk.t = start.Add(3 * time.Minute)
+	clk.Set(start.Add(3 * time.Minute))
 	s = reopenForTest(t, s, clk)
 	s.banterDisliked("turn-near")
 	if got := s.banterStep("g", "a"); got != "emoji" {

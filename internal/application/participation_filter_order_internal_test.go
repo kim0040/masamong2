@@ -49,7 +49,7 @@ func TestObserveFilterReasonOrder(t *testing.T) {
 		t.Helper()
 		for _, tc := range cases {
 			s.Observe(ObservedMessage{GuildID: "g", ChannelID: tc.channel, MessageID: "m-" + tc.channel, AuthorID: tc.author,
-				AuthorName: tc.author, Content: tc.content, At: clk.t, BotCall: tc.botCall})
+				AuthorName: tc.author, Content: tc.content, At: clk.Now(), BotCall: tc.botCall})
 			s.part.mu.Lock()
 			got := map[string]int{}
 			for k, v := range s.part.chans["g:"+tc.channel].filtered {

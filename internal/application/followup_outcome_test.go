@@ -25,10 +25,10 @@ func TestATagAfterAnAnswerThatWasNotSentIsRecorded(t *testing.T) {
 		d.Guilds = map[string]config.GuildSettings{"g": {Channels: map[string]config.ChannelPolicy{"c": {Respond: "mention"}}}}
 	})
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	pass := func(d time.Duration) {
 		now = now.Add(d)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 	}
 	left := func(id string) { // a reply, and the untagged message after it that a window would have answered
 		t.Helper()
@@ -92,7 +92,7 @@ func TestRetagAfterAnAnswerThatWasNotSentIsNoted(t *testing.T) {
 	t.Parallel()
 	svc := implicitSvc(t)
 	t0 := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: t0}
+	svc.SetClockForTest(clock.Fixed{T: t0})
 	turn := implicitAnswer(t, svc, "u1", "m1")
 	more := application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "m2", AuthorID: "u1", AuthorName: "Chris", Content: "그럼 내일은", At: t0}
 	svc.Observe(more)
@@ -102,7 +102,7 @@ func TestRetagAfterAnAnswerThatWasNotSentIsNoted(t *testing.T) {
 	if rows := svc.ConversationLogForTest("follow"); len(rows) != 1 || rows[0] != "would_answer" {
 		t.Fatalf("decisions: %v", rows)
 	}
-	svc.Clock = clock.Fixed{T: t0.Add(20 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(20 * time.Second)})
 	implicitSay(svc, "u1", "m3", "@마사몽 그럼 내일은", "mention", t0)
 	if got := implicitRows(t, svc, turn, 2); got["implicit:retag"] != 1 || got["implicit:recall"] != 1 {
 		t.Fatalf("rows: %v", got)

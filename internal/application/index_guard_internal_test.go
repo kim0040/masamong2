@@ -14,7 +14,7 @@ func TestWhatThePassesPaidOutlivesAKilledProcess(t *testing.T) {
 	t.Parallel()
 	s := privacyService(t)
 	pass := func(at time.Time, usd float64) {
-		s.Clock = clock.Fixed{T: at}
+		s.SetClockForTest(clock.Fixed{T: at})
 		s.noteAutoSpend(memoryJobContext(context.Background(), autoIndexJob), usd)
 	}
 	kept := func() map[string]autoSpend {

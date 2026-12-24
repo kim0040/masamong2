@@ -66,7 +66,7 @@ func remindSvc(t *testing.T, now time.Time) (*application.Service, *postGateway)
 	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
 	gw := &postGateway{}
 	svc.SetDiscord(gw)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	return svc, gw
 }
 
@@ -135,7 +135,7 @@ func TestReminderLifecycle(t *testing.T) {
 		t.Fatal("sent early")
 	}
 	// the next day at 15:00: sent once, never twice
-	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 29, 15, 0, 30, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 9, 29, 15, 0, 30, 0, seoul)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.dmCount() != 1 || gw.to[0] != "u1" || gw.sent[0].Text != "call mom" || gw.sent[0].Timestamp != tomorrow.UTC().Format(time.RFC3339) {
@@ -178,7 +178,7 @@ func TestStaleReminderConfirmationCannotUndoCancellation(t *testing.T) {
 	}
 	id := reminderID(t, proposal)
 	c := &pauseReminderClock{at: now, reached: make(chan struct{}), resume: make(chan struct{})}
-	svc.Clock = c
+	svc.SetClockForTest(c)
 	confirmed := make(chan action.Result, 1)
 	go func() {
 		confirmed <- as(svc, "reminders.update", map[string]any{"op": "confirm", "id": id, "destination": "dm"}, inv)
@@ -237,7 +237,7 @@ func TestReminderAmbiguousTimeAndChannel(t *testing.T) {
 	if r := asKo(svc, "reminders.update", map[string]any{"op": "confirm", "id": id, "destination": "channel"}, inv); r.Output["status"] != "scheduled" {
 		t.Fatalf("confirm: %+v", r)
 	}
-	svc.Clock = clock.Fixed{T: now.Add(5*time.Hour + 10*time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(5*time.Hour + 10*time.Second)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.postCount() != 1 || !strings.Contains(gw.posts[0], "c: ") || !strings.Contains(gw.posts[0], "회의") {
 		t.Fatalf("channel post: %v", gw.posts)
@@ -286,7 +286,7 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 	svc, gw := remindSvc(t, now)
 	id := set(svc, "u1", "in 5 minutes stretch")
 	gw.failDM = errors.New("connection reset")
-	svc.Clock = clock.Fixed{T: now.Add(6 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(6 * time.Minute)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	gw.failDM = nil
 	application.DeliverRemindersForTest(svc, context.Background())
@@ -299,7 +299,7 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 	id = set(svc, "u1", "in 5 minutes stretch")
 	gw.failDM = fmt.Errorf("%w: 500", application.ErrNotDelivered)
 	for i := 0; i < 4; i++ {
-		svc.Clock = clock.Fixed{T: now.Add(time.Duration(6+i*10) * time.Minute)}
+		svc.SetClockForTest(clock.Fixed{T: now.Add(time.Duration(6+i*10) * time.Minute)})
 		application.DeliverRemindersForTest(svc, context.Background())
 	}
 	if st := status(svc, id); st != "failed" {
@@ -310,7 +310,7 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 	svc, gw = remindSvc(t, now)
 	id = set(svc, "u1", "in 5 minutes stretch")
 	gw.failDM = application.ErrDMClosed
-	svc.Clock = clock.Fixed{T: now.Add(6 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(6 * time.Minute)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if st := status(svc, id); st != "failed" {
 		t.Fatalf("dm closed: %s", st)
@@ -319,7 +319,7 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 	// the daemon was off past the grace window: missed, not sent late
 	svc, gw = remindSvc(t, now)
 	id = set(svc, "u1", "in 5 minutes stretch")
-	svc.Clock = clock.Fixed{T: now.Add(3 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(3 * time.Hour)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if st := status(svc, id); st != "missed" || gw.dmCount() != 0 {
 		t.Fatalf("missed: %s", st)
@@ -331,12 +331,12 @@ func TestReminderDeliveryOutcomes(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 	id = set(svc, "u1", "in 5 minutes stretch")
-	svc.Clock = clock.Fixed{T: now.Add(6 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(6 * time.Minute)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.dmCount() != 0 || status(svc, id) != "scheduled" {
 		t.Fatal("sent in quiet hours")
 	}
-	svc.Clock = clock.Fixed{T: time.Date(2026, 9, 28, 12, 0, 30, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 9, 28, 12, 0, 30, 0, seoul)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.dmCount() != 1 {
 		t.Fatal("not sent when quiet hours ended")
@@ -372,7 +372,7 @@ func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
 		}
 	}
 	deliver := func(after time.Duration) {
-		svc.Clock = clock.Fixed{T: now.Add(after)}
+		svc.SetClockForTest(clock.Fixed{T: now.Add(after)})
 		application.DeliverRemindersForTest(svc, context.Background())
 	}
 	list := func(at *action.Invoker) (fields []string, briefs []map[string]any) {
@@ -433,7 +433,7 @@ func TestARemindersOwnerLearnsThatItDidNotCome(t *testing.T) {
 		t.Fatalf("this room's: %+v", briefs)
 	}
 
-	svc.Clock = clock.Fixed{T: now.AddDate(0, 0, 8)}
+	svc.SetClockForTest(clock.Fixed{T: now.AddDate(0, 0, 8)})
 	if fields, _ := list(inv); len(fields) != 0 {
 		t.Fatalf("after a week: %q", fields)
 	}
@@ -462,12 +462,12 @@ func TestReminderCancelRescheduleAndLimits(t *testing.T) {
 	if r := as(svc, "reminders.update", map[string]any{"op": "cancel", "id": id}, inv); r.Output["status"] != "cancelled" {
 		t.Fatalf("cancel: %+v", r)
 	}
-	svc.Clock = clock.Fixed{T: now.Add(34 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(34 * time.Hour)})
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.dmCount() != 0 {
 		t.Fatal("a cancelled reminder was sent")
 	}
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	// errors a person sees: no time, a time that passed, too far ahead, too many
 	for text, want := range map[string]string{"call mom": "no_time", "today at 8am call": "past", "2028-01-01 12:00 party": "too_far"} {
 		if r := as(svc, "reminders.propose", map[string]any{"text": text}, inv); r.Output["status"] != want {
@@ -548,7 +548,7 @@ func TestRemindersUnderConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	svc.Clock = clock.Fixed{T: now.Add(6 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(6 * time.Minute)})
 	var passes sync.WaitGroup
 	for i := 0; i < 4; i++ {
 		passes.Add(1)

@@ -63,7 +63,7 @@ func TestModelsAreComparedByWhatTheyDid(t *testing.T) {
 	if today, before := calls("today"), calls("yesterday"); today != 2 || before != 23 {
 		t.Errorf("today %d calls, yesterday %d", today, before)
 	}
-	clk.t = clk.t.Add(24 * time.Hour) // the night has not been counted up yet
+	clk.Add(24 * time.Hour) // the night has not been counted up yet
 	if today, before := calls("today"), calls("yesterday"); today != 0 || before != 2 {
 		t.Errorf("a day later: today %d calls, yesterday %d", today, before)
 	}

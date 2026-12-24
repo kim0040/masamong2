@@ -5,32 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"masamong/internal/application"
 	"masamong/internal/config"
+	"masamong/internal/testutil"
 )
-
-// stepClock is a clock the test moves by hand.
-type stepClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *stepClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
-}
-
-func (c *stepClock) Advance(d time.Duration) {
-	c.mu.Lock()
-	c.t = c.t.Add(d)
-	c.mu.Unlock()
-}
 
 // visionHostWith serves the vision role from a host that fails in the given way; hits counts its requests.
 func visionHostWith(t *testing.T, hits *atomic.Int32, handler http.HandlerFunc) string {
@@ -70,8 +52,8 @@ func TestVisionProviderCoolsDownAfterAnOutage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, h := visionSvc(t)
-			clk := &stepClock{t: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
-			svc.Clock = clk
+			clk := testutil.NewClock(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
+			svc.SetClockForTest(clk)
 			var hits atomic.Int32
 			url := visionHostWith(t, &hits, tc.handler)
 			applyDoc(t, svc, func(d *config.Document) {
@@ -116,12 +98,12 @@ func TestVisionProviderCoolsDownAfterAnOutage(t *testing.T) {
 			if !tc.cools {
 				return
 			}
-			clk.Advance(2 * time.Minute)
+			clk.Add(2 * time.Minute)
 			turn("m3")
 			if hits.Load() != first {
 				t.Fatal("still inside the window two minutes later")
 			}
-			clk.Advance(2 * time.Minute) // past the three-minute window
+			clk.Add(2 * time.Minute) // past the three-minute window
 			turn("m4")
 			if hits.Load() == first {
 				t.Fatal("after the window the vision host is tried again")
@@ -145,8 +127,8 @@ func TestVisionProviderCoolsDownAfterAnOutage(t *testing.T) {
 func TestVisionCooldownEndsWhenTheHostRecovers(t *testing.T) {
 	t.Parallel()
 	svc, h := visionSvc(t)
-	clk := &stepClock{t: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)}
-	svc.Clock = clk
+	clk := testutil.NewClock(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
+	svc.SetClockForTest(clk)
 	var broken atomic.Bool
 	broken.Store(true)
 	var hits atomic.Int32
@@ -177,7 +159,7 @@ func TestVisionCooldownEndsWhenTheHostRecovers(t *testing.T) {
 	if m := mode("m2"); m != "native" {
 		t.Fatalf("inside the window the recovered host is not asked yet: %s", m)
 	}
-	clk.Advance(4 * time.Minute)
+	clk.Add(4 * time.Minute)
 	if m := mode("m3"); m != "described" {
 		t.Fatalf("after the window the vision model describes again: %s", m)
 	}
@@ -194,8 +176,8 @@ func TestVisionCooldownEndsWhenTheHostRecovers(t *testing.T) {
 func TestVisionAdapterIsKeptBetweenCalls(t *testing.T) {
 	t.Parallel()
 	svc, _ := visionSvc(t)
-	clk := &stepClock{t: time.Now()}
-	svc.Clock = clk
+	clk := testutil.NewClock(time.Now())
+	svc.SetClockForTest(clk)
 	var hits atomic.Int32
 	url := visionHostWith(t, &hits, func(w http.ResponseWriter, r *http.Request) {})
 	applyDoc(t, svc, func(d *config.Document) {
@@ -255,13 +237,13 @@ func TestVisionAdapterIsKeptBetweenCalls(t *testing.T) {
 	if again, _ := application.VisionAdapterForTest(svc, svc.Doc()); again != kept {
 		t.Fatal("reused inside the TTL")
 	}
-	clk.Advance(3 * time.Minute)
+	clk.Add(3 * time.Minute)
 	later, _ := application.VisionAdapterForTest(svc, svc.Doc())
 	if later == kept {
 		t.Fatal("rebuilt after the TTL")
 	}
 	// a wall clock stepped back does not stretch the TTL
-	clk.Advance(-10 * time.Minute)
+	clk.Add(-10 * time.Minute)
 	if back, _ := application.VisionAdapterForTest(svc, svc.Doc()); back == later {
 		t.Fatal("kept across a clock stepped back")
 	}
@@ -280,8 +262,8 @@ func TestVisionAdapterIsKeptBetweenCalls(t *testing.T) {
 func TestVisionAdapterWithoutAKeyIsKeptBriefly(t *testing.T) {
 	t.Parallel()
 	svc, _ := visionSvc(t)
-	clk := &stepClock{t: time.Now()}
-	svc.Clock = clk
+	clk := testutil.NewClock(time.Now())
+	svc.SetClockForTest(clk)
 	svc.SetEnvForTest(t, "MASAMONG_TEST_NO_SUCH_KEY", "")
 	applyDoc(t, svc, func(d *config.Document) {
 		d.Providers["eyes-host"] = config.Provider{Kind: config.KindOpenAI, BaseURL: "http://127.0.0.1:9", CredentialRef: "env:MASAMONG_TEST_NO_SUCH_KEY"}
@@ -295,7 +277,7 @@ func TestVisionAdapterWithoutAKeyIsKeptBriefly(t *testing.T) {
 	if again, _ := application.VisionAdapterForTest(svc, svc.Doc()); again != a1 {
 		t.Fatal("a keyless adapter is kept for a few seconds (no lookup per turn)")
 	}
-	clk.Advance(21 * time.Second)
+	clk.Add(21 * time.Second)
 	a2, err := application.VisionAdapterForTest(svc, svc.Doc())
 	if err != nil || a2 == nil || !a2.Configured() {
 		t.Fatalf("the key added later is used soon: %v", err)

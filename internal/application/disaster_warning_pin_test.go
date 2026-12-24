@@ -50,7 +50,7 @@ func TestDisasterWarningCardsArePinned(t *testing.T) {
 		feed.mu.Unlock()
 		before := len(gw.posts)
 		now = now.Add(5 * time.Minute)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, context.Background())
 		got := append([]string{}, gw.posts[before:]...)
 		if len(got) == 0 {

@@ -17,7 +17,7 @@ func TestUsagePeriodTotalsTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	loc := s.instanceZone()
-	s.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 12, 0, 0, 0, loc)}
+	s.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 12, 0, 0, 0, loc)})
 	db, err := s.adminDB()
 	if err != nil {
 		t.Fatal(err)

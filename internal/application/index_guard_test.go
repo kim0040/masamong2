@@ -183,7 +183,7 @@ func TestTheBackgroundPassesOfADayShareOneAmount(t *testing.T) {
 	}
 
 	f.expensive.Store(false)
-	svc.Clock = clock.Fixed{T: time.Now().Add(25 * time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: time.Now().Add(25 * time.Hour)})
 	svc.MemoryPassForTest(context.Background())
 	if q := svc.IndexQueueForTest(); len(q) != 0 {
 		t.Fatalf("the next day did not finish what was left: %v", q)

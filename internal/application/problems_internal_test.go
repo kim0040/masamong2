@@ -218,7 +218,7 @@ func TestAlertsNameModelRoles(t *testing.T) {
 func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
 	t.Parallel()
 	s, clk := deliveryService(t)
-	start := clk.t
+	start := clk.Now()
 	down, slow := &providers.Error{Status: 500}, &providers.Error{Status: 429}
 	at := func(d time.Duration) string { return start.Add(d).Format(time.RFC3339) }
 	for _, step := range []struct {
@@ -242,7 +242,7 @@ func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
 		{-time.Hour + 10*time.Second, down, -time.Hour, -time.Hour + 5*time.Second},
 		{-time.Hour + 20*time.Second, nil, -time.Hour + 20*time.Second, -time.Hour + 5*time.Second},
 	} {
-		clk.t = start.Add(step.after)
+		clk.Set(start.Add(step.after))
 		if step.err == nil {
 			s.noteProvider("tavily", nil)
 		} else {

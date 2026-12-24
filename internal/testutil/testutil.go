@@ -1,6 +1,6 @@
 // Package testutil holds the test helpers every package shares (standard rule
-// R35): waiting, finding the repository root, loading JSON, reading fixtures
-// and comparing floats. Helpers only one package uses stay in that package's
+// R35): waiting, a clock a test moves, finding the repository root, loading
+// JSON, reading fixtures and comparing floats. Helpers only one package uses stay in that package's
 // test files.
 package testutil
 
@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -80,6 +81,27 @@ func WaitFor(t *testing.T, d time.Duration, what string, ok func() bool) {
 	}
 	t.Fatalf("timed out waiting for %s", what)
 }
+
+// Clock is a clock a test moves, also while the code under test reads it. The
+// zero Clock runs with the computer's until the test sets it.
+type Clock struct{ now atomic.Pointer[time.Time] }
+
+// NewClock returns a clock that stands at the given time.
+func NewClock(at time.Time) *Clock {
+	c := &Clock{}
+	c.Set(at)
+	return c
+}
+
+func (c *Clock) Now() time.Time {
+	if at := c.now.Load(); at != nil {
+		return *at
+	}
+	return time.Now().UTC()
+}
+
+func (c *Clock) Set(at time.Time)    { c.now.Store(&at) }
+func (c *Clock) Add(d time.Duration) { c.Set(c.Now().Add(d)) }
 
 // Near reports whether a and b are within tol of each other. The caller picks
 // the tolerance; the copies this replaced used 1e-12 and 1e-9.

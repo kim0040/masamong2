@@ -84,18 +84,18 @@ func TestImplicitSignalsAreNotedApartFromRatings(t *testing.T) {
 	t.Parallel()
 	svc := implicitSvc(t)
 	t0 := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: t0}
+	svc.SetClockForTest(clock.Fixed{T: t0})
 	turn := implicitAnswer(t, svc, "u1", "m1")
 	svc.NoteReplyMessages(turn, "g", "c", []string{"reply-1"})
 
-	svc.Clock = clock.Fixed{T: t0.Add(90 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(90 * time.Second)})
 	implicitSay(svc, "u1", "m2", "고마워 ㅋㅋ", "", t0)                // thanks and a laugh
 	implicitSay(svc, "u1", "m3", "@마사몽 그게 아니라 다시", "mention", t0) // a recall inside two minutes, and a correction
 	implicitSay(svc, "u2", "m4", "고마워", "", t0)                   // someone else: not the person the reply went to
 	implicitSay(svc, "u1", "m5", "고마워 고마워", "", t0)               // the same kind again: one row
-	svc.Clock = clock.Fixed{T: t0.Add(4 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(4 * time.Minute)})
 	implicitSay(svc, "u1", "m6", "@마사몽 또", "mention", t0) // after two minutes: not a recall
-	svc.Clock = clock.Fixed{T: t0.Add(20 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(20 * time.Minute)})
 	implicitSay(svc, "u1", "m7", "ㅋㅋㅋ", "", t0) // too late to be about this reply
 
 	want := map[string]int{"implicit:thanks": 1, "implicit:laugh": 1, "implicit:recall": 1, "implicit:correction": 1}
@@ -137,9 +137,9 @@ func TestImplicitSignalsAreNotedApartFromRatings(t *testing.T) {
 		t.Fatalf("the summary counts implicit signals apart: %v", sum)
 	}
 	// a turn with only implicit rows shows no rating at all
-	svc.Clock = clock.Fixed{T: t0.Add(time.Hour)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(time.Hour)})
 	turn2 := implicitAnswer(t, svc, "u1", "m8")
-	svc.Clock = clock.Fixed{T: t0.Add(time.Hour + time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(time.Hour + time.Minute)})
 	implicitSay(svc, "u1", "m9", "thanks!", "", t0)
 	implicitRows(t, svc, turn2, 1)
 	view2 := out(t, svc, "turns.get", map[string]any{"id": turn2})["turn"].(map[string]any)
@@ -154,7 +154,7 @@ func TestImplicitSignalsFollowConsentAndBlocking(t *testing.T) {
 	t.Parallel()
 	svc := implicitSvc(t)
 	t0 := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: t0}
+	svc.SetClockForTest(clock.Fixed{T: t0})
 	if r := exec(svc, "privacy.consent", map[string]any{"user_id": "gone", "scope": "memory", "decision": "withdraw"}); !r.OK {
 		t.Fatal(r)
 	}
@@ -162,7 +162,7 @@ func TestImplicitSignalsFollowConsentAndBlocking(t *testing.T) {
 	turnGone := implicitAnswer(t, svc, "gone", "g1")
 	turnBlocked := implicitAnswer(t, svc, "blocked", "b1")
 	turnOK := implicitAnswer(t, svc, "kept", "k1")
-	svc.Clock = clock.Fixed{T: t0.Add(30 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(30 * time.Second)})
 	for i, u := range []string{"gone", "blocked", "kept"} {
 		implicitSay(svc, u, "s"+string(rune('a'+i)), "고마워", "", t0)
 		implicitSay(svc, u, "t"+string(rune('a'+i)), "@마사몽 다시", "mention", t0)
@@ -227,14 +227,14 @@ func TestRetagAfterASkippedFollowUpIsNoted(t *testing.T) {
 	t.Parallel()
 	svc := implicitSvc(t)
 	t0 := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: t0}
+	svc.SetClockForTest(clock.Fixed{T: t0})
 	turn := implicitAnswer(t, svc, "u1", "m1")
 	skipped := application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "m2", AuthorID: "u1", AuthorName: "Chris", Content: "...", At: t0}
 	svc.Observe(skipped)
 	if svc.FollowUp(context.Background(), skipped) {
 		t.Fatal("an empty message is left alone")
 	}
-	svc.Clock = clock.Fixed{T: t0.Add(20 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(20 * time.Second)})
 	implicitSay(svc, "u1", "m3", "@마사몽 아니야 다시 말해봐", "mention", t0)
 	svc.NoteDirectCall("g", "c", "u1") // the gateway does this right after Observe
 	got := implicitRows(t, svc, turn, 2)
@@ -242,7 +242,7 @@ func TestRetagAfterASkippedFollowUpIsNoted(t *testing.T) {
 		t.Fatalf("rows: %v", got)
 	}
 	turn2 := implicitAnswer(t, svc, "u1", "m4")
-	svc.Clock = clock.Fixed{T: t0.Add(40 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: t0.Add(40 * time.Second)})
 	implicitSay(svc, "u1", "m5", "@마사몽 또", "mention", t0)
 	if got := implicitRows(t, svc, turn2, 1); got["implicit:retag"] != 0 || got["implicit:recall"] != 1 {
 		t.Fatalf("no skipped message, no retag: %v", got)

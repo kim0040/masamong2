@@ -24,7 +24,7 @@ func TestNoteSpokeKeepsRecentAndStoresTurns(t *testing.T) {
 	s, clk := banterLimitsService(t)
 	cand := spokeCandidate("a")
 	for i := range 205 {
-		clk.t = clk.t.Add(time.Second)
+		clk.Add(time.Second)
 		s.noteSpoke(cand, fmt.Sprintf("msg-%03d", i), fmt.Sprintf("turn-%03d", i))
 	}
 	s.part.mu.Lock()
@@ -42,7 +42,7 @@ func TestNoteSpokeKeepsRecentAndStoresTurns(t *testing.T) {
 	if g, c, ok := s.persistedPartSpoke("turn-204"); !ok || g != "g" || c != "a" {
 		t.Fatalf("the newest spoke turn is not found: %q %q %v", g, c, ok)
 	}
-	clk.t = clk.t.Add(25 * time.Hour)
+	clk.Add(25 * time.Hour)
 	s.noteSpoke(cand, "msg-late", "turn-late")
 	if n := countWhere(t, s, `SELECT COUNT(*) FROM participation_spoke_turns`); n != 1 {
 		t.Fatalf("spoke turns older than a day left: %d rows", n)
@@ -93,14 +93,14 @@ func TestPartChannelRestoresTheMuteFromTheLog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	logBackoff("recent", "quiet_cue", clk.t.Add(-30*time.Minute))
-	logBackoff("disliked", "disliked", clk.t.Add(-time.Hour))
-	logBackoff("old", "quiet_cue", clk.t.Add(-partMute-time.Minute))
+	logBackoff("recent", "quiet_cue", clk.Now().Add(-30*time.Minute))
+	logBackoff("disliked", "disliked", clk.Now().Add(-time.Hour))
+	logBackoff("old", "quiet_cue", clk.Now().Add(-partMute-time.Minute))
 	for channel, want := range map[string]string{"recent": "muted", "disliked": "muted", "old": "", "none": ""} {
 		s.stillCurrent(&partCandidate{key: "g:" + channel}) // makes the entry, as every caller does
 		s.part.mu.Lock()
 		c := s.part.chans["g:"+channel]
-		got, loaded := backoffBlocked(c, clk.t), c.backoffLoaded
+		got, loaded := backoffBlocked(c, clk.Now()), c.backoffLoaded
 		s.part.mu.Unlock()
 		if got != want || !loaded {
 			t.Fatalf("%s: blocked %q (loaded %v), want %q", channel, got, loaded, want)
@@ -167,14 +167,14 @@ func TestParticipationDecisionsDoNotWaitForTheStore(t *testing.T) {
 		// load what Observe reads before its lock (the opt-out list, the channel's thread lookup) before
 		// the store is held
 		s.MemoryAllowed("no-memory")
-		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "someone", AuthorName: "y", Content: "안녕", At: clk.t})
+		s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m0", AuthorID: "someone", AuthorName: "y", Content: "안녕", At: clk.Now()})
 		s.stillCurrent(spokeCandidate("b"))
 		release := holdReaders(t, s)
 		observed := make(chan struct{})
 		go func() {
 			defer close(observed)
 			s.Observe(ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m1", AuthorID: "no-memory", AuthorName: "x",
-				Content: "누가 텐트 챙기기로 했지?", At: clk.t})
+				Content: "누가 텐트 챙기기로 했지?", At: clk.Now()})
 		}()
 		waitsInStore(t, "(*Service).Observe(")
 		other := returnsWhileWaiting(t, "another channel's decision", func() { s.watching("g:b") })
@@ -197,10 +197,10 @@ func TestParticipationDecisionsDoNotWaitForTheStore(t *testing.T) {
 func TestAdvanceWatchesWithoutTheAuthorsAnswer(t *testing.T) {
 	s, clk := banterLimitsService(t)
 	c := &partChannel{watches: []nextWatch{
-		{row: "open", msg: "src-1", author: "u1", until: clk.t.Add(time.Minute)},
-		{row: "ended", msg: "src-2", author: "u1", until: clk.t.Add(-time.Second)},
+		{row: "open", msg: "src-1", author: "u1", until: clk.Now().Add(time.Minute)},
+		{row: "ended", msg: "src-2", author: "u1", until: clk.Now().Add(-time.Second)},
 	}}
-	m := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u1", At: clk.t}
+	m := ObservedMessage{GuildID: "g", ChannelID: "a", MessageID: "m2", AuthorID: "u1", At: clk.Now()}
 	done := s.advanceWatches(c, m, nil)
 	if len(done) != 1 || done[0].row != "ended" || done[0].next != "silent" {
 		t.Fatalf("settled %+v, want only the ended row as silent", done)

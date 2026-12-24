@@ -7,17 +7,14 @@ import (
 	"time"
 
 	"masamong/internal/errclass"
+	"masamong/internal/testutil"
 )
 
-type movableClock struct{ t time.Time }
-
-func (c *movableClock) Now() time.Time { return c.t }
-
-func deliveryService(t *testing.T) (*Service, *movableClock) {
+func deliveryService(t *testing.T) (*Service, *testutil.Clock) {
 	t.Helper()
 	s := privacyService(t)
-	clk := &movableClock{t: time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC)}
-	s.Clock = clk
+	clk := testutil.NewClock(time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC))
+	s.SetClockForTest(clk)
 	return s, clk
 }
 
@@ -52,7 +49,7 @@ func TestNoteDeliveryStoresOneRowPerDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if guild != "g1" || channel != "c1" || parts != 3 || sent != 2 || retries != 2 || class != "overloaded" || dropped != 0 || at != clk.t.Format(time.RFC3339) {
+	if guild != "g1" || channel != "c1" || parts != 3 || sent != 2 || retries != 2 || class != "overloaded" || dropped != 0 || at != clk.Now().Format(time.RFC3339) {
 		t.Fatalf("row = %s %s %d %d %d %s %d %s", guild, channel, parts, sent, retries, class, dropped, at)
 	}
 	if err := db.DB.QueryRow(`SELECT reference_dropped FROM delivery_ledger WHERE turn_id='turn-2'`).Scan(&dropped); err != nil || dropped != 1 {
@@ -74,7 +71,7 @@ func TestDeliveryLedgerKeepsNinetyDays(t *testing.T) {
 	insert := func(turn string, age time.Duration) {
 		t.Helper()
 		if _, err := db.DB.Exec(`INSERT INTO delivery_ledger(turn_id, guild_id, channel_id, parts, sent, retries, class, reference_dropped, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-			turn, "g", "c", 1, 1, 0, "", 0, clk.t.Add(-age).Format(time.RFC3339)); err != nil {
+			turn, "g", "c", 1, 1, 0, "", 0, clk.Now().Add(-age).Format(time.RFC3339)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,12 +118,12 @@ func TestNoteDeliveryProblemAlertsPermissionOncePerChannelPerSixHours(t *testing
 	if q := queuedAlerts(t, s); len(q) != 2 {
 		t.Fatalf("queue = %+v", q)
 	}
-	clk.t = clk.t.Add(5*time.Hour + 59*time.Minute)
+	clk.Add(5*time.Hour + 59*time.Minute)
 	s.NoteDeliveryProblem("g1", "c1", errclass.Permission)
 	if q := queuedAlerts(t, s); len(q) != 2 {
 		t.Fatalf("alerted again inside six hours: %+v", q)
 	}
-	clk.t = clk.t.Add(2 * time.Minute)
+	clk.Add(2 * time.Minute)
 	s.NoteDeliveryProblem("g1", "c1", errclass.Permission)
 	if q := queuedAlerts(t, s); len(q) != 3 {
 		t.Fatalf("no alert after six hours: %+v", q)
@@ -155,7 +152,7 @@ func TestRetentionDropsOldReminderContextLines(t *testing.T) {
 		t.Fatalf("minimal reminder row not accepted: %v", err)
 	}
 	for i, age := range []time.Duration{31 * 24 * time.Hour, 2 * 24 * time.Hour} {
-		if _, err := db.DB.Exec(`INSERT INTO reminder_context(reminder_id, seq, text, at) VALUES('r1',?,?,?)`, i, "line", clk.t.Add(-age).Format(time.RFC3339)); err != nil {
+		if _, err := db.DB.Exec(`INSERT INTO reminder_context(reminder_id, seq, text, at) VALUES('r1',?,?,?)`, i, "line", clk.Now().Add(-age).Format(time.RFC3339)); err != nil {
 			t.Fatal(err)
 		}
 	}

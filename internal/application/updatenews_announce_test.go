@@ -94,7 +94,7 @@ func newNewsFixture(t *testing.T, running string) *newsFixture {
 	}
 	gw := &newsGateway{members: map[string]bool{"u1": true, "u2": true, "u4": true}}
 	svc.SetDiscord(gw)
-	svc.Clock = clock.Fixed{T: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)})
 	return &newsFixture{svc: svc, gw: gw}
 }
 
@@ -282,7 +282,7 @@ func TestUpdateNewsWaitsOutQuietHours(t *testing.T) {
 	if r := as(f.svc, "preferences.set", map[string]any{"timezone": "Asia/Seoul", "quiet_start": "23:00", "quiet_end": "07:00"}, inv); !r.OK {
 		t.Fatal(r.Error)
 	}
-	f.svc.Clock = clock.Fixed{T: time.Date(2026, 11, 22, 14, 30, 0, 0, time.UTC)} // 23:30 in Seoul
+	f.svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 11, 22, 14, 30, 0, 0, time.UTC)}) // 23:30 in Seoul
 	f.run(t)
 	rooms, dms := f.gw.sent()
 	if len(rooms) != 1 || len(dms) != 0 || f.svc.AnnouncedForTest() != "v1.4.0" {
@@ -292,7 +292,7 @@ func TestUpdateNewsWaitsOutQuietHours(t *testing.T) {
 	if r2, _ := f.gw.sent(); len(r2) != 1 {
 		t.Fatal("the room is not told twice while waiting")
 	}
-	f.svc.Clock = clock.Fixed{T: time.Date(2026, 11, 22, 22, 5, 0, 0, time.UTC)} // 07:05 the next day
+	f.svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 11, 22, 22, 5, 0, 0, time.UTC)}) // 07:05 the next day
 	f.run(t)
 	rooms, dms = f.gw.sent()
 	if len(rooms) != 1 || len(dms) != 1 || f.svc.AnnouncedForTest() != "v1.5.1" {

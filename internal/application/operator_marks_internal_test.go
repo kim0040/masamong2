@@ -242,7 +242,7 @@ func TestTurnMarksTotalByVerdictAndTool(t *testing.T) {
 	if len(got) != 2 || got["search.web"] != [3]int{1, 1, 0} || got["weather.query"] != [3]int{0, 1, 1} {
 		t.Fatalf("by tool %v", got)
 	}
-	clk.t = clk.t.Add(10 * 24 * time.Hour)
+	clk.Add(10 * 24 * time.Hour)
 	if total := markCall(s, "turns.marks", map[string]any{"days": 7}).Output["total"].(map[string]int); total["right"] != 0 {
 		t.Fatalf("marks older than the period counted: %v", total)
 	}
@@ -258,7 +258,7 @@ func TestOperatorMarksFollowRetentionBackupAndReset(t *testing.T) {
 		if r := markCall(s, "turns.mark", map[string]any{"id": "old", "verdict": "right"}); !r.OK {
 			t.Fatal(r.Error)
 		}
-		clk.t = clk.t.Add(3650 * 24 * time.Hour)
+		clk.Add(3650 * 24 * time.Hour)
 		markableTurn(s, "new", "m2", "search.web")
 		if r := markCall(s, "turns.mark", map[string]any{"id": "new", "verdict": "wrong"}); !r.OK {
 			t.Fatal(r.Error)

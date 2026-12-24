@@ -50,13 +50,13 @@ func TestLiveScheduledTask(t *testing.T) {
 	}
 	gw := &postGateway{}
 	svc.SetDiscord(gw)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	// each turn comes 30 seconds after the last; a later one is the untagged follow-up the window answers
 	at := now
 	turn := func(n int, msg string) map[string]string {
 		t.Helper()
 		at = at.Add(30 * time.Second)
-		svc.Clock = clock.Fixed{T: at}
+		svc.SetClockForTest(clock.Fixed{T: at})
 		res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: fmt.Sprintf("m%d", n),
 			Message: msg, Speaker: "철수", SpeakerID: "u1", FollowUp: n == 2})
 		if err != nil {
@@ -89,7 +89,7 @@ func TestLiveScheduledTask(t *testing.T) {
 	if !next.After(now) {
 		next = next.AddDate(0, 0, 1)
 	}
-	svc.Clock = clock.Fixed{T: next}
+	svc.SetClockForTest(clock.Fixed{T: next})
 	began := time.Now()
 	application.DeliverRemindersForTest(svc, context.Background())
 	if gw.postCount() != 1 {

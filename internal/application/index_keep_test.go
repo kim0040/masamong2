@@ -198,7 +198,7 @@ func TestAPassThatFailsBeforeTheFirstRoomIsNoticed(t *testing.T) {
 			now := time.Now()
 			takeLeaves(t, svc, true)
 			for _, after := range []time.Duration{0, 2 * time.Hour} {
-				svc.Clock = clock.Fixed{T: now.Add(after)}
+				svc.SetClockForTest(clock.Fixed{T: now.Add(after)})
 				svc.MemoryPassForTest(context.Background())
 			}
 			takeLeaves(t, svc, false)

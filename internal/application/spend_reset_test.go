@@ -14,7 +14,7 @@ import (
 func spendResetTestService(t *testing.T, now time.Time) *Service {
 	t.Helper()
 	s := jobTestSvc(t)
-	s.Clock = clock.Fixed{T: now}
+	s.SetClockForTest(clock.Fixed{T: now})
 	return s
 }
 

@@ -14,7 +14,6 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/application"
-	"masamong/internal/clock"
 	"masamong/internal/config"
 )
 
@@ -135,7 +134,7 @@ func TestDMGatewayClosedNoticeDailyCommandsStillRunAndBlockedSilent(t *testing.T
 	g, fake := dmGateway(t, false)
 	configureDMTest(t, g.svc, config.DMSettings{Allow: "off"}, false)
 	at := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
-	g.svc.Clock = clock.Fixed{T: at}
+	setClock(g.svc, at)
 	for _, id := range []string{"closed-one", "closed-two"} {
 		sendDM(g, dmMessage(id, "Synthetic request"))
 	}
@@ -147,7 +146,7 @@ func TestDMGatewayClosedNoticeDailyCommandsStillRunAndBlockedSilent(t *testing.T
 	if len(dmPosts(fake)) != 2 {
 		t.Fatal("DM command stopped when chat was off")
 	}
-	g.svc.Clock = clock.Fixed{T: at.Add(24 * time.Hour)}
+	setClock(g.svc, at.Add(24*time.Hour))
 	sendDM(g, dmMessage("closed-next-day", "Synthetic request"))
 	if len(dmPosts(fake)) != 3 {
 		t.Fatal("notice did not reset next day")

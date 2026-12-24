@@ -38,7 +38,7 @@ func TestSchedulerHeartbeatIsThrottledWithinTenMinutes(t *testing.T) {
 	svc.schedulerTick()
 	first := read()
 	for _, minute := range []int{1, 5, 7} {
-		svc.Clock = clock.Fixed{T: start.Add(time.Duration(minute) * time.Minute)}
+		svc.SetClockForTest(clock.Fixed{T: start.Add(time.Duration(minute) * time.Minute)})
 		svc.schedulerTick()
 		if got := read(); got != first {
 			t.Fatalf("heartbeat changed after %d minutes: %s", minute, got)
@@ -60,7 +60,7 @@ func TestSchedulerHeartbeatIsThrottledWithinTenMinutes(t *testing.T) {
 	last := first
 	for sec := 8 * 60; sec <= 120*60; sec += 60 + (sec/60)%7 {
 		now := start.Add(time.Duration(sec) * time.Second)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		svc.schedulerTick()
 		if got := read(); got != last {
 			writes++
@@ -80,7 +80,7 @@ func TestSchedulerHeartbeatIsThrottledWithinTenMinutes(t *testing.T) {
 
 	// a clock that went back must not leave a heartbeat in the future
 	back := start.Add(30 * time.Minute)
-	svc.Clock = clock.Fixed{T: back}
+	svc.SetClockForTest(clock.Fixed{T: back})
 	svc.schedulerTick()
 	if got := read(); got != `"`+back.Format(time.RFC3339)+`"` {
 		t.Fatalf("heartbeat after the clock went backwards = %s", got)

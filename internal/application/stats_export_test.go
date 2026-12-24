@@ -31,7 +31,7 @@ var exportWeekLabel = regexp.MustCompile(`^\d{4}-W\d{2}$`)
 func exportService(t *testing.T) *Service {
 	t.Helper()
 	s, clk := deliveryService(t)
-	clk.t = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
+	clk.Set(time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC))
 	return s
 }
 
@@ -446,7 +446,7 @@ func TestStatsExportInstallID(t *testing.T) {
 func TestStatsExportPeriodIsWholeFinishedWeeks(t *testing.T) {
 	t.Parallel()
 	s, clk := deliveryService(t)
-	clk.t = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC) // Tuesday of W48: W47 is finished
+	clk.Set(time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)) // Tuesday of W48: W47 is finished
 	for _, day := range []string{"2026-11-04", "2026-11-11", "2026-11-18", "2026-11-23"} {
 		seedStatsDay(t, s, statsGroupTurns, day, statsRow{Metric: "turns.count", Dims: map[string]string{"outcome": "answered"}, N: 10})
 	}
@@ -467,7 +467,7 @@ func TestStatsExportPeriodIsWholeFinishedWeeks(t *testing.T) {
 		t.Errorf("an unfinished week is exported: %+v", doc.Period)
 	}
 	// a Monday that has just begun: the week before is not yet settled
-	clk.t = time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	clk.Set(time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
 	if doc = exportDoc(t, s, statsExportInput{}); doc.Period.To != "2026-W46" {
 		t.Errorf("W47 is exported the morning after it ended: %+v", doc.Period)
 	}

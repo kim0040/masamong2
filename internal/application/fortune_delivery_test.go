@@ -106,7 +106,7 @@ func newBriefingRig(t *testing.T, start time.Time, subTime string, quiet []strin
 		}
 	})
 	serveAnyServer(t, svc)
-	svc.Clock = clock.Fixed{T: start}
+	svc.SetClockForTest(clock.Fixed{T: start})
 	dm := person("u1", true)
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 	_ = as(svc, "fortune.subscribe", map[string]any{"op": "register", "birth_date": "1995-06-15"}, dm)
@@ -123,7 +123,7 @@ func newBriefingRig(t *testing.T, start time.Time, subTime string, quiet []strin
 }
 
 func (r *briefingRig) runAt(t time.Time) {
-	r.svc.Clock = clock.Fixed{T: t}
+	r.svc.SetClockForTest(clock.Fixed{T: t})
 	application.RunFortuneMorningForTest(r.svc, context.Background())
 }
 

@@ -87,7 +87,7 @@ func remStatus(t *testing.T, svc *application.Service, id string) string {
 	return s
 }
 
-func remAt(svc *application.Service, t time.Time) { svc.Clock = clock.Fixed{T: t} }
+func remAt(svc *application.Service, t time.Time) { svc.SetClockForTest(clock.Fixed{T: t}) }
 
 func TestRepeatingDailyIsSentOncePerOccurrenceAndStatesTheRepetition(t *testing.T) {
 	t.Parallel()

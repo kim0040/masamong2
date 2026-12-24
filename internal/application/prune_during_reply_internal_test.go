@@ -177,9 +177,9 @@ func TestTheHoldIsTheTurnClock(t *testing.T) {
 		t.Run(tc.after.String(), func(t *testing.T) {
 			s := privacyService(t)
 			start := time.Now().UTC()
-			s.Clock = clock.Fixed{T: start}
+			s.SetClockForTest(clock.Fixed{T: start})
 			link, read := removedReader(t, s, 0)
-			s.Clock = clock.Fixed{T: start.Add(tc.after)}
+			s.SetClockForTest(clock.Fixed{T: start.Add(tc.after)})
 			if _, err := s.runRetention(context.Background()); err != nil {
 				t.Fatal(err)
 			}

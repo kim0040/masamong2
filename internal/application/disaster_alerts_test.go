@@ -128,7 +128,7 @@ func TestDisasterAlertsWatchKMAAndAnnounce(t *testing.T) {
 	now := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 	tick := func(d time.Duration) {
 		now = now.Add(d)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, ctx)
 	}
 	// an old quake already published when watching starts is not news
@@ -246,7 +246,7 @@ func TestDisasterRoomWatchLevels(t *testing.T) {
 	now := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	tick := func() {
 		now = now.Add(5 * time.Minute)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, context.Background())
 	}
 	tick()
@@ -356,7 +356,7 @@ func TestDisasterWarningUpgrades(t *testing.T) {
 		feed.warnings = rows
 		before := len(gw.posts)
 		now = now.Add(5 * time.Minute)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, context.Background())
 		got := gw.posts[before:]
 		if len(got) != len(want) {
@@ -413,7 +413,7 @@ func TestDisasterAlertsIdleChecksWriteNothingButStatusStaysFresh(t *testing.T) {
 	now := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 	tick := func(d time.Duration) {
 		now = now.Add(d)
-		svc.Clock = clock.Fixed{T: now}
+		svc.SetClockForTest(clock.Fixed{T: now})
 		application.DisasterTickForTest(svc, ctx)
 	}
 	stamps := func() map[string]string {
@@ -485,9 +485,9 @@ func TestDisasterTickReadsOneConfigRevision(t *testing.T) {
 	gw := &postingGateway{}
 	svc.SetDiscord(gw)
 	now := time.Date(2026, 10, 1, 3, 10, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	application.DisasterTickForTest(svc, context.Background())
-	svc.Clock = clock.Fixed{T: now.Add(5 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(5 * time.Minute)})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	done := make(chan struct{})
@@ -550,7 +550,7 @@ func TestDisasterApprovalReadsTheChecksRevision(t *testing.T) {
 	gw := &configSwapGateway{}
 	svc.SetDiscord(gw)
 	now := time.Date(2026, 10, 1, 3, 20, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	application.DisasterTickForTest(svc, context.Background())
 	gw.onConnected = func() {
 		applyDoc(t, svc, func(d *config.Document) {
@@ -565,7 +565,7 @@ func TestDisasterApprovalReadsTheChecksRevision(t *testing.T) {
 	feed.mu.Lock()
 	feed.warnings = []string{warning(area, "광주·전라남도", "목포시", "호우", "경보", "발표")}
 	feed.mu.Unlock()
-	svc.Clock = clock.Fixed{T: now.Add(5 * time.Minute)}
+	svc.SetClockForTest(clock.Fixed{T: now.Add(5 * time.Minute)})
 	application.DisasterTickForTest(svc, context.Background())
 	if len(gw.posts) != 2 {
 		t.Fatalf("the check's revision sends to a and b, got %q", gw.posts)
@@ -621,7 +621,7 @@ func TestDisasterOlderWarningStateIsAStartingPoint(t *testing.T) {
 			feed.mu.Unlock()
 			gw := &postingGateway{}
 			svc.SetDiscord(gw)
-			svc.Clock = clock.Fixed{T: now}
+			svc.SetClockForTest(clock.Fixed{T: now})
 			application.DisasterTickForTest(svc, context.Background())
 			if len(gw.posts) != 0 {
 				t.Fatalf("the first check after the upgrade announced %q", gw.posts)
@@ -647,7 +647,7 @@ func TestDisasterOlderWarningStateIsAStartingPoint(t *testing.T) {
 			feed.mu.Lock()
 			feed.warnings = []string{warning("L1", "경상북도", "경산시", "대설", "주의", "발표")}
 			feed.mu.Unlock()
-			reopened.Clock = clock.Fixed{T: now.Add(10 * time.Minute)}
+			reopened.SetClockForTest(clock.Fixed{T: now.Add(10 * time.Minute)})
 			application.DisasterTickForTest(reopened, context.Background())
 			if len(gw.posts) != 1 || !strings.HasPrefix(gw.posts[0], "c1|⚠️ 대설주의보 발표|경산시") {
 				t.Fatalf("a change after the starting point is news, and nothing in force at the upgrade gets a lift: %q", gw.posts)
@@ -736,7 +736,7 @@ func TestDisasterLiftsGoWhereTheIssueWent(t *testing.T) {
 				feed.warnings = rows
 				feed.mu.Unlock()
 				before := len(gw.posts)
-				svc.Clock = clock.Fixed{T: now}
+				svc.SetClockForTest(clock.Fixed{T: now})
 				now = now.Add(5 * time.Minute)
 				application.DisasterTickForTest(svc, context.Background())
 				if i == 0 {
@@ -810,7 +810,7 @@ func TestDisasterDeliveriesFollowTheLevelInForce(t *testing.T) {
 				feed.warnings = rows
 				feed.mu.Unlock()
 				before := len(gw.posts)
-				svc.Clock = clock.Fixed{T: start.Add(time.Duration(minutes) * time.Minute)}
+				svc.SetClockForTest(clock.Fixed{T: start.Add(time.Duration(minutes) * time.Minute)})
 				application.DisasterTickForTest(svc, context.Background())
 				return gw.posts[before:]
 			}
@@ -939,7 +939,7 @@ func TestDisasterReleaseInTheSameResponse(t *testing.T) {
 				tick := func(rows []row) []string {
 					serve(rows)
 					before := len(gw.posts)
-					svc.Clock = clock.Fixed{T: now}
+					svc.SetClockForTest(clock.Fixed{T: now})
 					now = now.Add(5 * time.Minute)
 					application.DisasterTickForTest(svc, context.Background())
 					return gw.posts[before:]
@@ -1005,7 +1005,7 @@ func TestDisasterReleaseKeepsTheOtherLevel(t *testing.T) {
 				}
 				feed.mu.Unlock()
 				before := len(gw.posts)
-				svc.Clock = clock.Fixed{T: start.Add(time.Duration(minutes) * time.Minute)}
+				svc.SetClockForTest(clock.Fixed{T: start.Add(time.Duration(minutes) * time.Minute)})
 				application.DisasterTickForTest(svc, context.Background())
 				return gw.posts[before:]
 			}
@@ -1056,7 +1056,7 @@ func TestDisasterWatchAreasMatchWhatKMAReported(t *testing.T) {
 	svc.SetDiscord(gw)
 	feed.warnings = []string{warning("L1052100", "광주·전라남도", "목포시", "건조", "주의", "발표")}
 	feed.warnings[0] = strings.Replace(feed.warnings[0], `"REG_UP":"L1000000"`, `"REG_UP":"L1050000"`, 1)
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 1, 3, 10, 0, 0, time.UTC)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 1, 3, 10, 0, 0, time.UTC)})
 	application.DisasterTickForTest(svc, context.Background())
 	areas := configure()
 	matched := areas["matched"].(map[string]string)

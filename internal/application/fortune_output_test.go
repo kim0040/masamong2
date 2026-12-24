@@ -28,7 +28,7 @@ func TestFortuneOutputHasTheComputedPoints(t *testing.T) {
 	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
-	svc.Clock = clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)}
+	svc.SetClockForTest(clock.Fixed{T: time.Date(2026, 10, 15, 8, 0, 0, 0, seoul)})
 	dm := person("u1", true)
 	_ = as(svc, "privacy.consent", map[string]any{"scope": "fortune", "decision": "grant", "confirmed": true}, dm)
 	_ = as(svc, "fortune.subscribe", map[string]any{"op": "register", "birth_date": "1995-06-15"}, dm)
@@ -62,7 +62,7 @@ func TestFortuneAnimalsChannelCooldown(t *testing.T) {
 	serveAnyServer(t, svc)
 	seoul, _ := time.LoadLocation("Asia/Seoul")
 	at := time.Date(2026, 10, 15, 21, 0, 0, 0, seoul)
-	svc.Clock = clock.Fixed{T: at}
+	svc.SetClockForTest(clock.Fixed{T: at})
 	status := func(inv *action.Invoker) (string, action.Card) {
 		r := asIn(svc, "ko", "fortune.query", map[string]any{"what": "animals"}, inv)
 		c, _ := r.Output["card"].(action.Card)
@@ -71,7 +71,7 @@ func TestFortuneAnimalsChannelCooldown(t *testing.T) {
 	if st, _ := status(person("a", false)); st != "ok" {
 		t.Fatalf("first: %s", st)
 	}
-	svc.Clock = clock.Fixed{T: at.Add(20 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: at.Add(20 * time.Second)})
 	st, c := status(person("b", false))
 	if st != "recent" || !c.Ephemeral || !strings.Contains(c.Text, "41초") || strings.Count(c.Text, "\n") > 1 {
 		t.Fatalf("second within the minute: %s %+v", st, c)
@@ -84,7 +84,7 @@ func TestFortuneAnimalsChannelCooldown(t *testing.T) {
 	if st, _ := status(person("b", true)); st != "ok" {
 		t.Fatalf("private: %s", st)
 	}
-	svc.Clock = clock.Fixed{T: at.Add(61 * time.Second)}
+	svc.SetClockForTest(clock.Fixed{T: at.Add(61 * time.Second)})
 	if st, _ := status(person("b", false)); st != "ok" {
 		t.Fatalf("a minute later: %s", st)
 	}
@@ -160,7 +160,7 @@ func TestFortuneAnimalsCooldownIsAtomic(t *testing.T) {
 	// the clock goes in before setup starts the service's workers (setupSvcLog runs this first), so no
 	// worker reads Service.Clock while the test replaces it
 	svc := setupSvcLog(t, func(s *application.Service) *slog.Logger {
-		s.Clock = barrierClock{t: time.Date(2026, 10, 15, 21, 0, 0, 0, seoul), barrier: barrier}
+		s.SetClockForTest(barrierClock{t: time.Date(2026, 10, 15, 21, 0, 0, 0, seoul), barrier: barrier})
 		return s.Log
 	})
 	applyDoc(t, svc, func(d *config.Document) { d.Discord.Enabled = true; d.I18n.Timezone = "Asia/Seoul" })

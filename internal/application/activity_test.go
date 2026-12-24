@@ -23,7 +23,7 @@ func TestActivityRankingCountsPeoplePerChannel(t *testing.T) {
 		}
 	}
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC) // a Thursday
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	say := func(user, name, channel string, at time.Time, bot bool) {
 		svc.Observe(application.ObservedMessage{GuildID: "g1", ChannelID: channel, MessageID: user + at.String(), AuthorID: user, AuthorName: name, Content: "본문은 저장되지 않는다", At: at, FromBot: bot})
 	}
@@ -71,7 +71,7 @@ func TestActivityRankingShowsLastNameAndLeavesOutWithdrawn(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
-	svc.Clock = clock.Fixed{T: now}
+	svc.SetClockForTest(clock.Fixed{T: now})
 	say := func(user, name string, at time.Time) {
 		svc.Observe(application.ObservedMessage{GuildID: "g1", ChannelID: "c1", MessageID: user + name + at.String(), AuthorID: user, AuthorName: name, Content: "x", At: at})
 	}

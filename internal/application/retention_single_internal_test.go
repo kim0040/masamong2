@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"masamong/internal/action"
+	"masamong/internal/testutil"
 )
 
 // The console's "run now" for usage_gc and the scheduler's daily pass share one mark: while either
@@ -14,8 +15,8 @@ import (
 func TestUsageGCRunsOneAtATime(t *testing.T) {
 	t.Parallel()
 	s := privacyService(t)
-	clk := &movableClock{t: time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC)}
-	s.Clock = clk
+	clk := testutil.NewClock(time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC))
+	s.SetClockForTest(clk)
 	statsSetZone(s, "Asia/Seoul")
 	for i := 0; i < 3; i++ {
 		statsTurn(t, s, statsDayStart(statsDayAdd("2026-10-05", i), statsKST).Add(12*time.Hour), "answered", 0, 100, 0, 0)
