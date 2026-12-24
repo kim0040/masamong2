@@ -235,6 +235,26 @@ func TestRerankPartFailureKeepsSpend(t *testing.T) {
 	}
 }
 
+// An answer that names a piece it was not given, or has no scores, ranks nothing. It was billed all the same.
+func TestAnUnusableRerankIsStillBilled(t *testing.T) {
+	for _, results := range []string{`[{"index":0,"relevance_score":0.9},{"index":2,"relevance_score":0.8}]`, `[{"index":0}]`, `[]`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"results":` + results + `,"usage":{"total_tokens":40,"cost":0.003}}`))
+		}))
+		t.Cleanup(srv.Close)
+		c := providers.NewClient(5*time.Second, nil)
+		c.MaxRetries = 0
+		t.Setenv("K", "test-key")
+		cred, _ := providers.Resolve("env:K")
+		a := New(c, srv.URL+"/api/v1", cred)
+		a.API = APICompatible
+		res, err := a.Rerank(context.Background(), "m", "q", []string{"one", "two"}, 2)
+		if err == nil || res.CostUSD == nil || *res.CostUSD != 0.003 || res.TotalTokens != 40 || len(res.Indices)+len(res.Scores) != 0 {
+			t.Errorf("%s: %+v, %v", results, res, err)
+		}
+	}
+}
+
 // I: Anthropic's spend limits and an empty prepaid balance are quota, not a rate limit or a bad request.
 // The wording is the docs' (platform.claude.com rate-limits and api-credits pages, read 2026-11-03): a
 // limit the operator set answers 400, the tier's monthly cap 429 with details.error_code and no

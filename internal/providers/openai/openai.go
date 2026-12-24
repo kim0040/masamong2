@@ -1492,18 +1492,12 @@ func (a *Adapter) Rerank(ctx context.Context, model, query string, docs []string
 	}
 	// more documents than the host takes in one call: rerank them in parts and keep the best topN of
 	// all (the scores of one model are comparable across calls). A part that fails ends the call, and
-	// what the parts before it spent (billed calls) comes back with the error: cost, tokens and time,
+	// what the parts up to it spent (billed calls) comes back with the error: cost, tokens and time,
 	// without a ranking.
 	var all RerankResult
 	for start := 0; start < len(docs); start += limit {
 		part := docs[start:min(start+limit, len(docs))]
 		res, err := a.rerankOnce(ctx, model, query, part, min(topN, len(part)))
-		if err != nil {
-			spent := all
-			spent.Indices, spent.Scores = nil, nil
-			spent.Elapsed += res.Elapsed
-			return spent, err
-		}
 		for i, idx := range res.Indices {
 			all.Indices = append(all.Indices, start+idx)
 			all.Scores = append(all.Scores, res.Scores[i])
@@ -1516,6 +1510,10 @@ func (a *Adapter) Rerank(ctx context.Context, model, query string, docs []string
 				c += *all.CostUSD
 			}
 			all.CostUSD = &c
+		}
+		if err != nil {
+			all.Indices, all.Scores = nil, nil
+			return all, err
 		}
 	}
 	order := make([]int, len(all.Indices))
@@ -1548,29 +1546,7 @@ func (a *Adapter) rerankOnce(ctx context.Context, model, query string, docs []st
 	if e, ok := obj["error"]; ok && string(e) != "null" {
 		return RerankResult{}, apiError(e, 0)
 	}
-	var rows []struct {
-		Index          int      `json:"index"`
-		RelevanceScore *float64 `json:"relevance_score"`
-		Score          *float64 `json:"score"`
-	}
-	if err := json.Unmarshal(obj["results"], &rows); err != nil || len(rows) == 0 {
-		return RerankResult{}, fmt.Errorf("%w: rerank results missing", decode.ErrUnexpected)
-	}
 	out := RerankResult{Model: decode.Str(obj["model"]), Elapsed: resp.Elapsed}
-	for _, r := range rows {
-		if r.Index < 0 || r.Index >= len(docs) {
-			return RerankResult{}, fmt.Errorf("%w: rerank index out of range", decode.ErrUnexpected)
-		}
-		sc := r.RelevanceScore
-		if sc == nil {
-			sc = r.Score
-		}
-		if sc == nil {
-			return RerankResult{}, fmt.Errorf("%w: rerank score missing", decode.ErrUnexpected)
-		}
-		out.Indices = append(out.Indices, r.Index)
-		out.Scores = append(out.Scores, *sc)
-	}
 	if u, ok := obj["usage"]; ok {
 		var usage map[string]json.RawMessage
 		if json.Unmarshal(u, &usage) == nil {
@@ -1579,6 +1555,33 @@ func (a *Adapter) rerankOnce(ctx context.Context, model, query string, docs []st
 		}
 	}
 	a.estimateAt(&out.CostUSD, &out.CostEstimated, model, out.TotalTokens, 0, requestedAt)
+	// an answer that cannot be used was billed all the same: its cost goes back with the error, without a ranking
+	unusable := func(what string) (RerankResult, error) {
+		out.Indices, out.Scores = nil, nil
+		return out, fmt.Errorf("%w: rerank %s", decode.ErrUnexpected, what)
+	}
+	var rows []struct {
+		Index          int      `json:"index"`
+		RelevanceScore *float64 `json:"relevance_score"`
+		Score          *float64 `json:"score"`
+	}
+	if err := json.Unmarshal(obj["results"], &rows); err != nil || len(rows) == 0 {
+		return unusable("results missing")
+	}
+	for _, r := range rows {
+		if r.Index < 0 || r.Index >= len(docs) {
+			return unusable("index out of range")
+		}
+		sc := r.RelevanceScore
+		if sc == nil {
+			sc = r.Score
+		}
+		if sc == nil {
+			return unusable("score missing")
+		}
+		out.Indices = append(out.Indices, r.Index)
+		out.Scores = append(out.Scores, *sc)
+	}
 	return out, nil
 }
 
