@@ -453,6 +453,38 @@ try {
   try { $null = Invoke-Masamong 'cmd.exe' @('/c', 'echo broken 1>&2& exit 3') } catch { $threw = $_.Exception.Message }
   Check ($threw -match 'exit code 3' -and $threw -match 'broken') 'a failing command reports its exit code and stderr'
 
+  # --- the Start menu entry itself, in a Start menu of the test ---
+  $appDataBefore = $env:APPDATA
+  $env:APPDATA = Join-Path $tmp 'appdata'
+  try {
+    $entry = Get-StartMenuPath
+    $menuDir = Join-Path $tmp 'menu install'
+    $otherDir = Join-Path $tmp 'menu other'
+    foreach ($folder in @($menuDir, $otherDir)) {
+      New-Item -ItemType Directory -Path $folder | Out-Null
+      Set-Content -LiteralPath (Join-Path $folder 'masamong.exe') -Value 'x'
+    }
+    Add-StartMenuShortcut $menuDir $false
+    $made = (New-Object -ComObject WScript.Shell).CreateShortcut($entry)
+    Check ((Test-Path -LiteralPath $entry) -and (Test-SamePath $made.TargetPath (Join-Path $menuDir 'masamong.exe')) -and $made.Arguments -eq 'open' -and
+           (Test-SamePath $made.WorkingDirectory $menuDir) -and $made.WindowStyle -eq 7) "the Start menu entry runs 'masamong open' in a minimised window (target: $($made.TargetPath))"
+    Check ($made.IconLocation -like '*masamong.exe,0') 'without an icon file the entry shows the icon of the program'
+    Set-Content -LiteralPath (Join-Path $menuDir 'masamong.ico') -Value 'x'
+    Add-StartMenuShortcut $menuDir $false
+    Check ((New-Object -ComObject WScript.Shell).CreateShortcut($entry).IconLocation -like '*masamong.ico,0') 'the entry shows the icon file of the installation'
+    Add-StartMenuShortcut $otherDir $false
+    Check (Test-SamePath (Get-ShortcutFolder $entry) $menuDir) 'another installation in a folder of its own does not take the entry'
+    Remove-StartMenuShortcut $otherDir
+    Check (Test-Path -LiteralPath $entry) 'the removal of another installation leaves the entry'
+    Add-StartMenuShortcut $otherDir $true
+    Check (Test-SamePath (Get-ShortcutFolder $entry) $otherDir) 'an installation in the usual folder takes the entry'
+    Remove-StartMenuShortcut $otherDir
+    Check (-not (Test-Path -LiteralPath $entry)) 'a removal takes its own entry out of the Start menu'
+    $env:APPDATA = ''
+    $menuWarnings = @(Add-StartMenuShortcut $menuDir $true 3>&1)
+    Check ($menuWarnings.Count -eq 1 -and "$($menuWarnings[0])" -match 'could not be added') 'an entry that cannot be made is a warning'
+  } finally { $env:APPDATA = $appDataBefore }
+
   # --- a downloaded program loses the mark that makes Windows ask about it or stop it ---
   $markedDir = Join-Path $tmp 'downloaded'
   New-Item -ItemType Directory -Path $markedDir | Out-Null
@@ -571,6 +603,11 @@ try {
   Check $owned 'a folder with nothing but our own files is ours without a manifest'
   $null = Remove-ManagedFiles $foreignDir
   Check (-not (Test-Path -LiteralPath $foreignDir)) 'a removal takes what an interrupted installation left with it'
+
+  # --- the entry in the Start menu belongs to one installation ---
+  Check ((Test-ShortcutWanted '' 'C:\Apps\Masamong' $false) -and (Test-ShortcutWanted 'c:\apps\masamong\' 'C:\Apps\Masamong' $false)) 'an installation in a folder of its own takes a free entry, or keeps its own'
+  Check (-not (Test-ShortcutWanted 'C:\Other\Masamong' 'C:\Apps\Masamong' $false)) 'an installation in a folder of its own leaves the entry of another one alone'
+  Check (Test-ShortcutWanted 'C:\Other\Masamong' 'C:\Apps\Masamong' $true) 'the installation in the usual folder has the entry'
 
   # --- a removal names the data folder and the saved keys ---
   $keyTargets = 'masamong/home/openrouter masamong/home-1a2b/discord.token'

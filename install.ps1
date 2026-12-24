@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $repo = 'kim0040/masamong2'
 $script:ManifestName = '.masamong-manifest.json'
 $script:ProgramNames = @('masamong.exe', 'masamongd.exe')
-$script:KnownInstallFiles = @($script:ProgramNames) + @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
+$script:KnownInstallFiles = @($script:ProgramNames) + @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'masamong.ico')
 # Windows PowerShell 5.1 offers TLS 1.0/1.1 by default; GitHub needs 1.2.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 # Where the user PATH lives; tests point it at a scratch key.
@@ -92,7 +92,9 @@ function Remove-ManagedFiles([string]$Dir) {
     }
   }
   if (@(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop).Count -eq 0) {
-    Remove-Item -LiteralPath $Dir -Force -ErrorAction Stop
+    # A browser that `masamong open` started can still have the folder as its working folder. An empty folder that
+    # stays is no reason to end a removal halfway.
+    try { Remove-Item -LiteralPath $Dir -Force -ErrorAction Stop } catch { return $true }
   }
   return -not (Test-Path -LiteralPath $Dir -PathType Container)
 }
@@ -735,6 +737,61 @@ function Get-ReleaseBinaries([string]$OutputDir) {
   return $releaseDir
 }
 
+function Test-SamePath([string]$One, [string]$Other) {
+  return [string]::Equals((Normalize-PathEntry $One), (Normalize-PathEntry $Other), [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-StartMenuPath {
+  if ([string]::IsNullOrWhiteSpace($env:APPDATA)) { throw 'APPDATA is not set' }
+  return (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Masamong.lnk')
+}
+
+# The folder of the program that a shortcut starts, or nothing.
+function Get-ShortcutFolder([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+  $target = [string](New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath
+  if ([string]::IsNullOrWhiteSpace($target)) { return '' }
+  return (Split-Path -Parent $target)
+}
+
+# One entry has the name: an installation in a folder of its own leaves the entry of another one alone.
+function Test-ShortcutWanted([string]$CurrentFolder, [string]$Dir, [bool]$DefaultPrefix) {
+  return ($DefaultPrefix -or -not $CurrentFolder -or (Test-SamePath $CurrentFolder $Dir))
+}
+
+function Add-StartMenuShortcut([string]$Dir, [bool]$DefaultPrefix) {
+  try {
+    $path = Get-StartMenuPath
+    if (-not (Test-ShortcutWanted (Get-ShortcutFolder $path) $Dir $DefaultPrefix)) { return }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) -ErrorAction Stop | Out-Null
+    $exe = Join-Path $Dir 'masamong.exe'
+    $icon = Join-Path $Dir 'masamong.ico'
+    if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) { $icon = $exe }
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+    $link.TargetPath = $exe
+    $link.Arguments = 'open'
+    $link.WorkingDirectory = $Dir
+    $link.WindowStyle = 7 # minimised: the browser is what the person looks at
+    $link.IconLocation = "$icon,0"
+    $link.Save()
+    if (-not (Test-SamePath (Get-ShortcutFolder $path) $Dir)) { # a folder name that this Windows cannot write into a shortcut
+      Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+      throw "a shortcut to $exe cannot be written"
+    }
+    Write-Host 'Masamong is in your Start menu.'
+  } catch {
+    Write-Warning "Masamong could not be added to the Start menu; 'masamong open' in a new terminal does the same. ($($_.Exception.Message))"
+  }
+}
+
+function Remove-StartMenuShortcut([string]$Dir) {
+  try {
+    $path = Get-StartMenuPath
+    $folder = Get-ShortcutFolder $path
+    if ($folder -and (Test-SamePath $folder $Dir)) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+  } catch { Write-Warning "Masamong could not be taken out of the Start menu. ($($_.Exception.Message))" }
+}
+
 # Credential Manager entries Masamong wrote: target "masamong/<instance>/<key id>". cmdkey translates its words, so
 # only what stands before the target on every system is looked for.
 function Read-CredentialTargets([string[]]$Listing) {
@@ -768,9 +825,11 @@ if ($env:MASAMONG_INSTALL_LIBRARY -eq '1') { return }
 # $MyInvocation.MyCommand.Path is empty when the script is piped into iex.
 $here = ''
 if ($MyInvocation.MyCommand.Path) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+$defaultPrefix = ''
+if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { $defaultPrefix = Join-Path $env:LOCALAPPDATA 'Programs\Masamong' }
 if ([string]::IsNullOrWhiteSpace($Prefix)) {
-  if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is not set; pass -Prefix <install-directory>.' }
-  $Prefix = Join-Path $env:LOCALAPPDATA 'Programs\Masamong'
+  if (-not $defaultPrefix) { throw 'LOCALAPPDATA is not set; pass -Prefix <install-directory>.' }
+  $Prefix = $defaultPrefix
 }
 $dest = Assert-SafePrefix $Prefix
 if (-not $Uninstall) { Assert-InstallDirectory $dest -AllowNonEmpty:$Force }
@@ -779,6 +838,7 @@ if ($Uninstall) {
   $dataFolder = Get-DataFolder (Join-Path $dest 'masamong.exe')
   $runningRoots = New-Object 'System.Collections.Generic.List[string]'
   Stop-InstalledPrograms $dest $runningRoots -RemoveAutostart
+  Remove-StartMenuShortcut $dest
   $directoryRemoved = Remove-ManagedFiles $dest
   Remove-UserPathEntry $dest
   $env:Path = Remove-PathEntry $env:Path $dest
@@ -857,7 +917,8 @@ try {
   # Everything that can fail without touching the running install happens before it is stopped: the
   # folder is proven writable and the new programs/notices are staged beside the old ones.
   Assert-Writable $dest
-  $noticeNames = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
+  # an older release has no masamong.ico
+  $noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
   Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
   foreach ($name in $exeNames) { Assert-Copy (Join-Path $tmp $name) ((Join-Path $dest $name) + '.new') }
@@ -892,6 +953,7 @@ try {
 
 Write-Host "Installed and verified Masamong in $dest."
 if ($runningRoots.Count -gt 0) { Write-Host 'Restarted every previously running service with the new version.' }
+Add-StartMenuShortcut $dest (Test-SamePath $dest $defaultPrefix)
 $exePath = Join-Path $dest 'masamong.exe'
 $quotedExe = "'" + $exePath.Replace("'", "''") + "'"
 Write-Host ''
