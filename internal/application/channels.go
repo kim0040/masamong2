@@ -407,8 +407,11 @@ func applyChannelConfig(d *config.Document, c channelConfigInput) error {
 
 func (s *Service) channelsInvite(req action.Request) action.Result {
 	id := s.Doc().Instance.ExpectedBotID
-	if s.Discord() != nil && s.Discord().Connected() {
-		id, _ = s.Discord().BotUser()
+	// a token saved since the start may be another bot's: until the restart the old one is still connected
+	if gw := s.Discord(); gw != nil && gw.Connected() && (id == "" || !s.discordRestartPending()) {
+		if now, _ := gw.BotUser(); now != "" {
+			id = now
+		}
 	}
 	if id == "" {
 		return s.refuse(req, errcode.InvalidInput, "channels.invite_unknown")
