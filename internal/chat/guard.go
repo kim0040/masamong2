@@ -385,6 +385,17 @@ func (g *Guard) Totals() (calls int, usd float64, skipped []string) {
 	return g.calls, g.spent, append([]string(nil), g.skipped...)
 }
 
+// halfLeft reports whether the turn has spent no more than half of its money, so that a call it may turn out not to need
+// (ahead.go) cannot take what a tool still to come needs.
+func (g *Guard) halfLeft() bool {
+	if g == nil {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.MaxUSD <= 0 || 2*(g.spent+g.held) <= g.MaxUSD
+}
+
 type guardKey struct{}
 
 // WithGuard carries a turn's guard to the calls made for it (model adapters, tools).
@@ -393,6 +404,11 @@ func WithGuard(ctx context.Context, g *Guard) context.Context {
 		return ctx
 	}
 	return context.WithValue(ctx, guardKey{}, g)
+}
+
+// withoutGuard is ctx for a call the turn's limits do not hear of yet.
+func withoutGuard(ctx context.Context) context.Context {
+	return context.WithValue(ctx, guardKey{}, (*Guard)(nil))
 }
 
 // GuardFrom is the guard of the turn ctx belongs to, or nil outside a turn.

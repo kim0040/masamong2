@@ -118,12 +118,14 @@ func (w *warmRun) wait() {
 	}
 }
 
-// prefetch is the memory work a turn starts before its plan is final: the embedding of the message
-// (warmRun) and the memory search of a plan made while the tool loop still runs (earlyMemory). Answer
-// closes it on every way out, so none of it outlives the turn. A nil part is no work.
+// prefetch is the work a turn starts before it is sure to need it: the embedding of the message (warmRun), the
+// memory search of a plan made while the tool loop still runs (earlyMemory) and an answer asked for while the
+// loop asks whether more is needed (loopNews, ahead.go). Answer closes it on every way out, so none of it
+// outlives the turn. A nil part is no work.
 type prefetch struct {
 	warm  *warmRun
 	early *earlyMemory
+	news  *loopNews
 }
 
 // take waits for the early search and returns what it found; the search is then the turn's.
@@ -140,8 +142,9 @@ func (p *prefetch) drop() float64 {
 	return spent
 }
 
-// close gives up an early search nobody took and waits for the embedding to end.
+// close gives up an early search or answer nobody took and waits for the embedding to end.
 func (p *prefetch) close() {
 	p.early.discard()
+	p.news.close()
 	p.warm.wait()
 }

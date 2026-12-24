@@ -99,7 +99,8 @@ type Request struct {
 	LoopFinal string
 	// RoomMemory is what the room remembers that bears on this turn (roommemory.go); nil for none.
 	RoomMemory *RoomMemory
-	// People resolves the turn's room memory after the planner has named its targets.
+	// People resolves the turn's room memory after the planner has named its targets. It is asked each time the answer's
+	// prompt is made (AnswerAhead makes it twice), always by Answer's own goroutine; what it says last is what counts.
 	People func(targets []string) *RoomMemory
 	// Images are the pictures the member called the bot with, for an answer model that takes them.
 	// They go with the answer's last user message only: the planner and the tool loop read the text,
@@ -115,6 +116,8 @@ type Request struct {
 	OnProgress func(Progress)
 	// First, when set, gets the first part of the answer while the model still writes the rest (firstpart.go).
 	First *FirstPart
+	// AnswerAhead lets the answer be asked for while the tool loop asks its model whether more is needed (ahead.go).
+	AnswerAhead bool
 }
 
 // Result is the answer plus a body-free trace for logs/diagnostics.
@@ -151,6 +154,8 @@ type Result struct {
 	// these show where the turn actually waited.
 	Spans    []Span `json:"spans,omitempty"`
 	WaitedOn string `json:"waited_on,omitempty"`
+	// Ahead is what became of the answers asked for before the tool loop had ended; nil when none was.
+	Ahead *AheadTrace `json:"answer_ahead,omitempty"`
 }
 
 // Runtime answers turns.
@@ -199,7 +204,7 @@ type turn struct {
 	nowT    time.Time // the turn's time (Request.Now)
 	local   time.Time // nowT in the turn's zone
 	timeRef string    // the time line the planner and the tool loop are given
-	pf      prefetch  // the memory work started ahead of the plan's end; closed when Answer returns
+	pf      prefetch  // the work started ahead of its place in the turn; closed when Answer returns
 }
 
 // turnPlan is what the plan stage decided beside res.Plan and res.Assess: the memory search's intent
@@ -238,16 +243,8 @@ func turnTime(req Request) (nowT, local time.Time, timeRef string) {
 // when the loop could not choose the tools. It starts the prefetch: the message's embedding, and the
 // memory search of a plan made while the loop still runs. res gets the plan, its cost and the loop's trace.
 func (t *turn) planTurn(ctx context.Context) turnPlan {
-	req, v := t.req, t.v
-	// The planner sees memory.search only when memory is on for this channel.
-	memTool, hasMem := req.Tools.find("memory.search")
-	if !hasMem {
-		memTool = ToolInfo{ID: "memory.search", Description: v.pack().Tools["memory.search"].Description}
-	}
-	others := req.Tools.without("memory.search")
-	for _, e := range req.Earlier {
-		others = others.without(e.Tool)
-	}
+	req := t.req
+	memTool, others := turnMenus(req)
 	t.pf.warm = t.rt.startWarm(ctx, req, t.msg)
 	// The tool loop (modes loop and shadow) runs beside the planner. In loop mode it chooses the tools,
 	// and the planner's menu shrinks to memory.search: listing only the tools that are on is how the
@@ -265,6 +262,10 @@ func (t *turn) planTurn(ctx context.Context) turnPlan {
 	if assessed.MemoryState == "search" && canSearch && loop.running() {
 		t.pf.early = t.rt.startEarlyMemory(ctx, req, t.msg, intent, t.res.CostUSD, t.nowT, t.sp)
 	}
+	if loop != nil {
+		t.pf.news = loop.news
+	}
+	t.awaitLoop(ctx, loop, turnPlan{intent: intent, canSearch: canSearch}, plan, assessed)
 	loopTools, loopRan := loop.wait()
 	t.res.WaitedOn = t.sp.joinLoop(loop, loopStart, plannerEnd)
 	if loop != nil {
@@ -275,6 +276,7 @@ func (t *turn) planTurn(ctx context.Context) turnPlan {
 			// the model takes no tools (or failed): the planner chooses the tools of this turn, except
 			// the ones the loop ran before it died — their results stay the turn's, not run twice. A tool
 			// the loop only asked for without its required input (needs_input) never ran: it stays.
+			loop.news.goesOn() // an answer asked for on what the loop had is not this turn's
 			plannerTools = others
 			for _, r := range loopTools {
 				if r.Status != "needs_input" {
@@ -297,15 +299,35 @@ func (t *turn) planTurn(ctx context.Context) turnPlan {
 	return turnPlan{intent: intent, loopTools: loopTools, loopRan: loopRan, canSearch: canSearch}
 }
 
-// askPlanner asks the planner model once with the tools it may choose (memory.search first when memory
-// is on for the channel) and returns its raw plan, "" when the call failed. The turn gets its cost and time.
-func (t *turn) askPlanner(ctx context.Context, memTool ToolInfo, tools Toolset) string {
+// turnMenus are the turn's tools: memory.search, which the planner sees only when memory is on for the channel, and the
+// others less the ones the person ran already (Request.Earlier).
+func turnMenus(req Request) (memTool ToolInfo, others Toolset) {
+	memTool, hasMem := req.Tools.find("memory.search")
+	if !hasMem {
+		memTool = ToolInfo{ID: "memory.search", Description: req.Voice.pack().Tools["memory.search"].Description}
+	}
+	others = req.Tools.without("memory.search")
+	for _, e := range req.Earlier {
+		others = others.without(e.Tool)
+	}
+	return memTool, others
+}
+
+// plannerMessages is what the planner is asked: the turn's message, its conversation and the tools it may choose
+// (memory.search first when memory is on for the channel).
+func plannerMessages(req Request, msg, timeRef string, memTool ToolInfo, tools Toolset) []Msg {
 	menu := tools
-	if t.req.MemoryOn {
+	if req.MemoryOn {
 		menu = Toolset{Enabled: append([]ToolInfo{memTool}, tools.Enabled...), Known: tools.Known}
 	}
+	return BuildPlannerMessages(req.Voice, msg, req.History, "", timeRef, menu)
+}
+
+// askPlanner asks the planner model once with the tools it may choose (plannerMessages) and returns its raw plan, ""
+// when the call failed. The turn gets its cost and time.
+func (t *turn) askPlanner(ctx context.Context, memTool ToolInfo, tools Toolset) string {
 	t0 := time.Now()
-	planRaw, cost, err := t.rt.LLM.Chat(ctx, t.req.PlannerModel, BuildPlannerMessages(t.v, t.msg, t.req.History, "", t.timeRef, menu), PlannerMaxTokens, 0)
+	planRaw, cost, err := t.rt.LLM.Chat(ctx, t.req.PlannerModel, plannerMessages(t.req, t.msg, t.timeRef, memTool, tools), PlannerMaxTokens, 0)
 	t.res.CostUSD += cost
 	t.res.Timing["plan"] += ms(t0)
 	t.sp.add("planner", t0, time.Now())
@@ -434,6 +456,13 @@ func (t *turn) toolSteps(ctx context.Context, planned []*ToolResult, told *round
 // readMemory puts what the memory search found on res (hits, state, trace and the reranker's cost), or
 // why there is nothing. A search made again without the plan's time window leaves its wider intent in p.
 func (t *turn) readMemory(p *turnPlan, mem memoryRun, searchMemory bool) {
+	if t.takeMemory(p, mem, searchMemory) {
+		t.req.Guard.Note(0) // the search counts as a call; what it cost is on the guard since it ended (searchMemory)
+	}
+}
+
+// takeMemory is readMemory without the turn's limits. It reports whether the search gave a result.
+func (t *turn) takeMemory(p *turnPlan, mem memoryRun, searchMemory bool) (searched bool) {
 	res, req := &t.res, t.req
 	switch res.Assess.MemoryState {
 	case "search":
@@ -469,43 +498,75 @@ func (t *turn) readMemory(p *turnPlan, mem memoryRun, searchMemory bool) {
 			res.Retrieve["rerank_cost_usd"] = firstRerank + rerank // both searches (the first is already counted)
 		}
 		res.CostUSD += rerank
-		req.Guard.Note(0) // the search counts as a call; what it cost is on the guard since it ended (searchMemory)
+		return true
 	case "blocked_disabled":
 		res.RagState = "memory_search_disabled"
 	}
+	return false
+}
+
+// answerPrompt is what the answer model is asked, with what is needed to ask it again with less.
+type answerPrompt struct {
+	msgs       []Msg
+	budget     int // output tokens
+	system     string
+	maxHistory int
+	deep       bool         // a web search that looked wide is among the results
+	hits       []search.Hit // what memory gave, before the room memory covered some of it
+	hitsState  string
+}
+
+// answerTemperature is the answer call's; its other settings are the response role's.
+const answerTemperature = 0.2
+
+// answerPrompt makes the answer's request of what the turn has gathered (res and p). The memory hits the room memory
+// covers leave res. It holds nothing random and no clock but the turn's: made twice of the same, it is the same.
+func (t *turn) answerPrompt(p *turnPlan, planned []*ToolResult) answerPrompt {
+	res, req, v, msg := &t.res, t.req, t.v, t.msg
+	a := answerPrompt{maxHistory: req.MaxHistory, hits: res.Hits, hitsState: res.RagState}
+	if a.maxHistory <= 0 {
+		a.maxHistory = HistoryShown
+	}
+	roomBlock := t.roomMemory()
+	a.system = ComposeSystem(v, req.Persona, req.Rules, req.AgentPrompt)
+	a.deep = deepSearched(res.ToolLoop, p.loopRan || len(p.loopTools) > 0, res.Assess.Steps, planned)
+	a.msgs = BuildAnswerMessages(v, AnswerInput{
+		System: a.system, History: req.History, MaxHistory: a.maxHistory,
+		Hits: res.Hits, RagState: res.RagState, Tools: res.Tools, Speaker: req.Speaker, Message: msg, Intent: p.intent,
+		RecentRoom: req.RecentRoom, RoomMemory: roomBlock, Now: t.local, DeepSearch: a.deep,
+	})
+	withImages(a.msgs, req.Images)
+	a.budget = answerTokenLimit(msg, v.pack().Tag)
+	if a.deep {
+		a.budget = a.budget * 3 / 2 // a synthesis of several pages and aspects takes more words
+	}
+	return a
 }
 
 // answer asks the answer model, once more with less context when the prompt was too long for it, and
-// sets res.Answer, the answer's time and cost and the turn's spans. An error is the answer call's.
+// sets res.Answer, the answer's time and cost and the turn's spans. An error is the answer call's. An answer asked for
+// ahead with this very prompt is taken over instead (ahead.go).
 //
 // Once the first part has been handed over (Request.First) there is no way back to another beginning: an answer that
 // breaks off then is gone on with like one the output limit cut off, unless the turn is over or the model refused.
 func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) error {
 	res, req, v, msg, rt, sp := &t.res, t.req, t.v, t.msg, t.rt, t.sp
 	t3 := time.Now()
-	maxHistory := req.MaxHistory
-	if maxHistory <= 0 {
-		maxHistory = HistoryShown
-	}
-	searched, searchedState := res.Hits, res.RagState
-	roomBlock := t.roomMemory()
-	system := ComposeSystem(v, req.Persona, req.Rules, req.AgentPrompt)
-	deep := deepSearched(res.ToolLoop, p.loopRan || len(p.loopTools) > 0, res.Assess.Steps, planned)
-	msgs := BuildAnswerMessages(v, AnswerInput{
-		System: system, History: req.History, MaxHistory: maxHistory,
-		Hits: res.Hits, RagState: res.RagState, Tools: res.Tools, Speaker: req.Speaker, Message: msg, Intent: p.intent,
-		RecentRoom: req.RecentRoom, RoomMemory: roomBlock, Now: t.local, DeepSearch: deep,
-	})
-	withImages(msgs, req.Images)
-	answerBudget := answerTokenLimit(msg, v.pack().Tag)
-	if deep {
-		answerBudget = answerBudget * 3 / 2 // a synthesis of several pages and aspects takes more words
-	}
+	prompt := t.answerPrompt(p, planned)
+	msgs, answerBudget := prompt.msgs, prompt.budget
 	var heard *opening
 	if req.First != nil {
 		heard = &opening{first: req.First, tools: res.Tools}
 	}
-	completion, err := rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2, heard)
+	var completion Completion
+	var err error
+	var ahead AheadTrace
+	if a := t.pf.news.take(prompt); a != nil {
+		ahead.Used, t3 = true, a.began
+		completion, ahead.SavedMS, err = a.takeOver(req.Guard, heard)
+	} else {
+		completion, err = rt.complete(ctx, req.ResponseModel, msgs, answerBudget, answerTemperature, heard.sink())
+	}
 	res.CostUSD += completion.CostUSD
 	if err != nil && errclass.Of(err) == errclass.ContextLength && ctx.Err() == nil && !heard.sent() {
 		// the prompt is longer than the model takes: once more with less of it. Half the conversation and
@@ -515,19 +576,19 @@ func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) e
 		slog.Default().WarnContext(ctx, "chat: answer prompt too long for the model, retrying once with less context", "reason", string(errclass.ContextLength))
 		res.AnswerRetry = string(errclass.ContextLength)
 		hist := req.History
-		if n := min(maxHistory, len(hist)) / 2; n > 0 {
+		if n := min(prompt.maxHistory, len(hist)) / 2; n > 0 {
 			hist = hist[len(hist)-n:]
 		} else {
 			hist = nil
 		}
-		res.Hits, res.RagState, res.Room = searched[:(len(searched)+1)/2], searchedState, nil
+		res.Hits, res.RagState, res.Room = prompt.hits[:(len(prompt.hits)+1)/2], prompt.hitsState, nil
 		msgs = BuildAnswerMessages(v, AnswerInput{
-			System: system, History: hist, MaxHistory: len(hist),
+			System: prompt.system, History: hist, MaxHistory: len(hist),
 			Hits: res.Hits, RagState: res.RagState, Tools: res.Tools, Speaker: req.Speaker, Message: msg, Intent: p.intent, Now: t.local,
-			DeepSearch: deep, ToolBudget: toolBlockMax,
+			DeepSearch: prompt.deep, ToolBudget: toolBlockMax,
 		})
 		withImages(msgs, req.Images)
-		completion, err = rt.complete(ctx, req.ResponseModel, msgs, answerBudget, 0.2, heard)
+		completion, err = rt.complete(ctx, req.ResponseModel, msgs, answerBudget, answerTemperature, heard.sink())
 		res.CostUSD += completion.CostUSD
 	}
 	// the answer's time ends with the last call that makes it, the one that goes on with a cut-off answer
@@ -537,6 +598,10 @@ func (t *turn) answer(ctx context.Context, p *turnPlan, planned []*ToolResult) e
 		sp.add("answer", t3, time.Now())
 		res.Spans = sp.spans()
 		t.pf.warm.wait()
+		if ahead.Started, ahead.LostUSD = t.pf.news.close(); ahead.Started > 0 {
+			res.CostUSD += ahead.LostUSD
+			res.Ahead = &ahead
+		}
 		res.CostUSD += req.Guard.PaidTotal() // what the tools paid for (a search's fee) is part of the turn's cost
 		_, _, res.Skipped = req.Guard.Totals()
 	}
@@ -592,7 +657,7 @@ func (t *turn) wholeAnswer(ctx context.Context, completion Completion, msgs []Ms
 	} else if (completion.FinishReason == "length" || completion.BrokenOff) && answer != "" {
 		continued := append([]Msg(nil), msgs...)
 		continued = append(continued, Msg{Role: "assistant", Content: answer}, Msg{Role: "user", Content: v.pack().Chat.ContinueAnswer})
-		next, continueErr := rt.complete(ctx, req.ResponseModel, continued, answerBudget, 0.2, nil)
+		next, continueErr := rt.complete(ctx, req.ResponseModel, continued, answerBudget, answerTemperature, nil)
 		res.CostUSD += next.CostUSD
 		continuedText := strings.TrimSpace(next.Text)
 		cut, looped := cutLoop(continuedText)
@@ -720,8 +785,8 @@ func rerankCost(sr search.Result) float64 {
 	return usd
 }
 
-// complete asks model for an answer; heard, when set, listens to it.
-func (rt *Runtime) complete(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64, heard *opening) (Completion, error) {
+// complete asks model for an answer; heard, when not nil, listens to it.
+func (rt *Runtime) complete(ctx context.Context, model string, msgs []Msg, maxTokens int, temperature float64, heard TextSink) (Completion, error) {
 	if streaming, ok := rt.LLM.(StreamingLLM); ok && heard != nil {
 		return streaming.ChatHeard(ctx, model, msgs, maxTokens, temperature, heard)
 	}

@@ -95,7 +95,11 @@ func (s *Service) turnRoomMemory(ctx context.Context, in ChatInput, pol config.C
 		}
 		updated := rm
 		var scope personEpisodeScope
-		updated.Cards, scope = s.turnCards(ctx, db, in, targets, q, voice.Pack, used)
+		var read []string
+		updated.Cards, scope = s.turnCards(ctx, db, in, targets, q, voice.Pack, &read)
+		if used != nil {
+			*used = read // the last reading is the one the reply is built on (chat.Request.People)
+		}
 		if !updated.HasPersonBlock(voice) {
 			return nil // keep the original episodes, topics and prompt bytes
 		}

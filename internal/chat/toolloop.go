@@ -315,6 +315,8 @@ type ToolLoop struct {
 	// OnProgress hears a round that starts web searches (Request.OnProgress), each stage once; nil, and
 	// never called when Record, for nobody.
 	OnProgress func(Progress)
+	// news hears that the model is asked whether more is needed, and that more was (ahead.go); nil for nobody.
+	news *loopNews
 }
 
 // finalRound reports whether the round's calls settle the turn: each ran and found what it looked for,
@@ -497,6 +499,7 @@ func (l ToolLoop) Do(ctx context.Context, menu Toolset, history []Turn, message,
 			tr.Stop = "answered"
 			break
 		}
+		l.news.goesOn()
 		if stable && reply.BindsTools && frozen == nil {
 			frozen = offer
 		}
@@ -510,7 +513,9 @@ func (l ToolLoop) Do(ctx context.Context, menu Toolset, history []Turn, message,
 		}
 		if round == MaxLoopRounds {
 			tr.Stop = "max_rounds"
+			break
 		}
+		l.news.asks(s.withNeedInput(), tr.Steps)
 	}
 	results = s.withNeedInput()
 	if l.Record {
@@ -801,6 +806,7 @@ type loopRun struct {
 	results []ToolResult
 	trace   *LoopTrace
 	err     error
+	news    *loopNews // what the loop lets the turn know while it runs; nil when nobody listens
 }
 
 // wait returns the loop's results and whether they are the turn's tools (loop mode, no fallback).
@@ -827,55 +833,82 @@ func (lr *loopRun) running() bool {
 	}
 }
 
-// startLoop starts the tool loop for the loop and shadow modes and returns the tools the planner may
-// still choose: all of them in planner and shadow mode, none in loop mode (memory.search is added by
-// the caller), all again when the model cannot take tools.
-func (rt *Runtime) startLoop(ctx context.Context, req Request, msg, timeRef string, others Toolset) (*loopRun, Toolset) {
-	mode := req.ToolMode
-	if mode != ToolModeLoop && mode != ToolModeShadow {
-		return nil, others
+// loopChoice is whether a turn has a tool loop, and what that leaves to the planner.
+type loopChoice struct {
+	runs    bool
+	llm     LoopLLM
+	role    string
+	trace   *LoopTrace // why it does not run (Stop, Fallback); nil in planner mode
+	planner Toolset    // the tools the planner may still choose
+}
+
+// loopChoice decides it: the loop and shadow modes have one when the model takes tools, the message says something and
+// there is a tool to call. The planner keeps all the tools in planner and shadow mode, none in loop mode (memory.search
+// is added by the caller), and all of them again when the model cannot take tools.
+func (rt *Runtime) loopChoice(req Request, msg string, others Toolset) loopChoice {
+	c := loopChoice{planner: others}
+	if req.ToolMode != ToolModeLoop && req.ToolMode != ToolModeShadow {
+		return c
 	}
-	lr := &loopRun{mode: mode, trace: &LoopTrace{Mode: mode}}
-	role := req.LoopModel
-	if role == "" {
-		role = req.PlannerModel
+	c.trace = &LoopTrace{Mode: req.ToolMode}
+	if c.role = req.LoopModel; c.role == "" {
+		c.role = req.PlannerModel
 	}
-	llm, ok := rt.LLM.(LoopLLM)
+	var ok bool
+	if c.llm, ok = rt.LLM.(LoopLLM); !ok {
+		c.trace.Stop, c.trace.Fallback = "fallback", "no_tool_calling"
+		return c
+	}
 	switch {
-	case !ok:
-		lr.trace.Stop, lr.trace.Fallback = "fallback", "no_tool_calling"
-		return lr, others
-	case !llm.ToolsReady(role):
-		lr.trace.Stop, lr.trace.Fallback = "fallback", "unsupported"
-		return lr, others
+	case !c.llm.ToolsReady(c.role):
+		c.trace.Stop, c.trace.Fallback = "fallback", "unsupported"
+		return c
 	case !hasContent(msg):
-		lr.trace.Stop = "prefilter"
+		c.trace.Stop = "prefilter"
 	case len(ToolSchemas(others)) == 0:
-		lr.trace.Stop = "no_tools"
+		c.trace.Stop = "no_tools"
 	default:
-		lr.done = make(chan struct{})
-		l := ToolLoop{LLM: llm, Run: rt.Tools, Role: role, Voice: req.Voice, Guard: req.Guard, Record: mode == ToolModeShadow, Final: req.LoopFinal}
-		if mode == ToolModeLoop {
-			l.OnProgress = req.OnProgress
+		c.runs = true
+	}
+	if req.ToolMode == ToolModeLoop {
+		c.planner = Toolset{Known: others.Known}
+	}
+	return c
+}
+
+// startLoop starts the turn's tool loop, if it has one, and returns the tools the planner may still choose (loopChoice).
+func (rt *Runtime) startLoop(ctx context.Context, req Request, msg, timeRef string, others Toolset) (*loopRun, Toolset) {
+	c := rt.loopChoice(req, msg, others)
+	if c.trace == nil {
+		return nil, c.planner
+	}
+	lr := &loopRun{mode: req.ToolMode, trace: c.trace}
+	if !c.runs {
+		return lr, c.planner
+	}
+	lr.done = make(chan struct{})
+	l := ToolLoop{LLM: c.llm, Run: rt.Tools, Role: c.role, Voice: req.Voice, Guard: req.Guard, Record: lr.mode == ToolModeShadow, Final: req.LoopFinal}
+	if lr.mode == ToolModeLoop {
+		l.OnProgress = req.OnProgress
+		if req.AnswerAhead {
+			lr.news = newLoopNews(req.Guard)
+			l.news = lr.news
 		}
-		go func() {
-			defer close(lr.done)
-			defer func() {
-				// Do turns a panic inside it into an error with the loop's results kept; this net is
-				// only for a panic outside it (the loop runs on its own goroutine, out of reach of
-				// the turn's recover).
-				if p := recover(); p != nil {
-					lr.err = crash.Error(nil, "chat tool loop", p)
-					lr.trace.Stop, lr.trace.Fallback = "fallback", fallbackReason(lr.err)
-				}
-			}()
-			lr.results, lr.trace, lr.err = l.Do(ctx, others, req.History, msg, timeRef)
+	}
+	go func() {
+		defer close(lr.done)
+		defer func() {
+			// Do turns a panic inside it into an error with the loop's results kept; this net is
+			// only for a panic outside it (the loop runs on its own goroutine, out of reach of
+			// the turn's recover).
+			if p := recover(); p != nil {
+				lr.err = crash.Error(nil, "chat tool loop", p)
+				lr.trace.Stop, lr.trace.Fallback = "fallback", fallbackReason(lr.err)
+			}
 		}()
-	}
-	if mode == ToolModeShadow {
-		return lr, others
-	}
-	return lr, Toolset{Known: others.Known}
+		lr.results, lr.trace, lr.err = l.Do(ctx, others, req.History, msg, timeRef)
+	}()
+	return lr, c.planner
 }
 
 // searchQueryData is the query of a web search that did not run (refused by the turn's limits, or

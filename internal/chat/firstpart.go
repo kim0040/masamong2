@@ -59,6 +59,14 @@ func (o *opening) Void() bool {
 	return true
 }
 
+// sink is o as a listener, nil for none.
+func (o *opening) sink() TextSink {
+	if o == nil {
+		return nil
+	}
+	return o
+}
+
 // sent reports that the first part has been handed over.
 func (o *opening) sent() bool { return o != nil && o.part != "" }
 
