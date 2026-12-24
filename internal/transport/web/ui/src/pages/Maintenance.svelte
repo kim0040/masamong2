@@ -20,6 +20,7 @@
   import Segmented from '../components/Segmented.svelte'
   import Select from '../components/Select.svelte'
   import Switch from '../components/Switch.svelte'
+  import AutostartSwitch from '../components/AutostartSwitch.svelte'
   import Field from '../components/Field.svelte'
   import Input from '../components/Input.svelte'
   import CopyButton from '../components/CopyButton.svelte'
@@ -253,17 +254,6 @@
     void backups.refresh()
   }
 
-  // start at login
-  let autoBusy = $state(false)
-  async function setAutostart(on: boolean) {
-    autoBusy = true
-    const r = await call('runtime.autostart.set', { enabled: on })
-    autoBusy = false
-    if (r.ok) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
-    else toast('error', t('common.failed'), r.error?.message)
-    void autostart?.refresh()
-  }
-
   let restartOpen = $state(false)
   let stopOpen = $state(false)
   async function restart() {
@@ -373,10 +363,7 @@
     {:else if autostart?.data?.autostart}
       {@const a = autostart.data.autostart}
       <div class="stack">
-        <Switch checked={a.enabled} disabled={autoBusy || !can('runtime.autostart.set')} label={t('maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={setAutostart} />
-        {#if a.note}<p class="xs warn-t break">{a.note}</p>{/if}
-        {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>
-        {:else if a.enabled && a.linger === 'unknown'}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.autostart_linger_unknown')} <code>loginctl show-user --property=Linger $USER</code></span></div>{/if}
+        <AutostartSwitch {autostart} />
         <details><summary class="small muted">{t('maint.autostart_detail')}</summary>
           <KeyValue items={[{ k: t('maint.autostart_where'), v: a.path, mono: true }, { k: t('maint.autostart_cmd'), v: (a.command ?? []).join(' '), mono: true }]} />
         </details>
@@ -653,9 +640,6 @@
   }
   .err {
     color: var(--danger);
-  }
-  .warn-t {
-    color: var(--warn);
   }
   .grow {
     flex: 1;

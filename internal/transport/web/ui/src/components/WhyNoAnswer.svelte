@@ -5,13 +5,13 @@
   import { t } from '../lib/i18n.svelte'
   import { call } from '../lib/api.svelte'
   import { latest } from '../lib/seqload'
+  import { gateText, type Gate } from '../lib/whygates'
   import Dialog from './Dialog.svelte'
   import Button from './Button.svelte'
   import Skeleton from './Skeleton.svelte'
   import Status from './Status.svelte'
   import * as I from '../lib/icons'
 
-  type Gate = { key: string; blocks: boolean; args?: Record<string, any>; route: string }
   let { open = $bindable(false), guild, channel }: { open?: boolean; guild: string; channel: string } = $props()
   const uid = $props.id()
   let gates = $state<Gate[] | null>(null)
@@ -32,13 +32,12 @@
   })
   const blocking = $derived((gates ?? []).filter((w) => w.blocks))
   const notes = $derived((gates ?? []).filter((w) => !w.blocks))
-  const text = (w: Gate) => t(`why.${w.key}`, w.args?.missing ? { missing: w.args.missing.map((p: string) => t(`perm.${p}`)).join(', ') } : { ...w.args })
 </script>
 
 {#snippet reasons(list: Gate[])}
   <ul>
     {#each list as w (w.key)}
-      <li><span id="{uid}-{w.key}">{text(w)}</span>
+      <li><span id="{uid}-{w.key}">{gateText(w)}</span>
         <a href={w.route} aria-describedby="{uid}-{w.key}" onclick={() => (open = false)}>{w.key === 'last_failed' ? t('why.see') : t('why.go')}</a></li>
     {/each}
   </ul>

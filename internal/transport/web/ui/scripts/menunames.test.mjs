@@ -8,9 +8,12 @@ const read = (path) => JSON.parse(readFileSync(new URL(`../../../../../locales/$
 const texts = Object.fromEntries(langs.map((l) => [l, { ...read(`${l}.json`), ...read(`ui/${l}.json`) }]))
 const nav = (l) => new Map(Object.entries(texts[l]).filter(([k]) => k.startsWith('nav.')).map(([k, v]) => [v, k]))
 
-// Korean puts a menu name in square brackets. These brackets hold something else: a Discord menu, a tool,
-// a tab inside a page, or a heading in a fortune.
-const notMenus = ['room.perms_fix', 'tool.desc.search.web', 'tour.room.1.body']
+// Korean puts a menu name in square brackets. These brackets hold something else: a menu or a button at Discord, a
+// button of the same page, a tool, a tab inside a page, or a heading in a fortune.
+const notMenus = [
+  'discord.check_refused', 'room.perms_fix', 'setup.discord.content_blocked', 'setup.discord.content_off', 'setup.discord.how1', 'setup.discord.how2', 'setup.discord.how3',
+  'setup.discord.invite_hint', 'setup.room.hidden', 'setup.room.id_hint', 'tool.desc.search.web', 'tour.room.1.body',
+]
 const bracketed = Object.entries(texts.ko)
   .filter(([k]) => !notMenus.includes(k) && !k.startsWith('fortune.'))
   .flatMap(([k, v]) => [...v.matchAll(/\[([^\]{}]+)\]/g)].map((m) => [k, m[1]]))

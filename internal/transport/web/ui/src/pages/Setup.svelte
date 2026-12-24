@@ -1,17 +1,21 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { brand } from 'virtual:brand'
   import { useTitle } from '../lib/title.svelte'
   import { fly } from 'svelte/transition'
   import { focusFirstInvalid } from '../lib/focus'
   import { t, i18n, languageLabel } from '../lib/i18n.svelte'
-  import { call, session, loadSession, setPractice, canLoadProtectedActions } from '../lib/api.svelte'
+  import { call, session, loadSession, practice, setPractice, canLoadProtectedActions } from '../lib/api.svelte'
   import { saveSecret } from '../lib/secret'
-  import { checkBot as askBot, makeInvite as fetchInvite } from '../lib/discord'
+  import { checkBot as askBot, makeInvite as fetchInvite, discordPatches, DISCORD_PORTAL } from '../lib/discord'
   import { navigate, route } from '../lib/router.svelte'
   import { tp } from '../lib/platform'
   import { latest } from '../lib/seqload'
   import { setupKeyStatus } from '../lib/connections'
+  import { roomChoices, stillBlocked, onlyConnecting, namesWith, goesOnAt } from '../lib/setup'
+  import { gateText, type Gate } from '../lib/whygates'
+  import { roomWords } from '../lib/rooms.svelte'
+  import { dateIn, usd } from '../lib/format'
   import { prefs, setPrefs, loadPrefs, motionAllowed } from '../lib/prefs.svelte'
   import { cfg, loadConfig, patchConfig } from '../lib/config.svelte'
   import { startOverview } from '../lib/overview.svelte'
@@ -22,15 +26,17 @@
   import Field from '../components/Field.svelte'
   import Segmented from '../components/Segmented.svelte'
   import Select from '../components/Select.svelte'
-  import Switch from '../components/Switch.svelte'
   import Status from '../components/Status.svelte'
   import CopyButton from '../components/CopyButton.svelte'
+  import UseRecommended from '../components/setup/UseRecommended.svelte'
+  import InDiscord from '../components/setup/InDiscord.svelte'
+  import KeepRunning from '../components/setup/KeepRunning.svelte'
   import * as I from '../lib/icons'
 
-  // First run: data folder (and how the console is protected) → model key → Discord → first room → a
-  // test chat. Every step uses the real Actions, can be skipped, and resumes where it stopped
-  // (prefs.tutorial.step).
+  // First run: what is needed and the bot's language → the AI key → the bot at Discord → the first room → calling the
+  // bot there. Every step uses the real Actions, can be skipped, and resumes where it stopped (prefs.tutorial.step).
   const steps = ['welcome', 'model', 'discord', 'room', 'test'] as const
+  type Step = (typeof steps)[number]
   const art: Record<string, string> = { welcome: 'setup-data-folder', model: 'setup-model-key', discord: 'setup-discord', room: 'setup-first-room', test: 'setup-test-chat' }
   let step = $state(Math.min(steps.length - 1, Math.max(0, route.query.get('tour') ? 0 : (prefs.tutorial?.step ?? 0))))
   let dir = $state(1)
@@ -60,14 +66,20 @@
   let testMsg = $state('')
   let busy = $state(false)
   let err = $state('')
+  let errKey = $state('') // which failure it was, for the button beside it
   // ready only after a real check of the key (a saved but wrong key is 'invalid', not connected)
   let modelStatus = $state<'unknown' | 'checking' | 'ready' | 'invalid' | 'missing' | 'unverified' | 'verified_unassigned' | 'check_failed'>('unknown')
   let keyProblem = $state('')
+  let keyInfo = $state<{ never_paid?: boolean; expires?: string } | null>(null) // OpenRouter says it with the check
+  // the forms of a finished step are put away until somebody wants to change what is saved
+  let editKey = $state(false)
+  let editToken = $state(false)
   // which model host the key is for (the server lists them: OpenRouter, Gemini, OpenAI)
   let hosts = $state<any[]>([])
   let providerRows = $state<any[]>([])
   let modelProviderCaps = $state<any>({})
   let hostId = $state('openrouter')
+  let otherHosts = $state(false)
   const host = $derived(hosts.find((h) => h.id === hostId) ?? hosts[0])
   // the step is done when the provider the answer model uses has a working key
   const modelProvider = () => cfg.doc?.models?.response?.provider || host?.id || 'openrouter'
@@ -78,36 +90,52 @@
   const keyTarget = $derived(host?.id === responseHost ? responseProvider : (host?.id ?? ''))
   let hostTouched = $state(false)
   const customResponseAccount = $derived(!!responseProvider && !responseHost)
+  const embedReady = $derived(providerRows.some((p: any) => p.id === cfg.doc?.models?.embed?.provider && p.configured))
+  const keySettled = $derived(modelStatus === 'ready' || (!busy && (modelStatus === 'checking' || modelStatus === 'unknown')))
+  const CREDIT = 'https://openrouter.ai/settings/credits'
   const keyChecks = latest()
   const keySaves = latest()
   onDestroy(() => {
     keyChecks.cancel()
     keySaves.cancel()
     restarting = false
+    left = true
   })
+  let left = false // the page is gone: what still waits stops
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
   let discordEnabled = $state(false)
   let answer = $state<{ text: string; cost: number; ms: number } | null>(null)
+  let called = $state(false) // the bot answered in the room itself
   let invite = $state('')
-  let liveChannels = $state<{ id: string; name: string; guild_id: string }[]>([])
+  let liveChannels = $state<{ id: string; name: string; guild_id: string; type?: string }[]>([])
   let serverNames = $state<Record<string, string>>({})
-  // under their server when there are several: "#general" alone could be any of them
-  const roomChoices = $derived.by(() => {
-    const several = new Set(liveChannels.map((c) => c.guild_id)).size > 1
-    return liveChannels.map((c) => ({ value: c.id, label: `#${c.name}`, group: several ? serverNames[c.guild_id] || c.guild_id : undefined }))
-  })
-  // The bot connects when the service starts, so a token saved here is used after a restart. It is asked for on the
-  // Discord step: the next one lists the rooms Discord names.
+  let inServers = $state<string[]>([])
+  const rooms = $derived(roomChoices(liveChannels, serverNames, roomWords()))
+  const roomLabel = $derived(rooms.choices.find((c) => c.value === channelId)?.label ?? `#${channelId}`)
+  // The bot connects when the service starts and works with the settings of that moment (restart_needed: they have
+  // changed since). The restart is part of the Discord step: the next one lists the rooms Discord names.
   let gateway = $state({ started: false, live: false })
-  let newToken = $state(false) // saved here, and the running service does not use it yet
+  let restartNeeded = $state(false)
   let restarting = $state(false)
-  const needsRestart = $derived(discordEnabled && tokenSaved && (newToken || !gateway.started))
+  let connectProblem = $state('') // why Discord refused the connection, in words
+  const needsRestart = $derived(discordEnabled && tokenSaved && (restartNeeded || !gateway.started))
+  const readsRooms = $derived(!!cfg.doc?.discord?.message_content)
+  // what still keeps the bot silent in the saved room
+  let gates = $state<Gate[]>([])
+  let connecting = $state(false)
+  // the names it answers to, with the one people see on Discord
+  let names = $state('')
+  let namesTouched = $state(false)
+  $effect(() => {
+    if (cfg.loaded && !namesTouched) names = namesWith(cfg.doc?.instance?.bot_names ?? [], cfg.defaults?.instance?.bot_names ?? [], bot?.bot_name ?? '').join(', ')
+  })
 
   const done = $derived<Record<string, boolean>>({
     welcome: !!session.value?.ready,
     model: modelStatus === 'ready',
-    discord: discordEnabled && !!bot, // on, and Discord answered for the token
+    discord: discordEnabled && !!bot && readsRooms && gateway.live, // Discord answered for the token, and the bot is there and can read
     room: !!(guildId && channelId && cfg.doc?.guilds?.[guildId]?.channels?.[channelId]),
-    test: !!answer,
+    test: called || !!answer,
   })
 
   // several things ask again while an answer is on its way: the newest one is drawn, and whoever waits for an
@@ -136,9 +164,12 @@
     if (!live()) return newest
     tokenSaved = !!ch.output?.discord_token
     gateway = { started: !!ch.output?.gateway, live: !!ch.output?.live }
-    if (discordEnabled && tokenSaved && !bot) void checkBot()
-    liveChannels = (ch.output?.channels ?? []).filter((c: any) => c.type === 'text' || !c.type)
+    restartNeeded = !!ch.output?.restart_needed
+    if (gateway.live) connectProblem = ''
+    if (tokenSaved && !bot && !busy) void checkBot()
+    liveChannels = ch.output?.channels ?? []
     serverNames = Object.fromEntries((ch.output?.guilds ?? []).map((g: any) => [g.id, g.name]))
+    inServers = (ch.output?.guilds ?? []).filter((g: any) => g.live).map((g: any) => g.name)
     if (!guildId) {
       const g = Object.keys(cfg.doc?.guilds ?? {})[0]
       if (g) {
@@ -154,14 +185,20 @@
   // the bot came online, or was invited to a server: the rooms to pick from changed
   onDestroy(onLive(['discord'], () => void refresh()))
 
-  function go(to: number) {
-    err = ''
+  async function go(to: number) {
+    err = errKey = ''
     dir = to > step ? 1 : -1
     step = Math.max(0, Math.min(steps.length - 1, to))
     setPrefs({ tutorial: { ...prefs.tutorial, step } })
+    // the button that was pressed is gone with its step: reading and Tab go on at the new one
+    await tick()
+    document.getElementById('step-title')?.focus()
   }
-  async function finish() {
-    setPrefs({ tutorial: { ...prefs.tutorial, done: true, step: 0 } })
+  const goTo = (s: Step) => go(steps.indexOf(s))
+  // Leaving while the key, the bot or the room is missing keeps the place: Home offers to go on there.
+  function leave() {
+    const at = goesOnAt(steps, done)
+    setPrefs({ tutorial: { ...prefs.tutorial, done: at < 0, step: Math.max(0, at) } })
     startOverview()
     navigate('/')
   }
@@ -179,7 +216,7 @@
       await loadSession()
       await loadPrefs()
       await refresh()
-      go(1)
+      void go(1)
     } finally {
       busy = false
     }
@@ -189,13 +226,19 @@
     if (providerRows.some((p: any) => p.id === id && p.configured)) void checkKey(id)
     else modelStatus = 'missing'
   }
+  async function showHosts() {
+    otherHosts = true
+    await tick() // the button is replaced by the choice it opens
+    document.querySelector<HTMLInputElement>('#hosts input:checked')?.focus()
+  }
   function changeHost() {
     hostTouched = true
     keyChecks.cancel()
     keySaves.cancel()
     apiKey = ''
-    err = ''
+    err = errKey = ''
     keyProblem = ''
+    keyInfo = null
     checkConfiguredKey(keyTarget)
   }
   async function checkKey(id = modelProvider()) {
@@ -215,17 +258,21 @@
     // Only an explicit rejection is an invalid key; a network/format failure is the check, not the key.
     modelStatus = setupKeyStatus(r, responseUses(id))
     keyProblem = r.ok ? '' : (r.error?.message ?? '')
+    keyInfo = r.ok ? (r.output?.key_info ?? null) : null
   }
   async function saveKey() {
     const key = apiKey.trim()
-    if (!key) return (err = t('setup.model.key_required'))
+    if (!key) {
+      err = t('setup.model.key_required')
+      return void document.getElementById('key')?.focus()
+    }
     if (!host) return
     // Refresh and config reloads can change derived values while the first request is away. The whole
     // save belongs to the host/account/key the operator saw when they pressed the button.
     const chosen = host
     const target = keyTarget
     busy = true
-    err = ''
+    err = errKey = ''
     const live = keySaves.start()
     const onTarget = () => live() && keyTarget === target
     try {
@@ -260,60 +307,101 @@
       await loadConfig(true)
       if (!onTarget()) return
       // Saving a key never reroutes a model. Ready means exactly two things: the key is proven and the
-      // response role already names this account; any other verified key is ready to assign on Connections.
+      // response role already names this account; any other verified key is offered its host's models.
       await checkKey(target)
-      if (onTarget() && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')) toast('ok', t('setup.model.saved'))
+      if (onTarget() && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')) {
+        editKey = false
+        toast('ok', t('setup.model.saved'))
+      }
     } finally {
       busy = false
     }
+  }
+  // the roles now use the models of this key
+  async function rolesChanged() {
+    await refresh()
+    await checkKey(keyTarget)
   }
   async function makeInvite() {
     const r = await fetchInvite()
     if (r.url) invite = r.url
     else err = r.message
   }
+  // Nobody uses the bot while no room is set: the restart comes by itself then, and by hand for a bot in use.
+  const inUse = $derived(Object.values<any>(cfg.doc?.guilds ?? {}).some((g) => Object.keys(g?.channels ?? {}).length))
   // The step needs a token: the one typed here, or one already saved. The switch is turned on only
-  // when Discord has not refused the token, and the step counts as done once Discord has answered for it.
+  // when Discord has not refused the token, and the step counts as done once the bot is online and can read.
   async function saveDiscord() {
-    err = ''
+    err = errKey = ''
     const typed = discordToken.trim()
-    if (!typed && !tokenSaved) return (err = t('setup.discord.token_required'))
+    if (!typed && !tokenSaved) {
+      err = t('setup.discord.token_required')
+      return void document.getElementById('dt')?.focus()
+    }
     busy = true
     try {
       if (typed) {
         const r = await saveSecret({ target: 'discord' }, typed)
         if (!r.ok) return (err = r.message || t('common.failed'))
         discordToken = ''
-        tokenSaved = newToken = true
+        tokenSaved = true
       }
       await checkBot()
       if (botReason === 'token_rejected') return
-      const r = await patchConfig([{ path: ['discord', 'enabled'], value: true }], { quiet: true })
-      if (!r.ok) return (err = r.error?.message ?? '')
-      await refresh()
-      invite = (await fetchInvite()).url
+      editToken = false
+      await applyDiscord()
+    } finally {
+      busy = false
+    }
+  }
+  async function applyDiscord() {
+    const ops = discordPatches(bot, cfg.doc)
+    if (ops.length) {
+      const r = await patchConfig(ops, { quiet: true })
+      if (!r.ok) return void (err = r.error?.message ?? '')
+    }
+    await refresh()
+    if (needsRestart && !inUse && !practice.on) await restartForDiscord()
+  }
+  // After a look at the portal: the switch there may be on now. A look that fails leaves what was known.
+  async function lookAgain() {
+    if (busy || restarting) return
+    busy = true
+    const known = bot
+    try {
+      await checkBot()
+      if (!bot && botReason !== 'token_rejected') bot = known
+      if (bot?.message_content_portal) await applyDiscord()
     } finally {
       busy = false
     }
   }
   async function restartForDiscord() {
-    err = ''
+    err = connectProblem = ''
     const r = await call('runtime.restart')
     if (!r.ok) return void (err = r.error?.message ?? t('common.failed'))
     noteLifecycle('restart')
     restarting = true
-    newToken = false
+    restartNeeded = false
     gateway = { started: true, live: false }
-    // the old service has closed its console by the first look
-    for (let i = 0; restarting && !gateway.live && i < 24; i++) {
-      await new Promise((done) => setTimeout(done, 2500))
+    await pause(2500) // the old service has closed its console by the first look
+    for (let i = 0; restarting && !gateway.live && i < 40; i++) {
       const ch = await call('channels.list')
-      if (ch.ok) gateway = { started: !!ch.output.gateway, live: !!ch.output.live }
+      if (ch.ok) {
+        gateway = { started: !!ch.output.gateway, live: !!ch.output.live }
+        // a refused token or a missing permission does not get better by waiting: the doctor has the sentence
+        const f = gateway.live || i % 4 !== 3 ? undefined : (await call('runtime.doctor')).output?.features?.discord
+        if (f?.status === 'error') {
+          connectProblem = f.reason_text ?? ''
+          break
+        }
+      }
+      if (!gateway.live) await pause(1500)
     }
-    if (!restarting) return // the page is gone
+    if (left) return
     await refresh()
     restarting = false
-    if (cur === 'discord' && liveChannels.length) go(steps.indexOf('room'))
+    if (cur === 'discord' && done.discord && rooms.choices.length) void goTo('room')
   }
   async function checkBot() {
     botErr = ''
@@ -322,40 +410,77 @@
     bot = checked.bot
     botReason = checked.reason
     if (checked.message !== undefined) botErr = checked.message
+    if (bot && !invite) invite = (await fetchInvite()).url
   }
   async function saveRoom() {
-    if (liveChannels.length && !channelId.trim()) {
+    if (rooms.choices.length && !channelId.trim()) {
       pickErr = t('setup.room.pick_first')
       return void focusFirstInvalid()
     }
     badID = { guild: !/^\d{5,25}$/.test(guildId.trim()), channel: !/^\d{5,25}$/.test(channelId.trim()) }
     if (badID.guild || badID.channel) {
       idErr = t('setup.room.ids_invalid')
+      await tick() // the boxes are in a part that opens for this
       return void focusFirstInvalid()
     }
+    err = errKey = ''
+    gates = []
     busy = true
     try {
       const r = await call('channels.configure', { guild_id: guildId.trim(), channel_id: channelId.trim(), respond, memory_use: 'on' })
       if (!r.ok) return (err = r.error?.message ?? '')
+      const list = names.split(',').map((x) => x.trim()).filter(Boolean)
+      if (readsRooms && list.length && list.join() !== (cfg.doc?.instance?.bot_names ?? []).join()) {
+        const n = await patchConfig([{ path: ['instance', 'bot_names'], value: list }], { quiet: true })
+        if (!n.ok) return (err = n.error?.message ?? '')
+      }
       await refresh()
       toast('ok', t('setup.room.saved'))
-      go(steps.indexOf('test'))
+      if (await roomIsOpen()) void goTo('test')
     } finally {
-      busy = false
+      busy = connecting = false
     }
   }
+  // Whether the bot can answer there. Right after a restart it may only be connecting: that is given half a minute.
+  async function roomIsOpen(): Promise<boolean> {
+    for (let i = 0; !left; i++) {
+      const r = await call('channels.why', { guild_id: guildId.trim(), channel_id: channelId.trim() })
+      const now = r.ok ? stillBlocked(r.output.gates) : []
+      if (i >= 15 || !onlyConnecting(now)) {
+        gates = now
+        return !now.length
+      }
+      connecting = true
+      await pause(2000)
+    }
+    return false
+  }
+  async function lookAtRoom() {
+    busy = true
+    try {
+      if (await roomIsOpen()) void goTo('test')
+    } finally {
+      busy = connecting = false
+    }
+  }
+  // the steps where a reason is put right; the others have their own page
+  const stepOf: Record<string, Step> = { no_model: 'model', discord_off: 'discord', discord_down: 'discord' }
   async function runTest() {
     if (!testMsg.trim()) return (err = t('lab.message_required'))
     busy = true
-    err = ''
+    err = errKey = ''
     try {
       const r = await call('chat.respond', { guild_id: guildId || '0', channel_id: channelId || 'setup', message: testMsg.trim(), speaker: t('lab.default_speaker') })
-      if (!r.ok) return (err = r.error?.message ?? '')
+      if (!r.ok) {
+        errKey = r.error?.message_key ?? ''
+        return (err = r.error?.message ?? '')
+      }
       answer = { text: r.output.answer, cost: r.output.cost_usd, ms: r.output.total_ms }
     } finally {
       busy = false
     }
   }
+  const aboutKey = new Set(['chat.fail.key', 'chat.fail.no_key', 'chat.fail.no_model', 'chat.fail.model'])
   // Enter in any field of a step does what the step's main button does
   function submitStep(e: SubmitEvent) {
     e.preventDefault()
@@ -368,6 +493,72 @@
   }
   useTitle(() => t(`setup.${cur}.title`))
 </script>
+
+<!-- back from the portal, where the switch may have been turned on -->
+<svelte:window onfocus={() => { if (cur === 'discord' && bot && !bot.message_content_portal) void lookAgain() }} />
+
+{#snippet failure()}
+  {#if err}
+    <div class="failure">
+      <p class="err" role="alert">{err}</p>
+      {#if errKey === 'chat.fail.credit' && responseHost === 'openrouter'}<Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button>
+      {:else if aboutKey.has(errKey)}<Button size="sm" onclick={() => goTo('model')}>{t('setup.test.to_key')}</Button>{/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet keyState()}
+  <div><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
+  {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
+  {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
+  {#if modelStatus === 'unverified'}<p class="err" role="alert">{t('setup.model.unverified_body')}</p>{/if}
+  {#if keyInfo?.never_paid && (modelStatus === 'ready' || modelStatus === 'verified_unassigned')}
+    <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.never_paid')}</span>
+      <div class="row wrap"><Button size="sm" href={CREDIT} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.add_credit')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div></div></div>
+  {/if}
+  {#if keyInfo?.expires}<p class="small">{t('setup.model.expires', { date: dateIn(keyInfo.expires) })}</p>{/if}
+  {#if modelStatus === 'verified_unassigned'}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />{/if}
+{/snippet}
+
+{#snippet keyForm()}
+  {#if otherHosts || hostId !== 'openrouter'}
+    <div id="hosts"><Segmented label={t('setup.model.host')} bind:value={hostId} onchange={changeHost} options={hosts.map((h) => ({ value: h.id, label: h.name }))} /></div>
+    <p class="small muted">{t(`setup.model.host_note.${hostId}`)}</p>
+  {:else if hosts.length > 1}
+    <div class="choice"><p class="small">{t('setup.model.host_note.openrouter')}</p><Button size="sm" variant="ghost" onclick={showHosts}>{t('setup.model.other_host')}</Button></div>
+  {/if}
+  {#if customResponseAccount && !hostTouched && modelStatus !== 'ready'}
+    <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.custom_account_body', { account: responseProvider })}</span><div><Button size="sm" href="/connections">{t('setup.model.open_connections')}</Button></div></div></div>
+  {:else}
+    {#if hostId === 'openrouter'}
+      <ol class="how">
+        <li>{t('setup.model.how1')} <a href="https://openrouter.ai/" target="_blank" rel="noopener">openrouter.ai</a></li>
+        <li>{t('setup.model.how2')} <a href={CREDIT} target="_blank" rel="noopener">{t('setup.model.add_credit')}</a></li>
+        <li>{t('setup.model.how3')} <a href={host?.key_url} target="_blank" rel="noopener">{t('setup.model.get_key')}</a></li>
+      </ol>
+    {/if}
+    <Field id="key" label={t('setup.model.key_for', { name: keyTarget !== host?.id ? keyTarget : (host?.name ?? '') })} hint={t('setup.model.key_hint')}>
+      {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={apiKey} autocomplete="off" aria-describedby={describedby} placeholder={hostId === 'openrouter' ? 'sk-or-…' : hostId === 'anthropic' ? 'sk-ant-…' : hostId === 'openai' || hostId === 'cometapi' ? 'sk-…' : ''} />{/snippet}
+    </Field>
+    {#if keyTarget !== host?.id}<p class="xs muted">{t('setup.model.account_key', { account: keyTarget })}</p>{/if}
+    <div class="row wrap"><Button type="submit" variant="primary" loading={busy} icon={I.KeyRound}>{t('setup.model.save')}</Button>{#if host?.key_url && hostId !== 'openrouter'}<Button variant="ghost" href={host.key_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.get_key')}</Button>{/if}</div>
+  {/if}
+  {@render failure()}
+{/snippet}
+
+{#snippet tokenForm()}
+  <Field id="dt" label={t('setup.discord.token')} hint={tokenSaved ? t('setup.discord.token_hint') : undefined}>
+    {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={discordToken} autocomplete="off" aria-describedby={describedby} />{/snippet}
+  </Field>
+  <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Bot}>{t('setup.discord.save')}</Button></div>
+  {#if botErr && !bot}<p class="err" role="alert">{botErr}</p>{/if}
+  {@render failure()}
+{/snippet}
+
+{#snippet inviteLink()}
+  {#if invite}<div class="row"><Button size="sm" href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button><CopyButton text={invite} /></div>
+  {:else}<div><Button size="sm" icon={I.Link} onclick={makeInvite}>{t('room.invite_make')}</Button></div>{/if}
+{/snippet}
 
 {#snippet roomIds()}
   <div class="form-grid">
@@ -395,7 +586,7 @@
         </li>
       {/each}
     </ol>
-    {#if session.value?.ready}<Button variant="ghost" size="sm" onclick={finish}>{t('setup.skip_all')}</Button>{/if}
+    {#if session.value?.ready}<Button variant="ghost" size="sm" onclick={leave}>{t('setup.skip_all')}</Button>{/if}
     <div class="practice-cta">
       <p class="xs muted">{t('setup.practice_hint')}</p>
       <Button size="sm" variant="secondary" icon={I.FlaskConical} onclick={() => setPractice(true)}>{t('practice.enter')}</Button>
@@ -408,115 +599,143 @@
         <header class="head">
           <img class="art" src={brand(`tutorial/${art[cur]}.webp`)} alt="" width="640" height="400" />
           <p class="kicker">{t('setup.step_of', { n: step + 1, total: steps.length })}</p>
-          <h1 id="step-title">{t(`setup.${cur}.title`)}</h1>
+          <h1 id="step-title" tabindex="-1">{t(`setup.${cur}.title`)}</h1>
           <p class="lead">{t(`setup.${cur}.body`)}</p>
         </header>
 
         <form class="form" onsubmit={submitStep} novalidate>
           {#if cur === 'welcome'}
-            <div class="kv"><span class="muted">{t('setup.welcome.data_root')}</span><code class="break">{session.value?.data_root}</code></div>
+            <div>
+              <p class="small"><strong>{t('setup.welcome.need')}</strong></p>
+              <ul class="facts">
+                <li><I.Bot size={18} aria-hidden="true" /><span>{t('setup.welcome.need_discord')}</span></li>
+                <li><I.KeyRound size={18} aria-hidden="true" /><span>{t('setup.welcome.need_key')}</span></li>
+                <li><I.Server size={18} aria-hidden="true" /><span>{t('setup.welcome.need_on')}</span></li>
+              </ul>
+            </div>
             {#if !session.value?.ready}
-              <Field id="inst" label={t('setup.welcome.instance')} hint={t('setup.welcome.instance_hint')}>
-                {#snippet children({ id, describedby })}<Input {id} bind:value={instance} aria-describedby={describedby} autocomplete="off" />{/snippet}
-              </Field>
               <Field id="botlang" label={t('setup.welcome.bot_lang')} hint={t('setup.welcome.bot_lang_hint')}>
                 {#snippet children({ id, describedby })}<Select {id} bind:value={botLang} options={botLangs} aria-describedby={describedby} />{/snippet}
               </Field>
             {:else}
-              <Status tone="ok" label={t('setup.welcome.ready', { instance: session.value?.instance })} />
+              <div><Status tone="ok" label={t('setup.welcome.ready', { instance: session.value?.instance })} /></div>
             {/if}
-            <p class="small"><strong>{t('setup.protect.title')}</strong></p>
-            <ul class="facts">
-              <li><I.ShieldCheck size={18} aria-hidden="true" /><span>{t('setup.protect.fact_local', { bind: session.value?.bind })}</span></li>
-              <li><I.KeyRound size={18} aria-hidden="true" /><span>{t('setup.protect.fact_token', { tray: tp('platform.tray') })}</span></li>
-              <li><I.Terminal size={18} aria-hidden="true" /><span>{t('setup.protect.fact_ssh')}</span></li>
-            </ul>
+            <details class="more">
+              <summary class="small">{t('setup.welcome.more')}</summary>
+              <div class="inside">
+                {#if !session.value?.ready}
+                  <Field id="inst" label={t('setup.welcome.instance')} hint={t('setup.welcome.instance_hint')}>
+                    {#snippet children({ id, describedby })}<Input {id} bind:value={instance} aria-describedby={describedby} autocomplete="off" />{/snippet}
+                  </Field>
+                {/if}
+                <div class="kv"><span class="muted">{t('setup.welcome.data_root')}</span><code class="break">{session.value?.data_root}</code></div>
+                <ul class="facts">
+                  <li><I.ShieldCheck size={18} aria-hidden="true" /><span>{t('setup.protect.fact_local', { bind: session.value?.bind })}</span></li>
+                  <li><I.KeyRound size={18} aria-hidden="true" /><span>{t('setup.protect.fact_token', { tray: tp('platform.tray') })}</span></li>
+                  <li><I.Terminal size={18} aria-hidden="true" /><span>{t('setup.protect.fact_ssh')}</span></li>
+                </ul>
+              </div>
+            </details>
+            {@render failure()}
           {:else if cur === 'model'}
-            <div class="row"><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' ? 'info' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified_unassigned') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
-            {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
-            {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><Button size="sm" variant="ghost" onclick={() => void checkKey(keyTarget)}>{t('setup.model.check_retry')}</Button></div>{/if}
-            {#if modelStatus === 'unverified'}<p class="err" role="alert">{t('setup.model.unverified_body')}</p>{/if}
-            {#if modelStatus === 'verified_unassigned'}<div class="callout warn" role="status"><span class="ic"><I.Info size={16} /></span><span class="small">{t('setup.model.verified_unassigned_body')}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>{/if}
-            {#if hosts.length > 1}
-              <Segmented label={t('setup.model.host')} bind:value={hostId} onchange={changeHost} options={hosts.map((h) => ({ value: h.id, label: h.name }))} />
-              <p class="xs muted">{t(`setup.model.host_note.${hostId}`)}</p>
-            {/if}
-            {#if customResponseAccount && !hostTouched && modelStatus !== 'ready'}
-              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.model.custom_account_body', { account: responseProvider })}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>
-            {:else}
-              <Field id="key" label={t('setup.model.key_for', { name: keyTarget !== host?.id ? keyTarget : (host?.name ?? '') })} hint={t('setup.model.key_hint')}>
-                {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={apiKey} autocomplete="off" aria-describedby={describedby} placeholder={hostId === 'openrouter' ? 'sk-or-…' : hostId === 'anthropic' ? 'sk-ant-…' : hostId === 'openai' || hostId === 'cometapi' ? 'sk-…' : ''} />{/snippet}
-              </Field>
-              {#if keyTarget !== host?.id}<p class="xs muted">{t('setup.model.account_key', { account: keyTarget })}</p>{/if}
-              <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.KeyRound}>{t('setup.model.save')}</Button>{#if host?.key_url}<Button variant="ghost" href={host.key_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.model.get_key')}</Button>{/if}</div>
-            {/if}
+            {#if modelStatus !== 'missing'}{@render keyState()}{/if}
+            {#if modelStatus === 'ready' && cfg.doc?.limits?.monthly_budget_usd > 0}<p class="small">{t('setup.model.budget', { usd: usd(cfg.doc.limits.monthly_budget_usd, 0) })}</p>{/if}
+            {#if editKey || !keySettled}{@render keyForm()}
+            {:else if modelStatus === 'ready'}<div><Button size="sm" onclick={async () => { editKey = true; await tick(); document.getElementById('key')?.focus() }}>{t('setup.model.change_key')}</Button></div>{/if}
           {:else if cur === 'discord'}
-            <div class="row"><Status tone={discordEnabled && bot ? 'ok' : discordEnabled ? 'warn' : 'neutral'} label={discordEnabled && bot ? t('setup.discord.enabled') : discordEnabled ? t('setup.discord.unverified') : t('setup.discord.not_enabled')} /></div>
-            <Field id="dt" label={t('setup.discord.token')} hint={t('setup.discord.token_hint')}>
-              {#snippet children({ id, describedby })}<Input {id} type="password" bind:value={discordToken} autocomplete="off" aria-describedby={describedby} />{/snippet}
-            </Field>
-            <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Bot}>{t('setup.discord.save')}</Button></div>
-            {#if botErr}<p class="err" role="alert">{botErr}</p>{/if}
             {#if bot}
-              <Status tone="ok" label={t('conn.bot_found', { name: bot.bot_name, id: bot.bot_id })} />
-              {#if bot.message_content_blocked}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('conn.intent_blocked')} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></span></div>
-              {:else if !bot.message_content_portal}<div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('conn.intent_off')} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></span></div>{/if}
-            {/if}
-            {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restarting')}</span></div>
-            {:else if needsRestart}<div class="callout warn" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restart_needed')}</span><Button size="sm" variant="primary" onclick={restartForDiscord}>{t('maint.restart_now')}</Button></div>
-            {:else if discordEnabled && !gateway.live}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><span class="small">{t('setup.discord.not_live')}</span><Button size="sm" variant="ghost" href="/connections">{t('setup.model.open_connections')}</Button></div>{/if}
-            <div class="invite">
-              <p class="small"><strong>{t('setup.discord.invite')}</strong></p>
-              <p class="xs muted">{t('setup.discord.invite_hint')}</p>
-              {#if invite}
-                <div class="row"><Button href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button><CopyButton text={invite} /></div>
-              {:else}
-                <div class="row"><Button icon={I.Link} disabled={!bot && !discordEnabled} onclick={makeInvite}>{t('room.invite_make')}</Button></div>
+              <div><Status tone={gateway.live ? 'ok' : 'info'} label={t(gateway.live ? 'setup.discord.live' : 'setup.discord.found', { name: bot.bot_name })} /></div>
+              {#if !bot.message_content_portal}
+                <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t(bot.message_content_blocked ? 'setup.discord.content_blocked' : 'setup.discord.content_off')}</span>
+                  <div class="row wrap"><Button size="sm" href={bot.portal_url} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('conn.intent_portal')}</Button><Button size="sm" variant="ghost" icon={I.RotateCcw} loading={busy && !restarting} onclick={lookAgain}>{t('setup.model.check_retry')}</Button></div>
+                  {#if botErr}<span class="xs muted">{botErr}</span>{/if}</div></div>
               {/if}
-            </div>
-          {:else if cur === 'room'}
-            {#if liveChannels.length}
-              <Field id="pick" label={t('setup.room.pick')} error={pickErr || undefined}>
-                {#snippet children({ id, describedby, invalid })}<Select {id} value={channelId} {invalid} aria-describedby={describedby} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; pickErr = idErr = '' } }} options={[{ value: '', label: t('setup.room.pick_first') }, ...roomChoices]} />{/snippet}
-              </Field>
-              <details class="by-id" open={!!idErr || (!!channelId && !liveChannels.some((c) => c.id === channelId))}>
-                <summary class="small">{t('setup.room.by_id')}</summary>
-                {@render roomIds()}
-              </details>
-            {:else if needsRestart}
-              <div class="callout warn"><span class="ic"><I.RotateCcw size={16} /></span><span class="small">{t('setup.discord.restart_needed')}</span><Button size="sm" variant="secondary" onclick={() => go(steps.indexOf('discord'))}>{t('setup.room.to_discord')}</Button></div>
-            {:else if gateway.live}
-              <div class="callout"><span class="ic"><I.Info size={16} /></span><span class="small">{t('setup.room.invite_first')}</span>
-                {#if invite}<Button size="sm" href={invite} target="_blank" rel="noopener" data-native icon={I.ExternalLink}>{t('setup.discord.invite_open')}</Button>
-                {:else}<Button size="sm" onclick={makeInvite}>{t('room.invite_make')}</Button>{/if}
-                <Button size="sm" variant="ghost" icon={I.RotateCcw} onclick={() => void refresh()}>{t('setup.room.look_again')}</Button></div>
+              {#if restarting}<div class="callout" role="status"><span class="ic"><I.RotateCcw size={16} /></span><span>{t('setup.discord.restarting')}</span></div>
+              {:else if needsRestart}<div class="callout warn" role="status"><span class="ic"><I.RotateCcw size={16} /></span><div class="body"><span>{t('setup.discord.restart_needed')}</span><div><Button size="sm" variant="primary" onclick={restartForDiscord}>{t('maint.restart_now')}</Button></div></div></div>
+              {:else if discordEnabled && !gateway.live}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{connectProblem || t('setup.discord.not_live')}</span><div><Button size="sm" href="/connections">{t('setup.model.open_connections')}</Button></div></div></div>{/if}
+              <div class="invite">
+                <p class="small"><strong>{t('setup.discord.invite')}</strong></p>
+                {#if inServers.length}<p class="small">{t('setup.discord.in_servers', { names: inServers.join(', ') })}</p>{/if}
+                <p class="small muted">{t('setup.discord.invite_hint')}</p>
+                {@render inviteLink()}
+                <p class="xs muted">{t('setup.discord.invite_later')}</p>
+              </div>
+              {#if editToken}{@render tokenForm()}
+              {:else}{@render failure()}<div><Button size="sm" variant="ghost" onclick={async () => { editToken = true; await tick(); document.getElementById('dt')?.focus() }}>{t('setup.discord.change_token')}</Button></div>{/if}
+            {:else}
+              {#if discordEnabled && tokenSaved && !busy}<div><Status tone="warn" label={t('setup.discord.unverified')} /></div>{/if}
+              <ol class="how">
+                <li>{t('setup.discord.how1')} <a href={DISCORD_PORTAL} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></li>
+                <li>{t('setup.discord.how2')}</li>
+                <li>{t('setup.discord.how3')}</li>
+              </ol>
+              {@render tokenForm()}
             {/if}
-            {#if !liveChannels.length}{@render roomIds()}{/if}
+          {:else if cur === 'room'}
+            {#if rooms.choices.length}
+              <Field id="pick" label={t('setup.room.pick')} error={pickErr || undefined}>
+                {#snippet children({ id, describedby, invalid })}<Select {id} value={channelId} {invalid} aria-describedby={describedby} onchange={(e) => { const c = liveChannels.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (c) { channelId = c.id; guildId = c.guild_id; pickErr = idErr = '' } }} options={[{ value: '', label: t('setup.room.pick_first') }, ...rooms.choices]} />{/snippet}
+              </Field>
+            {:else if needsRestart || !bot}
+              <div class="callout warn"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t(needsRestart ? 'setup.discord.restart_needed' : 'setup.room.bot_first')}</span><div><Button size="sm" onclick={() => goTo('discord')}>{t('setup.room.to_discord')}</Button></div></div></div>
+            {:else if gateway.live}
+              <div class="callout"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t('setup.room.invite_first')}</span>{@render inviteLink()}</div></div>
+            {/if}
+            {#if rooms.hidden}<p class="xs muted">{t('setup.room.hidden', { n: rooms.hidden })}</p>{/if}
+            <details class="more" open={!!idErr || (!!channelId && !rooms.choices.some((c) => c.value === channelId))}>
+              <summary class="small">{t('setup.room.by_id')}</summary>
+              <div class="inside">{@render roomIds()}</div>
+            </details>
             <Field id="resp" label={t('rooms.respond')} hint={t(`rooms.respond_hint.${respond}`)}>
-              {#snippet children({ id })}<Select {id} bind:value={respond} options={['always', 'mention', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
+              {#snippet children({ id, describedby })}<Select {id} bind:value={respond} aria-describedby={describedby} options={['mention', 'always', 'command', 'off'].map((v) => ({ value: v, label: t(`rooms.respond.${v}`) }))} />{/snippet}
             </Field>
+            {#if readsRooms}
+              {#if respond === 'mention' || respond === 'always'}
+                <Field id="names" label={t('persona.names_title')} hint={t('setup.room.names_hint')}>
+                  {#snippet children({ id, describedby })}<Input {id} bind:value={names} oninput={() => (namesTouched = true)} aria-describedby={describedby} autocomplete="off" />{/snippet}
+                </Field>
+              {/if}
+              <p class="small muted">{t('setup.room.memory')}</p>
+            {/if}
             <div class="row"><Button type="submit" variant="primary" loading={busy} icon={I.Hash}>{t('setup.room.save')}</Button></div>
+            {#if connecting}<p class="small muted" role="status">{t('setup.room.connecting')}</p>{/if}
+            {#if gates.length}
+              <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body">
+                <strong>{t('setup.room.blocked')}</strong>
+                <ul class="gates">{#each gates as g (g.key)}<li><span>{gateText(g)}</span> {#if stepOf[g.key]}<button type="button" class="link" onclick={() => goTo(stepOf[g.key])}>{t('why.go')}</button>{:else}<a href={g.route}>{t('why.go')}</a>{/if}</li>{/each}</ul>
+                <div><Button size="sm" icon={I.RotateCcw} loading={busy} onclick={lookAtRoom}>{t('setup.model.check_retry')}</Button></div>
+              </div></div>
+            {/if}
+            {@render failure()}
           {:else if cur === 'test'}
             {@const noModel = modelStatus !== 'ready'}
-            {#if modelStatus === 'verified_unassigned'}
-              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('setup.test.assign_first')}</span><Button size="sm" href="/connections" variant="ghost">{t('setup.model.open_connections')}</Button></div>
-            {:else if noModel}
-              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('setup.test.needs_key')}</span><Button size="sm" variant="secondary" onclick={() => go(steps.indexOf('model'))}>{t('setup.test.to_key')}</Button></div>
+            {#if modelStatus === 'verified_unassigned'}<UseRecommended provider={keyTarget} name={host?.name ?? keyTarget} {embedReady} onapplied={rolesChanged} />
+            {:else if noModel && modelStatus !== 'checking' && modelStatus !== 'unknown'}
+              <div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.test.needs_key')}</span><div><Button size="sm" onclick={() => goTo('model')}>{t('setup.test.to_key')}</Button></div></div></div>
+            {/if}
+            {#if done.room}
+              {#if !practice.on}<InDiscord {bot} guild={guildId} channel={channelId} room={roomLabel} bind:answered={called} />{/if}
             {:else}
-              <div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('setup.test.cost_note')}</span></div>
+              <div class="callout warn"><span class="ic"><I.Info size={16} /></span><div class="body"><span>{t('setup.try.no_room')}</span><div><Button size="sm" onclick={() => goTo('room')}>{t('setup.try.to_room')}</Button></div></div></div>
             {/if}
-            <Field id="msg" label={t('lab.message')}>
-              {#snippet children({ id })}<Input {id} bind:value={testMsg} placeholder={t('setup.test.example')} disabled={noModel} />{/snippet}
-            </Field>
-            <div class="row"><Button type="submit" variant="primary" loading={busy} disabled={noModel} icon={I.Send}>{t('setup.test.send')}</Button></div>
-            {#if answer}
-              <div class="bubble" in:fly={{ y: 8, duration: 260 * d }}>
-                <img src="/brand/logo-mark.svg" alt="" width="28" height="28" />
-                <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{t('lab.cost_time', { cost: answer.cost.toFixed(4), ms: answer.ms })}</p></div>
+            <details class="more" open={!done.room || practice.on}>
+              <summary class="small">{t('setup.try.here')}</summary>
+              <div class="inside">
+                <Field id="msg" label={t('lab.message')} hint={t('setup.test.cost_note')}>
+                  {#snippet children({ id, describedby })}<Input {id} bind:value={testMsg} placeholder={t('setup.test.example')} disabled={noModel} aria-describedby={describedby} />{/snippet}
+                </Field>
+                <div class="row"><Button type="submit" loading={busy} disabled={noModel} icon={I.Send}>{t('setup.test.send')}</Button></div>
+                {#if answer}
+                  <div class="bubble" in:fly={{ y: 8, duration: 260 * d }}>
+                    <img src="/brand/logo-mark.svg" alt="" width="28" height="28" />
+                    <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{t('lab.cost_time', { cost: answer.cost.toFixed(4), ms: answer.ms })}</p></div>
+                  </div>
+                {/if}
+                {@render failure()}
               </div>
-            {/if}
+            </details>
+            {#if !practice.on}<KeepRunning />{/if}
           {/if}
-          {#if err}<p class="err" role="alert">{err}</p>{/if}
         </form>
 
         <div class="nav">
@@ -525,10 +744,9 @@
           {#if cur === 'welcome'}
             <Button variant="primary" loading={busy} onclick={doWelcome} iconEnd={I.ArrowRight}>{session.value?.ready ? t('setup.next') : t('setup.welcome.start')}</Button>
           {:else if step < steps.length - 1}
-            {#if !done[cur]}<Button variant="ghost" onclick={() => go(step + 1)}>{t('setup.later')}</Button>{/if}
-            <Button variant={done[cur] ? 'primary' : 'secondary'} onclick={() => go(step + 1)} iconEnd={I.ArrowRight}>{t('setup.next')}</Button>
+            <Button variant={done[cur] ? 'primary' : 'secondary'} onclick={() => go(step + 1)} iconEnd={I.ArrowRight}>{done[cur] ? t('setup.next') : t('setup.later')}</Button>
           {:else}
-            <Button variant="primary" onclick={finish} iconEnd={I.Sparkles}>{t('setup.finish')}</Button>
+            <Button variant="primary" onclick={leave} iconEnd={I.ArrowRight}>{t('setup.finish')}</Button>
           {/if}
         </div>
       </section>
@@ -659,6 +877,7 @@
   h1 {
     font-size: var(--text-3xl);
     letter-spacing: -0.03em;
+    outline: none; /* it only takes the focus when a step opens */
   }
   .lead {
     color: var(--text-muted);
@@ -682,6 +901,53 @@
     align-items: center;
     flex-wrap: wrap;
     font-size: var(--text-sm);
+  }
+  .body {
+    display: grid;
+    gap: var(--s-3);
+    min-width: 0;
+    flex: 1;
+  }
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2) var(--s-4);
+  }
+  .choice p {
+    flex: 1 1 18rem;
+  }
+  /* what to do at another site, in order; the last step has the same list */
+  .form :global(.how) {
+    display: grid;
+    gap: var(--s-3);
+    margin: 0;
+    padding-inline-start: 1.4em;
+    line-height: 1.55;
+  }
+  .form :global(.how li::marker) {
+    font-weight: 650;
+  }
+  .failure {
+    display: grid;
+    justify-items: start;
+    gap: var(--s-2);
+  }
+  .gates {
+    display: grid;
+    gap: var(--s-2);
+    margin: 0;
+    padding-inline-start: 1.2em;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .invite {
     display: flex;
@@ -719,13 +985,15 @@
     border-radius: 999px;
     flex: none;
   }
-  .by-id summary {
+  .more summary {
     width: fit-content;
     color: var(--text-muted);
     cursor: pointer;
   }
-  .by-id[open] summary {
-    margin-bottom: var(--s-3);
+  .inside {
+    display: grid;
+    gap: var(--s-4);
+    padding-top: var(--s-3);
   }
   .err {
     color: var(--danger);

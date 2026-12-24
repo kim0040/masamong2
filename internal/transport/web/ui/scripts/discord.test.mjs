@@ -27,7 +27,7 @@ globalThis.__call = async (action, input) => {
   sent.push({ action, input })
   return globalThis.__answer
 }
-const { checkBot, makeInvite } = await loadLib('discord.ts', [["import { call } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a)']])
+const { checkBot, makeInvite, discordPatches } = await loadLib('discord.ts', [["import { call } from './api.svelte'", 'const call = (...a) => globalThis.__call(...a)']])
 
 test('checkBot stores the bot id (apply) and returns the bot', async () => {
   sent.length = 0
@@ -48,6 +48,20 @@ test('a failure without a reason or a message still has a (blank) message to sho
   assert.deepEqual(await checkBot(), { bot: null, reason: '', message: '' })
   globalThis.__answer = { ok: false }
   assert.deepEqual(await checkBot(), { bot: null, reason: '', message: '' })
+})
+
+// A connection that asks for message content while the switch in Discord's portal is off is refused altogether.
+test('the setup turns on message reading only when the portal allows it', () => {
+  const on = { path: ['discord', 'enabled'], value: true }
+  const read = { path: ['discord', 'message_content'], value: true }
+  const allowed = { message_content_portal: true }
+  const refused = { message_content_portal: false }
+  assert.deepEqual(discordPatches(allowed, { discord: { enabled: false, message_content: false } }), [on, read])
+  assert.deepEqual(discordPatches(allowed, { discord: { enabled: true } }), [read])
+  assert.deepEqual(discordPatches(allowed, { discord: { enabled: true, message_content: true } }), [])
+  assert.deepEqual(discordPatches(refused, { discord: {} }), [on])
+  assert.deepEqual(discordPatches(null, { discord: {} }), [on], 'the check failed: nothing is known about the portal')
+  assert.deepEqual(discordPatches(refused, { discord: { enabled: true, message_content: true } }), [], 'never switched off behind the owner')
 })
 
 test('makeInvite asks for a link, naming the server only when one is given', async () => {

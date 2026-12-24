@@ -22,6 +22,7 @@
   import { prefs, setPrefs } from '../lib/prefs.svelte'
   import { practice, setPractice } from '../lib/api.svelte'
   import { cfg, useConfig } from '../lib/config.svelte'
+  import { setupLeft } from '../lib/setup'
   import { attentionText, isAttentionRead, markAllAttentionRead, markAttentionRead, type Attention } from '../lib/attention.svelte'
   import * as I from '../lib/icons'
   import { outcomeColor, outcomeTone } from '../lib/outcomes'
@@ -252,6 +253,7 @@
   {#snippet checklistCard()}
     <Card title={t('checklist.title')} description={t('checklist.desc', { done: doneN, total: checklist.length })} class="checklist {dragging === 'checklist' ? 'drag' : ''}" tone="accent" {...dropProps('checklist')}>
         {#if editing}<CardTools {...tools('checklist')} />{/if}
+        {#snippet actions()}{#if setupLeft(prefs.tutorial, checklist)}<Button href="/setup" size="sm" iconEnd={I.ArrowRight}>{t('checklist.resume')}</Button>{/if}{/snippet}
         <Progress value={doneN} max={checklist.length} label={t('checklist.title')} tone={doneN === checklist.length ? 'ok' : 'accent'} />
         <ol class="cl">
           {#each visibleChecklist as c, i}
