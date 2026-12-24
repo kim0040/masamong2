@@ -4354,7 +4354,7 @@
   "tour.tools.1.title": "도구 상태 카드",
   "tour.tools.2.body": "웹 API 주소와 파라미터만 등록하면 봇이 대화 중 실시간으로 활용할 수 있는 새 도구를 손쉽게 만들 수 있습니다.",
   "tour.tools.2.title": "노코드 커스텀 도구",
-  "tray.autostart": "부팅 시 자동 시작",
+  "tray.autostart": "로그인할 때 자동 시작",
   "tray.busy": "Masamong · 시작하거나 종료하는 중…",
   "tray.down": "Masamong · 중지됨",
   "tray.no_console": "Masamong · 실행 중, 관리 콘솔 꺼짐",
