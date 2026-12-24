@@ -33,8 +33,8 @@ type ProviderHealth struct {
 	KeyUpdatedAt string `json:"key_updated_at,omitempty"`
 }
 
-// noteProvider records the outcome of a live provider call. Writes are skipped while nothing changes
-// (a success within the last ten minutes), so busy tools do not write on every call.
+// noteProvider records the outcome of a live provider call. Writes are skipped while nothing changes (a success within
+// ten minutes of the last one, the same failure within a minute), so busy tools do not write on every call.
 func (s *Service) noteProvider(id string, err error) {
 	if id == "" || s.Store == nil || s.practice {
 		return
@@ -46,8 +46,10 @@ func (s *Service) noteProvider(id string, err error) {
 	_, _ = s.kvGet(key, &h)
 	refused := h.Rejected
 	now := s.Clock.Now().UTC()
+	okAt, _ := time.Parse(time.RFC3339, h.LastOK)
+	failedAt, _ := time.Parse(time.RFC3339, h.LastErrorAt)
 	if err == nil {
-		if last, e := time.Parse(time.RFC3339, h.LastOK); e == nil && now.Sub(last) < 10*time.Minute && !h.Rejected {
+		if now.Sub(okAt).Abs() < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
 			return
 		}
 		h.LastOK, h.Rejected = now.Format(time.RFC3339), false
@@ -55,12 +57,16 @@ func (s *Service) noteProvider(id string, err error) {
 		if errors.Is(err, errQuota) || errors.Is(err, providers.ErrNoCredential) {
 			return // our own limits and missing keys are shown elsewhere
 		}
+		said := h.LastError
 		h.LastError, h.LastErrorAt = providerErrorSummary(err), now.Format(time.RFC3339)
 		// another failure after a refusal says nothing about the key: only an answer clears it
 		h.Rejected = h.Rejected || errors.Is(err, openai.ErrAuth) || errors.Is(err, websearch.ErrAuth)
 		var pe *providers.Error
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
+		}
+		if h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt).Abs() < time.Minute {
+			return
 		}
 	}
 	_ = s.kvSet(key, h)
