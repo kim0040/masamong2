@@ -101,6 +101,7 @@ func (l *priceList) stale(now time.Time) bool {
 const (
 	priceListTTL    = 24 * time.Hour
 	priceListMinAge = time.Hour
+	priceListRetry  = time.Minute // after a failure; every answer of a model looks its price up
 )
 
 // priceState holds one service's price lists by provider (Service.priceLists).
@@ -109,6 +110,7 @@ type priceState struct {
 	mu         sync.Mutex
 	lists      map[string]*priceList
 	refreshing map[string]bool
+	failed     map[string]time.Time // when the last refresh failed
 }
 
 func (s *Service) prices() *priceState {
@@ -116,6 +118,7 @@ func (s *Service) prices() *priceState {
 	st.once.Do(func() {
 		st.lists = map[string]*priceList{}
 		st.refreshing = map[string]bool{}
+		st.failed = map[string]time.Time{}
 	})
 	return st
 }
@@ -229,18 +232,23 @@ func (s *Service) priceList(provider string) *priceList {
 			st.lists[provider] = l
 		}
 	}
-	stale := l == nil || l.stale(s.Clock.Now())
-	if stale && !st.refreshing[provider] && s.canListModels(provider) {
+	now := s.Clock.Now()
+	due := (l == nil || l.stale(now)) && now.Sub(st.failed[provider]).Abs() >= priceListRetry
+	if due && !st.refreshing[provider] && s.canListModels(provider) {
 		st.refreshing[provider] = true
 		s.ownedGo("model price refresh", func(ctx context.Context) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			if err := s.refreshPrices(ctx, provider); err != nil {
+			err := s.refreshPrices(ctx, provider)
+			if err != nil {
 				s.Log.Debug("model prices not refreshed", "provider", provider, "err", err)
 			}
 			st.mu.Lock()
+			defer st.mu.Unlock()
 			st.refreshing[provider] = false
-			st.mu.Unlock()
+			if delete(st.failed, provider); err != nil {
+				st.failed[provider] = s.Clock.Now()
+			}
 		})
 	}
 	st.mu.Unlock()
@@ -475,6 +483,10 @@ func (s *Service) commitPriceList(provider string, l *priceList, models []openai
 // priceAdapters installs the pricer on every LLM adapter of the current registry and warms the price
 // lists, so the first estimate after a start already uses real prices.
 func (s *Service) priceAdapters(reg *Registry, doc config.Document) {
+	st := s.prices()
+	st.mu.Lock()
+	clear(st.failed) // the address or the key may be another one now
+	st.mu.Unlock()
 	reference := false
 	for id, a := range reg.LLM {
 		if p, ok := doc.Providers[id]; ok && p.Kind == config.KindOpenAI {

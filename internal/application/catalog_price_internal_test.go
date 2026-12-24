@@ -7,10 +7,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/config"
 	"masamong/internal/providers/openai"
+	"masamong/internal/testutil"
 )
 
 func TestCatalogPriceUsesAuthoritativeHigherDuplicateForUnscopedRows(t *testing.T) {
@@ -148,4 +150,49 @@ func TestPricelessRefreshWritesTheFetchDate(t *testing.T) {
 	if fetches.Load() != 1 {
 		t.Fatalf("the empty dated list is not re-fetched per lookup: %d fetches", fetches.Load())
 	}
+}
+
+// A host that does not give its list is asked again a minute later, not at every answer of a model, and at once when
+// the settings change.
+func TestAFailedPriceListIsAskedForAgainAfterAMinute(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			asked.Add(1)
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	s := privacyService(t)
+	s.SetEnvForTest(t, "PL_KEY", "k")
+	save := func(edit func(d *config.Document)) {
+		t.Helper()
+		if r := s.mutateConfig(action.Request{}, func(d *config.Document) error { edit(d); return nil }); !r.OK {
+			t.Fatal(r.Error)
+		}
+	}
+	st := s.prices()
+	answers := func(when string, want int32) { // a model answers five times
+		t.Helper()
+		before := asked.Load()
+		for range 5 {
+			s.priceList("pl")
+			testutil.WaitFor(t, 30*time.Second, "the request", func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.refreshing["pl"] })
+		}
+		if n := asked.Load() - before; n != want {
+			t.Errorf("%s: asked %d times, want %d", when, n, want)
+		}
+	}
+	save(func(d *config.Document) {
+		d.Providers["pl"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: srv.URL + "/v1", CredentialRef: "env:PL_KEY"}
+	})
+	answers("at first", 1)
+	answers("within the minute", 0)
+	st.mu.Lock()
+	st.failed["pl"] = st.failed["pl"].Add(-priceListRetry)
+	st.mu.Unlock()
+	answers("a minute later", 1)
+	save(func(d *config.Document) { d.Memory.Summaries = !d.Memory.Summaries })
+	answers("after the settings changed", 1)
 }
