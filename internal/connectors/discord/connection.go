@@ -185,8 +185,8 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 			g.closeConnection()
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
-		if g.refusedForGood(err) {
-			g.giveUp(t, err)
+		if refused := g.refusedForGood(ctx, err); refused != nil {
+			g.giveUp(t, refused)
 			return false
 		}
 		most := startupRetryMax
@@ -229,16 +229,19 @@ func (g *Gateway) waitForTry(ctx context.Context, t *tries) bool {
 	return false
 }
 
-// refusedForGood is permanentOpenError for this gateway. The address of the gateway is asked for without the token:
-// once a session has begun, a 401 or 403 there comes from something in between (the login page of a network, a proxy)
-// and says nothing about the bot.
-func (g *Gateway) refusedForGood(err error) bool {
+// refusedForGood returns why trying again is no use, or nil: what permanentOpenError says, with one exception. A 401 or 403
+// in place of the gateway's address can be about the token, which goes along with that request. But once a session has
+// begun, it can as well come from something in between (the login page of a network, a proxy), so Discord is asked about the
+// bot itself.
+func (g *Gateway) refusedForGood(ctx context.Context, err error) error {
 	if !permanentOpenError(err) {
-		return false
+		return nil
 	}
 	var rest *discordgo.RESTError
-	since, _ := g.Session()
-	return since.IsZero() || !errors.As(err, &rest)
+	if since, _ := g.Session(); since.IsZero() || !errors.As(err, &rest) {
+		return err
+	}
+	return g.refusal(ctx)
 }
 
 // refusal asks Discord whether it refuses the bot, and returns that as its gateway would say it: the token is not valid any

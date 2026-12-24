@@ -433,17 +433,52 @@ func TestWhatDiscordSaysAboutTheBot(t *testing.T) {
 	}
 }
 
-// The address of the gateway is asked for without the token. Once the bot was connected, a "forbidden" there comes from
-// something in between (the login page of a network, a proxy), not from Discord about this bot.
+// Once the bot was connected, a "forbidden" or "unauthorized" in place of the gateway's address can come from something in
+// between (the login page of a network, a proxy), and says nothing about this bot.
 func TestAForbiddenAddressIsAskedForAgain(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status     int
+		body       string
+		everywhere bool // it answers every request
+	}{
+		"forbidden":    {http.StatusForbidden, `{"message":"blocked"}`, true},
+		"a login page": {http.StatusUnauthorized, `<html>`, true},
+		"unauthorized, while Discord knows the token": {http.StatusUnauthorized, unauthorizedBody, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, gw, fake, w := reconnectingGateway(t, time.Hour)
+			connectAndWait(t, g)
+			if tc.everywhere {
+				fake.setResponse("/applications/@me", tc.status, tc.body)
+			}
+			fake.setResponse("/gateway", tc.status, tc.body)
+			gw.goDown(1)
+			testutil.WaitFor(t, 20*time.Second, "some attempts without an address", func() bool { return len(w.seconds()) > 3 })
+			fake.setResponse("/gateway", http.StatusOK, `{"url":"`+gw.url+`"}`)
+			testutil.WaitFor(t, 20*time.Second, "the connection to be back", g.Connected)
+		})
+	}
+}
+
+// The request for the gateway's address carries the token, so Discord can refuse one that was reset right there. When it
+// says the same about the bot itself, the attempts stop.
+func TestATokenRefusedWithTheAddressStops(t *testing.T) {
 	t.Parallel()
 	g, gw, fake, w := reconnectingGateway(t, time.Hour)
 	connectAndWait(t, g)
-	fake.setResponse("/gateway", http.StatusForbidden, `{"message":"blocked"}`)
-	gw.goDown(1)
-	testutil.WaitFor(t, 20*time.Second, "some forbidden attempts", func() bool { return len(w.seconds()) > 3 })
-	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+gw.url+`"}`)
-	testutil.WaitFor(t, 20*time.Second, "the connection to be back", g.Connected)
+	fake.setResponse("/applications/@me", http.StatusUnauthorized, unauthorizedBody)
+	fake.setResponse("/gateway", http.StatusUnauthorized, unauthorizedBody)
+	gw.goDown(1) // a failed connection makes DiscordGo ask for the address again
+	testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, "401: Unauthorized") })
+	time.Sleep(500 * time.Millisecond)
+	if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 3 { // the first connection counts, too
+		t.Errorf("status %+v", s)
+	}
+	if began, waited := gw.began(), w.seconds(); len(began) != 1 || len(waited) != 2 {
+		t.Errorf("the sessions began with %v, waits %v: the refusal was not the end", began, waited)
+	}
 }
 
 // Closing the session reports a lost connection even when there was none any more, so one loss can be reported twice.
@@ -569,15 +604,20 @@ func TestAnOutageIsWrittenDownOnceItIsOver(t *testing.T) {
 }
 
 func TestARefusalOnlyCountsAsFinalWhenItIsAboutTheBot(t *testing.T) {
-	g, _ := privateCardGateway(t)
+	g, fake := privateCardGateway(t)
 	var blocked, closed error = &discordgo.RESTError{Response: &http.Response{StatusCode: http.StatusForbidden}}, &websocket.CloseError{Code: 4004}
 	forbidden, token := fmt.Errorf("discord open: %w", blocked), fmt.Errorf("discord open: %w", closed)
-	if !g.refusedForGood(forbidden) || !g.refusedForGood(token) || g.refusedForGood(errors.New("no route to host")) {
+	final := func(err error) bool { return g.refusedForGood(context.Background(), err) != nil }
+	if !final(forbidden) || !final(token) || final(errors.New("no route to host")) {
 		t.Error("the first connection judges as before")
 	}
 	g.session.begin(time.Now())
-	if g.refusedForGood(forbidden) || !g.refusedForGood(token) {
+	if final(forbidden) || !final(token) {
 		t.Error("after a session only Discord's own refusal of the bot is final")
+	}
+	fake.setResponse("/applications/@me", http.StatusUnauthorized, unauthorizedBody)
+	if !final(forbidden) || final(errors.New("no route to host")) {
+		t.Error("Discord refuses the bot itself, too")
 	}
 }
 
