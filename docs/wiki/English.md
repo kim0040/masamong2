@@ -10,6 +10,20 @@ Localized product guides: [English](https://github.com/kim0040/masamong2/blob/ma
 
 Version `1.12.2` · License: MIT · Repository: [kim0040/masamong2](https://github.com/kim0040/masamong2)
 
+## I want to…
+
+| What you want to do | Where it is |
+|---|---|
+| install it for the first time | [Installation](https://github.com/kim0040/masamong2/wiki/Installation), then [Quick start](https://github.com/kim0040/masamong2/wiki/Quick-Start) |
+| run it on a server or a Raspberry Pi | [A server or a Raspberry Pi without a screen](https://github.com/kim0040/masamong2/wiki/Installation#a-server-or-a-raspberry-pi-without-a-screen) |
+| move it to another computer | [Moving to a new server or computer](https://github.com/kim0040/masamong2/wiki/Storage-and-Backup#moving-to-a-new-server-or-computer) |
+| update it | [Update](https://github.com/kim0040/masamong2/wiki/Installation#update) |
+| remove everything | [Remove Masamong completely](https://github.com/kim0040/masamong2/wiki/Installation#remove-masamong-completely) |
+| get the bot to answer | [The bot does not answer](https://github.com/kim0040/masamong2/wiki/Troubleshooting#the-bot-does-not-answer) |
+| open the console that does not open | [The console does not open](https://github.com/kim0040/masamong2/wiki/Troubleshooting#the-console-does-not-open) |
+| find out why it costs more than expected | [Model costs are higher than expected](https://github.com/kim0040/masamong2/wiki/Troubleshooting#model-costs-are-higher-than-expected) |
+| ask for help | [Still stuck?](https://github.com/kim0040/masamong2/wiki/Troubleshooting#still-stuck) |
+
 ## What it does
 
 | Area | Description |
@@ -20,12 +34,12 @@ Version `1.12.2` · License: MIT · Repository: [kim0040/masamong2](https://gith
 | Personal helpers | Reminders ("remind me tomorrow at 3"), a morning fortune DM, school notice subscriptions (Korean universities). Each needs its own consent; withdraw, delete and block in **People & access** |
 | Concurrency | Rooms are answered **in parallel**; inside one room replies keep **arrival order** |
 | Cost control | Monthly budget, daily limits per tool and per person, a cost ledger from token prices |
-| Operations | Streaming logs, diagnostics (`doctor`), backup and one-click restore, migration from the previous bot, start at login, practice mode |
+| Operations | Live logs, diagnostics (`doctor`), backup and restore, importing personal settings from the previous bot, start with the computer, practice mode |
 
 ## Getting started
 
 1. [Installation](https://github.com/kim0040/masamong2/wiki/Installation) — install on your OS
-2. [Quick start](https://github.com/kim0040/masamong2/wiki/Quick-Start) — from the console to the first reply in ten minutes
+2. [Quick start](https://github.com/kim0040/masamong2/wiki/Quick-Start) — from opening the console to the first reply
 3. [Connecting Discord](https://github.com/kim0040/masamong2/wiki/Connecting-Discord) — create the bot, permissions, invite it
 4. [Memory blocks](https://github.com/kim0040/masamong2/wiki/Memory-Blocks) — index KakaoTalk exports and attach them to rooms
 
