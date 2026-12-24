@@ -159,6 +159,21 @@ func TestABusyRoomIsComparedBeforeItsGap(t *testing.T) {
 	}
 }
 
+// The first messages of a small room can be gone for long. Nothing is said about them, but what came after them is compared.
+func TestAShortHistoryIsComparedAsFarAsItGoes(t *testing.T) {
+	t.Parallel()
+	s, g, msgs := pastRoom(t, 10)
+	live(t, s, msgs...)
+	loseConnection(s, g.awayGateway)
+	g.remove(msgs[0], msgs[5])
+	g.edit(msgs[7], "said better")
+	newSession(g.awayGateway)
+	connectRun(t, s)
+	kept := slices.Concat(msgs[:5], msgs[6:])
+	kept[6].Content = "said better"
+	keeps(t, s, kept...)
+}
+
 // What is not certain changes nothing: a wrong comparison would delete what people said for good.
 func TestNothingIsTakenFromADoubtfulHistory(t *testing.T) {
 	t.Parallel()
@@ -180,9 +195,6 @@ func TestNothingIsTakenFromADoubtfulHistory(t *testing.T) {
 		{"a message without an ID", 10, 1, func(_ *testing.T, _ *Service, _ *pastGateway, page []HistoryMessage) ([]HistoryMessage, error) {
 			page[4] = HistoryMessage{Unreadable: true}
 			return page, nil
-		}},
-		{"a short page that ends too early", 10, 1, func(_ *testing.T, _ *Service, _ *pastGateway, page []HistoryMessage) ([]HistoryMessage, error) {
-			return page[:len(page)-2], nil
 		}},
 		{"most of the messages are gone", 11, 6, nil},
 		{"away again", 10, 1, func(_ *testing.T, s *Service, g *pastGateway, page []HistoryMessage) ([]HistoryMessage, error) {

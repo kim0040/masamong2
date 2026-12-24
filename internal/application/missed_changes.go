@@ -91,7 +91,8 @@ type missedChanges struct {
 }
 
 // findMissedChanges compares the page that ends with the message upTo with what is stored of the room between the page's
-// oldest message and upTo.
+// oldest message and upTo. About anything older it says nothing, also when the page is short, as in a room whose first
+// messages are gone.
 func (s *Service) findMissedChanges(ctx context.Context, room string, page []HistoryMessage, upTo string) (found missedChanges, err error) {
 	if len(page) == 0 {
 		found.doubt = "empty" // also what Discord answers a bot that may not read the history
@@ -109,18 +110,6 @@ func (s *Service) findMissedChanges(ctx context.Context, room string, page []His
 		posted[m.ID] = m
 	}
 	db := s.Store.Reader()
-	if len(page) < comparedMessages {
-		// Discord has nothing older. When something older is stored, the page is not all there is.
-		var older bool
-		if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM memory_observations WHERE room=? AND platform='discord' AND deleted_at=''
-			AND native_message_id<>'' AND (LENGTH(native_message_id),native_message_id)<(LENGTH(?),?))`, room, oldest, oldest).Scan(&older); err != nil {
-			return found, err
-		}
-		if older {
-			found.doubt = "too short"
-			return found, nil
-		}
-	}
 	// The room is indexed by time, which is compared as text, and an archive can have been written in another time zone.
 	about := func(id string, days int) string {
 		return snowflakeTime(id).UTC().AddDate(0, 0, days).Format("2006-01-02T15:04:05")

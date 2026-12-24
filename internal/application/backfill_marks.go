@@ -344,6 +344,11 @@ func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
 	}
 	// the note may be late, after the next session stored its first messages: only what was there at the loss counts
 	before := snowflakeAt(lost)
+	if g, ok := s.Discord().(DiscordSession); ok {
+		if since, _ := g.Session(); since.IsZero() {
+			before = "" // no session has begun yet, and the clock of a small board can still be behind
+		}
+	}
 	from, stored := map[string]string{}, map[string]string{}
 	for _, t := range s.capturingChannels() {
 		room := engine.RoomKey(t[0], t[1])

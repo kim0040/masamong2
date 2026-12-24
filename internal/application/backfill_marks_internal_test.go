@@ -198,6 +198,25 @@ func connectRun(t *testing.T, s *Service) BackfillChannel {
 	return rep.Channels[0]
 }
 
+// A small board without a clock of its own starts in the past. What it stored after that time counts all the same.
+func TestAClockThatIsBehindAtTheStartHidesNoMessage(t *testing.T) {
+	t.Parallel()
+	s, g := awayService(t)
+	msgs := said(30)
+	g.post(msgs...)
+	live(t, s, msgs[:10]...)
+	start := time.Now().Add(-time.Hour)
+	g.session(time.Time{}, start) // no session yet
+	s.MarkDiscordGap(context.Background(), start)
+	if got := marked(t, s); got != msgs[9].ID {
+		t.Errorf("reading starts after %q, want the newest stored message %s", got, msgs[9].ID)
+	}
+	newSession(g)
+	live(t, s, msgs[29])
+	connectRun(t, s)
+	holds(t, s, msgs)
+}
+
 // The bot was away for 30 messages. All of them are stored, whatever comes in before they are read back: a live
 // message is newer than all of them, and so it cannot be where reading starts.
 func TestMessagesPostedWhileAwayAreAllStored(t *testing.T) {
