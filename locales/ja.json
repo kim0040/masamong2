@@ -117,7 +117,7 @@
   "connect.ended": "{host} との接続が終了しました。ボットはそのまま動作しています。コンソールを開くには同じコマンドをもう一度実行してください。",
   "connect.no_connection": "{host} への SSH 接続がうまくいきませんでした（理由は上に表示されています）。",
   "connect.no_ssh": "ここに SSH がインストールされていません。OpenSSH をインストールして、同じコマンドをもう一度実行してください。",
-  "connect.no_ssh_windows": "ここに SSH がインストールされていません。設定 > アプリ > オプション機能 で OpenSSH Client をインストールして、同じコマンドをもう一度実行してください。",
+  "connect.no_ssh_windows": "ここに SSH がインストールされていません。設定 > アプリ > オプション機能 > OpenSSH Client をインストールして、同じコマンドをもう一度実行してください。",
   "connect.not_found": "{host} にマサモンが見つかりません。先にそちらへインストールしてください: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "http://{bind} でコンソールを開きました — トンネルを閉じるには Ctrl+C を押してください（ボットは動作を続けます）",
   "connect.tunnel_failed": "コンソールのための SSH 接続が確立できませんでした（理由は上に表示されています）。同じコマンドをもう一度実行してください。",

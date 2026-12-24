@@ -117,7 +117,7 @@
   "connect.ended": "La conexión con {host} ha terminado. El bot sigue funcionando allí. Vuelve a ejecutar el mismo comando para abrir la consola.",
   "connect.no_connection": "La conexión SSH a {host} no funcionó (el motivo está arriba).",
   "connect.no_ssh": "SSH no está instalado aquí. Instala OpenSSH y vuelve a ejecutar el mismo comando.",
-  "connect.no_ssh_windows": "SSH no está instalado aquí. Abre Configuración > Aplicaciones > Características opcionales, instala Cliente OpenSSH y vuelve a ejecutar el mismo comando.",
+  "connect.no_ssh_windows": "SSH no está instalado aquí. Abre Configuración > Aplicaciones > Características opcionales > Cliente OpenSSH, instálalo y vuelve a ejecutar el mismo comando.",
   "connect.not_found": "No se encontró Masamong en {host}. Instálalo allí primero: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "se abrió la consola en http://{bind} — pulsa Ctrl+C para cerrar el túnel (el bot sigue funcionando)",
   "connect.tunnel_failed": "No se estableció la conexión SSH para la consola (el motivo está arriba). Vuelve a ejecutar el mismo comando.",

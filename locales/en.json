@@ -117,7 +117,7 @@
   "connect.ended": "The connection to {host} has ended. The bot keeps running there. Run the same command again to open the console.",
   "connect.no_connection": "The SSH connection to {host} did not work (the reason is above).",
   "connect.no_ssh": "SSH is not installed here. Install OpenSSH and run the same command again.",
-  "connect.no_ssh_windows": "SSH is not installed here. Open Settings > Apps > Optional features, install OpenSSH Client, and run the same command again.",
+  "connect.no_ssh_windows": "SSH is not installed here. Open Settings > Apps > Optional features > OpenSSH Client, install it, and run the same command again.",
   "connect.not_found": "Masamong was not found on {host}. Install it there first: https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "opened the console at http://{bind} — press Ctrl+C to close the tunnel (the bot keeps running)",
   "connect.tunnel_failed": "The SSH connection for the console was not made (the reason is above). Run the same command again.",

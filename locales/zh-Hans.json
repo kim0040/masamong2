@@ -117,7 +117,7 @@
   "connect.ended": "与 {host} 的连接已断开。机器人仍在那边运行。要打开控制台，请重新运行同一个命令。",
   "connect.no_connection": "无法通过 SSH 连接到 {host}（原因见上方）。",
   "connect.no_ssh": "这里没有安装 SSH。请安装 OpenSSH 后重新运行同一个命令。",
-  "connect.no_ssh_windows": "这里没有安装 SSH。请打开 设置 > 应用 > 可选功能，安装 OpenSSH 客户端，然后重新运行同一个命令。",
+  "connect.no_ssh_windows": "这里没有安装 SSH。请打开 设置 > 应用 > 可选功能 > OpenSSH 客户端，安装后重新运行同一个命令。",
   "connect.not_found": "在 {host} 上没有找到 Masamong。请先在那里安装：https://github.com/kim0040/masamong2#quick-install",
   "connect.opened": "已打开控制台：http://{bind} — 按 Ctrl+C 关闭隧道（机器人会继续运行）",
   "connect.tunnel_failed": "没能建立控制台所需的 SSH 连接（原因见上方）。请重新运行同一个命令。",
