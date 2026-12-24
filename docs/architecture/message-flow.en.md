@@ -113,7 +113,7 @@ Code: [`internal/application/chat_turn.go`](../../internal/application/chat_turn
 
 Code: `openTurn`, `readTurnContext`, `turnTools`, `turnMemory`, `turnRequest` ([`chat_turn_read.go`](../../internal/application/chat_turn_read.go)), [`internal/conversation`](../../internal/conversation) `Attribute`, `Select`.
 
-- **Only the caller's conversation is picked.** Lines linked by a reply, a mention, the bot's answer, the same person's consecutive messages and time gaps go in (`attribution: on`). Other conversations in the room stay out. When the caller points at another line ("what about that one?"), a small classifier brings in that line only.
+- **Only the caller's conversation is picked.** Lines linked by a reply, a mention, the bot's answer, the same person's consecutive messages and time gaps go in (`attribution: on`). Other conversations in the room stay out. When a message cannot be answered without them ("is that right?"), a small classifier picks the lines it needs from the last half hour, and only those and the ones right next to them come in. What the bot told other people can be picked too.
 - **The caller's own exchanges reach past the window.** Even after the room moved on, the caller's last exchanges with the bot (up to three within six hours) stay.
 - **Length is set in characters.** The newest lines that fit `chat.transcript_chars` (5000 by default) are used.
 - **The operator's memory review applies.** Leaves the operator excluded or corrected in the console drop out of search results (`reviewedSearch`).

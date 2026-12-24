@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,47 @@ func TestGameTalkStaysOut(t *testing.T) {
 }
 
 // Replying to a friend's line while calling the bot brings that line in: it is what the call is about.
+// What the call may need of the rest of the room: the last half hour with the bot's answers to other people, the
+// newest of a room that writes fast. Nothing of somebody who withdrew, nothing empty.
+func TestCandidatesAreTheRoomOfTheLastHalfHour(t *testing.T) {
+	lines := []Line{
+		ln("old", "A", 0, "long ago"),
+		ln("ask", "A", 600, "@masamong are whales fish?", mention(bot)), ln("answer", bot, 605, "no, mammals", reply("ask")),
+		ln("gone", "D", 700, "taken back"), ln("blank", "D", 710, ""), ln("talk", "E", 1500, "huh"),
+		ln("call", "C", 1900, "@masamong is that right?", mention(bot)),
+	}
+	lines[3].Withdrawn = true
+	a := Attribute(lines, []string{"call"}, "C", Options{BotID: bot})
+	if !slices.Equal(a.Included, []string{"call"}) || !slices.Equal(a.Candidates, []string{"ask", "answer", "talk"}) {
+		t.Fatalf("included %v, candidates %v", a.Included, a.Candidates)
+	}
+	var fast []Line
+	for i := range 45 {
+		fast = append(fast, ln("m"+strconv.Itoa(i), "A", i, "line"))
+	}
+	fast = append(fast, ln("call", "C", 60, "@masamong hm?", mention(bot)))
+	if c := Attribute(fast, []string{"call"}, "C", Options{BotID: bot}).Candidates; len(c) != 30 || c[0] != "m15" || c[29] != "m44" {
+		t.Fatalf("%d candidates: %v", len(c), c)
+	}
+}
+
+func TestAroundAddsTheLinesNextToAPick(t *testing.T) {
+	lines := []Line{ln("1", "A", 0, "a"), ln("2", "A", 170, "b"), ln("3", "D", 300, "c"), ln("4", "A", 310, "d"), ln("5", "D", 320, "e"),
+		ln("6", "A", 330, "f"), ln("7", "D", 2000, "g"), ln("8", "D", 2010, "h")}
+	for _, c := range []struct{ picked, want string }{
+		{"4", "2,3,4,5,6"},   // two on either side
+		{"3", "2,3,4,5"},     // the first is five minutes before it
+		{"6", "4,5,6"},       // the next one came half an hour later
+		{"6,4", "2,3,4,5,6"}, // each line once, in the order of the room
+		{"8", "7,8"},
+		{"9", ""}, {"", ""},
+	} {
+		if got := strings.Join(Around(lines, strings.Split(c.picked, ",")), ","); got != c.want {
+			t.Errorf("around %q: %q, want %q", c.picked, got, c.want)
+		}
+	}
+}
+
 func TestReplyBringsTheTarget(t *testing.T) {
 	lines := []Line{
 		ln("1", "A", 0, "부산 국밥집 추천 좀"),

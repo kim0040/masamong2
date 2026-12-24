@@ -23,8 +23,8 @@ import (
 // The caller's conversation (docs/plan-memory-conversation.md §5.1): instead of handing the reply the
 // channel's last dozen lines and asking it to ignore what is not for it, the turn is built from the lines
 // that belong to the caller's own conversation — the call, its replies and mentions, the bot's earlier
-// answers to this person, their bursts — plus the lines a small classifier finds the call pointing at.
-// Everything else in the room stays out of the prompt.
+// answers to this person, their bursts — plus the lines a small classifier finds the call needs, with the
+// ones next to them. Everything else in the room stays out of the prompt.
 
 // transcriptMinLines is the least context a turn keeps: the lines just before the call, which the
 // context of a short call usually sits in (the two to seven lines before it). The rune budget is
@@ -42,6 +42,8 @@ const (
 	ownWindow    = 6 * time.Hour
 	ownExchanges = 3
 	ownClipRunes = 400
+	// referClipRunes is how much of the bot's answer to somebody else the classifier reads: enough to know the topic
+	referClipRunes = 160
 	// chatTurnsKept is how many rows of a channel's stored conversation are kept (chat_turns); a turn reads them all
 	chatTurnsKept = 40
 )
@@ -105,19 +107,23 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 		reasons[why]++
 	}
 	out.ledger["reasons"] = reasons
-	keep := append([]string(nil), att.Included...)
+	needed := slices.Clone(att.Included) // the conversation and the lines the call needs, without the ones next to them
+	keep := needed
 	if mode == "on" && len(att.Candidates) > 0 {
-		refs, cost, state := s.resolveReference(ctx, in, conversation.Keep(lines, att.Candidates), voice, llm)
+		cands := conversation.Keep(lines, att.Candidates)
+		refs, cost, state := s.resolveReference(ctx, in, cands, voice, llm)
+		around := conversation.Around(cands, refs)
 		out.costUSD += cost
 		out.ledger["refer"] = state
-		out.ledger["referenced"] = len(refs)
-		keep = append(keep, refs...)
+		out.ledger["referenced"], out.ledger["around"] = len(refs), len(around)-len(refs)
+		needed = append(needed, refs...)
+		keep = append(slices.Clone(needed), around...)
 	}
 	picked := conversation.Keep(lines, keep)
 	// how many people talk to the bot in this conversation (a thread is not offered to a group)
 	people := map[string]bool{}
 	for _, l := range picked {
-		if !l.Bot && (containsString(l.Mentions, botID) || authorOfLine(lines, l.ReplyTo) == botID) {
+		if !l.Bot && containsString(needed, l.ID) && (containsString(l.Mentions, botID) || authorOfLine(lines, l.ReplyTo) == botID) {
 			people[l.AuthorID] = true
 		}
 	}
@@ -130,7 +136,8 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 		}
 		if l.ID != in.MessageID && strings.TrimSpace(l.Text) != "" {
 			current := l.ID == att.CurrentAnswer || (l.ReplyTo != "" && l.ReplyTo == att.CurrentRequest)
-			if l.Bot && !current && (!pastTarget || l.At.Before(att.WindowStart)) {
+			others := !containsString(att.Included, l.ID) // an answer to somebody else: its start says what it was about
+			if l.Bot && !current && (others || !pastTarget || l.At.Before(att.WindowStart)) {
 				l.Text = clip(l.Text, ownClipRunes)
 			} else if req := derived[l.ID]; req != nil && att.Reasons[l.ID] == "own" && l.RevisedAt.IsZero() {
 				// Outside the room window only the last fragment is selected. Use the
@@ -504,13 +511,19 @@ func (s *Service) replyWithdrawn(messageID string) bool {
 	return err != nil || withdrawn.Bool
 }
 
-// resolveReference asks the classifier which of the other conversations' lines the call points at. Any
-// failure or doubt keeps them out (fail-closed): a missing line costs a follow-up question, a wrong one
-// puts somebody else's topic in the bot's mouth.
+// resolveReference asks the classifier which of the other conversations' lines the call needs. Any failure
+// or doubt keeps them out (fail-closed): a missing line costs a follow-up question, a wrong one puts
+// somebody else's topic in the bot's mouth.
 func (s *Service) resolveReference(ctx context.Context, in ChatInput, cands []conversation.Line, voice chat.Voice, llm chatLLM) ([]string, float64, string) {
 	pack := voice.Pack
 	if pack == nil || pack.Conversation.Refer == "" || len(cands) == 0 {
 		return nil, 0, "skipped"
+	}
+	cands = slices.Clone(cands)
+	for i := range cands {
+		if cands[i].Bot {
+			cands[i].Text = clip(cands[i].Text, referClipRunes)
+		}
 	}
 	text, labels := conversation.Numbered(cands, voice.BotName, 300)
 	msgs := []chat.Msg{
@@ -520,7 +533,7 @@ func (s *Service) resolveReference(ctx context.Context, in ChatInput, cands []co
 	ctx, cancel := context.WithTimeout(ctx, referTimeout)
 	defer cancel()
 	ctx = withQuickAnswer(withLedgerRole(ctx, "reference"))
-	out, err := llm.ChatDetailed(ctx, "planner", msgs, 80, 0)
+	out, err := llm.ChatDetailed(ctx, "planner", msgs, 240, 0) // room for the labels of every line
 	if err != nil {
 		return nil, out.CostUSD, "error"
 	}
@@ -539,7 +552,7 @@ func (s *Service) resolveReference(ctx context.Context, in ChatInput, cands []co
 	if len(ids) == 0 {
 		return nil, out.CostUSD, "none"
 	}
-	return ids, out.CostUSD, "picked"
+	return uniqueStrings(ids), out.CostUSD, "picked"
 }
 
 // noteNameOff records that a message said the bot's name where the name alone does not call it (name_call off). It gets

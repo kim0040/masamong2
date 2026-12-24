@@ -20,7 +20,7 @@ type Options struct {
 	// Window is how far back the caller's conversation is followed (default 30 min).
 	Window time.Duration
 	// LeadIn is how far before the conversation started other lines are offered as Candidates the call
-	// may point at (default 3 min); LeadInMax caps them (default 8).
+	// may need (default: all of Window); LeadInMax caps them (default 30).
 	LeadIn    time.Duration
 	LeadInMax int
 	// OwnWindow and OwnExchanges reach past Window for the caller's own last exchanges with the bot (a request
@@ -41,10 +41,10 @@ func (o Options) withDefaults() Options {
 		o.Window = 30 * time.Minute
 	}
 	if o.LeadIn <= 0 {
-		o.LeadIn = 3 * time.Minute
+		o.LeadIn = o.Window
 	}
 	if o.LeadInMax <= 0 {
-		o.LeadInMax = 8
+		o.LeadInMax = 30
 	}
 	return o
 }
@@ -61,8 +61,9 @@ type Attribution struct {
 	// latest included answer inside the window. A post may have no request link.
 	CurrentAnswer, CurrentRequest string
 	WindowStart                   time.Time // excludes lines included only by the extended own window
-	// Candidates are recent lines from other conversations the call might still point at ("what about
-	// that one?"). They stay out of the prompt unless a classifier picks them (fail-closed).
+	// Candidates are recent lines from other conversations the call might still need ("is that right?"),
+	// the bot's answers to other people among them. They stay out of the prompt unless a classifier picks
+	// them (fail-closed); Around then adds the lines next to a picked one.
 	Candidates []string
 	// Excluded counts the lines inside the window that were left out.
 	Excluded int
@@ -263,11 +264,11 @@ func Attribute(lines []Line, callIDs []string, callerID string, opt Options) Att
 			out.Included = append(out.Included, l.ID)
 		}
 	}
-	// candidates: other people's recent lines from the lead-in before the conversation started up to the
-	// call, newest kept when there are too many
+	// candidates: the recent lines of other conversations, from the lead-in before this one started up to
+	// the call, newest kept when there are too many
 	var cands []string
 	for _, l := range window {
-		if in[l.ID] || l.Bot || l.ID == "" || l.Text == "" {
+		if in[l.ID] || l.Withdrawn || l.ID == "" || l.Text == "" {
 			continue
 		}
 		if l.At.Before(start.Add(-opt.LeadIn)) {
@@ -279,6 +280,35 @@ func Attribute(lines []Line, callIDs []string, callerID string, opt Options) Att
 		cands = cands[len(cands)-opt.LeadInMax:]
 	}
 	out.Candidates = cands
+	return out
+}
+
+// In a room people write in pieces ("change the extension" / "to hwpx" / "they say it reads better"), so a line
+// is understood with the ones next to it: Around adds up to aroundLines on either side of each picked line, as
+// long as they were written within aroundGap of it. lines are in time order, and so is what it returns.
+const (
+	aroundLines = 2
+	aroundGap   = 3 * time.Minute
+)
+
+func Around(lines []Line, picked []string) []string {
+	keep := make([]bool, len(lines))
+	for i, l := range lines {
+		if !slices.Contains(picked, l.ID) {
+			continue
+		}
+		for j := max(0, i-aroundLines); j <= min(len(lines)-1, i+aroundLines); j++ {
+			if lines[j].At.Sub(l.At).Abs() <= aroundGap {
+				keep[j] = true
+			}
+		}
+	}
+	var out []string
+	for i, l := range lines {
+		if keep[i] {
+			out = append(out, l.ID)
+		}
+	}
 	return out
 }
 

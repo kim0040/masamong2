@@ -87,6 +87,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [E-10](#e-10) | One turn per room at a time; a burst becomes one turn | 2026-10 | Replies must not interleave | kept |
 | [E-11](#e-11) | A failure is told in the person's language | v1.6.0 | Raw error text is never shown | kept |
 | [E-12](#e-12) | Every turn is told once more what it answers | v1.14.0 | Earlier topics nobody asked about and repeats made replies long | kept |
+| [E-13](#e-13) | Lines needed from other conversations are chosen from the last half hour, with the ones next to them | v1.14.0 | In a fast room the line "is that right?" is about was not among the candidates | kept |
 | [F-1](#f-1) | Models per role, providers per host family | 09-30, v1.1.0 | Hosts accept different fields | kept |
 | [F-2](#f-2) | Fallbacks per role, with a breaker | 10-15, v1.7.0 | A provider outage must not become a failed reply | kept |
 | [F-3](#f-3) | One tool registry; the gate inside Execute | 09-23 | Declare once, the same limits on every path | kept |
@@ -382,7 +383,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 - **Why**: when a memory search that runs beside the tool loop sets aside what the loop may still spend, too little is left for the rerank model. Questions with a paying tool on offer were answered without it from v1.1.1 on. Reading all 100 candidates every time would double the cost.
 - **Alternatives considered and why they were dropped**:
-  - 40 or 30 candidates only → more questions whose answer is on record are missed (4 and 6 of 235).
+  - 40 or 30 candidates only → more questions whose answer is on record are missed (4 and 6 of the 222 that reading all 100 finds).
   - Always all 100 → nothing is missed, at twice the cost.
   - The first 30, and the other 70 only when needed → 2 are missed, at the cost of before. Taken.
 - **Now**: the first 30, 0.7 as the mark of a clear match and the minimum of $0.005 are the product's values. The sandbox path keeps its policy and its parity.
@@ -497,7 +498,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 - **Why**: in the first bot's data, 51% of the stretches where people talked with the bot had other people's chatter in between. Showing the model everything and telling it to "ignore" some of it is a bet on probability; a model reacts to what is in front of it.
 - **Alternatives considered and why they were dropped**: the last N lines plus an instruction → dropped. A thread for every call → annoying in a room of friends.
-- **Now**: `internal/conversation` picks the caller's conversation by reply, mention, author and time. The length of the history is set in characters (`chat.transcript_chars`).
+- **Now**: `internal/conversation` picks the caller's conversation by reply, mention, author and time. A line of another conversation comes in only when it is chosen as needed ([E-13](#e-13)). The length of the history is set in characters (`chat.transcript_chars`).
 - **Sources**: [design §2, §5.1](../plan-memory-conversation.md), [memory operations §10](../memory-operations.md) (Korean), release notes [v1.2.2](../../release-notes/v1.2.2.md) and [v1.4.0](../../release-notes/v1.4.0.md).
 
 </details>
@@ -620,6 +621,21 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
   - A lower limit on the length → an answer that needs the room is cut off.
 - **Now**: the rules of every turn say to answer the last message only, and to use the earlier lines only to understand and answer it (`conversation.answer_scope`). In a blind comparison over 68 invented conversations, replies with something nobody asked for fell from 19 to 4 and long ones from 26 to 2, while as many answered the whole question.
 - **Sources**: [tools and languages](../tools-and-languages.md) (Korean), release notes [v1.14.0](../../release-notes/v1.14.0.md).
+
+</details>
+
+<a id="e-13"></a>
+<details>
+<summary><b>E-13. Lines needed from other conversations are chosen from the last half hour, with the ones next to them</b></summary>
+
+- **Why**: E-1 keeps other conversations out and lets in only the lines a small classifier picks. Its candidates began three minutes before the conversation, eight lines at most and without the bot's own answers, so in a fast room the line that was needed was not among them. The bot asked back about, or contradicted, what it had just told somebody else. Looking again at 564 real answers, 36 (6%) lacked a line they could not do without, and only half of the needed lines had been candidates.
+- **Alternatives considered and why they were dropped**:
+  - Showing every recent line → what E-1 is there to prevent.
+  - More candidates, but only the picked lines → people write one sentence in several messages. Of 92 turns that needed a line, 16 then got all they needed; with two lines on either side, 35.
+  - Everything from the picked line on → 45, along with much that has nothing to do with it.
+- **Now**: the candidates are up to 30 lines of the last half hour, the bot's answers to other people included. Each picked line comes with up to two lines on either side within three minutes. When the classifier picks nothing or fails, nothing comes in. In a blind comparison over 32 conversations modelled on a fast room, the score rose from 5.7 to 7.6 out of 10; over 100 ordinary conversations there was no difference.
+- **Cost**: the classifier is asked in eight of ten turns instead of six, and the answer of such a turn comes about a second later. One call costs less than $0.0001. `attribution: structural` makes none.
+- **Sources**: [memory operations §10](../memory-operations.md) (Korean), release notes [v1.14.0](../../release-notes/v1.14.0.md).
 
 </details>
 

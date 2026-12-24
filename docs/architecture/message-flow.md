@@ -113,7 +113,7 @@ DM은 `onDirectMessage`로 간다. 멘션이 필요 없고, `dm.allow`와 하루
 
 코드: `openTurn`, `readTurnContext`, `turnTools`, `turnMemory`, `turnRequest`([`chat_turn_read.go`](../../internal/application/chat_turn_read.go)), [`internal/conversation`](../../internal/conversation) `Attribute`, `Select`.
 
-- **부른 사람의 대화만 고른다.** 답장, 멘션, 봇의 답, 같은 사람의 연속 메시지, 시간 간격으로 연결된 줄만 문맥에 넣는다(`attribution: on`). 옆에서 오간 다른 대화는 빠진다. "저거 어때?"처럼 다른 줄을 가리키면 작은 분류기가 그 줄만 데려온다.
+- **부른 사람의 대화만 고른다.** 답장, 멘션, 봇의 답, 같은 사람의 연속 메시지, 시간 간격으로 연결된 줄만 문맥에 넣는다(`attribution: on`). 옆에서 오간 다른 대화는 빠진다. "저거 맞아?"처럼 다른 대화를 알아야 답할 수 있는 말이면 작은 분류기가 지난 30분에서 필요한 줄을 고르고, 그 줄과 바로 앞뒤 줄만 들어온다. 봇이 다른 사람에게 한 답도 후보다.
 - **자기 대화는 창 밖에서도 가져온다.** 방이 다른 얘기로 넘어갔어도 부른 사람이 봇과 나눈 마지막 대화(최대 3개, 6시간 안)는 남는다.
 - **길이는 글자 수로 정한다.** `chat.transcript_chars`(기본 5000)에 들어가는 가장 새 줄들을 쓴다.
 - **운영자의 기억 검토를 반영한다.** 운영자가 콘솔에서 제외하거나 정정한 조각은 검색 결과에서 빠진다(`reviewedSearch`).

@@ -251,7 +251,7 @@ Each room's `channels.<id>` entry also holds how a conversation with the bot goe
 | Key | Values | Meaning |
 |---|---|---|
 | `name_call` | `addressed` · `always` · `off` | A message that only says the bot's name (no mention, no reply to it). `addressed`: a small classifier tells "said to the bot" from "about the bot" and answers only the first (unsure means no). `always`: every message with the name is a call. `off`: the name alone never calls |
-| `attribution` | `on` · `structural` · `off` | Which recent lines a reply sees. `on`: the caller's own conversation plus lines a classifier finds the call pointing at. `structural`: the caller's conversation only. `off`: every recent line |
+| `attribution` | `on` · `structural` · `off` | Which recent lines a reply sees. `on`: the caller's own conversation plus the lines a small classifier picks from the last 30 minutes as needed for the answer, with the ones next to them. `structural`: the caller's conversation only (no classifier). `off`: every recent line |
 | `conversation.follow` | `off` · `window` | **Experimental.** Carrying on without a tag. `window`: a scored window after each answer. Decisions are recorded even while `off`. A reply to the bot's own message always counts as a call, whatever this says. An older value `reply_only` did the same as `off` and is read as `off` |
 | `conversation.follow_window_sec` | `0` (= 90, at most 600) | How long the window stays open; a question from the bot adds 60 |
 | `conversation.follow_max_untagged` | `0` (= 12) | Untagged answers in a row before a tag is needed again |

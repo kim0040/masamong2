@@ -110,32 +110,102 @@ func TestBusyRoomShowsOnlyTheCallersConversation(t *testing.T) {
 }
 
 // When the call points at the other talk ("what do you think of that?"), the classifier's pick brings
-// exactly that line in.
+// that line in with the ones next to it, and nothing else.
 func TestPointedAtLineComesIn(t *testing.T) {
 	t.Parallel()
 	var plan, resp recordingServer
 	planURL := plan.start(t, func(p string) string {
 		if strings.Contains(p, "refers_to") {
-			return `{"refers_to": ["m1"]}`
+			return `{"refers_to": ["m2", "m2"]}`
 		}
 		return `{"memory_requirement":"none","tool_plan":[]}`
 	})
 	respURL := resp.start(t, func(string) string { return "괜찮은데?" })
 	svc := routedSvc(t, planURL, respURL)
 	now := time.Now()
+	svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "0", AuthorID: "ud", AuthorName: "Dana",
+		Content: "어제 축구 봤어?", At: now.Add(-10 * time.Minute)})
 	svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "1", AuthorID: "ua", AuthorName: "Alex",
 		Content: "이번 주말 제주도 갈까", At: now.Add(-30 * time.Second)})
 	svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "2", AuthorID: "ud", AuthorName: "Dana",
 		Content: "점심 뭐 먹지", At: now.Add(-20 * time.Second)})
 	svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: "3", AuthorID: "uc", AuthorName: "Chris",
 		Content: "@마사몽 저거 어때?", At: now, Mentions: []string{"bot"}})
-	if _, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: "3",
-		Message: "@마사몽 저거 어때?", Speaker: "Chris", SpeakerID: "uc"}); err != nil {
+	res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: "3",
+		Message: "@마사몽 저거 어때?", Speaker: "Chris", SpeakerID: "uc"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	answer := resp.all()[0]
-	if !strings.Contains(answer, "제주도") || strings.Contains(answer, "점심") {
-		t.Fatalf("expected only the pointed-at line:\n%s", answer)
+	if !strings.Contains(answer, "제주도") || !strings.Contains(answer, "점심") || strings.Contains(answer, "축구") {
+		t.Fatalf("expected the pointed-at line and the one next to it:\n%s", answer)
+	}
+	if a := attributionOf(t, svc, res.TurnID); a["refer"] != "picked" || a["candidates"] != 3.0 || a["referenced"] != 1.0 || a["around"] != 1.0 {
+		t.Fatalf("the ledger: %v", a)
+	}
+}
+
+// attributionOf is a turn's record of which lines it was given.
+func attributionOf(t *testing.T, svc *application.Service, turn string) map[string]any {
+	t.Helper()
+	body := wire(t, exec(svc, "turns.get", map[string]any{"id": turn}).Output)["turn"].(map[string]any)["body"].(map[string]any)
+	a, _ := body["context"].(map[string]any)["attribution"].(map[string]any)
+	return a
+}
+
+// "Is that right?" about what the bot has just told somebody else: the bot's answers to other people are offered
+// too, a long one by its beginning, and the one that is meant reaches the answer with the question it answered. A
+// thread is offered to one person's conversation: whoever was only next to the line does not make it a group.
+func TestTheBotsAnswerToSomebodyElseComesIn(t *testing.T) {
+	t.Parallel()
+	var plan, resp recordingServer
+	pick := `["m2"]`
+	planURL := plan.start(t, func(p string) string {
+		if strings.Contains(p, "refers_to") {
+			return `{"refers_to": ` + pick + `}`
+		}
+		return `{"memory_requirement":"none","tool_plan":[]}`
+	})
+	long := "고래는 포유류야. " + strings.Repeat("새끼에게 젖을 먹이고 폐로 숨을 쉬어. ", 30) + "끝."
+	respURL := resp.start(t, func(p string) string {
+		if strings.Contains(p, "맞아?") {
+			return "응 맞아"
+		}
+		return long
+	})
+	svc := routedSvc(t, planURL, respURL)
+	ask := func(id, account, name, text string) string {
+		t.Helper()
+		svc.Observe(application.ObservedMessage{GuildID: "g", ChannelID: "c", MessageID: id, AuthorID: account, AuthorName: name,
+			Content: text, At: time.Now(), Mentions: []string{"bot"}})
+		res, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", MessageID: id,
+			Message: text, Speaker: name, SpeakerID: account})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.TurnID
+	}
+	ask("1", "ua", "Alex", "@마사몽 고래는 물고기야?")
+	second := ask("2", "uc", "Chris", "@마사몽 저거 진짜 맞아?")
+	var refer string
+	for _, p := range plan.all() {
+		if strings.Contains(p, "refers_to") {
+			refer = p
+		}
+	}
+	if !strings.Contains(refer, "고래는 물고기야?") || !strings.Contains(refer, "고래는 포유류야.") || strings.Contains(refer, "끝.") {
+		t.Fatalf("the choice was asked about:\n%s", refer)
+	}
+	last := resp.all()[len(resp.all())-1]
+	if !strings.Contains(last, "고래는 물고기야?") || !strings.Contains(last, "고래는 포유류야.") || strings.Contains(last, "끝.") {
+		t.Fatalf("the answer was given:\n%s", last)
+	}
+	if a := attributionOf(t, svc, second); a["referenced"] != 1.0 || a["around"] != 1.0 || a["callers"] != 1.0 {
+		t.Fatalf("the ledger: %v", a)
+	}
+	pick = `["m1", "m2"]`
+	if a := attributionOf(t, svc, ask("3", "ud", "Dana", "@마사몽 둘 다 맞아?")); a["callers"] != 2.0 {
+		t.Fatalf("Alex's question is part of what Dana asks about: %v", a)
 	}
 }
 
