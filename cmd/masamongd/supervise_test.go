@@ -430,13 +430,15 @@ func TestSupervisorBacksOffWhenTheDaemonHasNoWebAddress(t *testing.T) {
 			return launcher.ReadInfo(root)
 		},
 	}
+	start := time.Now()
 	if code := sv.run(make(chan os.Signal)); code != 0 {
 		t.Fatalf("supervisor exit code %d", code)
 	}
-	// a fixed 10 ms poll over the daemon's second of life would read ~100 times; with doubling up to
-	// 200 ms: 10, 20, 40, 80, 160, 200, 200, ... a dozen at most
-	if reads > 20 || reads < 3 {
-		t.Fatalf("%d reads of daemon.json in one second, want a backed-off handful", reads)
+	// a fixed 10 ms poll over the daemon's second of life (more on a busy machine) would read ~100 times; with
+	// doubling up to 200 ms: 10, 20, 40, 80, 160, 200, 200, ...
+	took := time.Since(start)
+	if most := 6 + int(took/sv.watchTo); reads > most || reads < 3 {
+		t.Fatalf("%d reads of daemon.json in %s, want a backed-off handful: %d at most", reads, took, most)
 	}
 }
 
