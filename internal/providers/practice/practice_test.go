@@ -3,6 +3,8 @@ package practice
 import (
 	"strings"
 	"testing"
+
+	"masamong/internal/lang"
 )
 
 func TestPickEvidenceQuotesTheLineThatAnswers(t *testing.T) {
@@ -27,5 +29,16 @@ func TestPickEvidenceQuotesTheLineThatAnswers(t *testing.T) {
 	}
 	if pickEvidence("no evidence here\n\n시험자: 안녕", 3) != "" {
 		t.Fatal("a prompt without evidence must not invent any")
+	}
+}
+
+// The note that tells the model how to use the memories is no memory: it asks for a conclusion, and so may a question.
+func TestPickEvidenceLeavesOutTheNoteToTheModel(t *testing.T) {
+	for _, tag := range lang.Available() {
+		tail := lang.For(tag).Chat.MemoryTail
+		prompt := strings.Join([]string{"<memory>", "[1] date=2026-05-02 people=Noah", "Noah: Me too! I'll bring the tent", "", tail, "</memory>", "", "tester: " + tail}, "\n")
+		if got := pickEvidence(prompt, 3); got != "Noah: Me too! I'll bring the tent" {
+			t.Errorf("%s: picked %q", tag, got)
+		}
 	}
 }

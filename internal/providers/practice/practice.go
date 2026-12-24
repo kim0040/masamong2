@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"masamong/internal/lang"
@@ -145,8 +146,9 @@ func (t Transport) reply(system, user string) string {
 }
 
 // pickEvidence quotes the evidence lines that share the most with the question (the prompt's last
-// line, "{who}: {message}"), in their original order. Excerpt headers such as "[room · date · names]"
-// and the numbered item lines are skipped; a closing tag ("</memory>") ends the evidence.
+// line, "{who}: {message}"), in their original order. Excerpt headers such as "[room · date · names]",
+// the numbered item lines and what the prompt tells the model to do with the memories are skipped; a
+// closing tag ("</memory>") ends the evidence.
 func pickEvidence(prompt string, n int) string {
 	lines := strings.Split(prompt, "\n")
 	question := ""
@@ -176,7 +178,7 @@ func pickEvidence(prompt string, n int) string {
 		case strings.HasPrefix(s, "<"):
 			in = false
 			continue
-		case strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"):
+		case strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"), toTheModel(s):
 			continue
 		}
 		cands = append(cands, cand{s, overlap(question, s)})
@@ -210,6 +212,14 @@ func pickEvidence(prompt string, n int) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// toTheModel reports whether a line is the note that follows the memories (chat.memory_tail), in whichever language the
+// room speaks.
+func toTheModel(line string) bool {
+	return slices.ContainsFunc(lang.Available(), func(tag string) bool {
+		return line == strings.TrimSpace(lang.For(tag).Chat.MemoryTail)
+	})
 }
 
 func firstLine(s string) string {
