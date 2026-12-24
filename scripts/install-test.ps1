@@ -613,6 +613,27 @@ try {
     }
   } finally { Set-Item Function:\Invoke-Masamong -Value $realInvoke }
 
+  # --- one installation or removal at a time, in every window of the account ---
+  $lockDir = Join-Path $tmp 'locked'
+  New-Item -ItemType Directory -Path $lockDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $lockDir 'masamongd.exe.new') -Value 'x'
+  function Invoke-Removal {
+    $ErrorActionPreference = 'Continue'
+    return (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -Uninstall -Prefix $lockDir 2>&1 | Out-String -Width 400)
+  }
+  Check ((Get-InstallLockName) -like 'Global\MasamongInstaller-S-1-*') "the lock is one for the account ($(Get-InstallLockName))"
+  $lock = Enter-InstallLock
+  try { $said = Invoke-Removal } finally { Exit-InstallLock $lock }
+  Check ($null -ne $lock -and $said -match 'installed or removed in another window' -and (Test-Path -LiteralPath (Join-Path $lockDir 'masamongd.exe.new'))) "a removal takes nothing while an installation runs in another window ($said)"
+  $said = Invoke-Removal
+  Check ($said -match 'Removed Masamong from' -and -not (Test-Path -LiteralPath $lockDir)) "after that the removal goes through ($said)"
+  $realLockName = (Get-Item Function:\Get-InstallLockName).ScriptBlock
+  Set-Item Function:\Get-InstallLockName -Value { throw 'no such thing here' }
+  $lock = Enter-InstallLock
+  Exit-InstallLock $lock
+  Check ($null -eq $lock) 'where Windows gives no lock, an installation goes on without one'
+  Set-Item Function:\Get-InstallLockName -Value $realLockName
+
   # --- whose folder it is: only our own names, or MASAMONG_FORCE for the piped script ---
   $foreignDir = Join-Path $tmp 'foreign-install'
   New-Item -ItemType Directory -Path $foreignDir | Out-Null

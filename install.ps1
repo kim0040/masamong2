@@ -893,6 +893,25 @@ function Get-DataFolder([string]$Cli) {
   return $folder
 }
 
+# One lock for the account, also between its sessions.
+function Get-InstallLockName { return 'Global\MasamongInstaller-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
+
+# One installation or removal at a time: a second one would take the files that the first is about to use for leftovers.
+# Where Windows gives no lock, it goes on without one.
+function Enter-InstallLock {
+  try { $lock = New-Object System.Threading.Mutex($false, (Get-InstallLockName)) } catch { return $null }
+  try { $alone = $lock.WaitOne(0) } catch { $alone = $true } # the one before was ended without letting go of it
+  if ($alone) { return $lock }
+  $lock.Dispose()
+  throw 'Masamong is being installed or removed in another window. Wait until that is done.'
+}
+
+function Exit-InstallLock($Lock) {
+  if ($null -eq $Lock) { return }
+  try { $Lock.ReleaseMutex() } catch { }
+  $Lock.Dispose()
+}
+
 # Used by tests: load the functions above and stop.
 if ($env:MASAMONG_INSTALL_LIBRARY -eq '1') { return }
 
@@ -909,47 +928,45 @@ $dest = Assert-SafePrefix $Prefix
 if (-not $Uninstall) { Assert-InstallDirectory $dest -AllowNonEmpty:$Force }
 
 if ($Uninstall) {
-  $dataFolder = Get-DataFolder (Join-Path $dest 'masamong.exe')
-  $runningRoots = New-Object 'System.Collections.Generic.List[string]'
-  Stop-InstalledPrograms $dest $runningRoots -RemoveAutostart
-  Remove-StartMenuShortcut $dest
-  $directoryRemoved = Remove-ManagedFiles $dest
-  Remove-UserPathEntry $dest
-  $env:Path = Remove-PathEntry $env:Path $dest
-  if (Has-PathEntry (Get-UserPath).Value $dest) { throw "Uninstall did not remove $dest from the user PATH." }
-  if (-not $directoryRemoved) { Write-Host "Removed Masamong-managed files from $dest; kept the directory because it still contains other files." }
-  else { Write-Host "Removed Masamong from $dest." }
-  if ($dataFolder -and (Test-Path -LiteralPath $dataFolder -PathType Container)) { Write-Host "Your data folder was kept: $dataFolder. Your backups are inside it." }
-  # API keys saved in Windows Credential Manager stay unless asked for: they belong to the data folder
-  # that was kept, and removing them would leave its settings pointing at nothing.
-  $keys = @(Get-MasamongCredentials)
-  if ($keys.Count -gt 0 -and $RemoveKeys) {
-    foreach ($target in $keys) { & cmdkey.exe "/delete:$target" | Out-Null }
-    Write-Host "Removed $($keys.Count) saved key(s) from Windows Credential Manager."
-  } elseif ($keys.Count -gt 0) {
-    Write-Host "$($keys.Count) saved API key(s) remain in Windows Credential Manager (masamong/...)."
-    Write-Host (Get-RemoveKeysHint (-not $here))
-  } elseif ($RemoveKeys) {
-    Write-Host 'No saved Masamong keys were found in Windows Credential Manager.'
-  }
+  $lock = Enter-InstallLock
+  try {
+    $dataFolder = Get-DataFolder (Join-Path $dest 'masamong.exe')
+    $runningRoots = New-Object 'System.Collections.Generic.List[string]'
+    Stop-InstalledPrograms $dest $runningRoots -RemoveAutostart
+    Remove-StartMenuShortcut $dest
+    $directoryRemoved = Remove-ManagedFiles $dest
+    Remove-UserPathEntry $dest
+    $env:Path = Remove-PathEntry $env:Path $dest
+    if (Has-PathEntry (Get-UserPath).Value $dest) { throw "Uninstall did not remove $dest from the user PATH." }
+    if (-not $directoryRemoved) { Write-Host "Removed Masamong-managed files from $dest; kept the directory because it still contains other files." }
+    else { Write-Host "Removed Masamong from $dest." }
+    if ($dataFolder -and (Test-Path -LiteralPath $dataFolder -PathType Container)) { Write-Host "Your data folder was kept: $dataFolder. Your backups are inside it." }
+    # API keys saved in Windows Credential Manager stay unless asked for: they belong to the data folder
+    # that was kept, and removing them would leave its settings pointing at nothing.
+    $keys = @(Get-MasamongCredentials)
+    if ($keys.Count -gt 0 -and $RemoveKeys) {
+      foreach ($target in $keys) { & cmdkey.exe "/delete:$target" | Out-Null }
+      Write-Host "Removed $($keys.Count) saved key(s) from Windows Credential Manager."
+    } elseif ($keys.Count -gt 0) {
+      Write-Host "$($keys.Count) saved API key(s) remain in Windows Credential Manager (masamong/...)."
+      Write-Host (Get-RemoveKeysHint (-not $here))
+    } elseif ($RemoveKeys) {
+      Write-Host 'No saved Masamong keys were found in Windows Credential Manager.'
+    }
+  } finally { Exit-InstallLock $lock }
   return
 }
 
-# One installation at a time: the second would take the files that the first is about to use for leftovers.
-$mutex = New-Object System.Threading.Mutex($false, 'Local\MasamongInstaller')
-try { $alone = $mutex.WaitOne(0) } catch { $alone = $true } # the one before was ended without letting go of it
-if (-not $alone) {
-  $mutex.Dispose()
-  throw 'Masamong is being installed in another window. Wait until that is done.'
-}
-
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("masamong-install-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $tmp -ErrorAction Stop | Out-Null
 $runningRoots = New-Object 'System.Collections.Generic.List[string]'
 $exeNames = @($script:ProgramNames)
+# an older release has no masamong.ico
+$noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
 $installNames = @($exeNames)
 $managedFiles = @($exeNames)
+$lock = Enter-InstallLock
 try {
+  New-Item -ItemType Directory -Path $tmp -ErrorAction Stop | Out-Null
   $cliSource = Join-Path $tmp 'masamong.exe'
   $daemonSource = Join-Path $tmp 'masamongd.exe'
   $noticesRoot = $here
@@ -992,8 +1009,6 @@ try {
   # folder is proven writable and the new programs/notices are staged beside the old ones.
   Write-Host 'Installing.'
   Assert-Writable $dest
-  # an older release has no masamong.ico
-  $noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
   $firstInstall = Test-FirstInstall $dest
   $repaired = Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
@@ -1018,14 +1033,14 @@ try {
   Invoke-InstallTransaction $dest $installNames '.new' $managedFiles $runningRoots $pathBefore $processPathBefore $manifestPreviouslyPresent $oldManagedFiles
   Unblock-Programs $dest
 } finally {
-  # the programs last: a folder with nothing but a LICENSE.new would not count as ours
-  foreach ($name in @($noticeNames) + @($exeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
-  $mutex.ReleaseMutex()
-  $mutex.Dispose()
-  if (Test-Path -LiteralPath $tmp) {
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop
-    if (Test-Path -LiteralPath $tmp) { throw "Installer temporary folder was not removed: $tmp" }
-  }
+  try {
+    # the programs last: a folder with nothing but a LICENSE.new would not count as ours
+    foreach ($name in @($noticeNames) + @($exeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $tmp) {
+      Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop
+      if (Test-Path -LiteralPath $tmp) { throw "Installer temporary folder was not removed: $tmp" }
+    }
+  } finally { Exit-InstallLock $lock }
 }
 
 Write-Host "Installed and verified Masamong in $dest."
