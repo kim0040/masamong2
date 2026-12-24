@@ -41,6 +41,13 @@ func (k *kept[T]) get(key string, read func() (val T, hold bool, err error)) (T,
 	return val, nil
 }
 
+// drop forgets the answer: what it says has just been changed.
+func (k *kept[T]) drop() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.key = ""
+}
+
 // memSizes is one count of the memory: what the doctor, the memory status, the dashboard's checklist and the
 // block list show of it.
 type memSizes struct {

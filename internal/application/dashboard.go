@@ -11,6 +11,7 @@ import (
 
 	"masamong/internal/action"
 	"masamong/internal/config"
+	"masamong/internal/launcher"
 	"masamong/internal/storage"
 )
 
@@ -323,15 +324,34 @@ func (s *Service) checklist(db *storage.Store, memCounts map[string]int) []map[s
 	budgetReviewed := s.Doc().Limits.MonthlyBudgetUSD != config.Default("", "").Limits.MonthlyBudgetUSD
 	var ack map[string]bool
 	_, _ = s.kvGet("checklist:ack", &ack) // optional: without the acknowledgements those two items just stay unchecked
-	return []map[string]any{
+	items := []map[string]any{
 		{"id": "model_key", "done": llmReady, "route": "/connections"},
 		{"id": "discord", "done": s.Discord() != nil && s.Discord().Connected(), "route": "/connections"},
 		{"id": "first_room", "done": roomReady, "route": "/rooms"},
 		{"id": "test_chat", "done": num(`SELECT COUNT(*) FROM turn_log WHERE outcome='answered'`) > 0, "route": "/lab"},
+	}
+	if !s.practice { // the practice service never starts by itself
+		if st := s.startsWithComputer(); st.Supported {
+			items = append(items, map[string]any{"id": "autostart", "done": st.Enabled, "route": "/maintenance"})
+		}
+	}
+	return append(items, []map[string]any{
 		{"id": "import", "done": intOf("observations") > 0, "route": "/blocks?import=1"},
 		{"id": "index", "done": intOf("leaves_embedded") > 0, "route": "/blocks"},
 		{"id": "tool_limits", "done": anyLimits || ack["tool_limits"], "route": "/tools"},
 		{"id": "budget", "done": budgetReviewed || ack["budget"], "route": "/usage"},
 		{"id": "backup", "done": len(backups) > 0, "route": "/maintenance"},
-	}
+	}...)
+}
+
+// startsWithComputer is how Masamong starts with the computer. The answer is kept: on Windows it takes a run of
+// reg.exe, and an open console asks for the dashboard every 30 seconds.
+func (s *Service) startsWithComputer() launcher.Autostart {
+	st, _ := s.startup.get("now", func() (launcher.Autostart, bool, error) {
+		if s.hooks.autostart != nil {
+			return s.hooks.autostart(), true, nil
+		}
+		return launcher.AutostartStatus(s.DataRoot), true, nil
+	})
+	return st
 }

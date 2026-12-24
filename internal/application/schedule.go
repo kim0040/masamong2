@@ -493,6 +493,7 @@ func (s *Service) autostartAction(req action.Request) action.Result {
 			return action.Fail(req, errcode.InvalidInput, "generic.error", "enabled (true or false) required", nil)
 		}
 		st, err := launcher.SetAutostart(s.DataRoot, boolVal(in, "enabled"))
+		s.startup.drop()
 		if err != nil {
 			return s.failErr(req, errcode.IO, "autostart.failed", err, map[string]any{"autostart": st})
 		}

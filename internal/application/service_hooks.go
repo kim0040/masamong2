@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"masamong/internal/launcher"
 	"masamong/internal/memory/engine"
 	"masamong/internal/providers"
 )
@@ -84,6 +85,8 @@ type serviceHooks struct {
 	version atomic.Pointer[string]
 	// executable replaces the running program's path (selfExecutable, selfupdate.go).
 	executable atomic.Pointer[func() (string, error)]
+	// autostart replaces the look at the system for the dashboard's checklist (dashboard.go).
+	autostart func() launcher.Autostart
 	// statsMetrics are metrics a test declared for this service only (name → *statsMetric, stats_registry.go).
 	statsMetrics sync.Map
 	// credentials stand in for the process environment's variables (credential below).
