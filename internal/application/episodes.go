@@ -138,6 +138,9 @@ func (s *Service) RunRoomMemory(ctx context.Context) RoomMemoryReport {
 		return rep
 	}
 	now := s.Clock.Now()
+	if err := s.nameOldEpisodes(ctx, db); err != nil {
+		s.Log.Warn("memory: people could not be named in older notes; the next pass tries again", "err", err)
+	}
 	rep.Expired = s.expireEpisodes(db, now)
 	rooms := s.capturingRooms(db)
 	defer s.cardsPass(ctx, db, rooms) // person cards: model-free, after what this pass extracted
