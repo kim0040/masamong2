@@ -44,11 +44,12 @@ func (s *Service) noteProvider(id string, err error) {
 	key := "provider:" + id
 	var h ProviderHealth
 	_, _ = s.kvGet(key, &h)
-	refused := h.Rejected
+	noted, refused := h, h.Rejected
 	now := s.Clock.Now().UTC()
 	okAt, failedAt := notedAt(&h.LastOK, now), notedAt(&h.LastErrorAt, now)
+	setBack := h != noted
 	if err == nil {
-		if now.Sub(okAt) < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
+		if !setBack && now.Sub(okAt) < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
 			return
 		}
 		h.LastOK, h.Rejected = now.Format(time.RFC3339), false
@@ -64,7 +65,7 @@ func (s *Service) noteProvider(id string, err error) {
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
 		}
-		if h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt) < time.Minute {
+		if !setBack && h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt) < time.Minute {
 			return
 		}
 	}

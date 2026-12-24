@@ -26,6 +26,8 @@ const (
 	// A card that did not get through is tried again by the next eqkTries checks, while its earthquake is news.
 	eqkTries = 2
 	eqkNews  = 30 * time.Minute
+	// A correction is no news and cannot arrive twice, so the checks of the next half hour try it.
+	eqkEdits = 30
 
 	quakesKey    = "disaster:earthquakes"
 	quakeMarkKey = "disaster:eqk_mark" // of versions before the record
@@ -380,7 +382,7 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 			case again:
 				try.Left--
 			case n.corrected && message != "":
-				try = quakeRetry{Left: eqkTries, Until: now.Add(eqkNews)}
+				try = quakeRetry{Left: eqkEdits, Until: now.Add(eqkNews)}
 			default:
 				continue
 			}
@@ -390,7 +392,7 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 			posted, err := postQuake(ctx, poster, ch.Channel, message, try.Nonce, more, &card)
 			if err != nil {
 				s.Log.Warn("disaster alerts: earthquake post failed", "channel", ch.Channel, "tries_left", try.Left, "err", err)
-				if more {
+				if more && (try.Nonce != "" || errclass.Of(err).Retryable()) {
 					put(&inc.Again, ch.Channel, try)
 				} else if try.Nonce != "" {
 					s.LogProblem(ch.Guild, ch.Channel, logDisasterFailed, "", errclass.Of(err))
@@ -400,7 +402,7 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 			if changed && posted != message {
 				// if the first try did arrive, this is its message, with what was known then
 				if _, err := postQuake(ctx, poster, ch.Channel, posted, "", false, &card); err != nil {
-					put(&inc.Again, ch.Channel, quakeRetry{Left: eqkTries, Until: now.Add(eqkNews)})
+					put(&inc.Again, ch.Channel, quakeRetry{Left: eqkEdits, Until: now.Add(eqkNews)})
 				}
 			}
 			put(&inc.Cards, ch.Channel, posted)

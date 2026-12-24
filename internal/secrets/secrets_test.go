@@ -138,6 +138,7 @@ func TestInstanceAccountsFitTheKeychainAndAreTheirOwn(t *testing.T) {
 	for name, before := range map[string]string{ // how earlier versions named the account
 		"masamong": "masamong/x", "bot_2.test": "bot_2.test/x", "my-bot": "my-bot/x", "my bot": "my-bot/x", "a  &  b": "a-b/x",
 		"우리 봇": "masamong/x", "시험 봇": "masamong/x", "": "masamong/x", ".hidden": "masamong/x", strings.Repeat("a", 200): "masamong/x",
+		strings.Repeat("a", 118) + " b": strings.Repeat("a", 118) + "-b/x",
 	} {
 		accounts := InstanceAccounts(name, "x")
 		if first := accounts[0]; owner[first] != "" || !ValidAccount(first) {

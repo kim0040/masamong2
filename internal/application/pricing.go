@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"math"
@@ -233,9 +234,13 @@ func (s *Service) priceList(provider string) *priceList {
 			st.lists[provider] = l
 		}
 	}
-	if l != nil && l.From != "" && l.From != s.listedAt(provider) {
-		l = nil // what a host charges says nothing about the one that took its place
-		delete(st.lists, provider)
+	switch at := s.listedAt(provider); {
+	case l == nil || l.From == at:
+	case l.From == "":
+		l.From = at // an earlier version did not write down where it had read the list; it read it daily, so that was here
+	default:
+		l = &priceList{From: at} // what a host charges says nothing about the one that took its place
+		st.lists[provider] = l
 	}
 	now := s.Clock.Now()
 	due := (l == nil || l.stale(now)) && now.Sub(st.failed[provider]).Abs() >= priceListRetry
@@ -426,7 +431,7 @@ func (s *Service) storePrices(provider string, models []openai.Model) {
 			prev = &stored
 		}
 	}
-	if prev != nil && prev.From != "" && prev.From != l.From {
+	if prev != nil && cmp.Or(prev.From, l.From) != l.From {
 		prev = nil // another host's
 	}
 	if validRows == 0 {

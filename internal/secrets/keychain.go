@@ -88,7 +88,8 @@ func InstanceAccounts(instance, id string) []string {
 		return []string{fits + "/" + id}
 	}
 	mark := sha256.Sum256([]byte(instance))
-	return []string{fmt.Sprintf("%s-%x/%s", fits, mark[:4], id), fits + "/" + id}
+	short := fits[:min(len(fits), 64)] // an account has at most 128 characters
+	return []string{fmt.Sprintf("%s-%x/%s", short, mark[:4], id), fits + "/" + id}
 }
 
 // OfInstance reports whether an account can hold a key of the instance.

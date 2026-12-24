@@ -193,6 +193,49 @@ func TestAPriceListBelongsToItsAddress(t *testing.T) {
 	}
 }
 
+// The list of an earlier version does not say where it was read. It counts for the address in use at the update, also when
+// that host leaves its prices out for once, and not for the host that takes its place.
+func TestThePriceListOfAnEarlierVersionBelongsToTheAddressInUse(t *testing.T) {
+	t.Parallel()
+	names := func() string { // a host that lists its models without prices
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"data":[{"id":"m"}]}`)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL + "/v1"
+	}
+	for what, age := range map[string]time.Duration{"read lately": time.Hour, "due": 2 * priceListTTL} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			s := privacyService(t)
+			s.SetEnvForTest(t, "PL_KEY", "k")
+			if err := s.kvSet("prices:pl", map[string]any{"fetched_at": s.Clock.Now().Add(-age).UTC().Format(time.RFC3339),
+				"models": map[string]modelPrice{"m": {In: 1e-6, Out: 2e-6, OutKnown: true}}}); err != nil {
+				t.Fatal(err)
+			}
+			st := s.prices()
+			for _, host := range []struct {
+				what string
+				in   float64 // 0 = not known
+			}{{"the host of before", 1e-6}, {"another host", 0}} {
+				if r := s.mutateConfig(action.Request{}, func(d *config.Document) error {
+					d.Providers["pl"] = config.Provider{Kind: config.KindOpenAI, API: "compatible", BaseURL: names(), CredentialRef: "env:PL_KEY"}
+					return nil
+				}); !r.OK {
+					t.Fatal(r.Error)
+				}
+				for _, when := range []string{"at once", "with its own list"} {
+					if p, _, ok := s.listedPrice("pl", "m"); p.In != host.in || ok != (host.in > 0) {
+						t.Errorf("%s, %s: %g (%v), want %g", host.what, when, p.In, ok, host.in)
+					}
+					testutil.WaitFor(t, 30*time.Second, "the list of "+host.what, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.refreshing["pl"] })
+				}
+			}
+		})
+	}
+}
+
 // A host that does not give its list is asked again a minute later, not at every answer of a model, and at once when
 // the settings change.
 func TestAFailedPriceListIsAskedForAgainAfterAMinute(t *testing.T) {

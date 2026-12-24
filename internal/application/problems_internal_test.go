@@ -241,6 +241,11 @@ func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
 		{-time.Hour + 5*time.Second, down, -time.Hour, -time.Hour + 5*time.Second},
 		{-time.Hour + 10*time.Second, down, -time.Hour, -time.Hour + 5*time.Second},
 		{-time.Hour + 20*time.Second, nil, -time.Hour + 20*time.Second, -time.Hour + 5*time.Second},
+		{-3 * time.Hour, nil, -3 * time.Hour, -3 * time.Hour},
+		{-2 * time.Hour, nil, -2 * time.Hour, -3 * time.Hour},
+		{-150 * time.Minute, nil, -150 * time.Minute, -3 * time.Hour}, // set back while it works
+		{-1 * time.Hour, down, -150 * time.Minute, -1 * time.Hour},
+		{-2 * time.Hour, down, -150 * time.Minute, -2 * time.Hour}, // and while it does not
 	} {
 		clk.Set(start.Add(step.after))
 		if step.err == nil {

@@ -343,6 +343,25 @@ func TestAnEarthquakePostIsTriedAgain(t *testing.T) {
 		w.expect("the one after it", w.check("03:42", stronger...))
 		tries(t, w, 1)
 	})
+	t.Run("a correction while Discord is away", func(t *testing.T) {
+		w := start(t, 0)
+		w.expect("the post", w.check("03:06", list...), "post "+card)
+		w.gw.failEdits = 5
+		for _, at := range []string{"03:40", "03:41", "03:42", "03:43", "03:44"} {
+			w.expect(at, w.check(at, stronger...))
+		}
+		w.expect("it is back", w.check("03:45", stronger...), "edit "+corrected)
+		w.expect("the one after it", w.check("03:46", stronger...))
+		tries(t, w, 1)
+	})
+	t.Run("a correction of a card that is gone", func(t *testing.T) {
+		w := start(t, 0)
+		w.expect("the post", w.check("03:06", list...), "post "+card)
+		w.gw.failEdits, w.gw.editErr = 1, errors.New("no such message")
+		w.expect("the edit", w.check("03:40", stronger...))
+		w.expect("the next check", w.check("03:41", stronger...))
+		tries(t, w, 1)
+	})
 }
 
 // The next earthquake of the same area belongs on the card that is there. A new one is posted only when that is gone, or
