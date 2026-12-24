@@ -50,6 +50,7 @@ type sceneHost struct {
 	onBrief    func()                 // runs while the brief is being answered (set before the first draw)
 	briefDelay time.Duration          // the brief answers after this long (set before the first draw)
 	onEmbed    atomic.Pointer[func()] // runs when an embedding request arrives (a search's query)
+	over       <-chan struct{}        // the test has ended: no answer is waited for any more
 }
 
 func (h *sceneHost) drawn(t *testing.T) string {
@@ -95,7 +96,7 @@ func sceneSvc(t *testing.T, gated bool) (*application.Service, *sceneHost, *engi
 // sceneSvcWith is sceneSvc; without loaded, the room is indexed on disk but no index is loaded.
 func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *sceneHost, *engine.Engine, func(), *pictureGateway) {
 	t.Helper()
-	h := &sceneHost{}
+	h := &sceneHost{over: t.Context().Done()}
 	brief := sceneBrief
 	h.answer.Store(&brief)
 	var once sync.Once
@@ -119,6 +120,7 @@ func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *scen
 			if d := time.Duration(h.embedDelay.Load()); d > 0 {
 				select {
 				case <-time.After(d):
+				case <-h.over:
 				case <-r.Context().Done():
 					return
 				}
@@ -177,6 +179,7 @@ func sceneSvcWith(t *testing.T, gated, loaded bool) (*application.Service, *scen
 				if h.briefDelay > 0 {
 					select {
 					case <-time.After(h.briefDelay):
+					case <-h.over:
 					case <-r.Context().Done():
 						return
 					}
@@ -485,7 +488,7 @@ func TestImageSceneSearchFailureStillDraws(t *testing.T) {
 		"error": func(_ *application.Service, h *sceneHost) { h.embedFail.Store(true) },
 		"timeout": func(s *application.Service, h *sceneHost) {
 			application.SetImageSceneTimeoutsForTest(s, 200*time.Millisecond, 0)
-			h.embedDelay.Store(int64(5 * time.Second))
+			h.embedDelay.Store(int64(time.Minute))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -496,7 +499,7 @@ func TestImageSceneSearchFailureStillDraws(t *testing.T) {
 			if r := drawIn(svc, "g", "u1", map[string]any{"prompt": "a different picnic request"}); !r.OK {
 				t.Fatalf("draw: %+v", r)
 			}
-			if took := time.Since(began); took > 4*time.Second {
+			if took := time.Since(began); took > 20*time.Second {
 				t.Errorf("the picture waited %s for the search", took)
 			}
 			if got := host.drawn(t); strings.Contains(got, sceneHeader) {

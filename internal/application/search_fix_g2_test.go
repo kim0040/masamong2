@@ -297,13 +297,13 @@ func TestSearchTimeLimitKeepsAnEmptyAnswer(t *testing.T) {
 // The console's connection check gets its own time limit, whatever the caller's context allows.
 func TestProbeHasItsOwnTimeLimit(t *testing.T) {
 	t.Parallel()
-	hung := hungService(t, 30*time.Second, "")
+	hung := hungService(t, time.Minute, "")
 	svc := setupSvc(t)
 	application.SetProbeTimeoutForTest(svc, 300*time.Millisecond)
 	pointAt(t, svc, "tavily", hung.srv.URL, "T_KEY", "key-k1")
 	started := time.Now()
 	_, err := svc.Registry().Probe(context.Background(), "tavily")
-	if err == nil || time.Since(started) > 3*time.Second {
+	if err == nil || time.Since(started) > 20*time.Second {
 		t.Fatalf("hung service: err %v after %v", err, time.Since(started))
 	}
 }

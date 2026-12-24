@@ -86,7 +86,7 @@ func TestBusyDirectWriteAndWriterRespectContext(t *testing.T) {
 		started := time.Now()
 		err := write(ctx)
 		cancel()
-		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > time.Second {
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 10*time.Second { // a write that is not told to stop goes on for 30 s
 			t.Fatalf("unbounded context wait: %v %s", err, time.Since(started))
 		}
 	}

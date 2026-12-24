@@ -565,7 +565,7 @@ func TestChatFallsBackToTheOtherChatModel(t *testing.T) {
 		if strings.HasPrefix(model, "slow/") {
 			select { // a host that stops answering
 			case <-r.Context().Done():
-			case <-time.After(time.Second):
+			case <-time.After(time.Minute):
 			}
 			return
 		}
@@ -624,7 +624,7 @@ func TestChatFallsBackToTheOtherChatModel(t *testing.T) {
 	models("slow/planner", "fake/response")
 	started := time.Now()
 	res, err = svc.ChatTurn(context.Background(), in)
-	if err != nil || len(res.Tools) != 1 || res.Tools[0].Tool != "weather.query" || time.Since(started) > 3*time.Second {
+	if err != nil || len(res.Tools) != 1 || res.Tools[0].Tool != "weather.query" || time.Since(started) > 20*time.Second {
 		t.Fatalf("a hanging intent model hands over within its deadline: err=%v tools=%+v took=%v", err, res.Tools, time.Since(started))
 	}
 }

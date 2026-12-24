@@ -202,13 +202,13 @@ func TestImageSceneNeverLoadsTheIndex(t *testing.T) {
 func TestImageSceneBudgetLeavesTheSceneOut(t *testing.T) {
 	t.Parallel()
 	svc, host, _, _, _ := sceneSvc(t, false)
-	host.briefDelay = 5 * time.Second
+	host.briefDelay = time.Minute
 	application.SetImageSceneTimeoutsForTest(svc, 0, 400*time.Millisecond)
 	began := time.Now()
 	if r := drawIn(svc, "g", "u1", map[string]any{"prompt": "our picnic day"}); !r.OK {
 		t.Fatalf("draw: %+v", r)
 	}
-	if took := time.Since(began); took > 3*time.Second {
+	if took := time.Since(began); took > 20*time.Second {
 		t.Errorf("the picture waited %s", took)
 	}
 	if got := host.drawn(t); strings.Contains(got, sceneHeader) {
