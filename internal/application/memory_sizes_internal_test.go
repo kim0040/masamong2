@@ -42,7 +42,8 @@ func TestMemorySizesFollowEveryChange(t *testing.T) {
 	eng := sizedMemory(t, s)
 	look := func(what string, observations, embedded, inSpace int, counted bool) {
 		t.Helper()
-		before := s.memSizes.at
+		before := s.memSizes.at.Add(-time.Second)
+		s.memSizes.at = before // the clock of Windows can show the same time twice
 		got, err := s.memorySizes(eng)
 		if err != nil {
 			t.Fatal(err)

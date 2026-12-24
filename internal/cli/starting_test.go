@@ -275,7 +275,8 @@ func TestStopMakesNothing(t *testing.T) {
 	for _, tty := range []bool{false, true} {
 		var out, errb bytes.Buffer
 		code := run(context.Background(), []string{"--data-root", missing, "stop"}, &out, &errb, true, tty)
-		if got := out.String(); code != 0 || errb.Len() > 0 || !strings.Contains(got, missing) || !strings.Contains(got, "does not exist") {
+		got := strings.ReplaceAll(out.String(), `\\`, `\`) // JSON writes the separators of a Windows path twice
+		if code != 0 || errb.Len() > 0 || !strings.Contains(got, missing) || !strings.Contains(got, "does not exist") {
 			t.Errorf("exit %d, stdout %s, stderr %s", code, got, errb.String())
 		}
 	}

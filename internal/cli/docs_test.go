@@ -31,7 +31,8 @@ func shown(page string, bare bool) []string {
 		}
 	}
 	fence, commands := false, false
-	for _, l := range strings.Split(page, "\n") {
+	for l := range strings.Lines(page) {
+		l = strings.TrimRight(l, "\r\n") // git writes the pages with \r\n on Windows
 		if strings.HasPrefix(strings.TrimSpace(l), "```") {
 			fence = !fence
 			continue

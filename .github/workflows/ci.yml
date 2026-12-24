@@ -108,7 +108,9 @@ jobs:
       - name: go test (all but the application package)
         shell: bash
         run: go test $(go list ./... | grep -v '^masamong/internal/application$') -count=1 -timeout 30m
+      # these two also run after a failed test: one run shows all that is wrong on Windows
       - name: noweb build
+        if: ${{ !cancelled() }}
         run: |
           go vet -tags noweb ./cmd/... ./internal/transport/web/...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -117,6 +119,7 @@ jobs:
           go build -tags noweb -o (Join-Path $env:RUNNER_TEMP 'masamongd-noweb.exe') ./cmd/masamongd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: installer helpers
+        if: ${{ !cancelled() }}
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-test.ps1
       - uses: actions/setup-node@v7
         with:
