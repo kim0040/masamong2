@@ -2,8 +2,10 @@ package discord
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
@@ -22,6 +24,11 @@ const (
 	// again: each of them may cost a new session, and a bot that starts more than 1,000 in a day loses its token. With
 	// waits of one to two minutes there are fewer.
 	sessionRetryMax = 2 * time.Minute
+	// refusalAnswer is how long Discord may take to say whether it refuses the bot.
+	refusalAnswer = 10 * time.Second
+	// messageContentOn are the application flags of a bot whose Message Content intent is switched on in the Developer
+	// Portal: the first for a bot in 100 or more servers, the second for the others.
+	messageContentOn = 1<<18 | 1<<19
 )
 
 // errNotHeld is what the doctor says while Discord ends each connection soon after it was opened.
@@ -40,11 +47,19 @@ type connection struct {
 	lookEvery time.Duration
 }
 
+// sessionAt is when the newest session began or went on.
+func (c *connection) sessionAt() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.back
+}
+
 // tries are the attempts to connect since the connection was lost.
 type tries struct {
-	n    int
-	wait time.Duration // the most the next one waits; 0 = it does not wait
-	err  error         // why the last one failed; nil before the first
+	n     int
+	began time.Time     // when the last one began
+	wait  time.Duration // the most the next one waits; 0 = it does not wait
+	err   error         // why the last one failed; nil before the first
 }
 
 // failed notes why the last attempt was not enough and doubles the next wait, up to most.
@@ -110,6 +125,14 @@ func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context
 				g.noteOutage(since)
 				return
 			}
+			if c.sessionAt().Before(t.began) {
+				// No session came. When the old one had ended, DiscordGo has asked for a new one on the open connection,
+				// and it does not tell why Discord closed that.
+				if refused := g.refusal(ctx); refused != nil {
+					g.giveUp(&t, refused)
+					return
+				}
+			}
 			t.failed(errNotHeld, sessionRetryMax)
 		}
 	}()
@@ -142,11 +165,11 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		default:
 		}
 		t.n++
-		started := time.Now()
+		t.began = time.Now()
 		err := g.open()
 		if err == nil {
 			if ctx.Err() != nil {
-				g.closeSession(websocket.CloseNormalClosure)
+				g.closeSession()
 				return false
 			}
 			// READY may land just before or just after Open returns; whichever comes second clears it
@@ -159,16 +182,15 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 		if errors.Is(err, discordgo.ErrWSAlreadyOpen) {
 			// The loss was reported late, after the connection was back. What was said on it until then is not known
 			// any more: it ends, and its session goes on with the next one.
-			g.closeSession(websocket.CloseServiceRestart)
+			g.closeConnection()
 		}
 		err = fmt.Errorf("discord open: %w", redactToken(err, g.token))
-		if g.refusedForGood(err) {
-			g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
-			g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
+		if refused := g.refusedForGood(ctx, err); refused != nil {
+			g.giveUp(t, refused)
 			return false
 		}
 		most := startupRetryMax
-		if lastAck(g.sess).After(started) { // Discord said hello: this one was taken
+		if lastAck(g.sess).After(t.began) { // Discord said hello: this one was taken
 			most = sessionRetryMax
 		}
 		t.failed(err, most)
@@ -207,16 +229,49 @@ func (g *Gateway) waitForTry(ctx context.Context, t *tries) bool {
 	return false
 }
 
-// refusedForGood is permanentOpenError for this gateway. The address of the gateway is asked for without the token:
-// once a session has begun, a 401 or 403 there comes from something in between (the login page of a network, a proxy)
-// and says nothing about the bot.
-func (g *Gateway) refusedForGood(err error) bool {
+// refusedForGood returns why trying again is no use, or nil: what permanentOpenError says, with one exception. A 401 or 403
+// in place of the gateway's address can be about the token, which goes along with that request. But once a session has
+// begun, it can as well come from something in between (the login page of a network, a proxy), so Discord is asked about the
+// bot itself.
+func (g *Gateway) refusedForGood(ctx context.Context, err error) error {
 	if !permanentOpenError(err) {
-		return false
+		return nil
 	}
 	var rest *discordgo.RESTError
-	since, _ := g.Session()
-	return since.IsZero() || !errors.As(err, &rest)
+	if since, _ := g.Session(); since.IsZero() || !errors.As(err, &rest) {
+		return err
+	}
+	return g.refusal(ctx)
+}
+
+// refusal asks Discord whether it refuses the bot, and returns that as its gateway would say it: the token is not valid any
+// more, or the Message Content intent is switched off in the Developer Portal. It is nil when Discord does not say so. A
+// login page or a proxy in between can say "unauthorized", too; that counts only in Discord's own words.
+func (g *Gateway) refusal(ctx context.Context) error {
+	if g.sess == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, refusalAnswer)
+	defer cancel()
+	endpoint := discordgo.EndpointApplication("@me")
+	body, err := g.sess.RequestWithBucketID(http.MethodGet, endpoint, nil, endpoint, discordgo.WithContext(ctx), discordgo.WithRetryOnRatelimit(false))
+	var rest *discordgo.RESTError
+	if errors.As(err, &rest) && rest.Response.StatusCode == http.StatusUnauthorized && rest.Message != nil && rest.Message.Message == "401: Unauthorized" {
+		return fmt.Errorf("discord open: %w", redactToken(err, g.token))
+	}
+	var app struct {
+		Flags *int `json:"flags"`
+	}
+	if err != nil || json.Unmarshal(body, &app) != nil || app.Flags == nil || *app.Flags&messageContentOn != 0 || g.sess.Identify.Intents&discordgo.IntentMessageContent == 0 {
+		return nil
+	}
+	return fmt.Errorf("discord open: %w", &websocket.CloseError{Code: 4014, Text: "Disallowed intent(s)."})
+}
+
+// giveUp leaves the bot disconnected and tells the doctor why: Discord refuses it, and trying again does not change that.
+func (g *Gateway) giveUp(t *tries, err error) {
+	g.setStartupStatus(application.DiscordStartupStatus{Attempts: t.n, LastError: err.Error()})
+	g.log.Error("discord: the gateway refused the bot; not trying again", "attempt", t.n, "err", err)
 }
 
 // holds waits until the connection has lasted long enough to count as back, or the bot stops. It returns false when the
@@ -231,7 +286,7 @@ func (g *Gateway) holds(ctx context.Context, lost <-chan struct{}) bool {
 	case <-ctx.Done():
 	case <-long.C:
 		if !g.connected.Load() {
-			g.closeSession(websocket.CloseNormalClosure)
+			g.closeConnection()
 		}
 	}
 	c.mu.Lock()
@@ -250,17 +305,21 @@ func (g *Gateway) noteOutage(since time.Time) {
 	if !g.connected.Load() {
 		return
 	}
-	g.conn.mu.Lock()
-	back := g.conn.back
-	g.conn.mu.Unlock()
+	back := g.conn.sessionAt()
 	// the time that passed is what counts: a clock that was set right meanwhile (at the start of a small board) is no outage
 	g.svc.NoteDiscordOutage(back.Add(-back.Sub(since)), back)
 }
 
-// closeSession ends the connection. After websocket.CloseNormalClosure Discord forgets the session and shows the bot
-// offline; after CloseServiceRestart the session waits for the next connection.
-func (g *Gateway) closeSession(code int) {
+// closeSession ends the connection for good, and Discord ends the session with it.
+func (g *Gateway) closeSession() {
 	if g.sess != nil {
-		_ = g.sess.CloseWithCode(code)
+		_ = g.sess.Close()
+	}
+}
+
+// closeConnection makes room for the next connection. With this close code Discord keeps the session for it.
+func (g *Gateway) closeConnection() {
+	if g.sess != nil {
+		_ = g.sess.CloseWithCode(websocket.CloseServiceRestart)
 	}
 }

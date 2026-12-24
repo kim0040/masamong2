@@ -21,6 +21,16 @@ type pastGateway struct {
 	*awayGateway
 	back   []string                                         // the IDs the history was read back from
 	answer func([]HistoryMessage) ([]HistoryMessage, error) // changes what comes back (nil = as Discord has it)
+	looked func()                                           // runs once, right after the next look at the session
+}
+
+func (g *pastGateway) Session() (since, lost time.Time) {
+	since, lost = g.awayGateway.Session()
+	if then := g.looked; then != nil {
+		g.looked = nil
+		then()
+	}
+	return since, lost
 }
 
 func (g *pastGateway) HistoryBefore(_ context.Context, _, before string, limit int) ([]HistoryMessage, error) {
@@ -214,11 +224,235 @@ func TestNothingIsTakenFromADoubtfulHistory(t *testing.T) {
 			if strings.HasPrefix(tc.name, "away") || tc.name == "switched off meanwhile" {
 				return
 			}
-			connectRun(t, s) // the answer was no use, and the same gap does not ask twice
-			if n := len(g.back); n != 1 {
-				t.Fatalf("the history was read back %d times for one gap", n)
+			connectRun(t, s)
+			keeps(t, s, stored...)
+			want := 1 // an answer that was no use is one, and the same gap does not ask for another
+			if tc.name == "no permission" {
+				want = 2 // that was none, so the next run asks once more
+			}
+			if n := len(g.back); n != want {
+				t.Fatalf("the history was read back %d times for one gap, want %d", n, want)
 			}
 		})
+	}
+}
+
+// A comparison that was cut short is made by the next run that gets to it. The loss in between does not take its place: both
+// what people did before it and what they did after it is found, with one request for each gap.
+func TestAComparisonThatWasCutShortIsMadeLater(t *testing.T) {
+	t.Parallel()
+	noAnswer := errors.New("no answer")
+	for _, tc := range []struct {
+		name  string
+		cut   func(t *testing.T, s *Service, g *pastGateway) // the run after the first gap; the bot is away again when it returns
+		later int                                            // a message stored before that, which is deleted before the bot is back
+		asked int                                            // how often the history was read back in the end
+	}{
+		{"a page of the catch-up fails", func(t *testing.T, s *Service, g *pastGateway) {
+			g.before = func(request int) error {
+				if request == 2 {
+					return noAnswer
+				}
+				return nil
+			}
+			if ch := connectRun(t, s); ch.Skipped == "" {
+				t.Fatalf("the failed run says %+v", ch)
+			}
+			loseConnection(s, g.awayGateway)
+		}, 100, 2},
+		{"away again before its turn", func(t *testing.T, s *Service, g *pastGateway) {
+			g.before = func(request int) error {
+				if request == 3 {
+					loseConnection(s, g.awayGateway)
+				}
+				return nil
+			}
+			connectRun(t, s)
+		}, 205, 2},
+		{"away again, then a page fails", func(t *testing.T, s *Service, g *pastGateway) {
+			g.before = func(request int) error {
+				switch request {
+				case 2:
+					loseConnection(s, g.awayGateway)
+				case 3:
+					return noAnswer
+				}
+				return nil
+			}
+			connectRun(t, s)
+		}, 105, 2},
+		{"away again while it is asked for", func(t *testing.T, s *Service, g *pastGateway) {
+			g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) {
+				loseConnection(s, g.awayGateway)
+				return page, nil
+			}
+			connectRun(t, s)
+		}, 255, 3},
+		{"no answer", func(t *testing.T, s *Service, g *pastGateway) {
+			g.answer = func([]HistoryMessage) ([]HistoryMessage, error) { return nil, noAnswer }
+			connectRun(t, s)
+			loseConnection(s, g.awayGateway)
+		}, 255, 3},
+		{"the bot stops", func(t *testing.T, s *Service, g *pastGateway) {
+			ctx, stop := context.WithCancel(context.Background())
+			g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) { stop(); return page, nil }
+			if _, err := s.Backfill(ctx, "connect", "", ""); !errors.Is(err, context.Canceled) {
+				t.Fatalf("the stopped run returned %v", err)
+			}
+			loseConnection(s, g.awayGateway)
+		}, 255, 3},
+		{"the deletion is not stored", func(t *testing.T, s *Service, g *pastGateway) {
+			exec := func(q string) {
+				if _, err := s.Store.DB.Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec(`CREATE TRIGGER refuse BEFORE INSERT ON redaction_jobs BEGIN SELECT RAISE(ABORT,'refused by the test'); END`)
+			connectRun(t, s)
+			exec(`DROP TRIGGER refuse`)
+			loseConnection(s, g.awayGateway)
+		}, 255, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, g, msgs := pastRoom(t, 260)
+			live(t, s, msgs[:10]...)
+			loseConnection(s, g.awayGateway)
+			g.remove(msgs[6])
+			newSession(g.awayGateway)
+			tc.cut(t, s, g)
+			g.remove(msgs[tc.later])
+			g.before, g.answer = nil, nil
+			newSession(g.awayGateway)
+			for range 2 { // the second run finds nothing left to do
+				connectRun(t, s)
+				keeps(t, s, slices.Concat(msgs[:6], msgs[7:tc.later], msgs[tc.later+1:])...)
+				if n := len(g.back); n != tc.asked {
+					t.Fatalf("the history was read back %d times, want %d", n, tc.asked)
+				}
+			}
+		})
+	}
+}
+
+// A connection that is lost while an answer is being used finds the comparison on the list and adds none for itself. So it
+// stays there, for what happens in the new gap.
+func TestALossWhileAnAnswerIsUsedKeepsTheComparison(t *testing.T) {
+	t.Parallel()
+	s, g, msgs := pastRoom(t, 10)
+	live(t, s, msgs...)
+	loseConnection(s, g.awayGateway)
+	g.remove(msgs[6])
+	newSession(g.awayGateway)
+	g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) {
+		g.looked = func() { loseConnection(s, g.awayGateway) }
+		return page, nil
+	}
+	connectRun(t, s)
+	g.answer = nil
+	keeps(t, s, slices.Concat(msgs[:6], msgs[7:])...)
+	g.remove(msgs[7])
+	newSession(g.awayGateway)
+	connectRun(t, s)
+	keeps(t, s, slices.Concat(msgs[:6], msgs[8:])...)
+}
+
+// Discord sends a resumed session everything since the loss. That says nothing about an older gap, whose comparison was cut
+// short by this loss.
+func TestAResumedSessionKeepsTheComparisonOfAnOlderGap(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		stored int // of 30 messages, before the first gap
+	}{{"messages were missed in it", 10}, {"nothing was posted in it", 30}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, g, msgs := pastRoom(t, 30)
+			live(t, s, msgs[:tc.stored]...)
+			loseConnection(s, g.awayGateway)
+			g.remove(msgs[6])
+			newSession(g.awayGateway)
+			var lost time.Time
+			g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) {
+				lost = loseConnection(s, g.awayGateway)
+				return page, nil
+			}
+			connectRun(t, s)
+			g.answer = nil
+			since, _ := g.Session()
+			g.session(since, time.Time{})
+			s.DiscordResumed(context.Background(), lost)
+			for range 2 {
+				connectRun(t, s)
+				keeps(t, s, slices.Concat(msgs[:6], msgs[7:])...)
+				if n := len(g.back); n != 2 {
+					t.Fatalf("the history was read back %d times, want once more for the older gap only", n)
+				}
+			}
+		})
+	}
+}
+
+// A connection that keeps coming and going can owe a comparison for each loss. A few of them are kept: the one from before
+// all of them, and the newest ones.
+func TestAFlappingConnectionOwesAFewComparisons(t *testing.T) {
+	t.Parallel()
+	s, g, msgs := pastRoom(t, 20)
+	live(t, s, msgs[:5]...)
+	for _, m := range msgs[5:] {
+		loseConnection(s, g.awayGateway) // before any run got to the channel
+		newSession(g.awayGateway)
+		live(t, s, m)
+	}
+	loseConnection(s, g.awayGateway)
+	g.remove(msgs[2], msgs[19])
+	newSession(g.awayGateway)
+	connectRun(t, s)
+	keeps(t, s, slices.Concat(msgs[:2], msgs[3:19])...)
+	var want []string
+	for _, i := range []int{4, 16, 17, 18, 19} {
+		id, _ := strconv.ParseUint(msgs[i].ID, 10, 64)
+		want = append(want, strconv.FormatUint(id+1, 10))
+	}
+	if !slices.Equal(g.back, want) {
+		t.Errorf("the history was read back from %v, want %v: the oldest gap and the newest ones", g.back, want)
+	}
+}
+
+// Two runs overlap when a session is short: the second one starts while the first still reads. What one of them asks for is
+// enough.
+func TestTwoRunsAskOnceForOneGap(t *testing.T) {
+	t.Parallel()
+	s, g, msgs := pastRoom(t, 12)
+	live(t, s, msgs[:10]...)
+	loseConnection(s, g.awayGateway)
+	g.remove(msgs[6])
+	newSession(g.awayGateway)
+	asked, answer := make(chan struct{}, 2), make(chan struct{})
+	g.answer = func(page []HistoryMessage) ([]HistoryMessage, error) {
+		asked <- struct{}{}
+		<-answer
+		return page, nil
+	}
+	ended := make(chan error, 2)
+	run := func() { _, err := s.Backfill(context.Background(), "connect", "", ""); ended <- err }
+	go run()
+	<-asked
+	go run()
+	select {
+	case <-asked:
+		t.Error("the second run asks for the same page")
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(answer)
+	for range 2 {
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	}
+	keeps(t, s, slices.Concat(msgs[:6], msgs[7:])...)
+	if n := len(g.back); n != 1 {
+		t.Errorf("the history was read back %d times for one gap", n)
 	}
 }
 

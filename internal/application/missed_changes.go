@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -24,24 +25,30 @@ type DiscordHistoryBefore interface {
 	HistoryBefore(ctx context.Context, channelID, beforeID string, limit int) ([]HistoryMessage, error)
 }
 
-// applyMissedChanges compares a channel's messages from before its gap (catchUpRoom.Check) with Discord's, and applies
-// what was edited or deleted. It asks once for each gap. An answer that leaves a doubt changes nothing: a deletion by
-// mistake could not be taken back.
+// applyMissedChanges makes the comparisons a channel owes (catchUpRoom.Owed), each with one request.
 func (s *Service) applyMissedChanges(ctx context.Context, t catchUpTarget) {
 	h, ok := s.Discord().(DiscordHistoryBefore)
 	if !ok || !s.Store.IsSQLite() {
 		return
 	}
+	s.catchUp.comparing.Lock()
+	defer s.catchUp.comparing.Unlock()
+	owed, began := s.owedComparisons(engine.RoomKey(t.guildID, t.channelID))
+	for _, upTo := range owed {
+		s.compareUpTo(ctx, h, t, upTo, began)
+	}
+}
+
+// compareUpTo compares a channel's last messages up to this one with Discord's, and applies what was edited or deleted.
+// Without an answer that says how things are now, or when a change could not be stored, the comparison is left to the next
+// run. An answer that leaves a doubt changes nothing: a deletion by mistake could not be taken back.
+func (s *Service) compareUpTo(ctx context.Context, h DiscordHistoryBefore, t catchUpTarget, upTo string, began int) {
 	asked := time.Now()
-	if live, _ := s.liveSince(asked); !live {
-		return // away again: the next run does it
+	if live, _ := s.liveSince(asked); !live || ctx.Err() != nil {
+		return // away again
 	}
 	room, name := engine.RoomKey(t.guildID, t.channelID), "…"+t.channelID[max(0, len(t.channelID)-4):]
-	upTo, began := s.takeCheck(room)
-	before, err := strconv.ParseUint(upTo, 10, 64)
-	if err != nil {
-		return // nothing to compare
-	}
+	before, _ := strconv.ParseUint(upTo, 10, 64) // a number: see owe
 	page, err := h.HistoryBefore(ctx, t.channelID, strconv.FormatUint(before+1, 10), comparedMessages)
 	if live, _ := s.liveSince(asked); !live || ctx.Err() != nil {
 		return
@@ -54,20 +61,25 @@ func (s *Service) applyMissedChanges(ctx context.Context, t catchUpTarget) {
 		s.Log.Info("discord: what was edited or deleted while the bot was away could not be looked up in a channel", "channel", name, "class", string(errclass.Of(err)))
 		return
 	}
-	if found.doubt != "" {
+	switch {
+	case found.doubt != "":
 		s.Log.Warn("discord: a channel's history does not fit what is stored of it; no edit or deletion is taken from it",
 			"channel", name, "why", found.doubt, "compared", found.compared, "missing", len(found.deleted), "edited", len(found.edited))
-		return
+	case len(found.deleted)+len(found.edited) > 0:
+		if !s.whileCurrent(room, began, func() {}) {
+			return
+		}
+		// one call for all: each of them keeps the chat and the search of every room waiting until it is stored
+		err := s.MessagesDeleted(t.guildID, t.channelID, found.deleted)
+		for _, m := range found.edited {
+			err = errors.Join(err, s.MessageEdited(t.guildID, t.channelID, m.ID, m.Content, m.EditedAt))
+		}
+		if err != nil {
+			return
+		}
+		s.Log.Info("discord: messages were edited or deleted while the bot was away", "channel", name, "deleted", len(found.deleted), "edited", len(found.edited))
 	}
-	if len(found.deleted)+len(found.edited) == 0 || !s.whileCurrent(room, began, func() {}) {
-		return
-	}
-	// one call for all: each of them keeps the chat and the search of every room waiting until it is stored
-	_ = s.MessagesDeleted(t.guildID, t.channelID, found.deleted)
-	for _, m := range found.edited {
-		_ = s.MessageEdited(t.guildID, t.channelID, m.ID, m.Content, m.EditedAt)
-	}
-	s.Log.Info("discord: messages were edited or deleted while the bot was away", "channel", name, "deleted", len(found.deleted), "edited", len(found.edited))
+	s.closeComparison(room, upTo, began, asked)
 }
 
 // missedChanges is what a comparison found. doubt says why nothing may be taken from it.

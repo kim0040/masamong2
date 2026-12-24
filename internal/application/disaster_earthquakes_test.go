@@ -160,6 +160,28 @@ func TestACorrectedEarthquakeStaysOneCard(t *testing.T) {
 	}
 }
 
+// KMA can answer with an older list for once. It takes no correction back, and an earthquake that turned out to be weak is no
+// news again.
+func TestAnOlderListOfEarthquakesChangesNothing(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	w.check("02:36", rapid)
+	w.expect("the checked notice", w.check("02:41", checked, rapid),
+		"edit c1|m1|Earthquake in Korea|**Magnitude 3.1 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**")
+	w.expect("a list without it", w.check("02:42", rapid))
+	w.expect("the whole list again", w.check("02:43", checked, rapid))
+	reissued := eqkNotice(5, "202610010300", "20261001023537", "Chungju N20", 37.12, 127.74, 3.2, "12")
+	w.expect("a correction of it", w.check("03:00", reissued, checked, rapid),
+		"edit c1|m1|Earthquake in Korea|**Magnitude 3.2 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 12 km**")
+
+	early := eqkNotice(14, "202610010401", "20261001040000", "Jeju", 33.20, 126.30, 4.3, "")
+	weak := eqkNotice(3, "202610010405", "20261001040001", "Jeju", 33.21, 126.31, 3.4, "10")
+	w.expect("another one, seen when it was checked already", w.check("04:05", weak, early, reissued, checked, rapid))
+	w.expect("a list without that notice", w.check("04:06", early, reissued, checked, rapid))
+	w.expect("the whole list", w.check("04:07", weak, early, reissued, checked, rapid))
+}
+
 // Two earthquakes can be published in the wrong order. Neither is lost.
 func TestAnEarthquakePublishedLateIsAnnounced(t *testing.T) {
 	t.Parallel()
@@ -185,6 +207,47 @@ func TestAnAftershockIsNoCorrection(t *testing.T) {
 	w.expect("the first", w.check("03:10", main), "post c1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**")
 	w.expect("90 seconds later", w.check("03:11", after, main),
 		"edit c1|m1|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**", "2 earthquakes in the same area (latest first)")
+}
+
+// The next earthquake can follow so soon that KMA's automatic notice about it is within two minutes of one that is checked
+// already. It is not about that one: the card says at once that there were two, and keeps what KMA found out about the first.
+func TestTheNextEarthquakeRightAfterACheckedOne(t *testing.T) {
+	t.Parallel()
+	const card, two = "edit c1|m1|Earthquake in Korea|**Magnitude ", "2 earthquakes in the same area (latest first)"
+	first := eqkNotice(3, "202610010237", "20261001023537", "Chungju N20", 37.12, 127.74, 4.5, "9")
+	for _, tc := range []struct {
+		name                          string
+		soon, checked                 float64 // the magnitudes of the next one
+		at, corrected, below, belowIt string  // the first line of the card and one below it, after each of its notices
+	}{
+		{"a stronger one", 5.4, 5.2,
+			"5.4 · Chungju N19 · 10-01 02:37**", "5.2 (first reported as 5.4) · Chungju N19 · 10-01 02:37 · depth 8 km**",
+			"- Magnitude 4.5 (first reported as 4.2) · Chungju N20", "- Magnitude 4.5 (first reported as 4.2) · Chungju N20"},
+		{"a weaker one", 4.1, 4.3,
+			"4.5 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**",
+			"4.5 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**",
+			"- Magnitude 4.1 · Chungju N19", "- Magnitude 4.3 (first reported as 4.1) · Chungju N19"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := watchQuakes(t, "c1")
+			w.check("02:30")
+			w.check("02:36", rapid)
+			w.expect("the first is checked", w.check("02:37", first, rapid),
+				card+"4.5 (first reported as 4.2) · Chungju N20 (first reported as Chungju N21) · 10-01 02:35 · depth 9 km**")
+			soon := eqkNotice(14, "202610010238", "20261001023707", "Chungju N19", 37.11, 127.74, tc.soon, "")
+			got := w.check("02:38", soon, first, rapid)
+			if w.expect("the next one", got, card+tc.at, two); !strings.Contains(got, tc.below) {
+				t.Errorf("%q is not on the card:\n%s", tc.below, got)
+			}
+			after := eqkNotice(3, "202610010243", "20261001023708", "Chungju N19", 37.11, 127.74, tc.checked, "8")
+			got = w.check("02:43", after, soon, first, rapid)
+			if w.expect("the next one is checked", got, card+tc.corrected, two); !strings.Contains(got, tc.belowIt) {
+				t.Errorf("%q is not on the card:\n%s", tc.belowIt, got)
+			}
+			w.expect("the same list again", w.check("02:44", after, soon, first, rapid))
+		})
+	}
 }
 
 // The magnitude an earthquake turns out to have decides, not the one it had at first. A limit that is lowered later makes

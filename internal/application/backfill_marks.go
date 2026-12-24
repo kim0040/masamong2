@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,15 +30,19 @@ const catchUpKey = "backfill:rooms"
 // catchUpKeep is how long the note of a switch-on matters: longer than the widest window (memory.backfill_days).
 const catchUpKeep = 31 * 24 * time.Hour
 
+// comparisonsKept is how many comparisons a channel can owe. A connection that comes and goes adds one each time it is lost
+// before a run got to the channel, if something was stored in between.
+const comparisonsKept = 5
+
 // catchUpRoom is one channel's entry.
 type catchUpRoom struct {
 	// From is the mark: messages after this ID may be missing.
 	From string `json:"from,omitempty"`
 	// Lost is the lost connection that set From, in Unix nanoseconds: the same session, resumed, takes it back.
 	Lost int64 `json:"lost,omitempty"`
-	// Check is the newest message that was stored when the connection was lost, until it and those before it were
-	// compared with Discord's: people can have edited or deleted them since (missed_changes.go).
-	Check string `json:"check,omitempty"`
+	// Owed are the comparisons with Discord's history that are still to be made, the oldest gap first: people can have
+	// edited or deleted messages from before it (missed_changes.go).
+	Owed []owedComparison `json:"owed,omitempty"`
 	// Off means the channel does not capture.
 	Off bool `json:"off,omitempty"`
 	// On is when capture was switched on after it had been off, as a message ID. What was posted before is not read
@@ -43,6 +50,33 @@ type catchUpRoom struct {
 	// stored since is where to read on from, whether it came live or with an archive the operator imported.
 	On     string `json:"on,omitempty"`
 	OnLast string `json:"on_last,omitempty"`
+}
+
+// owedComparison is one of them. It is owed until an answer of Discord was used for it: a run that is cut short leaves it
+// to the next one.
+type owedComparison struct {
+	// UpTo is the newest message that was stored when the connection was lost.
+	UpTo string `json:"up_to"`
+	// Lost is that loss, as in catchUpRoom.
+	Lost int64 `json:"lost"`
+}
+
+// owe adds the comparison for a lost connection. One that is owed for the same message already will find what was changed
+// in this gap, too.
+func (r *catchUpRoom) owe(upTo string, lost int64) {
+	if _, err := strconv.ParseUint(upTo, 10, 64); err != nil || slices.ContainsFunc(r.Owed, func(c owedComparison) bool { return c.UpTo == upTo }) {
+		return // "" when nothing is stored
+	}
+	if r.Owed = append(r.Owed, owedComparison{UpTo: upTo, Lost: lost}); len(r.Owed) > comparisonsKept {
+		r.Owed = slices.Delete(r.Owed, 1, 2) // neither the oldest gap nor the newest ones
+	}
+}
+
+// dropOwed takes comparisons off the list.
+func (r *catchUpRoom) dropOwed(these func(owedComparison) bool) {
+	if r.Owed = slices.DeleteFunc(r.Owed, these); len(r.Owed) == 0 {
+		r.Owed = nil // as it is read back from the record
+	}
 }
 
 // catchUpState is the catch-up's bookkeeping in this process.
@@ -54,6 +88,9 @@ type catchUpState struct {
 	// is over for the room: the messages it holds were posted before, too. A restart ends every run, so this is not
 	// stored. Guarded by mu.
 	ended map[string]int
+	// comparing is held by the run that asks for a channel's comparisons. Another run waits, and finds them made or makes
+	// them itself. Nothing that ends a run waits for it.
+	comparing sync.Mutex
 	// warned holds the rooms whose unread gap is in the log already.
 	warned sync.Map
 	// stop ends the retries of the last run after a connect.
@@ -135,7 +172,7 @@ func (s *Service) changeCatchUp(change func(rooms map[string]catchUpRoom)) error
 			rooms = map[string]catchUpRoom{}
 		}
 		change(rooms)
-		maps.DeleteFunc(rooms, func(_ string, r catchUpRoom) bool { return r == catchUpRoom{} })
+		maps.DeleteFunc(rooms, func(_ string, r catchUpRoom) bool { return reflect.DeepEqual(r, catchUpRoom{}) })
 		return rooms
 	})
 }
@@ -206,12 +243,12 @@ func (s *Service) noteCaptureLocked(ctx context.Context) error {
 				return err
 			}
 		case !caughtUp:
-			is.From, is.Lost, is.Check = "", 0, ""
+			is.From, is.Lost, is.Owed = "", 0, nil
 		}
 		if is.On != "" && idLess(is.On, oldest) {
 			is.On, is.OnLast = "", ""
 		}
-		if is != was {
+		if !reflect.DeepEqual(is, was) {
 			set[room] = is
 		}
 		return nil
@@ -296,9 +333,7 @@ func (s *Service) markGapLocked(ctx context.Context, lost time.Time) error {
 			if r.Off {
 				continue
 			}
-			if r.From == "" || r.From != r.Check { // else nobody has read the last gap yet, and it goes on
-				r.Check = stored[room]
-			}
+			r.owe(stored[room], lost.UnixNano())
 			if r.From == "" {
 				r.From, r.Lost = id, lost.UnixNano()
 			}
@@ -318,18 +353,23 @@ func (s *Service) DiscordResumed(ctx context.Context, lost time.Time) {
 	if lost.IsZero() || !s.catchesUp() {
 		return
 	}
+	// an older gap goes on: what was edited or deleted in it is still to be looked up
+	ofThisLoss := func(c owedComparison) bool { return c.Lost == lost.UnixNano() }
 	s.catchUp.mu.Lock()
 	defer s.catchUp.mu.Unlock()
 	rooms, err := s.catchUpRooms()
-	if err == nil && !anyRoom(rooms, func(r catchUpRoom) bool { return r.Lost == lost.UnixNano() }) {
+	if err == nil && !anyRoom(rooms, func(r catchUpRoom) bool {
+		return r.Lost == lost.UnixNano() || slices.ContainsFunc(r.Owed, ofThisLoss)
+	}) {
 		return
 	}
 	if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
 		for room, r := range rooms {
 			if r.Lost == lost.UnixNano() {
-				r.From, r.Lost, r.Check = "", 0, ""
-				rooms[room] = r
+				r.From, r.Lost = "", 0
 			}
+			r.dropOwed(ofThisLoss)
+			rooms[room] = r
 		}
 	}); err != nil {
 		s.Log.Warn("discord: a resumed session's catch-up marks were not taken back; the next catch-up reads those messages again", "err", err)
@@ -445,24 +485,30 @@ func (s *Service) closeGap(room, from, to string, asked time.Time) {
 
 // dropGap removes the mark of a channel Discord no longer has.
 func (s *Service) dropGap(room string) {
-	s.settleGap(room, "", func(r *catchUpRoom) { r.From, r.Lost, r.Check = "", 0, "" })
+	s.settleGap(room, "", func(r *catchUpRoom) { r.From, r.Lost, r.Owed = "", 0, nil })
 }
 
-// takeCheck hands out what is still to be compared in a channel ("" = nothing), once. began is for whileCurrent.
-func (s *Service) takeCheck(room string) (upTo string, began int) {
+// owedComparisons are the messages up to which a channel is still to be compared. began is for whileCurrent.
+func (s *Service) owedComparisons(room string) (upTo []string, began int) {
 	s.catchUp.mu.Lock()
 	defer s.catchUp.mu.Unlock()
-	if rooms, err := s.catchUpRooms(); err != nil || rooms[room].Check == "" {
-		return "", 0
-	}
-	if err := s.changeCatchUp(func(rooms map[string]catchUpRoom) {
-		r := rooms[room]
-		upTo, r.Check = r.Check, ""
-		rooms[room] = r
-	}); err != nil {
-		return "", 0 // it stays for the next run
+	rooms, _ := s.catchUpRooms() // when it cannot be read, they stay for the next run
+	for _, c := range rooms[room].Owed {
+		upTo = append(upTo, c.UpTo)
 	}
 	return upTo, s.catchUp.ended[room]
+}
+
+// closeComparison ends a comparison whose answer was asked for at asked and used. When the connection was lost since then,
+// it stays: that loss found it on the list and left it at that, so it is for the new gap as well.
+func (s *Service) closeComparison(room, upTo string, began int, asked time.Time) {
+	s.whileCurrent(room, began, func() {
+		if live, _ := s.liveSince(asked); live {
+			s.settleGap(room, "", func(r *catchUpRoom) {
+				r.dropOwed(func(c owedComparison) bool { return c.UpTo == upTo })
+			})
+		}
+	})
 }
 
 // settleGap changes a room's entry after a run that started at from ("" = whatever the mark is). A channel that stopped

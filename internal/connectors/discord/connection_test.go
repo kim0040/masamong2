@@ -22,7 +22,8 @@ import (
 )
 
 // localGateway is Discord's gateway on this machine. It begins the session "one" for whoever identifies, goes on with
-// it for whoever resumes, and answers heartbeats. A test takes it down, cuts connections or has it end each one.
+// it for whoever resumes, and answers heartbeats. A session whose connection the bot closed with the codes for "done" is
+// over, as at Discord. A test takes the gateway down, cuts connections or has it end each one.
 type localGateway struct {
 	url string
 
@@ -30,9 +31,16 @@ type localGateway struct {
 	refuse   int               // how many of the next connections are refused
 	end      map[string]string // what is sent instead of READY and RESUMED: a packet, or "close <code>"
 	conns    []*websocket.Conn
-	sessions []string // how each connection began: "identify" or "resume <session> <sequence>"
-	goodbyes int      // the connections the bot ended with a close code after which Discord forgets the session
+	sessions []string // each identify and each "resume <session> <sequence>" that came
+	over     bool     // the session cannot be resumed any more
 }
+
+const (
+	// invalidSession is what Discord answers who resumes a session that is over; DiscordGo then identifies.
+	invalidSession = `{"op":9,"d":false}`
+	// unauthorizedBody is what Discord's API says to a token that is not valid.
+	unauthorizedBody = `{"message": "401: Unauthorized", "code": 0}`
+)
 
 func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
 	t.Helper()
@@ -64,21 +72,49 @@ func startLocalGateway(t *testing.T, fake *fakeDiscord) *localGateway {
 
 func (gw *localGateway) serve(c *websocket.Conn) {
 	hello(c, 45*time.Second)
-	var first struct {
-		Op int `json:"op"`
-		D  struct {
+	for {
+		var p struct {
+			Op int             `json:"op"`
+			D  json.RawMessage `json:"d"`
+		}
+		if err := c.ReadJSON(&p); err != nil {
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				gw.mu.Lock()
+				gw.over = true
+				gw.mu.Unlock()
+			}
+			return
+		}
+		switch p.Op {
+		case 1:
+			if c.WriteMessage(websocket.TextMessage, []byte(`{"op":11}`)) != nil {
+				return
+			}
+		case 2, 6:
+			if !gw.begin(c, p.Op, p.D) {
+				return
+			}
+		}
+	}
+}
+
+// begin answers an identify (2) or a resume (6). It returns false when that was the end of the connection.
+func (gw *localGateway) begin(c *websocket.Conn, op int, data []byte) bool {
+	began, answer := "identify", readyEvent("one")
+	gw.mu.Lock()
+	if op == 6 {
+		var d struct {
 			Session  string `json:"session_id"`
 			Sequence int    `json:"seq"`
-		} `json:"d"`
+		}
+		_ = json.Unmarshal(data, &d)
+		began, answer = fmt.Sprintf("resume %s %d", d.Session, d.Sequence), dispatchEvent(d.Sequence+1, "RESUMED", `{}`)
+		if gw.over {
+			answer = invalidSession
+		}
+	} else {
+		gw.over = false
 	}
-	if c.ReadJSON(&first) != nil {
-		return
-	}
-	began, answer := "identify", readyEvent("one")
-	if first.Op == 6 {
-		began, answer = fmt.Sprintf("resume %s %d", first.D.Session, first.D.Sequence), dispatchEvent(first.D.Sequence+1, "RESUMED", `{}`)
-	}
-	gw.mu.Lock()
 	gw.conns = append(gw.conns, c)
 	gw.sessions = append(gw.sessions, began)
 	if instead, ok := gw.end[strings.Fields(began)[0]]; ok {
@@ -89,32 +125,14 @@ func (gw *localGateway) serve(c *websocket.Conn) {
 		var n int
 		_, _ = fmt.Sscan(code, &n)
 		_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(n, "ended"), time.Now().Add(time.Second))
-		return
+		return false
 	}
 	for _, packet := range strings.Split(answer, "\n") {
-		if packet == "cut" {
-			return
-		}
-		if c.WriteMessage(websocket.TextMessage, []byte(packet)) != nil {
-			return
+		if packet == "cut" || c.WriteMessage(websocket.TextMessage, []byte(packet)) != nil {
+			return false
 		}
 	}
-	for {
-		var p struct {
-			Op int `json:"op"`
-		}
-		if err := c.ReadJSON(&p); err != nil {
-			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
-				gw.mu.Lock()
-				gw.goodbyes++
-				gw.mu.Unlock()
-			}
-			return
-		}
-		if p.Op == 1 && c.WriteMessage(websocket.TextMessage, []byte(`{"op":11}`)) != nil {
-			return
-		}
-	}
+	return true
 }
 
 // goDown refuses the next n connections and cuts the ones that are open.
@@ -135,13 +153,6 @@ func (gw *localGateway) answer(begins, packet string) {
 	if gw.end[begins] = packet; packet == "" {
 		delete(gw.end, begins)
 	}
-}
-
-// forgot is how many sessions Discord would have thrown away.
-func (gw *localGateway) forgot() int {
-	gw.mu.Lock()
-	defer gw.mu.Unlock()
-	return gw.goodbyes
 }
 
 func (gw *localGateway) began() []string {
@@ -330,17 +341,144 @@ func TestARefusedReconnectStops(t *testing.T) {
 	}
 }
 
-// The address of the gateway is asked for without the token. Once the bot was connected, a "forbidden" there comes from
-// something in between (the login page of a network, a proxy), not from Discord about this bot.
+// A session can end while the bot is away. DiscordGo then begins a new one on the connection it wanted to resume on, and
+// keeps to itself that Discord refuses it. The attempts stop all the same, with the state of any other refusal.
+func TestARefusalInsteadOfANewSessionStops(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		code, status int
+		body, says   string
+	}{
+		"the intent was switched off": {4014, http.StatusOK, `{"id":"1","flags":0}`, "4014"},
+		"the token was reset":         {4004, http.StatusUnauthorized, unauthorizedBody, "401"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, gw, fake, w := reconnectingGateway(t, time.Hour)
+			g.sess.Identify.Intents |= discordgo.IntentMessageContent
+			connectAndWait(t, g)
+			fake.setResponse("/applications/@me", tc.status, tc.body)
+			gw.answer("resume", invalidSession)
+			gw.answer("identify", fmt.Sprintf("close %d", tc.code))
+			gw.goDown(0)
+			testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, tc.says) })
+			time.Sleep(500 * time.Millisecond)
+			if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 2 || !strings.Contains(s.LastError, tc.says) {
+				t.Errorf("status %+v", s)
+			}
+			if began, waited := gw.began(), w.seconds(); !slices.Equal(began, []string{"identify", "resume one 1", "identify"}) || len(waited) != 1 {
+				t.Errorf("the sessions began with %v, waits %v: the refusal was not the end", began, waited)
+			}
+		})
+	}
+}
+
+// A session that does not begin is no refusal by itself: during an outage Discord ends connections for no reason of the bot's.
+func TestASessionThatDoesNotBeginIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	g, gw, fake, w := reconnectingGateway(t, time.Hour)
+	g.sess.Identify.Intents |= discordgo.IntentMessageContent
+	connectAndWait(t, g)
+	fake.setResponse("/applications/@me", http.StatusOK, `{"id":"1","flags":524288}`)
+	gw.answer("resume", invalidSession)
+	gw.answer("identify", "close 4000")
+	gw.goDown(0)
+	testutil.WaitFor(t, 30*time.Second, "three attempts", func() bool { return len(gw.began()) >= 7 })
+	gw.answer("identify", "")
+	testutil.WaitFor(t, 30*time.Second, "the connection to be back", g.Connected)
+	if got := w.seconds(); len(got) < 3 || !slices.Equal(got[:3], []float64{1, 2, 4}) {
+		t.Errorf("waited %v seconds, want the waits to grow", got)
+	}
+}
+
+// Only Discord's own word about the token or the intent counts, not what stands between the bot and Discord.
+func TestWhatDiscordSaysAboutTheBot(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		content bool // the bot asks for the texts of messages
+		status  int
+		body    string
+		refused string
+	}{
+		{"the intent is on", true, http.StatusOK, `{"flags":524288}`, ""},
+		{"it is on for a bot in many servers", true, http.StatusOK, `{"flags":262144}`, ""},
+		{"it is off, others are on", true, http.StatusOK, `{"flags":40960}`, "close 4014"},
+		{"it is off, but not asked for", false, http.StatusOK, `{"flags":0}`, ""},
+		{"not a word about intents", true, http.StatusOK, `{"id":"1"}`, ""},
+		{"no JSON", true, http.StatusOK, `<html>`, ""},
+		{"the token is not valid", true, http.StatusUnauthorized, unauthorizedBody, "401: Unauthorized"},
+		{"a login page", true, http.StatusUnauthorized, `<html>`, ""},
+		{"a proxy", true, http.StatusUnauthorized, `{"message":"sign in"}`, ""},
+		{"a proxy that forbids it", true, http.StatusForbidden, `{"message":"blocked"}`, ""},
+		{"Discord is down", true, http.StatusServiceUnavailable, `{"message":"down"}`, ""},
+	} {
+		g, fake := privateCardGateway(t)
+		if tc.content {
+			g.sess.Identify.Intents |= discordgo.IntentMessageContent
+		} else {
+			g.sess.Identify.Intents &^= discordgo.IntentMessageContent
+		}
+		fake.setResponse("/applications/@me", tc.status, tc.body)
+		err := g.refusal(context.Background())
+		if (err != nil) != (tc.refused != "") || err != nil && (!strings.Contains(err.Error(), tc.refused) || !permanentOpenError(err)) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.refused)
+		}
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	g, _ := privateCardGateway(t)
+	if err := g.refusal(stopped); err != nil {
+		t.Errorf("the bot stops: %v", err)
+	}
+}
+
+// Once the bot was connected, a "forbidden" or "unauthorized" in place of the gateway's address can come from something in
+// between (the login page of a network, a proxy), and says nothing about this bot.
 func TestAForbiddenAddressIsAskedForAgain(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status     int
+		body       string
+		everywhere bool // it answers every request
+	}{
+		"forbidden":    {http.StatusForbidden, `{"message":"blocked"}`, true},
+		"a login page": {http.StatusUnauthorized, `<html>`, true},
+		"unauthorized, while Discord knows the token": {http.StatusUnauthorized, unauthorizedBody, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, gw, fake, w := reconnectingGateway(t, time.Hour)
+			connectAndWait(t, g)
+			if tc.everywhere {
+				fake.setResponse("/applications/@me", tc.status, tc.body)
+			}
+			fake.setResponse("/gateway", tc.status, tc.body)
+			gw.goDown(1)
+			testutil.WaitFor(t, 20*time.Second, "some attempts without an address", func() bool { return len(w.seconds()) > 3 })
+			fake.setResponse("/gateway", http.StatusOK, `{"url":"`+gw.url+`"}`)
+			testutil.WaitFor(t, 20*time.Second, "the connection to be back", g.Connected)
+		})
+	}
+}
+
+// The request for the gateway's address carries the token, so Discord can refuse one that was reset right there. When it
+// says the same about the bot itself, the attempts stop.
+func TestATokenRefusedWithTheAddressStops(t *testing.T) {
 	t.Parallel()
 	g, gw, fake, w := reconnectingGateway(t, time.Hour)
 	connectAndWait(t, g)
-	fake.setResponse("/gateway", http.StatusForbidden, `{"message":"blocked"}`)
-	gw.goDown(1)
-	testutil.WaitFor(t, 20*time.Second, "some forbidden attempts", func() bool { return len(w.seconds()) > 3 })
-	fake.setResponse("/gateway", http.StatusOK, `{"url":"`+gw.url+`"}`)
-	testutil.WaitFor(t, 20*time.Second, "the connection to be back", g.Connected)
+	fake.setResponse("/applications/@me", http.StatusUnauthorized, unauthorizedBody)
+	fake.setResponse("/gateway", http.StatusUnauthorized, unauthorizedBody)
+	gw.goDown(1) // a failed connection makes DiscordGo ask for the address again
+	testutil.WaitFor(t, 20*time.Second, "the refusal", func() bool { return strings.Contains(g.StartupStatus().LastError, "401: Unauthorized") })
+	time.Sleep(500 * time.Millisecond)
+	if s := g.StartupStatus(); s.NextRetry != "" || s.Connecting || s.Attempts != 3 { // the first connection counts, too
+		t.Errorf("status %+v", s)
+	}
+	if began, waited := gw.began(), w.seconds(); len(began) != 1 || len(waited) != 2 {
+		t.Errorf("the sessions began with %v, waits %v: the refusal was not the end", began, waited)
+	}
 }
 
 // Closing the session reports a lost connection even when there was none any more, so one loss can be reported twice.
@@ -387,9 +525,6 @@ func TestALateReportOfALossDoesNotLeaveTheBotDisconnected(t *testing.T) {
 	if began := gw.began(); !slices.Equal(began, []string{"identify", "resume one 1"}) {
 		t.Errorf("the sessions began with %v", began)
 	}
-	if n := gw.forgot(); n != 0 {
-		t.Errorf("the connection ended with a goodbye (%d): Discord has no session to go on with", n)
-	}
 }
 
 // Nothing is connected again once the bot stops, and an attempt that waits does not hold the stop up.
@@ -426,6 +561,23 @@ func TestAConnectionWithoutASessionIsTriedAgain(t *testing.T) {
 	testutil.WaitFor(t, 20*time.Second, "a session", g.Connected)
 }
 
+// Discord may not answer a resume (it happens during its own outages, too). The connection is ended after a while, but not
+// the session: the next connection goes on with it.
+func TestAResumeWithoutAnAnswerKeepsTheSession(t *testing.T) {
+	t.Parallel()
+	g, gw, _, _ := reconnectingGateway(t, 300*time.Millisecond)
+	connectAndWait(t, g)
+	testutil.WaitFor(t, 5*time.Second, "the connection to hold", func() bool { return !g.conn.busy() })
+	gw.answer("resume", dispatchEvent(1, "NOTHING_WE_KNOW", `{}`))
+	gw.goDown(0)
+	testutil.WaitFor(t, 20*time.Second, "the resume", func() bool { return len(gw.began()) == 2 })
+	gw.answer("resume", "")
+	testutil.WaitFor(t, 20*time.Second, "the bot to be connected", g.Connected)
+	if began := gw.began(); !slices.Equal(began, []string{"identify", "resume one 1", "resume one 1"}) {
+		t.Errorf("the sessions began with %v", began)
+	}
+}
+
 // An outage is over once the connection holds. One that comes back for a moment only is still the same outage.
 func TestAnOutageIsWrittenDownOnceItIsOver(t *testing.T) {
 	t.Parallel()
@@ -452,15 +604,20 @@ func TestAnOutageIsWrittenDownOnceItIsOver(t *testing.T) {
 }
 
 func TestARefusalOnlyCountsAsFinalWhenItIsAboutTheBot(t *testing.T) {
-	g, _ := privateCardGateway(t)
+	g, fake := privateCardGateway(t)
 	var blocked, closed error = &discordgo.RESTError{Response: &http.Response{StatusCode: http.StatusForbidden}}, &websocket.CloseError{Code: 4004}
 	forbidden, token := fmt.Errorf("discord open: %w", blocked), fmt.Errorf("discord open: %w", closed)
-	if !g.refusedForGood(forbidden) || !g.refusedForGood(token) || g.refusedForGood(errors.New("no route to host")) {
+	final := func(err error) bool { return g.refusedForGood(context.Background(), err) != nil }
+	if !final(forbidden) || !final(token) || final(errors.New("no route to host")) {
 		t.Error("the first connection judges as before")
 	}
 	g.session.begin(time.Now())
-	if g.refusedForGood(forbidden) || !g.refusedForGood(token) {
+	if final(forbidden) || !final(token) {
 		t.Error("after a session only Discord's own refusal of the bot is final")
+	}
+	fake.setResponse("/applications/@me", http.StatusUnauthorized, unauthorizedBody)
+	if !final(forbidden) || final(errors.New("no route to host")) {
+		t.Error("Discord refuses the bot itself, too")
 	}
 }
 
