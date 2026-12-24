@@ -28,6 +28,7 @@
   import PersonMemory from '../components/PersonMemory.svelte'
   import { deepPerson } from '../lib/peopledeep'
   import * as I from '../lib/icons'
+  import { finds } from '../lib/find'
 
   // One row per Discord user the instance keeps personal data for. The console records withdrawals and
   // removes data; agreeing is always the person's own act in Discord.
@@ -80,7 +81,7 @@
   const subscribed = (u: any) => !!u.fortune || (u.notices ?? []).length > 0 || !!u.prefs?.update_news
   const withdrew = (u: any) => Object.values<any>(u.consents ?? {}).some((c) => c.status === 'withdrawn')
   const shown = $derived(((users.data?.users ?? []) as any[]).filter((u) => {
-    if (q && !`${u.name ?? ''} ${u.user_id}`.toLowerCase().includes(q.trim().toLowerCase())) return false
+    if (!finds(q, u.name, u.user_id)) return false
     if (filter === 'subscribed') return subscribed(u)
     if (filter === 'withdrawn') return withdrew(u)
     if (filter === 'blocked') return u.blocked

@@ -20,6 +20,7 @@
   import Select from '../components/Select.svelte'
   import Confirm from '../components/Confirm.svelte'
   import * as I from '../lib/icons'
+  import { finds } from '../lib/find'
 
   useConfig()
   const tools = resource<any>('tools.list', () => ({}), { live: ['config', 'turn'] })
@@ -37,7 +38,7 @@
   const needsAttention = toolNeedsAttention
   const visible = $derived(
     ((tools.data?.tools ?? []) as any[])
-      .filter((tl) => !q || `${tl.id} ${toolName(tl.id)} ${toolDesc(tl.id)}`.toLowerCase().includes(q.toLowerCase()))
+      .filter((tl) => finds(q, tl.id, toolName(tl.id), toolDesc(tl.id)))
       .filter((tl) => filter === 'all' || (filter === 'on' && tl.enabled) || (filter === 'off' && !tl.enabled) || (filter === 'attention' && needsAttention(tl))),
   )
   const grouped = $derived.by(() => {

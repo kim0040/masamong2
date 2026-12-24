@@ -2698,7 +2698,7 @@
   "rooms.respond_set": "Respuestas de {name}: {mode}",
   "rooms.resumed_toast": "Respuestas reanudadas en esta sala",
   "rooms.saved": "Ajustes de sala guardados",
-  "rooms.search": "Buscar por nombre de canal o ID",
+  "rooms.search": "Buscar por canal, servidor o ID",
   "rooms.select": "Seleccionar",
   "rooms.select_all": "Seleccionar todas las salas de {name}",
   "rooms.select_hint": "Marca varios canales y actívalos o desactívalos a la vez desde la barra inferior de la pantalla.",

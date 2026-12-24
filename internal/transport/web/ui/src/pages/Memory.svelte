@@ -35,6 +35,7 @@
   import PeopleMemoryList from '../components/PeopleMemoryList.svelte'
   import PersonBackfill from '../components/PersonBackfill.svelte'
   import * as I from '../lib/icons'
+  import { finds } from '../lib/find'
 
   // Search what the bot remembers, with the evidence spans; exclude a wrong or private chunk, attach a
   // correction the answer model will see, and link names that belong to one person. Source messages are
@@ -122,7 +123,7 @@
   let linkName = $state('')
   let linkAliases = $state('')
   let peopleFilter = $state('')
-  const speakers = $derived(((people.data?.speakers ?? []) as any[]).filter((sp) => !peopleFilter || sp.name.toLowerCase().includes(peopleFilter.toLowerCase())))
+  const speakers = $derived(((people.data?.speakers ?? []) as any[]).filter((sp) => finds(peopleFilter, sp.name)))
   const linkedTo = $derived.by(() => {
     const m = new Map<string, string>()
     for (const p of (people.data?.people ?? []) as any[]) {

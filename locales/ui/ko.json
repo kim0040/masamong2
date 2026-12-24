@@ -3316,7 +3316,7 @@
   "rooms.respond_set": "{name} 응답: {mode}",
   "rooms.resumed_toast": "이 방의 응답을 다시 켰습니다",
   "rooms.saved": "방 설정을 저장했습니다",
-  "rooms.search": "채널 이름이나 ID로 검색",
+  "rooms.search": "채널·서버 이름이나 ID로 검색",
   "rooms.select": "선택",
   "rooms.select_all": "{name}의 방 모두 선택",
   "rooms.select_hint": "채널 앞 체크박스로 여러 개를 고르면 화면 아래에서 한꺼번에 켜고 끌 수 있어요.",

@@ -2698,7 +2698,7 @@
   "rooms.respond_set": "{name} 的回复：{mode}",
   "rooms.resumed_toast": "此房间的回复已恢复",
   "rooms.saved": "房间设置已保存",
-  "rooms.search": "按频道名称或 ID 查找",
+  "rooms.search": "按频道、服务器名称或 ID 查找",
   "rooms.select": "选择",
   "rooms.select_all": "选择 {name} 中的所有房间",
   "rooms.select_hint": "勾选多个频道后，可以在屏幕底部的栏中一起开启或关闭。",

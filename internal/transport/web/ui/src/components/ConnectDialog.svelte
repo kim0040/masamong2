@@ -7,6 +7,7 @@
   import Input from './Input.svelte'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
+  import { finds } from '../lib/find'
   const names = useRooms()
 
   // Which channels search one block: tick or untick channels and save; each change is one attach or
@@ -22,7 +23,7 @@
   $effect(() => {
     if (open) chosen = new Set(initial)
   })
-  const visible = $derived(channels.filter((c) => keyOf(c) !== own && (!q || `${c.name} ${c.guild_name}`.toLowerCase().includes(q.toLowerCase()))))
+  const visible = $derived(channels.filter((c) => keyOf(c) !== own && finds(q, c.name, c.guild_name)))
   const groups = $derived.by(() => {
     const m = new Map<string, any[]>()
     for (const c of visible) m.set(c.guild_name, [...(m.get(c.guild_name) ?? []), c])

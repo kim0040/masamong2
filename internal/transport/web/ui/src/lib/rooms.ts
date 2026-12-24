@@ -3,6 +3,8 @@
 // every room in every picker and list: the channel's own name when there is one, else a plain label with
 // the end of its ID, always with the server it belongs to.
 
+import { finds } from './find'
+
 export type RoomWords = {
   /** "Channel the bot cannot see …123456" */
   hidden: (tail: string) => string
@@ -98,12 +100,11 @@ export type RoomGroup = { id: string; server: string; kind: 'discord' | 'kakao';
  * unless asked for, narrowed by a typed filter on the room or server name. A group is one server by its ID, so two
  * servers with the same name stay two groups; their names then carry the end of the server's ID. */
 export function groupRooms(items: RoomItem[], opts: { showEmpty: boolean; filter: string }): RoomGroup[] {
-  const f = opts.filter.trim().toLowerCase()
   const idsByName = new Map<string, Set<string>>()
   for (const r of items) if (r.kind === 'discord') idsByName.set(r.server, (idsByName.get(r.server) ?? new Set()).add(r.guild))
   const by = new Map<string, RoomGroup>()
   for (const r of items) {
-    if (f && !`${r.label} ${r.server}`.toLowerCase().includes(f)) continue
+    if (!finds(opts.filter, r.label, r.server)) continue
     const k = `${r.kind}:${r.guild || r.server}`
     let g = by.get(k)
     if (!g) {
