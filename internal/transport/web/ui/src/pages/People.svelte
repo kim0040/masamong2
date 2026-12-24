@@ -293,7 +293,7 @@
       {:else}
         <div id="people-panel-seen" role="tabpanel" aria-labelledby="people-tab-seen">
           <div class="tools">
-            <p class="xs muted grow">{t('people.servers.desc')}{#if serverPeople.data && serverPeopleCurrent && selectedServerGroups.some((s) => s.has_more)} {t('people.servers.top_limit', { n: serverPeople.data.limit })}{/if}</p>
+            <p class="xs muted grow">{t('people.servers.desc')}{#if serverPeople.data && serverPeopleCurrent && selectedServerGroups.some((s) => s.has_more)}{' '}{t('people.servers.top_limit', { n: serverPeople.data.limit })}{/if}</p>
             <div class="server-select"><Select id="people-server" aria-label={t('people.servers.selector')} bind:value={serverFilter} options={serverOptions} /></div>
           </div>
           {#if !serverPeople.data}

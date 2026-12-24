@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, toolName } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
-  import { usd, num, ms, shortDate } from '../lib/format'
+  import { usd, num, ms, shortDate, pct } from '../lib/format'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
   import Tabs from '../components/Tabs.svelte'
@@ -63,7 +63,7 @@
       `## ${t('stats.report.tools')}`, ...(r.tools ?? []).map((x: any) => `- ${toolName(x.key)}: ${num(x.value)}`), '',
       `## ${t('stats.report.rooms')}`, ...(r.channels ?? []).map((x: any) => `- ${x.key}: ${num(x.value)}`), '',
       `## ${t('stats.report.ops')}`, `- ${t('stats.report.changes')}: ${num(r.changes.total)} (${t('stats.report.failed', { n: r.changes.failed })})`,
-      ...(r.uptime ? [`- ${t('logs.uptime_pct')}: ${Number(r.uptime.uptime_pct).toFixed(1)}%`, `- ${t('logs.crashes')}: ${num(r.uptime.crashes)}`] : []),
+      ...(r.uptime ? [`- ${t('logs.uptime_pct')}: ${pct(r.uptime.uptime_pct / 100, 1)}`, `- ${t('logs.crashes')}: ${num(r.uptime.crashes)}`] : []),
       ...Object.entries<number>(r.reviews ?? {}).map(([k, v]) => `- ${t(`lab.verdict.${k}`)}: ${num(v)}`), '', `_${t('stats.report.generated', { at: r.generated_at, version: r.version })}_`, '']
     return lines.join('\n')
   }
@@ -130,7 +130,7 @@
           <div><span class="xs muted">{t('stats.k.turns')}</span><strong class="num">{num(rep.turns.total)}</strong></div>
           <div><span class="xs muted">{t('stats.k.latency')}</span><strong class="num">{ms(rep.turns.avg_latency_ms)}</strong></div>
           <div><span class="xs muted">{t('stats.k.cost')}</span><strong class="num">{usd(rep.spend.total_usd)}</strong></div>
-          {#if rep.uptime}<div><span class="xs muted">{t('logs.uptime_pct')}</span><strong class="num">{Number(rep.uptime.uptime_pct).toFixed(1)}%</strong></div>{/if}
+          {#if rep.uptime}<div><span class="xs muted">{t('logs.uptime_pct')}</span><strong class="num">{pct(rep.uptime.uptime_pct / 100, 1)}</strong></div>{/if}
         </div>
         <div class="rcols">
           <div><div class="section-title">{t('stats.report.turns')}</div><KeyValue items={Object.entries(rep.turns.by_outcome ?? {}).map(([k, v]) => ({ k: t(`outcome.${k}`), v: num(v as number) }))} /></div>

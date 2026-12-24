@@ -353,7 +353,7 @@
             <thead><tr><th>{t('settings.snap_name')}</th><th>{t('settings.h.when')}</th><th>{t('settings.h.revision')}</th><th><span class="sr-only">{t('common.actions')}</span></th></tr></thead>
             <tbody>
               {#each snaps.data.snapshots as sn (sn.id)}
-                <tr><td><strong class="break">{sn.name}</strong>{#if sn.same_as_current} <Status tone="ok" label={t('settings.snap_current')} size="sm" />{/if}{#if sn.note}<div class="xs muted break">{sn.note}</div>{/if}{#if sn.actor}<div class="xs subtle">{sn.actor}</div>{/if}</td>
+                <tr><td><strong class="break">{sn.name}</strong>{#if sn.same_as_current}{' '}<Status tone="ok" label={t('settings.snap_current')} size="sm" />{/if}{#if sn.note}<div class="xs muted break">{sn.note}</div>{/if}{#if sn.actor}<div class="xs subtle">{sn.actor}</div>{/if}</td>
                   <td class="muted nowrap" title={datetime(sn.at, true)}>{relative(sn.at)}</td><td class="num">r{sn.revision}</td>
                   <td class="r nowrap"><Button size="sm" variant="ghost" icon={I.History} disabled={sn.same_as_current || !can('config.snapshot.restore')} onclick={() => previewSnap(sn)}>{t('settings.snap_restore')}</Button>
                     <Button size="sm" variant="danger-ghost" icon={I.Trash2} aria-label={t('common.delete')} disabled={!can('config.snapshot.delete')} onclick={() => { snapDel = sn; snapDelOpen = true }}></Button></td></tr>

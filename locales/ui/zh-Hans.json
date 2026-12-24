@@ -1420,7 +1420,6 @@
   "lab.compare": "对比两种模式",
   "lab.compare_hint": "用 A 和 B 运行同一个问题。",
   "lab.conversation": "实验室对话",
-  "lab.cost_time": "${cost} · {ms} 毫秒",
   "lab.default_speaker": "测试者",
   "lab.delete_body": "从审核集中移除此问题和判定。",
   "lab.delete_confirm": "删除判定",

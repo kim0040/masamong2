@@ -169,7 +169,7 @@
             {@const short = !out && month.budget_usd > 0 && kc.remaining < month.budget_usd - month.spent_usd}
             <div class="key-credit" class:short class:out>
               <span class="small">{t('usage.key_credit', { provider: has(`conn.provider.${id}`) ? t(`conn.provider.${id}`) : id, left: usd(kc.remaining), limit: usd(kc.limit) })}</span>
-              <span class="xs subtle">{t(`usage.key_reset.${kc.reset || 'none'}`)}{#if out} · <span class="danger-text">{t('usage.key_credit_out')}</span>{:else if short} · <span class="warn-text">{t('usage.key_credit_short')}</span>{/if}</span>
+              <span class="xs subtle">{t(`usage.key_reset.${kc.reset || 'none'}`)}{#if out}{' '}· <span class="danger-text">{t('usage.key_credit_out')}</span>{:else if short}{' '}· <span class="warn-text">{t('usage.key_credit_short')}</span>{/if}</span>
             </div>
           {/each}
           {#if month.reset}

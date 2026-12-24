@@ -17,7 +17,7 @@
   import { roomChoices, stillBlocked, onlyConnecting, namesWith, goesOnAt } from '../lib/setup'
   import { gateText, type Gate } from '../lib/whygates'
   import { roomWords } from '../lib/rooms.svelte'
-  import { dateIn, usd } from '../lib/format'
+  import { dateIn, usd, ms } from '../lib/format'
   import { prefs, setPrefs, loadPrefs, motionAllowed } from '../lib/prefs.svelte'
   import { cfg, loadConfig, patchConfig } from '../lib/config.svelte'
   import { startOverview } from '../lib/overview.svelte'
@@ -599,7 +599,7 @@
 {#snippet keyState()}
   <div id="key-state" role="status" tabindex="-1"><Status tone={modelStatus === 'ready' ? 'ok' : modelStatus === 'verified_unassigned' || modelStatus === 'unverified' ? 'info' : modelStatus === 'invalid' || modelStatus === 'check_failed' ? 'danger' : modelStatus === 'checking' || modelStatus === 'unknown' ? 'busy' : 'warn'} label={modelStatus === 'ready' ? t('setup.model.connected') : modelStatus === 'invalid' ? t('setup.model.invalid') : modelStatus === 'checking' || modelStatus === 'unknown' ? t('setup.model.checking') : modelStatus === 'unverified' ? t('setup.model.unverified') : modelStatus === 'verified_unassigned' ? t('setup.model.verified') : modelStatus === 'check_failed' ? t('setup.model.check_failed') : t('setup.model.missing')} /></div>
   {#if modelStatus === 'invalid'}<p class="err" role="alert">{t('setup.model.invalid_body')}{#if keyProblem}<br /><span class="xs muted">{keyProblem}</span>{/if}</p>{/if}
-  {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem} <span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
+  {#if modelStatus === 'check_failed'}<div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.check_failed_body')}{#if keyProblem}{' '}<span class="xs muted">{keyProblem}</span>{/if}</span><div><Button size="sm" onclick={checkAgain}>{t('setup.model.check_retry')}</Button></div></div></div>{/if}
   {#if modelStatus === 'unverified'}<p class="small">{t('setup.model.unverified_body')}</p>{/if}
   {#if keyInfo?.never_paid && keyAccepted}
     <div class="callout warn" role="status"><span class="ic"><I.TriangleAlert size={16} /></span><div class="body"><span>{t('setup.model.never_paid')}</span>
@@ -828,7 +828,7 @@
                   {#if answer}
                     <div class="bubble" in:fly={{ y: 8, duration: 260 * d }}>
                       <img src="/brand/logo-mark.svg" alt="" width="28" height="28" />
-                      <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{t('lab.cost_time', { cost: answer.cost.toFixed(4), ms: answer.ms })}</p></div>
+                      <div><p>{answer.text || t('lab.silent')}</p><p class="xs muted num">{usd(answer.cost)} · {ms(answer.ms)}</p></div>
                     </div>
                   {/if}
                 </div>

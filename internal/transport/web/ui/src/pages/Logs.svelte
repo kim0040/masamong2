@@ -5,7 +5,7 @@
   import { t } from '../lib/i18n.svelte'
   import { call, practice } from '../lib/api.svelte'
   import { resource } from '../lib/resource.svelte'
-  import { datetime, relative, duration } from '../lib/format'
+  import { datetime, relative, duration, num, pct } from '../lib/format'
   import { saveFile } from '../lib/download'
   import { route } from '../lib/router.svelte'
   import Stat from '../components/Stat.svelte'
@@ -227,12 +227,12 @@
     {:else if hist.data}
       {#if hist.data.sample}<p class="callout info sample-note small">{t('logs.practice_uptime_note')}</p>{/if}
       <div class="kpis">
-        <Stat label={t('logs.uptime_pct')} value={hist.data.uptime_pct} format={(n) => `${n.toFixed(n >= 99.95 ? 0 : 1)}%`} />
+        <Stat label={t('logs.uptime_pct')} value={hist.data.uptime_pct} format={(n) => pct(n / 100, 1)} />
         <Stat label={t('logs.crashes')} value={hist.data.crashes} />
         <Stat label={t('logs.running_since')} value={0} format={() => duration(Math.round((Date.now() - Date.parse(hist.data.started_at)) / 1000))} />
       </div>
       <Card title={t('logs.timeline')} description={t('logs.timeline_desc')}>
-        <div class="tl" role="img" aria-label={t('logs.timeline_aria', { pct: hist.data.uptime_pct.toFixed(1), n: hist.data.crashes })}>
+        <div class="tl" role="img" aria-label={t('logs.timeline_aria', { pct: num(hist.data.uptime_pct, 1), n: hist.data.crashes })}>
           {#each bar.spans as sp}<span class="up" style:inset-inline-start="{sp.x * 100}%" style:width="{Math.max(0.2, sp.w * 100)}%"></span>{/each}
           {#each bar.marks as m}<span class="mk {m.kind}" style:inset-inline-start="{m.x * 100}%" title="{t(`logs.ev.${m.kind}`)} · {datetime(m.at, true)}"></span>{/each}
         </div>

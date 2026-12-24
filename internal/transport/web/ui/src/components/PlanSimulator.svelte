@@ -80,7 +80,7 @@
         </table>
       </div>
       <div class="foot small muted">
-        {#if out.reason}<span>{t('lab.plan.reason')}: {#if reasonKnown(out.reason)}{t(`lab.plan.rs.${out.reason}`)} {/if}<code class="mono" title={t('lab.plan.code_hint')}>{out.reason}</code></span>{/if}
+        {#if out.reason}<span>{t('lab.plan.reason')}: {#if reasonKnown(out.reason)}{t(`lab.plan.rs.${out.reason}`)}{' '}{/if}<code class="mono" title={t('lab.plan.code_hint')}>{out.reason}</code></span>{/if}
         <span>{t('lab.plan.evidence', { n: (out.evidence ?? []).length })}</span>
         {#if out.trace_id}<span class="trace">{t('lab.plan.trace')}: <code class="mono">{out.trace_id}</code><CopyButton text={out.trace_id} /></span>{/if}
       </div>

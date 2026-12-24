@@ -316,7 +316,7 @@
                   {#if c.memory_use === 'off'}<Status tone="neutral" label={t('connect.memory_off')} size="sm" />{/if}
                 </div>
                 <div class="attached">
-                  <span class="chip own" title={t('connect.own_title')}>{t('connect.own')}{#if !(own?.message_count)} <span class="subtle">· {c.capture ? t('connect.own_waiting') : t('connect.own_off')}</span>{/if}</span>
+                  <span class="chip own" title={t('connect.own_title')}>{t('connect.own')}{#if !(own?.message_count)}{' '}<span class="subtle">· {c.capture ? t('connect.own_waiting') : t('connect.own_off')}</span>{/if}</span>
                   {#each c.attached ?? [] as a (a.block_id)}
                     <span class="chip accent" class:stale={a.stale}>{#if a.stale}{t('connect.stale')}{:else}<a href={blockHref(a.source_room)}>{a.label}</a>{/if}
                       <button type="button" class="x" aria-label={t('connect.detach', { block: a.label || t('connect.stale') })} onclick={() => (a.stale ? ((gone = { c, a }), (goneOpen = true)) : detachFrom(c, a))}><I.X size={12} /></button></span>

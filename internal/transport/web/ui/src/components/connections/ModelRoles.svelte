@@ -87,14 +87,14 @@
         <tr>
           <td class="c-role"><strong>{t(`role.${role}`)}</strong><div class="xs muted">{t(`role.${role}_hint`)}</div></td>
           <td class="c-model"><span class="mono small break">{m?.model ?? '–'}</span>
-            {#if m?.provider}<div class="xs muted">{conn.provName(m.provider)}{#if st === 'no_key' || st === 'rejected'} · <span class="warn-text">{st === 'rejected' ? t('conn.badge_rejected') : t('tools.state.no_key')}</span>{/if}</div>{/if}
+            {#if m?.provider}<div class="xs muted">{conn.provName(m.provider)}{#if st === 'no_key' || st === 'rejected'}{' '}· <span class="warn-text">{st === 'rejected' ? t('conn.badge_rejected') : t('tools.state.no_key')}</span>{/if}</div>{/if}
             {#if m?.provider && conn.resting[`${m.provider}/${m.model}`]}<div class="xs warn-text">{t('conn.fb_resting', { when: relative(conn.resting[`${m.provider}/${m.model}`].until) })}</div>{/if}
             {#if FALLBACK_ROLES.includes(role) && m?.fallbacks?.length}
               <details class="fb">
                 <summary class="xs muted">{t('conn.fb_summary', { n: m.fallbacks.length })}</summary>
                 <ol class="fb-list xs">
                   {#each m.fallbacks as f, i (i)}
-                    <li><span class="muted">{t('conn.fb_line', { n: i + 1 })}</span> <span class="mono break">{f.model}</span> <span class="muted">· {conn.provName(f.provider)} · {t(reasonKey(conn.reasoningOf(f.provider, f.model)))}{#if f.effort} · {t('conn.effort_now', { level: t(`conn.effort.${f.effort}`) })}{/if}</span>{#if conn.resting[`${f.provider}/${f.model}`]} <span class="warn-text">· {t('conn.fb_resting', { when: relative(conn.resting[`${f.provider}/${f.model}`].until) })}</span>{/if}</li>
+                    <li><span class="muted">{t('conn.fb_line', { n: i + 1 })}</span> <span class="mono break">{f.model}</span> <span class="muted">· {conn.provName(f.provider)} · {t(reasonKey(conn.reasoningOf(f.provider, f.model)))}{#if f.effort}{' '}· {t('conn.effort_now', { level: t(`conn.effort.${f.effort}`) })}{/if}</span>{#if conn.resting[`${f.provider}/${f.model}`]}{' '}<span class="warn-text">· {t('conn.fb_resting', { when: relative(conn.resting[`${f.provider}/${f.model}`].until) })}</span>{/if}</li>
                   {/each}
                 </ol>
               </details>

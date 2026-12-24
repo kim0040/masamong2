@@ -1670,7 +1670,6 @@
   "lab.cost.search_unknown": "Calling the rerank model costs money; there is no record yet of how much.",
   "lab.cost.short": "not enough left in this month's budget ({usd})",
   "lab.cost.up_to": "up to about {usd}",
-  "lab.cost_time": "${cost} · {ms} ms",
   "lab.default_speaker": "tester",
   "lab.delete_body": "Removes this question and verdict from the review set.",
   "lab.delete_confirm": "Delete verdict",

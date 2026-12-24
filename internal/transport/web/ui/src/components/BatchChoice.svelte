@@ -23,7 +23,7 @@
       {#if onsave}<Button size="sm" variant="ghost" onclick={onsave} disabled={mode === saved}>{t('blocks.mode.save_default')}</Button>{/if}
     </div>
     <p class="xs muted" id={hintId} aria-live="polite">
-      {#if offer}{t('blocks.mode.prices', { live: usd(offer.live), batch: usd(offer.batch) })} {/if}{mode === 'batch' ? t('blocks.mode.batch_hint') : t('blocks.mode.live_hint')}
+      {#if offer}{t('blocks.mode.prices', { live: usd(offer.live), batch: usd(offer.batch) })}{' '}{/if}{mode === 'batch' ? t('blocks.mode.batch_hint') : t('blocks.mode.live_hint')}
     </p>
   </div>
 {/if}

@@ -307,7 +307,7 @@
       {#if updates.data?.newer}
         <div class="callout update"><span class="ic"><I.Sparkles size={16} /></span>
           <div class="stack tight">
-            <span><strong>{t('maint.update.newer', { v: updates.data.state.latest })}</strong>{#if updates.data.state?.url} · <a href={updates.data.state.url} target="_blank" rel="noopener noreferrer">{t('maint.update.notes')}</a>{/if}</span>
+            <span><strong>{t('maint.update.newer', { v: updates.data.state.latest })}</strong>{#if updates.data.state?.url}{' '}· <a href={updates.data.state.url} target="_blank" rel="noopener noreferrer">{t('maint.update.notes')}</a>{/if}</span>
             {#if updates.data.latest_notes}
               {@const ln = updates.data.latest_notes}
               <div class="stack tight">

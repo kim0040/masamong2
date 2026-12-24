@@ -36,7 +36,7 @@
     {/each}
     {#if mark}<Button size="sm" variant="ghost" loading={busy === 'clear'} onclick={() => set('clear')}>{t('turns.mark.clear')}</Button>{/if}
   </div>
-  {#if blocked}<p class="xs muted">{t(`turns.mark.blocked.${blocked}`)}{#if mark} · {t('turns.mark.kept')}{/if}</p>{/if}
+  {#if blocked}<p class="xs muted">{t(`turns.mark.blocked.${blocked}`)}{#if mark}{' '}· {t('turns.mark.kept')}{/if}</p>{/if}
   <p class="xs muted">{t('turns.mark.hint')}</p>
 </section>
 

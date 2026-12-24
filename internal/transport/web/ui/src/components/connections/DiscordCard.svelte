@@ -63,7 +63,7 @@
           {#if bot}
             {#if bot.message_content_blocked}<div class="callout danger tight"><span class="ic"><I.CircleAlert size={14} /></span><span class="xs">{t('conn.intent_blocked')} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a></span></div>
             {:else if bot.message_content_portal && !cfg.doc.discord?.message_content}<div class="callout warn tight"><span class="ic"><I.TriangleAlert size={14} /></span><span class="xs">{t('conn.intent_unused')}</span><Button size="sm" onclick={() => setDiscord('message_content', true)}>{t('conn.intent_use')}</Button></div>
-            {:else}<p class="xs muted">{bot.message_content_portal ? t('conn.intent_on') : t('conn.intent_off')}{#if !bot.message_content_portal} <a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a>{/if}</p>{/if}
+            {:else}<p class="xs muted">{bot.message_content_portal ? t('conn.intent_on') : t('conn.intent_off')}{#if !bot.message_content_portal}{' '}<a href={bot.portal_url} target="_blank" rel="noopener">{t('conn.intent_portal')}</a>{/if}</p>{/if}
           {/if}
         </div>
         {#if gw}

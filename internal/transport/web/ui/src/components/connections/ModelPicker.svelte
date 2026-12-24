@@ -223,7 +223,7 @@
       {:else if listState === 'no_list'}<span class="muted">{t('conn.no_list_note')}</span>
       {:else if listState === 'empty_provider'}<span class="muted">{t('conn.catalog_no_provider')}</span>
       {:else if listMeta.status === 'ok'}
-        <span class="muted">{t(`conn.catalog_source.${listMeta.catalog_source ?? 'provider'}`)}{#if fetched} · {t('conn.catalog_fetched', { when: fetched })}{/if}{#if listMeta.stale} · {t('conn.catalog_stale')}{/if}{#if listMeta.cached && !listMeta.stale} · {t('conn.catalog_cached')}{/if}</span>
+        <span class="muted">{t(`conn.catalog_source.${listMeta.catalog_source ?? 'provider'}`)}{#if fetched}{' '}· {t('conn.catalog_fetched', { when: fetched })}{/if}{#if listMeta.stale}{' '}· {t('conn.catalog_stale')}{/if}{#if listMeta.cached && !listMeta.stale}{' '}· {t('conn.catalog_cached')}{/if}</span>
       {/if}
       <span class="spacer"></span>
       {#if modelProv}<Button size="sm" variant="ghost" icon={I.RefreshCw} loading={loadingModels} onclick={() => loadModels(true)}>{t('conn.refresh_models')}</Button>{/if}

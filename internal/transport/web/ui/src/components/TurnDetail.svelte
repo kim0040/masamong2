@@ -2,7 +2,7 @@
   import { outcomeTone } from '../lib/outcomes'
   import { shownIn } from '../lib/evidence'
   import { t, toolName, has } from '../lib/i18n.svelte'
-  import { usd, ms, num, datetime } from '../lib/format'
+  import { usd, ms, num, datetime, fixed } from '../lib/format'
   import Status from './Status.svelte'
   import Button from './Button.svelte'
   import JsonView from './JsonView.svelte'
@@ -63,7 +63,7 @@
     <Status tone={tone as any} label={t(`outcome.${turn.outcome}`)} />
     <span class="small muted num">{datetime(turn.at, true)}</span>
     {#if turn.lab}<span class="chip">{t('turns.lab')}</span>{/if}
-    {#if turn.feedback}<span class="chip" title={t('turns.feedback_title')}>{#if turn.feedback.good}👍 {turn.feedback.good} {/if}{#if turn.feedback.bad}👎 {turn.feedback.bad}{/if}{#if turn.feedback.reasons?.length} · {turn.feedback.reasons.map((r: string) => t(`turns.feedback_reason.${r}`)).join(', ')}{/if}</span>{/if}
+    {#if turn.feedback}<span class="chip" title={t('turns.feedback_title')}>{#if turn.feedback.good}👍 {turn.feedback.good}{' '}{/if}{#if turn.feedback.bad}👎 {turn.feedback.bad}{/if}{#if turn.feedback.reasons?.length}{' '}· {turn.feedback.reasons.map((r: string) => t(`turns.feedback_reason.${r}`)).join(', ')}{/if}</span>{/if}
     {#if turn.implicit && Object.keys(turn.implicit).length}<span class="chip auto" title={t('turns.implicit_title')}>{t('turns.implicit_label')} · {Object.entries(turn.implicit).map(([k, n]) => t(`turns.implicit.${k}`) + (Number(n) > 1 ? ` ×${n}` : '')).join(', ')}</span>{/if}
     <span class="spacer"></span>
     <span class="small num">{ms(turn.latency_ms)} · {usd(turn.cost_usd)}</span>
@@ -71,7 +71,7 @@
 
   {#if b.body_free}<p class="small muted">{t(`turns.body_free.${b.body_free}`)}</p>{/if}
   {#if b.held_back}<p class="small">{t('turns.change_pending')}</p>{/if}
-  {#if b.name_call?.decision}<p class="small">{t('turns.name_call_line', { decision: t(`turns.name_call.${b.name_call.decision}`) })}{#if b.name_call.tone} · {t(`turns.tone.${b.name_call.tone}`)}{/if}</p>{/if}
+  {#if b.name_call?.decision}<p class="small">{t('turns.name_call_line', { decision: t(`turns.name_call.${b.name_call.decision}`) })}{#if b.name_call.tone}{' '}· {t(`turns.tone.${b.name_call.tone}`)}{/if}</p>{/if}
 
   {#if time}
     <details class="time">
@@ -122,7 +122,7 @@
             {#each hits as h, i}
               {@const note = said[h.doc_id] ?? h.review}
               <li>
-                <div class="row xs muted"><span class="chip">#{h.rank}</span>{h.room} · {h.date}{h.speakers?.length ? ` · ${h.speakers.join(', ')}` : ''}<span class="spacer"></span>{#if h.rerank_score !== undefined}<span class="num">rerank {h.rerank_score.toFixed(3)}</span>{/if}<span class="num">cos {(h.dense_cos ?? 0).toFixed(3)}</span></div>
+                <div class="row xs muted"><span class="chip">#{h.rank}</span>{h.room} · {h.date}{h.speakers?.length ? ` · ${h.speakers.join(', ')}` : ''}<span class="spacer"></span>{#if h.rerank_score !== undefined}<span class="num">rerank {fixed(h.rerank_score, 3)}</span>{/if}<span class="num">cos {fixed(h.dense_cos ?? 0, 3)}</span></div>
                 {#if h.summary}<p class="small sum">{h.summary}</p>{/if}
                 {#if shownIn(hits, i)}<p class="xs muted">{t('evidence.shown_in', { n: shownIn(hits, i) })}</p>{/if}
                 <pre class="ex">{h.excerpt}</pre>
@@ -171,7 +171,7 @@
               <li>
                 <div class="row small"><span class="chip">{toolName(c.tool)}</span>{#if c.provider}<span class="chip mono">{c.provider}</span>{/if}<span class="muted">{c.guard === 'skipped' ? t('turns.tool.skipped') : code('turns.tool_status', c.status)}</span>{#if c.class}<span class="chip" class:err={c.class !== 'canceled'}>{cls(c.class)}</span>{/if}<span class="spacer"></span><span class="num">{ms(c.latency_ms)}{c.cost_usd ? ` · ${usd(c.cost_usd, 4)}` : ''}</span></div>
                 <div class="row xs muted">
-                  {#if c.param_keys?.length}<span>{t('turns.tool.params')}</span>{#each c.param_keys as k}<span class="chip mono">{k}{#if c.param_sources?.[k]} · {t(`turns.tool.source.${c.param_sources[k]}`)}{/if}</span>{/each}{/if}
+                  {#if c.param_keys?.length}<span>{t('turns.tool.params')}</span>{#each c.param_keys as k}<span class="chip mono">{k}{#if c.param_sources?.[k]}{' '}· {t(`turns.tool.source.${c.param_sources[k]}`)}{/if}</span>{/each}{/if}
                   {#if c.result_chars}<span class="num">{t('turns.tool.result', { n: num(c.result_chars) })}</span>{/if}
                 </div>
               </li>

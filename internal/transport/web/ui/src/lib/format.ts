@@ -8,6 +8,11 @@ export function num(n: number | undefined | null, digits = 0): string {
   return new Intl.NumberFormat(loc(), { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(n)
 }
 
+// a figure that is compared with others beside it: always the same number of digits
+export function fixed(n: number, digits: number): string {
+  return new Intl.NumberFormat(loc(), { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n)
+}
+
 export function usd(n: number | string | undefined | null, digits = 2): string {
   const v = typeof n === 'string' ? parseFloat(n) : n
   if (v === undefined || v === null || Number.isNaN(v)) return '–'

@@ -222,7 +222,7 @@
           <summary class="small">{t('rstyle.history', { count: num(view.history.length) })}</summary>
           <ul class="hl">
             {#each view.history as h (h.version)}
-              <li class="xs"><span>{t('rstyle.version', { count: h.version })}</span> <span class="muted">· {stateLabel(h.state)}{#if h.created_at} · {datetime(h.created_at)}{/if}</span></li>
+              <li class="xs"><span>{t('rstyle.version', { count: h.version })}</span> <span class="muted">· {stateLabel(h.state)}{#if h.created_at}{' '}· {datetime(h.created_at)}{/if}</span></li>
             {/each}
           </ul>
         </details>

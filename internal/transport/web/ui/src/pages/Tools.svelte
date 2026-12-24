@@ -401,9 +401,11 @@
     background: var(--surface-2);
     color: var(--text-subtle);
   }
+  /* as wide as the name: a state that does not fit beside it goes below, and neither covers the other */
   .nm {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
+    max-width: calc(100% - 38px - var(--s-3));
   }
   .nm h3 {
     font-size: var(--text-md);

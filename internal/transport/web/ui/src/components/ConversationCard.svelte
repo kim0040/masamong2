@@ -2,7 +2,7 @@
   import { t, has } from '../lib/i18n.svelte'
   import { resource } from '../lib/resource.svelte'
   import { cfg, patchConfig } from '../lib/config.svelte'
-  import { relative, num } from '../lib/format'
+  import { relative, num, fixed } from '../lib/format'
   import Card from './Card.svelte'
   import Field from './Field.svelte'
   import Select from './Select.svelte'
@@ -158,7 +158,7 @@
         {#if (log.data.rows ?? []).length}
           <ul class="rows">
             {#each log.data.rows as r (r.id)}
-              <li class="xs"><span class="muted num nowrap">{relative(r.at)}</span> <span>{t(`conv.kind.${r.kind}`)}</span> · <span>{decisionLabel(r.kind, r.decision)}</span>{#if r.score} <span class="muted num">{Number(r.score).toFixed(2)}</span>{/if}{#if r.outcome} · <span class="muted">{outcomeLabel(r.outcome)}</span>{/if}</li>
+              <li class="xs"><span class="muted num nowrap">{relative(r.at)}</span> <span>{t(`conv.kind.${r.kind}`)}</span> · <span>{decisionLabel(r.kind, r.decision)}</span>{#if r.score}{' '}<span class="muted num">{fixed(r.score, 2)}</span>{/if}{#if r.outcome}{' '}· <span class="muted">{outcomeLabel(r.outcome)}</span>{/if}</li>
             {/each}
           </ul>
         {/if}

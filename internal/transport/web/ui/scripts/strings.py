@@ -748,7 +748,7 @@ add("lab", {
     "cost.chat_spent": ("이번 달 예산을 다 써서 답변을 만들 수 없습니다.", "This month's budget is used up: no reply can be made."),
     "pick_channel": ("답변 모드를 사용하려면 방을 선택해야 합니다.", "Pick a room for full replies."), "pick_rooms": ("검색할 대화 자료나 방을 선택하세요.", "Pick sources or a room to search."),
     "thinking": ("생각 중", "Thinking"), "hits_n": ("근거 {n}개", "{n|# snippet|# snippets}"), "silent": ("(응답하지 않음)", "(no reply)"), "no_hits": ("일치하는 관련 기억이 없습니다.", "No memories matched."),
-    "cost_time": ("{cost}달러 · {ms}ms", "${cost} · {ms} ms"), "judge": ("판정", "Verdict"), "judged": ("검토 세트에 저장했습니다", "Saved to the review set"),
+    "judge": ("판정", "Verdict"), "judged": ("검토 세트에 저장했습니다", "Saved to the review set"),
     "diagnostics": ("진단 정보", "Diagnostics"), "diag_empty": ("대화를 선택하면 검색된 근거와 단계별 처리 시간이 여기에 표시됩니다.", "Pick a turn to see its evidence and timing here."),
     "reviews_title": ("검토 세트", "Review set"), "reviews_desc": ("좋음 {good} · 나쁨 {bad} · 모름 {unsure}", "Good {good} · Bad {bad} · Unsure {unsure}"),
     "reviews_empty": ("아직 판정한 대화가 없습니다", "No verdicts yet"), "reviews_empty_body": ("테스트 대화에서 엄지 버튼으로 평가를 남기면 여기에 누적되며, 비교 평가에 활용됩니다.", "Thumbs in the test chat collect here and feed comparisons."),

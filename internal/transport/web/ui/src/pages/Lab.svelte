@@ -11,7 +11,7 @@
   import { cfg, useConfig } from '../lib/config.svelte'
   import { route } from '../lib/router.svelte'
   import { motionAllowed } from '../lib/prefs.svelte'
-  import { usd, ms, num, relative } from '../lib/format'
+  import { usd, ms, num, relative, fixed } from '../lib/format'
   import { toast } from '../lib/toast.svelte'
   import { saveFile } from '../lib/download'
   import PageHeader from '../components/PageHeader.svelte'
@@ -359,7 +359,7 @@
                 <div class="section-title">{t('turns.step.evidence', { n: selected.evidence.length })}</div>
                 {#each selected.evidence as h, i}
                   <article class="hit" in:fly={{ y: 8, duration: 220 * d, delay: i * 40 * d }}>
-                    <div class="row xs muted"><span class="chip">#{h.rank ?? i + 1}</span><span class="ellipsis" title={h.room ?? h.source_room_id}>{names.name(h.room ?? h.source_room_id).label} · {names.name(h.room ?? h.source_room_id).server}</span><span class="spacer"></span>{#if h.rerank_score !== undefined}<span class="num" title={t('lab.diag.score_rerank_hint')}>{t('lab.diag.score_rerank')} {Number(h.rerank_score).toFixed(3)}</span>{/if}<span class="num" title={t('lab.diag.score_sim_hint')}>{t('lab.diag.score_sim')} {Number(h.dense_cos ?? 0).toFixed(3)}</span></div>
+                    <div class="row xs muted"><span class="chip">#{h.rank ?? i + 1}</span><span class="ellipsis" title={h.room ?? h.source_room_id}>{names.name(h.room ?? h.source_room_id).label} · {names.name(h.room ?? h.source_room_id).server}</span><span class="spacer"></span>{#if h.rerank_score !== undefined}<span class="num" title={t('lab.diag.score_rerank_hint')}>{t('lab.diag.score_rerank')} {fixed(h.rerank_score, 3)}</span>{/if}<span class="num" title={t('lab.diag.score_sim_hint')}>{t('lab.diag.score_sim')} {fixed(h.dense_cos ?? 0, 3)}</span></div>
                     <div class="xs muted">{h.date}{h.speakers?.length ? ` · ${h.speakers.join(', ')}` : ''}</div>
                     {#if h.summary}<p class="xs sum"><DiscordText text={h.summary} /></p>{/if}
                     {#if shownIn(selected.evidence, i)}<p class="xs muted shown">{t('evidence.shown_in', { n: shownIn(selected.evidence, i) })}</p>{/if}
@@ -417,7 +417,7 @@
             <label class="lbl" for="etk">{t('lab.eval_topk')}</label>
             <div style:width="100px"><Select id="etk" bind:value={evalTopK} options={['3', '5', '8', '10'].map((v) => ({ value: v, label: v }))} /></div>
             <span class="spacer"></span>
-            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })}{#if evalCost} · {priced(evalCost)}{/if}</span>{/if}
+            {#if evalPlan.data}<span class="small muted">{t('lab.eval_cases', { n: evalPlan.data.cases })}{#if evalCost}{' '}· {priced(evalCost)}{/if}</span>{/if}
           </div>
           {#if evalPlan.data && evalPlan.data.cases === 0}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('lab.eval_need_reviews')}</span></div>{/if}
         </div>
@@ -471,7 +471,7 @@
             </table>
           </div>
         {:else}
-          <p class="small muted">{#if batchQuestions.length}{t('lab.eval_cases', { n: batchQuestions.length })}{#if compareCost} · {priced(compareCost)}{/if}{:else}{t('lab.batch_none')}{/if}</p>
+          <p class="small muted">{#if batchQuestions.length}{t('lab.eval_cases', { n: batchQuestions.length })}{#if compareCost}{' '}· {priced(compareCost)}{/if}{:else}{t('lab.batch_none')}{/if}</p>
         {/if}
       </Card>
     </div>

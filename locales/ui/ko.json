@@ -1670,7 +1670,6 @@
   "lab.cost.search_unknown": "재정렬 모델을 부르면 비용이 듭니다. 얼마인지는 아직 기록이 없어 모릅니다.",
   "lab.cost.short": "이번 달 예산이 모자라 실행할 수 없음 (남은 예산 {usd})",
   "lab.cost.up_to": "예상 비용: 최대 약 {usd}",
-  "lab.cost_time": "{cost}달러 · {ms}ms",
   "lab.default_speaker": "테스터",
   "lab.delete_body": "검토 세트에서 이 질문과 판정 결과를 제거합니다.",
   "lab.delete_confirm": "판정 삭제",

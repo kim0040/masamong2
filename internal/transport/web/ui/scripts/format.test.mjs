@@ -45,3 +45,18 @@ test('compact duration preserves ko/en and uses available Intl units for additio
     globalThis.__formatLang = previous
   }
 })
+
+test('a figure has the decimal sign of the language of the console', async () => {
+  const previous = globalThis.__formatLang
+  const lang = { lang: 'es' }
+  globalThis.__formatLang = lang
+  try {
+    const { fixed } = await import(`data:text/javascript,${encodeURIComponent(js + '\n// fixed')}`)
+    assert.equal(fixed(0.5, 3), '0,500')
+    lang.lang = 'ko'
+    assert.equal(fixed(0.5, 3), '0.500')
+    assert.equal(fixed(1, 2), '1.00')
+  } finally {
+    globalThis.__formatLang = previous
+  }
+})

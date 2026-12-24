@@ -60,7 +60,7 @@
     {@const ps = pstate(p)}
     {@const host = hostOf(p)}
     <article class="prov enter" style:--i={i}>
-      <header><span class="pi {g}" aria-hidden="true"><GIcon size={18} /></span><div class="pn"><h3>{provName(p.id)}</h3>{#if provName(p.id) !== p.id}<span class="xs subtle">{p.id}{#if conn.modelCaps[p.id] && conn.modelCaps[p.id].api !== p.id} · {t(`conn.api.${conn.modelCaps[p.id].api}`)}{/if}</span>{/if}</div><span class="spacer"></span><Status tone={ps.tone} label={ps.label} size="sm" /></header>
+      <header><span class="pi {g}" aria-hidden="true"><GIcon size={18} /></span><div class="pn"><h3>{provName(p.id)}</h3>{#if provName(p.id) !== p.id}<span class="xs subtle">{p.id}{#if conn.modelCaps[p.id] && conn.modelCaps[p.id].api !== p.id}{' '}· {t(`conn.api.${conn.modelCaps[p.id].api}`)}{/if}</span>{/if}</div><span class="spacer"></span><Status tone={ps.tone} label={ps.label} size="sm" /></header>
       <div class="small muted">{isPractice(p) ? t('conn.practice_note') : p.builtin ? t('conn.builtin') : keyless(p) && !p.key_present ? t('conn.keyless_note') : refKind(p.credential_ref)}</div>
       {#if has(`tool.prov_note.${p.kind}`)}<div class="xs muted">{t(`tool.prov_note.${p.kind}`)}</div>{/if}
       {#if conn.modelCaps[p.id] && !conn.modelCaps[p.id].rerank}<div class="xs muted">{t('conn.no_rerank')}</div>{/if}

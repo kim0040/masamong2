@@ -8,7 +8,7 @@
   import { resource } from '../lib/resource.svelte'
   import { motionAllowed } from '../lib/prefs.svelte'
   import { route, setQuery } from '../lib/router.svelte'
-  import { relative, num } from '../lib/format'
+  import { relative, num, fixed } from '../lib/format'
   import { toast } from '../lib/toast.svelte'
   import PageHeader from '../components/PageHeader.svelte'
   import Card from '../components/Card.svelte'
@@ -206,8 +206,8 @@
               <span>· {h.date}</span>
               {#if h.speakers?.length}<span>· {h.speakers.join(', ')}</span>{/if}
               <span class="spacer"></span>
-              {#if h.rerank_score !== undefined && h.rerank_score !== null}<span class="num">{t('memory.rerank_score')} {Number(h.rerank_score).toFixed(3)}</span>{/if}
-              {#if h.dense_cos !== undefined && h.dense_cos !== null}<span class="num">{t('memory.cosine_score')} {Number(h.dense_cos).toFixed(3)}</span>{/if}
+              {#if h.rerank_score !== undefined && h.rerank_score !== null}<span class="num">{t('memory.rerank_score')} {fixed(h.rerank_score, 3)}</span>{/if}
+              {#if h.dense_cos !== undefined && h.dense_cos !== null}<span class="num">{t('memory.cosine_score')} {fixed(h.dense_cos, 3)}</span>{/if}
               {#if h.lexical_score !== undefined}<span class="num">{t('memory.lexical_score')} {h.lexical_score}</span>{/if}
             </header>
             {#if corrected[h.doc_id]}<Status tone="info" label={t('memory.has_correction')} size="sm" />{/if}

@@ -4,7 +4,7 @@
   import { resource } from '../lib/resource.svelte'
   import { patchConfig } from '../lib/config.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { relative, num, usd } from '../lib/format'
+  import { relative, num, usd, fixed } from '../lib/format'
   import Card from './Card.svelte'
   import Button from './Button.svelte'
   import Segmented from './Segmented.svelte'
@@ -82,7 +82,7 @@
             <li>
               <div class="head">
                 <Status tone={tone(e.state)} label={t(`part.state.${e.state}`)} size="sm" />
-                <span class="xs muted">{t(`part.kind.${e.kind || 'question'}`)}{e.score ? ` · ${e.score.toFixed(2)}` : ''}{e.cost_usd ? ` · ${usd(e.cost_usd, 4)}` : ''} · {relative(e.at)}</span>
+                <span class="xs muted">{t(`part.kind.${e.kind || 'question'}`)}{e.score ? ` · ${fixed(e.score, 2)}` : ''}{e.cost_usd ? ` · ${usd(e.cost_usd, 4)}` : ''} · {relative(e.at)}</span>
               </div>
               <p class="small q">{e.message || `${t(`part.kind.${e.kind || 'question'}`)} · ${relative(e.at)}`}</p>
               {#if e.draft}<p class="small draft">{e.draft}</p>{/if}

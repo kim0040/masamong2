@@ -337,7 +337,7 @@
       <Card padded={false} class="enter">
         <div class="gh" style:--i={gi}>
           <span class="gicon" aria-hidden="true">{#if named}{g.name.slice(0, 1).toUpperCase()}{:else}<I.Server size={16} />{/if}</span>
-          <div><h2>{named ? g.name : t('rooms.server.unnamed')}</h2><p class="xs subtle mono">{g.id}{#if g.members} · {t('rooms.server.members', { n: g.members })}{/if}</p></div>
+          <div><h2>{named ? g.name : t('rooms.server.unnamed')}</h2><p class="xs subtle mono">{g.id}{#if g.members}{' '}· {t('rooms.server.members', { n: g.members })}{/if}</p></div>
           <Status tone={serverState(g).tone as any} label={serverState(g).label} size="sm" />
           <span class="spacer"></span>
           <span class="small muted">{t('rooms.channel_count', { n: seen(g).length })}</span>

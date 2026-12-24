@@ -35,7 +35,7 @@
   {/if}
   {#each groups as g (g.id)}
     <details class="grp" use:unfold={wanted(g)}>
-      <summary><span class="srv">{g.server}</span><span class="xs muted num">{t('rp.picked', { n: selectedIn(g), total: g.items.length })}{#if g.emptyHidden} · {t('rp.empty_hidden', { n: g.emptyHidden })}{/if}</span></summary>
+      <summary><span class="srv">{g.server}</span><span class="xs muted num">{t('rp.picked', { n: selectedIn(g), total: g.items.length })}{#if g.emptyHidden}{' '}· {t('rp.empty_hidden', { n: g.emptyHidden })}{/if}</span></summary>
       <div class="acts"><Button size="sm" variant="ghost" onclick={() => setGroup(g, true)}>{t('rp.all')}</Button><Button size="sm" variant="ghost" onclick={() => setGroup(g, false)}>{t('rp.none')}</Button></div>
       <div class="chips">
         {#each g.items as r (r.key)}
