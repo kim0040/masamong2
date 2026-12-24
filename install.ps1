@@ -20,7 +20,8 @@ $repo = 'kim0040/masamong2'
 $script:ManifestName = '.masamong-manifest.json'
 $script:WriteTestName = '.masamong-write-test' # there for a moment, to see whether the folder can be written
 $script:ProgramNames = @('masamong.exe', 'masamongd.exe')
-$script:KnownInstallFiles = @($script:ProgramNames) + @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'masamong.ico')
+$script:NoticeNames = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt') # names that other software uses, too
+$script:KnownInstallFiles = @($script:ProgramNames) + @($script:NoticeNames) + @('masamong.ico')
 # Windows PowerShell 5.1 offers TLS 1.0/1.1 by default; GitHub needs 1.2.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 # Where the user PATH lives; tests point it at a scratch key.
@@ -105,13 +106,18 @@ function Remove-ManagedFiles([string]$Dir) {
 }
 
 # Whether everything in a folder has a name that this script gives, also in the middle of an installation. An
-# installation that was cut off before it wrote its manifest leaves such a folder.
+# installation that was cut off before it wrote its manifest leaves such a folder. A LICENSE alone says nothing: one name
+# must be there that nobody else gives.
 function Test-OnlyOwnFiles([string]$Dir) {
   $own = @($script:KnownInstallFiles) + $script:ManifestName + $script:WriteTestName
-  foreach ($item in @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop)) {
-    if ($item.PSIsContainer -or $own -notcontains ($item.Name -replace '\.(?:new|old)$', '')) { return $false }
+  $items = @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop)
+  $ours = $items.Count -eq 0
+  foreach ($item in $items) {
+    $name = $item.Name -replace '\.(?:new|old)$', ''
+    if ($item.PSIsContainer -or $own -notcontains $name) { return $false }
+    if ($script:NoticeNames -notcontains $name) { $ours = $true }
   }
-  return $true
+  return $ours
 }
 
 # MASAMONG_FORCE=1 is -Force for the piped script, which takes no switches.
@@ -992,7 +998,8 @@ try {
   Invoke-InstallTransaction $dest $installNames '.new' $managedFiles $runningRoots $pathBefore $processPathBefore $manifestPreviouslyPresent $oldManagedFiles
   Unblock-Programs $dest
 } finally {
-  foreach ($name in @($exeNames) + @($noticeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
+  # the programs last: a folder with nothing but a LICENSE.new would not count as ours
+  foreach ($name in @($noticeNames) + @($exeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
   $mutex.ReleaseMutex()
   $mutex.Dispose()
   if (Test-Path -LiteralPath $tmp) {

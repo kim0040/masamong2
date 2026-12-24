@@ -610,6 +610,17 @@ try {
   $owned = $true
   try { Assert-InstallDirectory $foreignDir } catch { $owned = $false }
   Check $owned 'a folder with nothing but our own files is ours without a manifest'
+  foreach ($case in @(
+    @{ Files = @('LICENSE', 'LICENSE.old'); Ours = $false }, @{ Files = @('THIRD_PARTY_NOTICES.md.new'); Ours = $false },
+    @{ Files = @(); Ours = $true }, @{ Files = @('LICENSE', 'masamong.ico.old'); Ours = $true }, @{ Files = @('masamongd.exe.new'); Ours = $true },
+    @{ Files = @($script:WriteTestName); Ours = $true }, @{ Files = @('LICENSE', ($script:ManifestName + '.new')); Ours = $true })) {
+    $namedDir = Join-Path $tmp ('names-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $namedDir | Out-Null
+    foreach ($file in $case.Files) { Set-Content -LiteralPath (Join-Path $namedDir $file) -Value 'x' }
+    $owned = $true
+    try { Assert-InstallDirectory $namedDir } catch { $owned = $false }
+    Check ($owned -eq $case.Ours) "a folder with '$($case.Files -join ', ')' is $(if ($case.Ours) { '' } else { 'not ' })ours"
+  }
   # an update that adds a file was cut off before it wrote its manifest
   Set-Content -LiteralPath (Join-Path $foreignDir $script:ManifestName) -Value $goodManifest
   Set-Content -LiteralPath (Join-Path $foreignDir 'masamong.ico.new') -Value 'x'
