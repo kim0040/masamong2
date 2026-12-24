@@ -110,6 +110,7 @@ func TestTheCheckedNoticesTellEarthquakesApart(t *testing.T) {
 	checkedOne := notice(3, 1, "202610010241", "20261001023537", "Chungju N20", "37.12", "127.74", "3.1", "9")
 	again := notice(5, 3, "202610010300", "20261001023539", "Chungju N20", "37.12", "127.74", "3.3", "9")
 	next := notice(3, 2, "202610010242", "20261001023610", "Chungju N19", "37.11", "127.74", "4.5", "10")
+	early := notice(3, 1, "202610010237", "20261001023537", "Chungju N20", "37.12", "127.74", "3.1", "9") // written within the minute
 	one := func(items ...string) Earthquake {
 		t.Helper()
 		list := listOf(t, items...)
@@ -129,6 +130,9 @@ func TestTheCheckedNoticesTellEarthquakesApart(t *testing.T) {
 		{"the next earthquake, after the first was issued again", one(checkedOne, again), one(next), false},
 		{"the next earthquake, after the first had three notices", one(rapid, checkedOne, again), one(next), false},
 		{"one of the three notices", one(rapid, checkedOne, again), one(checkedOne), true},
+		{"the next one's first notice in the minute of the checked one", one(rapid, early),
+			one(notice(14, 2, "202610010237", "20261001023650", "Chungju N19", "37.11", "127.74", "4.5", "")), false},
+		{"the first notice came out in that minute as well", one(early), one(notice(14, 2, "202610010237", "20261001023540", "Chungju N21", "37.13", "127.75", "4.2", "")), true},
 	} {
 		for _, pair := range [][2]Earthquake{{tc.a, tc.b}, {tc.b, tc.a}} {
 			if _, same := pair[0].Apart(pair[1]); same != tc.same {

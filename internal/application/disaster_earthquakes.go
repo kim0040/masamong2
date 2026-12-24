@@ -59,9 +59,10 @@ type quakeIncident struct {
 type quakeRetry struct {
 	// Nonce is that of the first try: if that did arrive after all, Discord answers with its message instead of posting a
 	// second one. It is empty when only the numbers on an earlier card were to be corrected.
-	Nonce string    `json:"nonce,omitempty"`
-	Left  int       `json:"left"` // the checks that try it again
-	Until time.Time `json:"until"`
+	Nonce   string    `json:"nonce,omitempty"`
+	Changed bool      `json:"changed,omitempty"` // there is more to tell than at the first try
+	Left    int       `json:"left"`              // the checks that try it again
+	Until   time.Time `json:"until"`
 }
 
 // quakeNews is what one check has to tell about an incident.
@@ -327,9 +328,17 @@ func (rec *quakeRecord) pair(listed []kma.Earthquake) []int {
 	return pairs
 }
 
-// forget drops what is too old to matter, and moves the cards that are tried again now from the record to news.
+// forget drops what is too old to matter, and moves the cards that are tried again now from the record to news. The
+// earthquakes on one card go together: it may still be corrected for the latest of them.
 func (rec *quakeRecord) forget(now time.Time, news map[int64]*quakeNews) {
-	rec.Quakes = slices.DeleteFunc(rec.Quakes, func(q knownQuake) bool { return now.Sub(q.EventTime) > eqkKept })
+	old := func(q knownQuake) bool { return now.Sub(q.EventTime) > eqkKept }
+	current := map[int64]bool{}
+	for _, q := range rec.Quakes {
+		if !old(q) {
+			current[q.Incident] = q.Incident != 0
+		}
+	}
+	rec.Quakes = slices.DeleteFunc(rec.Quakes, func(q knownQuake) bool { return old(q) && !current[q.Incident] })
 	for id, inc := range rec.Incidents {
 		if !slices.ContainsFunc(rec.Quakes, func(q knownQuake) bool { return q.Incident == id }) {
 			delete(rec.Incidents, id)
@@ -364,6 +373,7 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 		for _, ch := range channels {
 			message := inc.Cards[ch.Channel]
 			try, again := n.again[ch.Channel]
+			changed := try.Changed || again && (isNews || n.corrected)
 			switch {
 			case isNews:
 				try = quakeRetry{Nonce: cmp.Or(try.Nonce, newOpaqueID()), Left: eqkTries, Until: n.latest.Add(eqkNews)}
@@ -374,20 +384,24 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 			default:
 				continue
 			}
+			try.Changed = changed
+			more := try.Left > 0 && now.Before(try.Until) // the next check can try it again
 			card := s.earthquakeCard(ch.Locale, quakes)
-			posted, err := postQuake(ctx, poster, ch.Channel, message, try.Nonce, &card)
+			posted, err := postQuake(ctx, poster, ch.Channel, message, try.Nonce, more, &card)
 			if err != nil {
 				s.Log.Warn("disaster alerts: earthquake post failed", "channel", ch.Channel, "tries_left", try.Left, "err", err)
-				if try.Left > 0 && now.Before(try.Until) {
+				if more {
 					put(&inc.Again, ch.Channel, try)
 				} else if try.Nonce != "" {
 					s.LogProblem(ch.Guild, ch.Channel, logDisasterFailed, "", errclass.Of(err))
 				}
 				continue
 			}
-			if again && message == "" && (isNews || n.corrected) {
+			if changed && posted != message {
 				// if the first try did arrive, this is its message, with what was known then
-				_, _ = postQuake(ctx, poster, ch.Channel, posted, "", &card)
+				if _, err := postQuake(ctx, poster, ch.Channel, posted, "", false, &card); err != nil {
+					put(&inc.Again, ch.Channel, quakeRetry{Left: eqkTries, Until: now.Add(eqkNews)})
+				}
 			}
 			put(&inc.Cards, ch.Channel, posted)
 			sent++
@@ -397,10 +411,10 @@ func (s *Service) postQuakes(ctx context.Context, poster ChannelPoster, channels
 }
 
 // postQuake edits the message about an incident in one channel. When there is none, or it cannot be edited, a new one is
-// posted; not without a nonce, which means that there is no news.
-func postQuake(ctx context.Context, poster ChannelPoster, channel, message, nonce string, card *action.Card) (string, error) {
+// posted; not without a nonce, which means that there is no news, and not as long as the next check can edit it (more).
+func postQuake(ctx context.Context, poster ChannelPoster, channel, message, nonce string, more bool, card *action.Card) (string, error) {
 	if editor, ok := poster.(ChannelEditor); ok && message != "" {
-		if err := editor.EditChannel(ctx, channel, message, card); err == nil || nonce == "" {
+		if err := editor.EditChannel(ctx, channel, message, card); err == nil || nonce == "" || more && errclass.Of(err).Retryable() {
 			return message, err
 		}
 	}

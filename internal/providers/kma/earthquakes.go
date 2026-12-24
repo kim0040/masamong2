@@ -155,7 +155,13 @@ func (e Earthquake) Apart(o Earthquake) (gap time.Duration, ok bool) {
 // follows says that e is known from an automatic notice only, which came out after the analyst's one of o and has another
 // time. The automatic notices of an earthquake come out before the analyst's, so e is the next one, however close it is.
 func (e Earthquake) follows(o Earthquake) bool {
-	return automatic(e.Kind) && (checked(o.Kind) || o.Kind == kindReissued) && o.NoticeTime != "" && e.NoticeTime > o.NoticeTime && !e.EventTime.Equal(o.EventTime)
+	switch {
+	case !automatic(e.Kind) || !checked(o.Kind) && o.Kind != kindReissued || o.NoticeTime == "":
+		return false
+	case e.NoticeTime == o.NoticeTime: // only the minute is known: the two times of one earthquake are seconds apart
+		return e.EventTime.Sub(o.EventTime) > 30*time.Second
+	}
+	return e.NoticeTime > o.NoticeTime && !e.EventTime.Equal(o.EventTime)
 }
 
 // checkedAt is the time the analyst's notice gives the earthquake, zero when none is known.

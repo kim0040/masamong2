@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ type quakeGateway struct {
 	postingGateway
 	failPosts, failEdits int
 	arrived              bool
+	editErr              error    // why the edits fail; nil: Discord did not answer in time
 	nonces               []string // of every attempt to post
 	there                map[string]string
 	before               func() // runs ahead of each post
@@ -41,16 +43,16 @@ func (g *quakeGateway) PostCard(ctx context.Context, channelID, nonce string, ca
 		g.before()
 	}
 	g.nonces = append(g.nonces, nonce)
-	if id := g.there[nonce]; id != "" && nonce != "" {
-		return id, nil
-	}
 	failed := g.failPosts > 0
 	if failed {
 		if g.failPosts--; !g.arrived {
 			return "", application.ErrNotDelivered
 		}
 	}
-	id, err := g.postingGateway.PostChannel(ctx, channelID, "", "", card)
+	id, err := g.there[nonce], error(nil)
+	if id == "" || nonce == "" {
+		id, err = g.postingGateway.PostChannel(ctx, channelID, "", "", card)
+	}
 	if g.there == nil {
 		g.there = map[string]string{}
 	}
@@ -63,7 +65,7 @@ func (g *quakeGateway) PostCard(ctx context.Context, channelID, nonce string, ca
 func (g *quakeGateway) EditChannel(ctx context.Context, channelID, messageID string, card *action.Card) error {
 	if g.failEdits > 0 {
 		g.failEdits--
-		return errors.New("no answer")
+		return cmp.Or(g.editErr, error(context.DeadlineExceeded))
 	}
 	return g.postingGateway.EditChannel(ctx, channelID, messageID, card)
 }
@@ -321,6 +323,17 @@ func TestAnEarthquakePostIsTriedAgain(t *testing.T) {
 		w.expect("the next check", w.check("03:07", stronger...), "edit "+corrected)
 		tries(t, w, 2)
 	})
+	t.Run("corrected while no answer came", func(t *testing.T) {
+		w := start(t, 2)
+		w.gw.arrived = true
+		w.expect("no answer", w.check("03:06", list...), "post "+card)
+		w.expect("nor to the correction", w.check("03:07", stronger...))
+		w.gw.failEdits = 1
+		w.expect("its message is there, but cannot be corrected yet", w.check("03:08", stronger...))
+		w.expect("the next check", w.check("03:09", stronger...), "edit "+corrected)
+		w.expect("the one after it", w.check("03:10", stronger...))
+		tries(t, w, 3)
+	})
 	t.Run("a correction", func(t *testing.T) {
 		w := start(t, 0)
 		w.expect("the post", w.check("03:06", list...), "post "+card)
@@ -330,6 +343,60 @@ func TestAnEarthquakePostIsTriedAgain(t *testing.T) {
 		w.expect("the one after it", w.check("03:42", stronger...))
 		tries(t, w, 1)
 	})
+}
+
+// The next earthquake of the same area belongs on the card that is there. A new one is posted only when that is gone, or
+// when it still cannot be changed at the last try.
+func TestAnAftershockGoesOnTheCardThatIsThere(t *testing.T) {
+	t.Parallel()
+	main := eqkNotice(3, "202610010305", "20261001030500", "Gyeongju", 35.78, 129.17, 4.5, "12")
+	after := eqkNotice(3, "202610010320", "20261001032000", "Gyeongju", 35.78, 129.17, 4.1, "12")
+	const card, two = "|Earthquake in Korea|**Magnitude 4.5 · Gyeongju · 10-01 03:05 · depth 12 km**", "2 earthquakes in the same area (latest first)"
+	for name, c := range map[string]struct {
+		fail int
+		err  error
+		got  [3][]string // by the checks after the aftershock
+	}{
+		"no answer once":  {1, nil, [3][]string{nil, {"edit c1|m1" + card, two}, nil}},
+		"no answer twice": {2, nil, [3][]string{nil, nil, {"edit c1|m1" + card, two}}},
+		"no answer":       {3, nil, [3][]string{nil, nil, {"post c1" + card, two}}},
+		"it was deleted":  {1, errors.New("no such message"), [3][]string{{"post c1" + card, two}, nil, nil}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := watchQuakes(t, "c1")
+			w.check("02:30")
+			w.expect("the first", w.check("03:06", main), "post c1"+card)
+			w.gw.failEdits, w.gw.editErr = c.fail, c.err
+			for i, at := range []string{"03:21", "03:22", "03:23"} {
+				w.expect(at, w.check(at, after, main), c.got[i]...)
+			}
+			w.expect("later", w.check("03:24", after, main))
+		})
+	}
+}
+
+// The card is corrected for as long as KMA lists one of its earthquakes, and still shows the older ones then.
+func TestALateCorrectionKeepsTheOlderEarthquakesOnTheCard(t *testing.T) {
+	t.Parallel()
+	w := watchQuakes(t, "c1")
+	w.check("02:30")
+	main := eqkNotice(3, "202610010305", "20261001030500", "Gyeongju", 35.78, 129.17, 5.1, "12")
+	w.check("03:06", main)
+	w.now = w.now.AddDate(0, 0, 3)
+	after := eqkNotice(3, "202610040205", "20261004020000", "Gyeongju", 35.78, 129.17, 4.1, "12")
+	const card, two = "edit c1|m1|Earthquake in Korea|**Magnitude 5.1 · Gyeongju · 10-01 03:05 · depth 12 km**", "2 earthquakes in the same area (latest first)"
+	w.expect("71 hours later", w.check("02:06", after), card, two)
+	w.now = w.now.AddDate(0, 0, 1)
+	w.expect("the first is four days old", w.check("04:00", after))
+	reissued := eqkNotice(5, "202610050430", "20261004020000", "Gyeongju", 35.78, 129.17, 4.3, "12")
+	w.expect("a correction of the second", w.check("04:31", reissued, after), card, two)
+	w.now = w.now.AddDate(0, 0, 4)
+	w.expect("both are old", w.check("04:00"))
+	var record string
+	if err := w.svc.Store.Reader().QueryRow(`SELECT v FROM admin_state WHERE k='disaster:earthquakes'`).Scan(&record); err != nil || strings.Contains(record, "Gyeongju") {
+		t.Errorf("they are still remembered: %v %s", err, record)
+	}
 }
 
 // A bot that dies while it posts does not post the earthquake once more when it is back.

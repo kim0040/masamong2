@@ -147,14 +147,14 @@ func (g *Gateway) sessionResumed(s *discordgo.Session, r *discordgo.Resumed) {
 	g.note(func(ctx context.Context) { g.svc.DiscordResumed(ctx, lost) })
 }
 
-// historyFailure is a refused history request with its class, for the application's log.
-type historyFailure struct {
+// restFailure is a failed request to Discord with its class, for the application.
+type restFailure struct {
 	error
 	class errclass.Class
 }
 
-func (e historyFailure) Unwrap() error            { return e.error }
-func (e historyFailure) ErrClass() errclass.Class { return e.class }
+func (e restFailure) Unwrap() error            { return e.error }
+func (e restFailure) ErrClass() errclass.Class { return e.class }
 
 // historyError classifies a refused history request, and tells a channel Discord no longer has from one the bot
 // cannot read now.
@@ -163,5 +163,5 @@ func historyError(err error) error {
 	if errors.As(err, &rest) && rest != nil && rest.Message != nil && rest.Message.Code == codeUnknownChannel {
 		return fmt.Errorf("%w: %w", application.ErrChannelGone, err)
 	}
-	return historyFailure{err, classifyREST(err)}
+	return restFailure{err, classifyREST(err)}
 }

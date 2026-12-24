@@ -658,7 +658,7 @@ func (g *Gateway) historyPage(ctx context.Context, channelID, side, id string, l
 	}
 	var page []json.RawMessage
 	if err := json.Unmarshal(body, &page); err != nil {
-		return nil, historyFailure{fmt.Errorf("discord history page: %w", err), errclass.Format}
+		return nil, restFailure{fmt.Errorf("discord history page: %w", err), errclass.Format}
 	}
 	out := make([]application.HistoryMessage, 0, len(page))
 	for _, raw := range page {
@@ -1207,8 +1207,10 @@ func (g *Gateway) EditChannel(ctx context.Context, channelID, messageID string, 
 	edit := discordgo.NewMessageEdit(channelID, messageID)
 	edit.Embeds = ptrEmbeds(r.Embeds())
 	edit.AllowedMentions = noMentions
-	_, err := g.sess.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx))
-	return err
+	if _, err := g.sess.ChannelMessageEditComplex(edit, discordgo.WithContext(ctx)); err != nil {
+		return restFailure{err, classifyREST(err)}
+	}
+	return nil
 }
 
 func ptrBool(v bool) *bool { return &v }
