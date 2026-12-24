@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"masamong/locales"
 )
 
 func TestEmbeddedCatalogsLoad(t *testing.T) {
@@ -14,6 +16,12 @@ func TestEmbeddedCatalogsLoad(t *testing.T) {
 	}
 	if c.T("ko", "setup.complete") != "초기 설정을 마쳤습니다." {
 		t.Fatalf("ko missing: %q", c.T("ko", "setup.complete"))
+	}
+	if err := New().LoadFS(locales.FS); err != nil { // the program reads them unchecked
+		t.Error(err)
+	}
+	if n := testing.AllocsPerRun(10, func() { New().T("ko", "setup.complete") }); n > 20 {
+		t.Errorf("a new catalog reads the texts again: %.0f allocations for one sentence", n)
 	}
 }
 

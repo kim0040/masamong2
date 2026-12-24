@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"iter"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,18 +18,85 @@ import (
 	"masamong/locales"
 )
 
+// Catalog is the program's own texts and what LoadFS put over them.
 type Catalog struct {
-	mu   sync.RWMutex
-	msgs map[string]map[string]string // locale -> key -> text
+	mu    sync.RWMutex
+	added map[string]map[string]string // locale -> key -> text
 }
 
-// New loads the embedded catalogs. It panics only if the embedded JSON is malformed, which is a build error.
-func New() *Catalog {
-	c := &Catalog{msgs: map[string]map[string]string{}}
-	if err := c.LoadFS(locales.FS); err != nil {
-		panic(fmt.Sprintf("i18n: embedded catalog invalid: %v", err))
+// embedded reads the program's own texts, each language when it is first asked for and only once: the many catalogs of
+// one process share them, and a command that says one sentence does not read all the languages.
+var embedded = func() map[string]func() map[string]string {
+	entries, err := fs.ReadDir(locales.FS, ".")
+	if err != nil {
+		panic(fmt.Sprintf("i18n: %v", err))
 	}
-	return c
+	files := make(map[string]func() map[string]string, len(entries))
+	for _, e := range entries {
+		locale, ok := canonical(strings.TrimSuffix(e.Name(), ".json"))
+		if !ok {
+			panic("i18n: invalid catalog filename " + e.Name())
+		}
+		files[locale] = sync.OnceValue(func() map[string]string {
+			texts, err := parse(locales.FS, e.Name())
+			if err != nil {
+				panic(fmt.Sprintf("i18n: embedded catalog invalid: %v", err)) // a build error: the tests read them all
+			}
+			return texts
+		})
+	}
+	return files
+}()
+
+func parse(fsys fs.FS, name string) (map[string]string, error) {
+	b, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	texts := map[string]string{}
+	if err := json.Unmarshal(b, &texts); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return texts, nil
+}
+
+// New is a catalog of the embedded texts.
+func New() *Catalog { return &Catalog{} }
+
+// at is key's text in exactly this locale. The caller holds mu.
+func (c *Catalog) at(locale, key string) (string, bool) {
+	if text, ok := c.added[locale][key]; ok {
+		return text, true
+	}
+	if texts := embedded[locale]; texts != nil {
+		text, ok := texts()[key]
+		return text, ok
+	}
+	return "", false
+}
+
+// all are the texts of exactly this locale. The caller holds mu.
+func (c *Catalog) all(locale string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		if texts := embedded[locale]; texts != nil {
+			for key, text := range texts() {
+				if _, covered := c.added[locale][key]; !covered && !yield(key, text) {
+					return
+				}
+			}
+		}
+		for key, text := range c.added[locale] {
+			if !yield(key, text) {
+				return
+			}
+		}
+	}
+}
+
+// has reports whether any text of locale is loaded. The caller holds mu.
+func (c *Catalog) has(locale string) bool {
+	_, ok := c.added[locale]
+	return ok || embedded[locale] != nil
 }
 
 // LoadFS merges every *.json in fsys. Separate calls may override keys, but files within
@@ -50,45 +120,38 @@ func (c *Catalog) LoadFS(fsys fs.FS) error {
 			return fmt.Errorf("catalogs %q and %q both normalize to %q", previous, e.Name(), locale)
 		}
 		seen[locale] = e.Name()
-		b, err := fs.ReadFile(fsys, e.Name())
-		if err != nil {
+		if incoming[locale], err = parse(fsys, e.Name()); err != nil {
 			return err
 		}
-		m := map[string]string{}
-		if err := json.Unmarshal(b, &m); err != nil {
-			return fmt.Errorf("%s: %w", e.Name(), err)
-		}
-		incoming[locale] = m
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	merged := make(map[string]map[string]string, len(c.msgs)+len(incoming))
-	for locale, messages := range c.msgs {
-		merged[locale] = make(map[string]string, len(messages))
-		for k, v := range messages {
-			merged[locale][k] = v
-		}
-	}
-	for locale, messages := range incoming {
-		if merged[locale] == nil {
-			merged[locale] = make(map[string]string)
-		}
-		for k, v := range messages {
-			merged[locale][k] = v
-		}
-	}
-	for locale, messages := range merged {
-		for key, text := range messages {
-			if brokenPlural.MatchString(text) && brokenPlural.MatchString(placeholderPattern.ReplaceAllString(text, "")) {
-				return fmt.Errorf("catalog %s key %s: words for one and many are written {n|# vote|# votes}", locale, key)
+	next := &Catalog{added: make(map[string]map[string]string, len(c.added)+len(incoming))}
+	for _, loaded := range []map[string]map[string]string{c.added, incoming} {
+		for locale, texts := range loaded {
+			if next.added[locale] == nil {
+				next.added[locale] = make(map[string]string, len(texts))
 			}
-			if base, ok := merged["en"][key]; ok && !SamePlaceholders(base, text) {
-				return fmt.Errorf("catalog %s key %s: placeholders differ from English", locale, key)
+			maps.Copy(next.added[locale], texts)
+		}
+	}
+	all := next.Locales()
+	for _, texts := range incoming {
+		for key := range texts { // in every language: a new English text decides about the others as well
+			base, inEnglish := next.at("en", key)
+			for _, locale := range all {
+				text, ok := next.at(locale, key)
+				if ok && brokenPlural.MatchString(text) && brokenPlural.MatchString(placeholderPattern.ReplaceAllString(text, "")) {
+					return fmt.Errorf("catalog %s key %s: words for one and many are written {n|# vote|# votes}", locale, key)
+				}
+				if ok && inEnglish && !SamePlaceholders(base, text) {
+					return fmt.Errorf("catalog %s key %s: placeholders differ from English", locale, key)
+				}
 			}
 		}
 	}
-	c.msgs = merged
+	c.added = next.added
 	return nil
 }
 
@@ -98,19 +161,18 @@ func (c *Catalog) LoadFS(fsys fs.FS) error {
 func (c *Catalog) T(locale, key string, args ...any) string {
 	locale = Normalize(locale)
 	c.mu.RLock()
-	text := ""
-	if loc, ok := c.msgs[locale]; ok {
-		text = loc[key]
+	text, _ := c.at(locale, key)
+	if text == "" {
+		text, _ = c.at("en", key)
 	}
 	if text == "" {
-		text = c.msgs["en"][key]
-	}
-	if text == "" {
-		text = c.msgs["en"]["generic.error"]
+		text, _ = c.at("en", "generic.error")
 	}
 	for _, name := range commandsIn(text) {
 		word := "discord.command." + name + ".name"
-		args = append(args[:len(args):len(args)], "/"+name, "/"+cmp.Or(c.msgs[locale][word], c.msgs["en"][word], name))
+		own, _ := c.at(locale, word)
+		english, _ := c.at("en", word)
+		args = append(args[:len(args):len(args)], "/"+name, "/"+cmp.Or(own, english, name))
 	}
 	c.mu.RUnlock()
 	if text == "" {
@@ -123,7 +185,8 @@ func (c *Catalog) T(locale, key string, args ...any) string {
 func (c *Catalog) CommandsIn(key string) []string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return commandsIn(c.msgs["en"][key])
+	text, _ := c.at("en", key)
+	return commandsIn(text)
 }
 
 func commandsIn(text string) []string {
@@ -142,7 +205,7 @@ func commandsIn(text string) []string {
 func (c *Catalog) Lookup(locale, key string) (string, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	v, ok := c.msgs[Normalize(locale)][key]
+	v, ok := c.at(Normalize(locale), key)
 	return v, ok && v != ""
 }
 
@@ -152,7 +215,7 @@ func (c *Catalog) Prefixed(locale, prefix string) map[string]string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := map[string]string{}
-	for k, v := range c.msgs[Normalize(locale)] {
+	for k, v := range c.all(Normalize(locale)) {
 		if rest, ok := strings.CutPrefix(k, prefix); ok && rest != "" && v != "" {
 			out[rest] = v
 		}
@@ -164,7 +227,7 @@ func (c *Catalog) Prefixed(locale, prefix string) map[string]string {
 func (c *Catalog) Has(key string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	_, ok := c.msgs["en"][key]
+	_, ok := c.at("en", key)
 	return ok
 }
 
@@ -172,9 +235,11 @@ func (c *Catalog) Has(key string) bool {
 func (c *Catalog) Locales() []string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	out := make([]string, 0, len(c.msgs))
-	for k := range c.msgs {
-		out = append(out, k)
+	out := slices.Collect(maps.Keys(embedded))
+	for locale := range c.added {
+		if embedded[locale] == nil {
+			out = append(out, locale)
+		}
 	}
 	sort.Strings(out)
 	return out
@@ -186,8 +251,8 @@ func (c *Catalog) MissingKeys(locale string) []string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	var out []string
-	for k := range c.msgs["en"] {
-		if _, ok := c.msgs[locale][k]; !ok {
+	for k := range c.all("en") {
+		if _, ok := c.at(locale, k); !ok {
 			out = append(out, k)
 		}
 	}
@@ -376,7 +441,7 @@ func (c *Catalog) Resolve(tag string) string {
 	norm := Normalize(tag)
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if _, ok := c.msgs[norm]; ok {
+	if c.has(norm) {
 		return norm
 	}
 	return "en"

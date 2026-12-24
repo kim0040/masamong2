@@ -1426,6 +1426,17 @@ func (p Participation) Threshold() float64 {
 
 func (p Participation) Drafts() bool { return p.ShadowDrafts == nil || *p.ShadowDrafts }
 
+// DefaultModels are the models of a new installation, by role.
+func DefaultModels() map[string]Model {
+	return map[string]Model{
+		"response": {Provider: "openrouter", Model: "deepseek/deepseek-v4.1-flash"},
+		"planner":  {Provider: "openrouter", Model: "openai/gpt-5.6-luna"},
+		"summary":  {Provider: "openrouter", Model: "deepseek/deepseek-v4.1-flash"},
+		"embed":    {Provider: "openrouter", Model: "qwen/qwen3-embedding-8b", Dimensions: DefaultEmbedDimensions},
+		"rerank":   {Provider: "openrouter", Model: "voyageai/rerank-2.5-lite"},
+	}
+}
+
 func Default(instanceID, dataDir string) Document {
 	if instanceID == "" {
 		instanceID = "masamo"
@@ -1458,13 +1469,7 @@ func Default(instanceID, dataDir string) Document {
 			"tinyfish":   {Kind: KindTinyFish, BaseURL: "https://api.search.tinyfish.ai", CredentialRef: "env:MASAMONG_TINYFISH_KEY", DailyLimit: 1000},
 			"openrouter": {Kind: KindOpenAI, BaseURL: "https://openrouter.ai/api/v1", CredentialRef: "env:MASAMONG_OPENROUTER_KEY"},
 		},
-		Models: map[string]Model{
-			"response": {Provider: "openrouter", Model: "deepseek/deepseek-v4.1-flash"},
-			"planner":  {Provider: "openrouter", Model: "openai/gpt-5.6-luna"},
-			"summary":  {Provider: "openrouter", Model: "deepseek/deepseek-v4.1-flash"},
-			"embed":    {Provider: "openrouter", Model: "qwen/qwen3-embedding-8b", Dimensions: DefaultEmbedDimensions},
-			"rerank":   {Provider: "openrouter", Model: "voyageai/rerank-2.5-lite"},
-		},
+		Models: DefaultModels(),
 		Limits: Limits{
 			Profile: "lite", MonthlyBudgetUSD: "10.00", PerRequestBudgetUSD: "0.15", MaxExternalAttempts: 10,
 		},

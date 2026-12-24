@@ -12,6 +12,7 @@ package lexical
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -198,19 +199,20 @@ func (t Tokenizer) MatchExpression(q string) string {
 	return strings.Join(parts, " OR ")
 }
 
-// ToNgrams, QueryWords and MatchExpression with the default (sandbox) tokenizer.
-var defaultTok = DefaultTokenizer()
+// ToNgrams, QueryWords and MatchExpression with the default (sandbox) tokenizer. It is made at the first use: it reads
+// the language packs, and most commands of the program never search.
+var defaultTok = sync.OnceValue(DefaultTokenizer)
 
 func ToNgrams(text string, n int) string {
-	t := defaultTok
+	t := defaultTok()
 	t.N = n
 	return t.ToNgrams(text)
 }
 
-func QueryWords(q string) []string { return defaultTok.QueryWords(q) }
+func QueryWords(q string) []string { return defaultTok().QueryWords(q) }
 
 func MatchExpression(q string, n int) string {
-	t := defaultTok
+	t := defaultTok()
 	t.N = n
 	return t.MatchExpression(q)
 }

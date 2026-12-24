@@ -380,7 +380,7 @@ var statsModelPrefixes = [][2]string{{"gpt-", "openai"}, {"chatgpt-", "openai"},
 // carry an organization's name, review H4).
 var statsKnownModels = func() []string {
 	var out []string
-	for _, m := range config.Default("", "").Models {
+	for _, m := range config.DefaultModels() {
 		if m.Model != "" && !slices.Contains(out, strings.ToLower(m.Model)) {
 			out = append(out, strings.ToLower(m.Model))
 		}
