@@ -23,6 +23,7 @@ var failKeys = []string{
 	"jobs.not_changeable", "backfill.failed", "config.invalid", "config.failed",
 	"migration.not_sqlite", "migration.failed", "reset.failed", "reset.backup_failed", "setup.failed",
 	"storage.dsn_invalid", "storage.target_failed", "storage.switch_failed", "stats.off", "autostart.failed",
+	"autostart.no_systemd", "autostart.no_session",
 	"update.failed", "update.download_failed", "update.checksum_failed", "update.prepare_failed", "update.backup_failed", "update.install_failed",
 	"discord.check_unreachable", "daemon.unreachable", "notices.collect_failed", "tool.http_failed", "feature.model_failed",
 	"discord.check_no_token", "discord.check_refused", "discord.check_unreadable", "channels.invite_unknown",
@@ -48,7 +49,7 @@ func TestFailErrKeysExistInEveryLanguageWithoutPlaceholderLeftovers(t *testing.T
 			if !ok || strings.TrimSpace(text) == "" {
 				t.Errorf("%s: key %s is missing", lang, key)
 			}
-			if key != "tool.http_failed" && key != "config.invalid" && strings.Contains(text, "{") {
+			if key != "tool.http_failed" && key != "config.invalid" && key != "autostart.no_systemd" && strings.Contains(text, "{") {
 				t.Errorf("%s: %s has a placeholder that failErr does not fill: %q", lang, key, text)
 			}
 		}
@@ -69,6 +70,9 @@ func TestFailErrKeepsGoTextOutOfTheResult(t *testing.T) {
 			var args []any
 			if key == "tool.http_failed" {
 				args = []any{"tool", "ops.lookup"}
+			}
+			if key == "autostart.no_systemd" {
+				args = []any{"line", "masamong start"}
 			}
 			res := s.failErr(req, errcode.IO, key, errors.New(goText), map[string]any{"name": "x"}, args...)
 			if res.OK || res.Error == nil || res.Error.MessageKey != key || res.Error.Code != errcode.IO {
