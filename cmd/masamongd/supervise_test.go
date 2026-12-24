@@ -178,7 +178,10 @@ func fakeServingDaemon(dir string, code int) {
 	_ = launcher.WriteInfo(root, launcher.DaemonInfo{PID: os.Getpid(), Bind: l.Addr().String()})
 	go srv.Serve(l)
 	<-stop
-	_ = srv.Close()
+	// the answer to the stop request is still being written: it goes out whole, as the real console's does
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
 	_ = os.WriteFile(filepath.Join(dir, "clean"), nil, 0o600)
 	os.Exit(0)
 }
