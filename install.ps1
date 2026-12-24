@@ -15,6 +15,11 @@ param(
   [string]$Prefix
 )
 
+# Where the owner of the computer allows only approved scripts, this one would stop somewhere in the middle.
+if ("$($ExecutionContext.SessionState.LanguageMode)" -ne 'FullLanguage') {
+  throw 'PowerShell runs only approved scripts on this computer, so Masamong cannot be installed on it: ask the person who manages the computer.'
+}
+
 $ErrorActionPreference = 'Stop'
 $repo = 'kim0040/masamong2'
 $script:ManifestName = '.masamong-manifest.json'
@@ -208,6 +213,13 @@ function Remove-UserPathEntry([string]$Entry) {
   }
 }
 
+# A field of an object, or nothing when it has none of that name: a caller's Set-StrictMode reaches the piped script,
+# and there a field that an older version does not answer would end it.
+function Get-Field($Object, [string]$Name) {
+  $field = $Object.PSObject.Properties[$Name]
+  if ($null -ne $field) { return $field.Value }
+}
+
 # Runs a program and returns what it printed on standard output. Standard error is kept apart: under
 # $ErrorActionPreference = 'Stop', Windows PowerShell 5.1 turns a single stderr line into a terminating
 # error, and masamong logs progress there. masamong writes UTF-8, and PowerShell reads a program in the code page of
@@ -306,7 +318,7 @@ function Get-ServedRoot($Process, [string]$DaemonPath) {
   if (([string]$Process.CommandLine) -match '(?:^|[\s"])--?supervise(?:["\s]|$)') { return '' }
   $root = Get-ProcessRoot $Process
   if ($root) { return $root }
-  return [string](@(Get-InstanceRoots @())[0])
+  return [string](Get-InstanceRoots @() | Select-Object -First 1)
 }
 
 # The data folders of every instance that is (or may be) running: the default one, plus each folder named
@@ -335,9 +347,9 @@ function Get-SettledStatus([string]$Cli, [string]$Root, [int]$WaitSeconds = 600)
   while ($true) {
     $statusText = (Invoke-Masamong $Cli @('--output', 'json', '--data-root', $Root, 'status') | Out-String).Trim()
     $status = $statusText | ConvertFrom-Json -ErrorAction Stop
-    $starting = $status.output.starting -eq $true
+    $starting = Get-Field $status.output 'starting'
     $hint = ''
-    if (($null -eq $status.output.starting) -and ($status.output.running -ne $true)) {
+    if (($null -eq $starting) -and ($status.output.running -ne $true)) {
       $starting = @(Get-InstalledProcesses $Cli $daemon | Where-Object { [string]::Equals((Get-ServedRoot $_ $daemon), $folder, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
       $hint = ' If it runs with its console turned off, stop it where it was started (its service manager, or Ctrl+C in its terminal).'
     }
@@ -370,7 +382,7 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
       if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
       $status = Get-SettledStatus $cli $root
       if ($status.output.running -ne $true) { continue }
-      if ($status.output.console -eq $false) {
+      if ((Get-Field $status.output 'console') -eq $false) {
         # it takes no stop request, and Windows does not let go of the program file of a running service
         throw "Masamong runs with its console turned off for data root '$root', so this script cannot stop it. Stop it where it was started (its service manager, or Ctrl+C in its terminal), then run this again."
       }
@@ -889,7 +901,7 @@ function Get-DataFolder([string]$Cli) {
   if (Test-Path -LiteralPath $Cli -PathType Leaf) {
     try { $folder = [string]((Invoke-Masamong $Cli @('--output', 'json', 'status') | Out-String).Trim() | ConvertFrom-Json -ErrorAction Stop).output.data_root } catch { }
   }
-  if ([string]::IsNullOrWhiteSpace($folder)) { $folder = [string](@(Get-InstanceRoots @())[0]) }
+  if ([string]::IsNullOrWhiteSpace($folder)) { $folder = [string](Get-InstanceRoots @() | Select-Object -First 1) }
   return $folder
 }
 
@@ -915,9 +927,9 @@ function Exit-InstallLock($Lock) {
 # Used by tests: load the functions above and stop.
 if ($env:MASAMONG_INSTALL_LIBRARY -eq '1') { return }
 
-# $MyInvocation.MyCommand.Path is empty when the script is piped into iex.
-$here = ''
-if ($MyInvocation.MyCommand.Path) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+# There is no path when the script is piped into iex.
+$here = [string](Get-Field $MyInvocation.MyCommand 'Path')
+if ($here) { $here = Split-Path -Parent $here }
 $defaultPrefix = ''
 if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { $defaultPrefix = Join-Path $env:LOCALAPPDATA 'Programs\Masamong' }
 if ([string]::IsNullOrWhiteSpace($Prefix)) {

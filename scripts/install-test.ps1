@@ -25,6 +25,9 @@ function New-FakeProgram([string]$Dir, [int]$ExitCode) {
   return $path
 }
 
+# Whether another PowerShell printed these words. It breaks the text of an error at the width of its window.
+function Test-Said([string]$Text, [string]$Words) { return ($Text -replace '\s', '').Contains(($Words -replace '\s', '')) }
+
 $env:MASAMONG_INSTALL_LIBRARY = '1'
 $scratchKey = 'Software\MasamongInstallTest-' + [guid]::NewGuid().ToString('N')
 $env:MASAMONG_INSTALL_ENV_KEY = $scratchKey
@@ -363,6 +366,10 @@ try {
     $olderRoots = New-Object 'System.Collections.Generic.List[string]'
     Stop-InstalledPrograms $slowDir $olderRoots
     Check ($olderRoots.Contains($rootOne) -and (Get-InstallTestStops) -eq 1 -and $script:installTestEnded.Count -eq 0) "a starting service of an older version is stopped once it is up (calls: $($script:installTestCalls -join ' | '))"
+    Reset-InstallTest @($supervisor, $service) @('{"running":false}', '{"running":true}')
+    $strictMessage = ''
+    try { & { Set-StrictMode -Version Latest; Stop-InstalledPrograms $slowDir $olderRoots } } catch { $strictMessage = $_.Exception.Message }
+    Check ($strictMessage -eq '' -and (Get-InstallTestStops) -eq 1) "the same goes in a window with Set-StrictMode ($strictMessage)"
 
     Reset-InstallTest @($service) @('{"running":false}')
     $olderMessage = ''
@@ -624,7 +631,7 @@ try {
   Check ((Get-InstallLockName) -like 'Global\MasamongInstaller-S-1-*') "the lock is one for the account ($(Get-InstallLockName))"
   $lock = Enter-InstallLock
   try { $said = Invoke-Removal } finally { Exit-InstallLock $lock }
-  Check ($null -ne $lock -and $said -match 'installed or removed in another window' -and (Test-Path -LiteralPath (Join-Path $lockDir 'masamongd.exe.new'))) "a removal takes nothing while an installation runs in another window ($said)"
+  Check ($null -ne $lock -and (Test-Said $said 'installed or removed in another window') -and (Test-Path -LiteralPath (Join-Path $lockDir 'masamongd.exe.new'))) "a removal takes nothing while an installation runs in another window ($said)"
   $said = Invoke-Removal
   Check ($said -match 'Removed Masamong from' -and -not (Test-Path -LiteralPath $lockDir)) "after that the removal goes through ($said)"
   $realLockName = (Get-Item Function:\Get-InstallLockName).ScriptBlock
@@ -765,6 +772,35 @@ try {
   try { Get-Content -LiteralPath (Join-Path $root 'install.ps1') -Raw | Invoke-Expression } catch { $piped = $false; Write-Host $_.Exception.Message }
   Remove-Item Env:MASAMONG_INSTALL_LIBRARY
   Check $piped 'install.ps1 loads through iex (no script path needed)'
+
+  # --- the piped line in a window with Set-StrictMode: a download that fails is named, and the lock is free again ---
+  $libraryMark = '# Used by tests: load the functions above and stop.'
+  $pipedText = Get-Content -LiteralPath (Join-Path $root 'install.ps1') -Raw
+  $pipedFile = Join-Path $tmp 'piped.txt'
+  $pipedChild = Join-Path $tmp 'piped-child.ps1'
+  Set-Content -LiteralPath $pipedFile -Value $pipedText.Replace($libraryMark, "function Get-ReleaseBinaries { throw 'no network here' }`n" + $libraryMark) -Encoding ASCII
+  Set-Content -LiteralPath $pipedChild -Encoding ASCII -Value @'
+param($PipedFile, $LockName)
+Set-StrictMode -Version Latest
+try { Get-Content -LiteralPath $PipedFile -Raw | Invoke-Expression } catch { "it ends with: $($_.Exception.Message)" }
+# another thread, because a thread gets a lock that it holds a second time
+"the lock is free: $([powershell]::Create().AddScript('param($n) (New-Object System.Threading.Mutex($false, $n)).WaitOne(0)').AddArgument($LockName).Invoke())"
+'@
+  $localBefore = $env:LOCALAPPDATA
+  $env:LOCALAPPDATA = Join-Path $tmp 'piped-local'
+  $ErrorActionPreference = 'Continue'
+  try {
+    $said = & powershell -NoProfile -ExecutionPolicy Bypass -File $pipedChild $pipedFile (Get-InstallLockName) 2>&1 | Out-String -Width 400
+    Check ($said -match 'it ends with: no network here' -and $said -match 'the lock is free: True') "a download that fails is what a person hears, also with Set-StrictMode, and the lock is let go of ($said)"
+
+    # --- a computer that runs only approved scripts ---
+    $said = & powershell -NoProfile -ExecutionPolicy Bypass -Command ('$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; Get-Content -LiteralPath "' + $pipedFile + '" -Raw | Invoke-Expression') 2>&1 | Out-String -Width 400
+    Check ((Test-Said $said 'only approved scripts on this computer') -and $said -notmatch 'no network here' -and -not (Test-Path -LiteralPath $env:LOCALAPPDATA)) "where PowerShell runs only approved scripts the first line says so ($said)"
+  } finally {
+    $ErrorActionPreference = 'Stop'
+    $env:LOCALAPPDATA = $localBefore
+  }
+
   # --- the whole script with programs that only answer: install, repair what was cut off, remove ---
   if ($PSVersionTable.PSVersion.Major -gt 5) { Write-Host 'skip the whole script: only Windows PowerShell 5.1 builds the programs for it' } else {
     $package = Join-Path $tmp 'unpacked zip'
@@ -788,9 +824,11 @@ static class Program {
     Copy-Item -LiteralPath (Join-Path $root 'assets\brand\app\app-icon.ico') -Destination (Join-Path $package 'masamong.ico')
     $wholeBefore = @{}
     foreach ($name in @('APPDATA', 'LOCALAPPDATA', 'MASAMONG_DATA_ROOT', 'MASAMONG_TEST_LOG')) { $wholeBefore[$name] = [Environment]::GetEnvironmentVariable($name) }
-    function Invoke-WholeScript([string[]]$Switches) {
+    function Invoke-WholeScript([string[]]$Switches, [switch]$Strict) {
       $ErrorActionPreference = 'Continue'
-      $text = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $package 'install.ps1') @Switches 2>&1 | Out-String -Width 400
+      $script = Join-Path $package 'install.ps1'
+      $text = if ($Strict) { & powershell -NoProfile -ExecutionPolicy Bypass -Command "Set-StrictMode -Version Latest; & '$script' $Switches" 2>&1 | Out-String -Width 400 }
+      else { & powershell -NoProfile -ExecutionPolicy Bypass -File $script @Switches 2>&1 | Out-String -Width 400 }
       return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $text }
     }
     try {
@@ -813,12 +851,12 @@ static class Program {
       Rename-Item -LiteralPath (Join-Path $installed 'masamong.exe') -NewName 'masamong.exe.old'
       Rename-Item -LiteralPath (Join-Path $installed $script:ManifestName) -NewName ($script:ManifestName + '.old')
       Set-Content -LiteralPath (Join-Path $installed 'masamongd.exe.new') -Value 'half'
-      $run = Invoke-WholeScript @()
+      $run = Invoke-WholeScript @() -Strict
       Check ($run.Code -eq 0 -and (Get-WholeNames) -eq $wholeNames -and $null -ne (Read-InstallManifest $installed)) "the next run after an interrupted one installs ($(Get-WholeNames); $($run.Text))"
       Check ($run.Text -match 'The bot may be off') 'the next run after an interrupted one says that the bot may be off'
 
       Set-Content -LiteralPath (Join-Path $env:MASAMONG_DATA_ROOT 'config.yaml') -Value 'x'
-      $run = Invoke-WholeScript @('-Uninstall')
+      $run = Invoke-WholeScript @('-Uninstall') -Strict
       Check ($run.Code -eq 0 -and -not (Test-Path -LiteralPath $installed) -and -not (Test-Path -LiteralPath (Get-StartMenuPath)) -and -not (Has-PathEntry (Get-UserPath).Value $installed)) "a removal takes the programs, the Start menu entry and the PATH entry ($($run.Text))"
       Check ($run.Text -match 'Your data folder was kept: ' -and $run.Text -match 'Your backups are inside it' -and (Test-Path -LiteralPath (Join-Path $env:MASAMONG_DATA_ROOT 'config.yaml'))) 'a removal keeps the data folder and says where it is'
       $asks = @(Get-Content -LiteralPath $env:MASAMONG_TEST_LOG -Encoding UTF8)
