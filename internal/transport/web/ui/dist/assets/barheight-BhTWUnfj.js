@@ -1,0 +1,1 @@
+function e(e){let t=document.documentElement.style,n=()=>t.setProperty(`--savebar-h`,`calc(${e.offsetHeight}px + var(--s-5) + env(safe-area-inset-bottom))`),r=new ResizeObserver(n);return r.observe(e),n(),()=>{r.disconnect(),t.removeProperty(`--savebar-h`)}}export{e as t};

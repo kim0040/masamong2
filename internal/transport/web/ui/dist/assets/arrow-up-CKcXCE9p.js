@@ -1,1 +1,0 @@
-import{A as e,k as t,r as n}from"./Button-BbAIuC23.js";var r=new Set([`$$slots`,`$$events`,`$$legacy`]);function i(i,a){let o=t(a,r),s={name:`arrow-up`,size:24,node:[[`path`,{d:`m5 12 7-7 7 7`}],[`path`,{d:`M12 19V5`}]]};n(i,e(()=>o,{get icon(){return s}}))}export{i as t};
