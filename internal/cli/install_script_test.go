@@ -146,3 +146,55 @@ func TestInstallScriptNamesTheServiceItCouldNotRestart(t *testing.T) {
 		})
 	}
 }
+
+// Removing the programs of a service that goes on would leave a bot that nobody can stop with a command. The script
+// then removes nothing and says what to do; a service that stopped, or one it can learn nothing about, is no reason.
+func TestInstallScriptRemovesNothingWhileTheServiceRuns(t *testing.T) {
+	script := filepath.Join("..", "..", "install.sh")
+	for name, tc := range map[string]struct {
+		status string // the program's answer once it was asked to stop
+		stays  bool
+	}{
+		"stopped":                      {`"running":false,"starting":false`, false},
+		"an older version, stopped":    {`"running":false`, false},
+		"no answer":                    {``, false},
+		"it did not stop":              {`"running":true,"starting":false`, true},
+		"it is still starting":         {`"running":false,"starting":true`, true},
+		"it runs without its console":  {`"console":false,"running":true,"starting":false`, true},
+		"an older version, still runs": {`"running":true`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, prefix := t.TempDir(), t.TempDir()
+			bin, asked := filepath.Join(prefix, "bin"), filepath.Join(t.TempDir(), "asked")
+			if err := os.Mkdir(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			program := "#!/bin/sh\necho \"$*\" >>'" + asked + "'\n" + `echo '{"ok":true,"output":{"version":"9.9.9",` + tc.status + "}}'\n"
+			if tc.status == "" {
+				program = "#!/bin/sh\nexit 1\n"
+			}
+			for _, file := range []string{"masamong", "masamongd"} {
+				if err := os.WriteFile(filepath.Join(bin, file), []byte(program), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", script, "--uninstall", "--prefix", prefix)
+			cmd.Env = append(os.Environ(), "HOME="+home, "MASAMONG_DATA_ROOT="+filepath.Join(home, "data"))
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.stays {
+				t.Errorf("install.sh --uninstall: %v\n%s", err, out)
+			}
+			for _, file := range []string{"masamong", "masamongd"} {
+				if _, err := os.Stat(filepath.Join(bin, file)); (err == nil) != tc.stays {
+					t.Errorf("%s: %v, want it to stay: %v", file, err, tc.stays)
+				}
+			}
+			if says := strings.Contains(string(out), "still running, so nothing was removed"); says != tc.stays {
+				t.Errorf("the script says:\n%s", out)
+			}
+			if calls, _ := os.ReadFile(asked); tc.status != "" && !strings.Contains(string(calls), "stop --output json\nstatus") {
+				t.Errorf("the script asked:\n%s", calls)
+			}
+		})
+	}
+}
