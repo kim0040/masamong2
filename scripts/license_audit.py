@@ -23,6 +23,7 @@ UI = ROOT / "internal/transport/web/ui"
 NOTICE_BUNDLE = ROOT / "THIRD_PARTY_LICENSES.txt"
 
 ALLOWED_NPM_LICENSES = {
+    "0BSD",  # no conditions at all; only tslib, a build tool's optional helper that is not in the console
     "Apache-2.0",
     "BSD-3-Clause",
     "ISC",

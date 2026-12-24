@@ -1,6 +1,6 @@
 # 라이선스·비용 감사
 
-기준일: 2026-09-24 (배포 대상 확장·외부 서비스 약관 2026-10-01, lunar-go 추가 2026-11-03)  
+기준일: 2026-09-24 (배포 대상 확장·외부 서비스 약관 2026-10-01, lunar-go 추가 2026-11-03, npm 재확인 2026-12-24)  
 대상: Masamong `main`의 소스, 실제 release 바이너리 의존성, Svelte 배포물, 글꼴·아이콘·브랜드 에셋, 선택형 개발 도구
 
 ## 결론
@@ -40,16 +40,17 @@
 
 ### 3. npm과 웹 배포물
 
-`internal/transport/web/ui/package-lock.json`의 모든 74개 package entry에 license 필드가 있는지 검사했다.
+`internal/transport/web/ui/package-lock.json`의 모든 81개 package entry에 license 필드가 있는지 검사했다(2026-12-24: Vite 8.3.8에서 74개가 81개로 늘었다).
 
 | SPDX/표시 | package 수 | 배포 관계 |
 |---|---:|---|
-| MIT | 54 | 런타임 및 build |
+| MIT | 60 | 런타임 및 build |
 | MPL-2.0 | 12 | lightningcss build tool과 플랫폼 패키지 |
 | Apache-2.0 | 4 | build |
 | ISC | 2 | Lucide 포함 |
 | BSD-3-Clause | 1 | build |
 | OFL-1.1 | 1 | Pretendard 글꼴 |
+| 0BSD | 1 | `tslib`. build tool의 선택 의존성이고 배포물에 없다. 고지 의무를 포함해 아무 조건이 없다 |
 
 배포되는 핵심 런타임·에셋의 upstream 조건도 따로 확인했다.
 

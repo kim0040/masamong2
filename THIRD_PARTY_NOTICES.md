@@ -27,7 +27,7 @@ MPL-2.0은 파일 단위 조건을 가진 라이선스입니다. Masamong은 `go
 | Lucide / Feather-derived icons | 관리 GUI 아이콘 | ISC / MIT |
 | Pretendard 1.3.9 | 포함 WOFF2 글꼴 | SIL Open Font License 1.1 |
 
-Pretendard의 OFL 전문은 배포물 전체 고지뿐 아니라 `ui/public/fonts/LICENSE-PRETENDARD.txt`에도 둡니다. npm lockfile의 74개 package license 필드는 MIT 54, MPL-2.0 12, Apache-2.0 4, ISC 2, BSD-3-Clause 1, OFL-1.1 1입니다. MPL 항목은 `lightningcss`와 플랫폼 빌드 바이너리이며 정적 GUI를 만드는 개발 단계에서만 사용됩니다.
+Pretendard의 OFL 전문은 배포물 전체 고지뿐 아니라 `ui/public/fonts/LICENSE-PRETENDARD.txt`에도 둡니다. npm lockfile의 81개 package license 필드는 MIT 60, MPL-2.0 12, Apache-2.0 4, ISC 2, BSD-3-Clause 1, OFL-1.1 1, 0BSD 1입니다. MPL 항목은 `lightningcss`와 플랫폼 빌드 바이너리이며 정적 GUI를 만드는 개발 단계에서만 사용됩니다.
 
 ## Brand artwork
 
