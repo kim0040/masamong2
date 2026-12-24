@@ -36,6 +36,7 @@
   import ToolInputs from '../components/ToolInputs.svelte'
   import IconButton from '../components/IconButton.svelte'
   import { toValues, toObject, exampleInput, inputLabel, toolState, type ToolInput, type InputValues } from '../lib/toolmeta'
+  import { unfold } from '../lib/unfold'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -548,7 +549,7 @@
               <div class="row"><Status tone={testRes.ok ? 'ok' : 'danger'} label={testRes.ok ? t('tool.test_ok') : t('tool.test_fail')} />{#if testRes.latency_ms !== undefined}<span class="small muted num">{ms(testRes.latency_ms)}</span>{/if}{#if testRes.status}<span class="chip">{testRes.status}</span>{/if}</div>
               {#if testRes.error}<p class="small err break">{testRes.error.message}</p>{/if}
               {#if summary}<p class="summary">{summary}</p>{/if}
-              <details open={!summary}><summary class="xs muted">{t('toolp.raw')}</summary><pre class="out">{JSON.stringify(testRes.output ?? testRes.error ?? {}, null, 2)}</pre></details>
+              <details use:unfold={!summary}><summary class="xs muted">{t('toolp.raw')}</summary><pre class="out">{JSON.stringify(testRes.output ?? testRes.error ?? {}, null, 2)}</pre></details>
             </div>
           {/if}
         </Card>

@@ -25,6 +25,7 @@
   import FeedbackSummary from '../components/FeedbackSummary.svelte'
   import OperatorMarks from '../components/OperatorMarks.svelte'
   import ResultCount from '../components/ResultCount.svelte'
+  import { unfold } from '../lib/unfold'
   import * as I from '../lib/icons'
   import { useRooms } from '../lib/rooms.svelte'
   const names = useRooms()
@@ -283,7 +284,7 @@
 <PageHeader title={t('turns.title')} description={t('turns.desc')} />
 
 <!-- folded away on a phone, where the list would begin a screen further down -->
-<details class="sums" open={roomy}>
+<details class="sums" use:unfold={roomy}>
   <summary class="small">{t('turns.sums')}</summary>
   <FeedbackSummary />
   <OperatorMarks />

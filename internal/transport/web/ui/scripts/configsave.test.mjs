@@ -47,6 +47,27 @@ test('a form still learns that somebody else changed the settings meanwhile', as
   assert.deepEqual([form.error?.code, s.room.start, s.toasts], ['CONFIG_CONFLICT', 'whole', ['ok', 'warn']])
 })
 
+test('a change goes through when the settings moved on in another place', async () => {
+  const s = server(), { patchConfig, cfg } = await load(s)
+  Object.assign(s, { revision: 9 }) // a key was saved: this page has not heard of it yet
+  s.room.token = 'kept in the keychain'
+  const r = await patchConfig([{ path: ['start'], value: 'early' }])
+  assert.deepEqual([r.ok, s.room, cfg.revision, s.toasts], [true, { shape: 'plain', start: 'early', token: 'kept in the keychain' }, 10, ['ok']])
+})
+
+test('a change is held back when the same place was changed elsewhere, or is gone', async () => {
+  const s = server()
+  s.room.rooms = { a: { log: true } }
+  const { patchConfig } = await load(s)
+  Object.assign(s, { revision: 9 })
+  s.room.start = 'later'
+  assert.equal((await patchConfig([{ path: ['start'], value: 'early' }])).error?.code, 'CONFIG_CONFLICT')
+  Object.assign(s, { revision: 11 })
+  s.room.rooms = {} // the room was removed: a change of it must not bring half of it back
+  assert.equal((await patchConfig([{ path: ['rooms', 'a', 'log'], value: false }])).error?.code, 'CONFIG_CONFLICT')
+  assert.deepEqual([s.room.start, s.room.rooms, s.toasts, s.patches], ['later', {}, ['warn', 'warn'], 2])
+})
+
 test('a change that failed does not hold back the next one', async () => {
   const s = server(), { patchConfig } = await load(s)
   s.failNext = true

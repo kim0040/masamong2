@@ -2,6 +2,7 @@
   import { t } from '../lib/i18n.svelte'
   import { groupRooms, type RoomItem } from '../lib/rooms'
   import { num } from '../lib/format'
+  import { unfold } from '../lib/unfold'
   import Input from './Input.svelte'
   import Switch from './Switch.svelte'
   import Button from './Button.svelte'
@@ -21,8 +22,8 @@
     value = on ? [...new Set([...value, ...keys])] : value.filter((k) => !keys.has(k))
   }
   const selectedIn = (g: { items: RoomItem[] }) => g.items.filter((r) => value.includes(r.key)).length
-  // a group stays folded when it is long and none of its rooms is picked
-  const openAtStart = (g: { items: RoomItem[] }) => groups.length === 1 || selectedIn(g) > 0 || !!filter
+  // a group is folded while none of its rooms is picked and nothing is searched
+  const wanted = (g: { items: RoomItem[] }) => groups.length === 1 || selectedIn(g) > 0 || !!filter
 </script>
 
 <div class="rp">
@@ -33,7 +34,7 @@
     </div>
   {/if}
   {#each groups as g (g.id)}
-    <details class="grp" open={openAtStart(g)}>
+    <details class="grp" use:unfold={wanted(g)}>
       <summary><span class="srv">{g.server}</span><span class="xs muted num">{t('rp.picked', { n: selectedIn(g), total: g.items.length })}{#if g.emptyHidden} · {t('rp.empty_hidden', { n: g.emptyHidden })}{/if}</span></summary>
       <div class="acts"><Button size="sm" variant="ghost" onclick={() => setGroup(g, true)}>{t('rp.all')}</Button><Button size="sm" variant="ghost" onclick={() => setGroup(g, false)}>{t('rp.none')}</Button></div>
       <div class="chips">

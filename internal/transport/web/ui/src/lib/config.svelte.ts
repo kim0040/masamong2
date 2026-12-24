@@ -1,5 +1,6 @@
 // The config document as JSON (config.document) with path edits (config.patch). Every save carries
-// the revision it was based on; a conflict reloads and tells the admin instead of overwriting.
+// the revision it was based on; when the place it changes was changed elsewhere meanwhile, the page reloads
+// and tells the admin instead of overwriting.
 import { call, canLoadProtectedActions, session, type ActionResult } from './api.svelte'
 import { onLive } from './live.svelte'
 import { toast } from './toast.svelte'
@@ -104,13 +105,26 @@ export function patchConfig(ops: Op[], opts: PatchOptions = {}): Promise<ActionR
   return saved
 }
 
-async function save(ops: Op[], opts: PatchOptions): Promise<ActionResult> {
+/** Whether two documents say the same at a place, and have the same way to it: an edit made on one is right on the other. */
+function sameAt(a: any, b: any, path: string[]): boolean {
+  for (const key of path) {
+    a = a?.[key]
+    b = b?.[key]
+    if (a == null || b == null) return (a ?? null) === (b ?? null)
+  }
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+async function save(ops: Op[], opts: PatchOptions, again = false): Promise<ActionResult> {
+  const before = cfg.doc
   const r = await call('config.patch', { ops }, { base_revision: opts.base ?? cfg.revision })
   if (r.ok) {
     await loadConfig(true)
     if (!opts.quiet) toast('ok', opts.success ?? t('config.saved'), t('config.saved_rev', { rev: r.output?.revision ?? cfg.revision }))
   } else if (r.error?.code === 'CONFIG_CONFLICT') {
     await loadConfig(true)
+    // The settings moved on in another place, often by what this page did just before (a key saved, a room added).
+    if (opts.base === undefined && !again && ops.every((o) => sameAt(before, cfg.doc, o.path))) return save(ops, opts, true)
     toast('warn', t('config.conflict_title'), t('config.conflict_body'))
   } else if (!opts.quiet) {
     toast('error', t('config.save_failed'), r.error?.message)
