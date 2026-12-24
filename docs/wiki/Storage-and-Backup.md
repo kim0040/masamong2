@@ -48,6 +48,8 @@ A backup contains conversation text, so keep the copy private.
 
 ### Scheduled backups
 
+In the console, open **Maintenance** and choose under **Scheduled backups** how often and how many to keep. The same settings in `config.yaml`:
+
 ```yaml
 backup:
   schedule: weekly   # off | daily | weekly
@@ -104,10 +106,10 @@ A backup carries memory, conversations, people, rooms and settings. Keys, logs, 
    scp -r "<backup folder>" you@new-server:.local/share/masamong/backups/
    ```
 
-5. **New computer**: check that `masamong backup list` shows the backup, then run `masamong backup restore --name <backup> --confirm <backup>`. It checks the whole copy and prepares the restore.
+5. **New computer**: on a server, log in to it with `ssh` for the steps from here on. Check that `masamong backup list` shows the backup, then run `masamong backup restore --name <backup> --confirm <backup>`. It checks the whole copy and prepares the restore.
 6. **New computer**: run `masamong start`. The restore is only prepared until then; the start loads the backup.
-7. Open the console with `masamong open`, or from another computer with `masamong connect you@new-server`. Enter the model API keys and the Discord token again under **Connections**.
-8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot; on a Linux server also run `loginctl enable-linger $USER` once.
+7. Open the console with `masamong open`, or, for a server, with `masamong connect you@new-server` on your own computer. Enter the model API keys and the Discord token again under **Connections**.
+8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot; on a Linux server also run `loginctl enable-linger $USER` once. On a server, type both in the `ssh` window.
 
 ## Reset
 

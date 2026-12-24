@@ -15,7 +15,7 @@ In short:
 - **Looks things up** — weather, warnings and earthquakes (Korea), stocks, exchange rates, web search, places, pictures, polls, summaries
 - **Personal helpers** — reminders, a morning fortune DM, school notice subscriptions (Korean universities)
 - **Keeps costs in check** — a monthly budget and per-tool, per-person limits
-- **Runs on your machine** — you install your own copy and use your own API keys; the console binds to `127.0.0.1`, and practice mode lets you look around for free
+- **Runs on your machine** — you install your own copy and use your own API keys (the passwords of the AI services); the console binds to `127.0.0.1`, and practice mode lets you look around for free
 
 ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png)
 
@@ -176,7 +176,7 @@ All screenshots are from **practice mode** (a sample chat between four made-up p
 
 ## Add memory (optional)
 
-In **Memory blocks → Import**, upload a KakaoTalk chat export (CSV): preview → estimated time and cost → background indexing, then attach the block to a room. Discord messages are remembered from the moment the bot joins, and up to 7 days missed while it was off are filled in. Tell the people in a room before you import their conversation.
+In **Memory blocks → Import a KakaoTalk chat**, upload a KakaoTalk chat export (CSV): preview → estimated time and cost → background indexing, then attach the block to a room. Discord messages are remembered from the moment the bot joins, and up to 7 days missed while it was off are filled in. Tell the people in a room before you import their conversation.
 
 ## Using it in Discord
 
@@ -204,7 +204,7 @@ Full list and renaming: [wiki › Tools and limits](https://github.com/kim0040/m
 
 ## Costs and outside services
 
-Masamong itself, its database (SQLite), the console, backups, keyword search and practice mode are **free**, with no subscription. You only pay for **outside APIs you connect**, directly to those companies. An API key is the password a service gives you for this.
+Masamong itself, its database (SQLite), the console, backups, keyword search and practice mode are **free**, with no subscription. You only pay for **outside APIs you connect**, directly to those companies.
 
 | Used for | Service | Key | Good to know |
 |---|---|---|---|

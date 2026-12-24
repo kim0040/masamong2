@@ -6,7 +6,7 @@ I want you to install Masamong for me on this computer. Do the steps below yours
 
 OBJECTIVE: Masamong is installed, its service is running, and I have the console open in my browser with the first setup in front of me (or finished).
 
-DONE WHEN: `masamong status --output json` prints `"running":true`, and I have told you the console opened (or, on a remote server, that `masamong connect` opened it on my computer).
+DONE WHEN: `masamong status --output json` prints `"running":true`, and I have told you the console opened (or, on a remote server, that `masamong connect` opened it on my computer). On a headless server the bot also has to come back after a reboot: step 7 is done there too.
 
 ## Rules (read these first)
 
@@ -29,7 +29,7 @@ DONE WHEN: `masamong status --output json` prints `"running":true`, and I have t
 - [ ] 4. Start the service and check it
 - [ ] 5. Open the console
 - [ ] 6. Walk me through the first setup (AI key, Discord bot, first room)
-- [ ] 7. Optional: start at login or boot
+- [ ] 7. Start at login or boot: on a desktop only if I want it, on a headless server always
 
 ## Steps
 
@@ -162,7 +162,7 @@ masamong open
 
 It opens the console in the default browser with a one-time sign-in link. There is no password or account. Without a terminal, `masamong open` prints JSON that includes the sign-in URL, which would then sit in this chat's tool output, so run it yourself only if I agree. If no browser opens, run `masamong open --no-browser` (only if I agree) and give me the link it prints (valid for 2 minutes).
 
-On a **headless server**: do not try to open a browser there. Run the server's installation (steps 3 and 4) as the user that will run the bot, logged in directly (`ssh user@server`, not `su` or `sudo -i`). Then, if I have not installed Masamong on my own computer, I have to install it there too, without its setup page:
+On a **headless server**: do not try to open a browser there. Run the server's installation (steps 3, 4 and 7) as the user that will run the bot, logged in directly (`ssh user@server`, not `su` or `sudo -i`). Then, if I have not installed Masamong on my own computer, I have to install it there too, without its setup page:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open     # macOS, Linux
@@ -179,7 +179,7 @@ After that, I open a **new** terminal window on my computer (the old one may not
 masamong connect user@server-address
 ```
 
-`user@server-address` is what I write after `ssh`. Do not run `masamong connect` through your own shell tool. It stays in the foreground until I press Ctrl+C, and `ssh` may ask me for a password or passphrase (twice), so your call would hang. Give me the command and let me run it in my terminal (in Claude Code: `! masamong connect user@server-address`). It starts the service on the server if needed and opens the console through an SSH tunnel. No port needs to be opened on the server.
+`user@server-address` is what I write after `ssh`. A key file or another SSH port goes in front of it, as with `ssh`: `masamong connect -i <key file> -p <port> user@server-address`. Do not run `masamong connect` through your own shell tool. It stays in the foreground until I press Ctrl+C, and `ssh` may ask me for a password or passphrase (twice), so your call would hang. Give me the command and let me run it in my terminal (in Claude Code: `! masamong connect user@server-address`). It starts the service on the server if needed and opens the console through an SSH tunnel. No port needs to be opened on the server.
 
 ### 6. Walk me through the first setup
 
@@ -204,15 +204,15 @@ The setup has five pages. I type every key myself in the browser; you only expla
 
 If I only want to look around first, tell me about **Try practice mode** on the first screen: sample data, no key, no Discord, no cost.
 
-### 7. Optional: start automatically
+### 7. Start automatically
 
-**ASK** me first. It does the same as the switch on the last setup page.
+On a desktop, **ASK** me first; it does the same as the switch on the last setup page. On a headless server it is part of the installation: without it the bot stays off after a reboot.
 
 ```bash
 masamong autostart on
 ```
 
-On a Linux server, also keep the user service running after logout (once):
+On a Linux server, also run this once. Without it the bot starts after a reboot only when I log in, and stops when I log out:
 
 ```bash
 loginctl enable-linger "$USER"

@@ -20,7 +20,7 @@ After an update or a restore the service can take several minutes to start. If `
 |---|---|
 | The terminal says `masamong` is not found (or "is not recognized") | Open a **new** terminal window. Or give the full path: `~/.local/bin/masamong open` on macOS, Linux and FreeBSD, `& "$env:LOCALAPPDATA\Programs\Masamong\masamong.exe" open` in PowerShell |
 | `irm` is not recognized | You typed the Windows install line into Command Prompt (the line starts with `C:\...>`). Open the Start menu, type `PowerShell`, open it and paste the line there |
-| The setup page did not open after installing | Run `masamong open`, or open Masamong from the Start menu or applications menu. On a server without a screen, run `masamong connect user@server` on your own computer |
+| The setup page did not open after installing | Open **Masamong** in the Start menu (Windows), in the applications menu (Linux) or in the Applications folder of your home folder (Mac). Or type `masamong open`, in the window you installed in on a Mac or Linux `~/.local/bin/masamong open`. On a server without a screen, run `masamong connect user@server` on your own computer |
 | "Run this without sudo" | Run the install line again as your own user, without `sudo` |
 | `curl: command not found`, or "This needs curl or wget" | `sudo apt install curl` (Debian, Ubuntu, Raspberry Pi OS), then run the install line again |
 | "The download did not work" | Check the internet connection and run the same line again. Where GitHub is blocked, download the files from [Releases](https://github.com/kim0040/masamong2/releases) instead ([Installation](https://github.com/kim0040/masamong2/wiki/Installation)) |
@@ -34,8 +34,8 @@ After an update or a restore the service can take several minutes to start. If `
 | The bot shows as offline in Discord | Is its computer on and awake? Run `masamong status`; if it is stopped, `masamong start`. Then look at **Connections → Discord** |
 | The bot is online but silent | Press **Why no answer?** on the room's page. A channel that is not saved as a room answers commands only. In a "When mentioned" room, call it by name or @mention it |
 | The bot answers twice | Two computers run with the same bot token. On the old one run `masamong stop` and `masamong autostart off` |
-| The bot is gone after the computer restarted | Turn on **Start when I log in** (on a server **Start with the server**) under **Maintenance**, or run `masamong autostart on`. On a Linux server also run `loginctl enable-linger $USER` once |
-| The console is in another language | Press the screen settings button at the top right (**Display**) and choose under **Language** |
+| The bot is gone after the computer restarted | Turn on **Start when I log in** (on a server **Start with the server**) under **Maintenance**, or run `masamong autostart on`. A Linux server also needs `loginctl enable-linger $USER` once: log in to the server with `ssh` and type it there |
+| The console is in another language | Press the button with a sun, a moon or a monitor at the top right and choose under **Language** |
 
 ## Windows blocks Masamong
 
@@ -179,7 +179,7 @@ masamong start
 - **The damaged files are not deleted.** The database and the settings of that moment move to `damaged/<time>/` in the data folder, and the answer says where that is. They hold conversations: do not share them, and delete them yourself once the bot runs well and you do not need them. A reset erases them too.
 - Conversations and settings saved after that backup was made are not in it.
 - A file that another program has locked, that you may not read, or a full disk is not damage. Nothing is moved then, and you see the original error.
-- On a server that runs the service with systemd, stop the service before you restore: systemd keeps starting it again.
+- On a server where Masamong starts with the server, systemd keeps starting it again: end it before you restore. `systemctl --user list-unit-files 'masamong-*'` shows the name of the service. Run `systemctl --user stop <name>`, restore the backup, and then run `systemctl --user start <name>` in place of `masamong start`.
 
 ## "Conflict" when saving settings
 

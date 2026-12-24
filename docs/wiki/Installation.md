@@ -88,7 +88,7 @@ Two computers are involved. The **server** runs the bot. **Your own computer** s
 
 What line 3 can answer instead:
 
-- **On a system without systemd** (Alpine, FreeBSD, some containers) it fails and prints a line for you to add with `crontab -e`: `@reboot <full path>/masamong start`. Then leave out line 4.
+- **On a system without systemd** (Alpine, FreeBSD, some containers) it fails and prints a line for you to add with `crontab -e`: `@reboot <full path>/masamong start`. If you do not know the editor that opens there, close it and run this instead, with the line from your screen between the quotation marks: `(crontab -l 2>/dev/null; echo '<that line>') | crontab -`. Leave out line 4.
 - **"systemd does not know this login"**: you got to this user with `su` or `sudo -i`. Log out, log in directly as this user and run line 3 again.
 - **In WSL** (Linux inside Windows) it says that WSL stops when its windows are closed, and the bot with it. Use the [Windows installer](#windows-10-or-11) instead.
 
@@ -118,16 +118,16 @@ What line 3 can answer instead:
 3. The console of the server opens in your browser, already signed in. Do the [first setup](https://github.com/kim0040/masamong2/wiki/Quick-Start) there.
 4. Press `Ctrl+C` in the terminal to end the connection. The bot keeps running on the server.
 
-No port has to be opened on the server: the console only listens to the server itself (`127.0.0.1`). For a key file, another port, connecting with `ssh` alone and error messages, see [Admin console: the console of a remote server](https://github.com/kim0040/masamong2/wiki/Admin-Console#opening-the-console-of-a-remote-server-start-here).
+No port has to be opened on the server: the console only listens to the server itself (`127.0.0.1`). With a key file or another SSH port, write it as with `ssh`: `masamong connect -i <key file> -p <port> user@server`. For connecting with `ssh` alone and for error messages, see [Admin console: the console of a remote server](https://github.com/kim0040/masamong2/wiki/Admin-Console#opening-the-console-of-a-remote-server-start-here).
 
 ### When the line cannot download
 
 Some networks block the address that the line downloads from, for example in mainland China and at some companies and schools. Then download the release by hand.
 
 1. On the [Releases page](https://github.com/kim0040/masamong2/releases/latest), download the file for your system ([Supported platforms](#supported-platforms)) and the file `SHA256SUMS`.
-2. Compare the checksum, a fingerprint of the file. Run the command for your system in the folder with the download, and compare what it prints with the line of that file name in `SHA256SUMS`:
+2. Compare the checksum, a fingerprint of the file. Run the command for your system in the folder with the download, and compare what it prints with the line of that file name in `SHA256SUMS`. If they differ, do not install it: download the file again.
 
-   | System | Command (change the file name to yours) |
+   | System | Command (write the name of your file) |
    |---|---|
    | Windows (PowerShell) | `Get-FileHash .\masamong_windows_amd64.zip` |
    | Mac | `shasum -a 256 masamong_darwin_arm64.tar.gz` |
@@ -136,7 +136,7 @@ Some networks block the address that the line downloads from, for example in mai
 
 3. Install it.
    - **Windows:** continue with step 2 of [Windows without typing](#windows-without-typing).
-   - **Mac:** take `arm64` for a Mac with an Apple chip and `amd64` for one with an Intel processor. In a terminal, run these lines. The `xattr` line removes the mark macOS puts on downloaded files, and has to come before `./install.sh`. If your browser already unpacked the file into a folder, leave out the `tar` line.
+   - **Mac:** take `arm64` for a Mac with an Apple chip and `amd64` for one with an Intel processor. In a terminal, run these lines; on an Intel Mac write `amd64` in place of `arm64` in each of them. The `xattr` line removes the mark macOS puts on downloaded files, and has to come before `./install.sh`. If your browser already unpacked the file into a folder, leave out the `tar` line.
 
      ```bash
      cd ~/Downloads
@@ -146,7 +146,7 @@ Some networks block the address that the line downloads from, for example in mai
      ./install.sh
      ```
 
-   - **Linux and FreeBSD:** `uname -m` tells you which file: `x86_64` or `amd64` is `amd64`, `aarch64` or `arm64` is `arm64`, `armv7l` is `armv7`. Then:
+   - **Linux and FreeBSD:** `uname -m` tells you which file: `x86_64` or `amd64` is `amd64`, `aarch64` or `arm64` is `arm64`, `armv7l` is `armv7`. Then run these lines with the name of your file:
 
      ```bash
      tar -xzf masamong_linux_arm64.tar.gz
@@ -215,12 +215,12 @@ What happens during an update, and if it is interrupted: [How an update replaces
      & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys
      ```
 
-   This stops the bot, turns off start at login, removes the programs, the menu entry or the small app and the PATH entry, and says where the data folder is. If you installed into another folder, add `--prefix DIR` (Windows: `-Prefix <folder>`). If the bot's service does not stop, nothing is removed and the script says so. A bot that runs from another folder is left running.
-4. Delete the data folder.
+   This stops the bot (every bot, if several run from these programs), turns off start at login, removes the programs, the menu entry or the small app and the PATH entry, and says where the data folder is. If you installed into another folder, add `--prefix DIR` (Windows: `-Prefix <folder>`). If the bot's service does not stop, nothing is removed and the script says so. A bot that runs from another folder is left running.
+4. Delete the data folder. Step 3 said where it is; normally it is here:
    - Mac: in Finder, choose **Go → Go to Folder…**, type `~/Library/Application Support` and move the folder `Masamong` to the Trash.
    - Windows: press Windows+R, type `%APPDATA%`, press Enter and delete the folder `Masamong`.
    - Linux, FreeBSD: `rm -r ~/.local/share/masamong`
-5. The bot token and the AI key still work outside your computer. Delete the application in Discord's [Developer Portal](https://discord.com/developers/applications) and the key at your AI service.
+5. The bot token and the AI key still work outside your computer. Delete the application in Discord's [Developer Portal](https://discord.com/developers/applications) and the key at your AI service. The same goes for every other key that you entered under **Connections**.
 
 ## Security warnings on first launch
 
@@ -274,7 +274,7 @@ With the one-line install, options go after `sh -s --`.
 | `--no-modify-path` | Do not add the folder to PATH in your shell profile | `curl -fsSL … \| sh -s -- --no-modify-path` |
 | `--no-open` | First installation: do not open the setup page | `curl -fsSL … \| sh -s -- --no-open` |
 | `--no-app` | Mac: do not add `Masamong.app` to `~/Applications` | `curl -fsSL … \| sh -s -- --no-app` |
-| `--app` | Mac: build the full app `~/Applications/Masamong.app` | Not possible: it needs a source checkout ([Build from source](#build-from-source)) |
+| `--app` | Mac: build the full app `~/Applications/Masamong.app`, or bring it up to date | Not possible: it needs a source checkout ([Build from source](#build-from-source)) |
 | `--uninstall` | Stop the bot, turn off start at login, remove the programs. The data folder stays | `curl -fsSL … \| sh -s -- --uninstall` |
 | `MASAMONG_VERSION=vX.Y.Z` | Install a particular version instead of the latest | `curl -fsSL … \| MASAMONG_VERSION=vX.Y.Z sh` |
 
@@ -366,7 +366,7 @@ masamong open
 - If your Go is older than the version in `go.mod`, the script stops and says so.
 - Without Go, the scripts in a clone download the release instead.
 - On a Mac without the Xcode command line tools, the programs are built without the menu bar icon.
-- On a Mac, `./install.sh --app` also builds `~/Applications/Masamong.app`: `open "$HOME/Applications/Masamong.app"` opens it.
+- On a Mac, `./install.sh --app` also builds `~/Applications/Masamong.app`: `open "$HOME/Applications/Masamong.app"` opens it. This app has programs of its own. An installation without `--app` leaves it as it is, so run `git pull` and `./install.sh --app` to update it.
 
 ### Quick test run (a separate test instance)
 
@@ -452,10 +452,10 @@ A download or check that fails leaves the installed pair untouched. Once the jou
 
 **If an update is interrupted** (a crash, a power cut), the next start finishes the swap or puts the old pair back before anything else runs, and a supervisor does the same before it launches the service again. While that cannot be settled, the bot stays off and the daemon serves a recovery page, in your language, with only the commands valid for that state ([Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting#the-console-shows-recovery-required-maintenance-mode)). `masamong open` and the icon's **Open console** reach the page; `doctor` and `masamongd --maintenance status` report maintenance, and `masamong stop` stops the daemon before offline recovery commands are used. On Windows, old program files that a running process still holds are removed after the new pair is confirmed.
 
-**With the install scripts,** `install.sh` replaces each program by renaming the new file over it and then restarts the running service; it tells you when you have to restart it yourself (a service still starting, or one with its console turned off). `install.ps1` works as described [above](#what-installps1-does).
+**With the install scripts,** `install.sh` replaces each program by renaming the new file over it and then restarts every bot that runs from them; it tells you when you have to restart it yourself (a service still starting, or one with its console turned off). `install.ps1` works as described [above](#what-installps1-does).
 
 ### Automatic recovery
 
-A service started from the icon, `masamong open` or `masamong start` runs under a supervisor. If it exits abnormally it is restarted, and the reason goes into the uptime history and the operator alerts. After more than 5 crashes in 10 minutes it stops restarting ([Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting)).
+A service started from the icon, `masamong open` or `masamong start` runs under a supervisor. If it exits abnormally it is restarted, and the reason goes into the uptime history and the operator alerts. After 5 crashes within 10 minutes it stops restarting ([Troubleshooting](https://github.com/kim0040/masamong2/wiki/Troubleshooting)).
 
 Next: [Quick start](https://github.com/kim0040/masamong2/wiki/Quick-Start)

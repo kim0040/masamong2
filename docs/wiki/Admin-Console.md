@@ -29,7 +29,7 @@ Even when Masamong runs on a server without a screen (a VPS, a box at home), you
 
 **What you need**
 
-- From a terminal on your computer, `ssh user@server` logs you in to the server. macOS, Linux and Windows 10 or later come with `ssh` (on Windows, run it in PowerShell).
+- From a terminal on your computer, `ssh user@server` logs you in to the server. macOS, Linux and Windows 10 or later come with `ssh` (on Windows, run it in PowerShell; if it does not know `ssh`, add **OpenSSH Client** under Settings > Apps > Optional features).
 - Masamong installed on your computer too, with the setup page left out: on a Mac or Linux `curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh -s -- --no-open`; on Windows run `$env:MASAMONG_NO_BROWSER = '1'`, then the usual install line, and open PowerShell again ([Installation](https://github.com/kim0040/masamong2/wiki/Installation#on-your-own-computer)). If you cannot install it there, see [Opening it with ssh alone](#opening-it-with-ssh-alone) below.
 
 **Step 1: check the SSH login**
@@ -62,20 +62,13 @@ Press `Ctrl+C` in the terminal or close the terminal window. Only the tunnel clo
 **Common cases**
 
 - **The same address every time**: `masamong connect user@server --port 8787` always opens `http://127.0.0.1:8787`, so you can bookmark it.
-- **You log in with a specific key file** (as in `ssh -i ~/.ssh/mykey user@server`): `masamong connect` has no `-i` option. Give the server a nickname once in `~/.ssh/config` on your computer (`%USERPROFILE%\.ssh\config` on Windows) and connect with the nickname. If SSH is not on port 22, add a `Port` line.
-
-  ```text
-  Host my-masamong
-      HostName 203.0.113.10
-      User user
-      IdentityFile ~/.ssh/mykey
-      # Port 2222
-  ```
+- **You log in with a key file or to another SSH port** (as in `ssh -i ~/.ssh/mykey -p 2222 user@server`): write the same after `connect`.
 
   ```bash
-  ssh my-masamong                  # check that the nickname logs you in first
-  masamong connect my-masamong
+  masamong connect -i ~/.ssh/mykey -p 2222 user@server
   ```
+
+  A nickname from `~/.ssh/config` works too: `masamong connect my-server`.
 
 - **Masamong is installed somewhere else on the server**: pass its path, e.g. `--remote_command /opt/masamong/bin/masamong`.
 - **The server uses another data folder**: pass it, e.g. `--remote_data_root /srv/masamong`.
@@ -89,7 +82,9 @@ Press `Ctrl+C` in the terminal or close the terminal window. Only the tunnel clo
 
 | Option | Meaning |
 |---|---|
-| `--port 9000` | Local port (default: any free port) |
+| `-i ~/.ssh/mykey` | Key file for the SSH login, as with `ssh` (the long form is `--ssh_key`) |
+| `-p 2222` | SSH port of the server, as with `ssh` (`--ssh_port`) |
+| `--port 9000` | Port of the console on your computer (default: any free port) |
 | `--remote_data_root /srv/masamong` | The server's data folder |
 | `--remote_command /opt/masamong/bin/masamong` | Path of `masamong` on the server (by default `~/.local/bin` and `/usr/local/bin` are searched first, then the server's PATH) |
 
@@ -119,14 +114,15 @@ If port 8787 is already taken on your computer, ssh says `bind [127.0.0.1]:8787:
 | What the terminal says | Cause and fix |
 |---|---|
 | `SSH is not installed here.` | Install OpenSSH and run the command again. On Windows: Settings > Apps > Optional features > OpenSSH Client |
-| `Permission denied (publickey)`, or the password prompt keeps coming back | The SSH login itself fails. Check that `ssh user@server` works on its own; with a separate key file, use the `~/.ssh/config` nickname above |
-| `Connection timed out`, `Could not resolve hostname` | Wrong server address or SSH port, or the server is unreachable. Check the address and `Port` |
+| `Permission denied (publickey)`, or the password prompt keeps coming back | The SSH login itself fails. Check that `ssh user@server` works on its own; with a separate key file, add `-i <key file>` |
+| `Connection timed out`, `Could not resolve hostname` | Wrong server address or SSH port, or the server is unreachable. Check the address; for another SSH port, add `-p <port>` |
 | `The SSH connection to user@server did not work (the reason is above).` | ssh could not log in; read the line above it, such as one of the two rows before this one |
 | `Masamong was not found on user@server. Install it there first: …` | Install it on the server. If it is installed somewhere else, find it there with `which masamong` and pass `--remote_command <path>` |
 | `remote open failed: exit status …` | Masamong on the server could not open its console; the reason is printed above. On the server, run `masamong status` and `masamong doctor` |
 | `unexpected reply from remote masamong` | A shell startup file on the server (`.bashrc` and the like) may print a greeting that gets mixed into the reply. Make it print nothing in non-interactive shells, or use the ssh-only way above |
-| `The SSH connection for the console was not made (the reason is above). Run the same command again.` | The tunnel failed. If the line above says `Address already in use`, the port you gave with `--port` is taken: choose another |
-| `SSH is connected, but the console on user@server does not answer.` | Check the server with `masamong status` and `masamong doctor` |
+| `The SSH connection for the console was not made (the reason is above). Run the same command again.` | The tunnel failed. Run the command again |
+| `Port 8787 is already in use on this computer, perhaps by a Masamong that runs here. …` | Choose another number after `--port`, or leave `--port` out |
+| `The console on user@server did not answer in time. …` | If SSH was still asking for your password, run the command again. Otherwise check the server with `masamong status` and `masamong doctor` |
 | `The connection to user@server has ended. The bot keeps running there. Run the same command again to open the console.` | The SSH connection dropped. Run the command again |
 | `No browser could be opened here. Open this address yourself (it signs you in and works for 2 minutes): …` | Copy the address into a browser on the same computer |
 

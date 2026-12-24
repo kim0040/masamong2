@@ -14,7 +14,7 @@ En resumen:
 - **Consulta cosas** — tiempo, avisos y terremotos (Corea), bolsa, tipos de cambio, búsqueda web, lugares, imágenes, encuestas, resúmenes
 - **Ayudantes personales** — recordatorios, una fortuna matutina por MD, suscripciones a avisos escolares (universidades coreanas)
 - **Controla los costos** — un presupuesto mensual y límites por herramienta y por persona
-- **Se ejecuta en tu máquina** — instalas tu propia copia y usas tus propias claves de API; la consola solo se abre en `127.0.0.1` y el modo de práctica te deja explorar gratis
+- **Se ejecuta en tu máquina** — instalas tu propia copia y usas tus propias claves de API (las contraseñas de los servicios de IA); la consola solo se abre en `127.0.0.1` y el modo de práctica te deja explorar gratis
 
 ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, gasto de este mes](docs/images/readme/es/home.png)
 
@@ -175,7 +175,7 @@ Todas las capturas son del **modo de práctica** (un chat de ejemplo entre cuatr
 
 ## Añadir memoria (opcional)
 
-En **Bloques de memoria → Importar**, sube una exportación de chat de KakaoTalk (CSV). Tras revisar la vista previa y el tiempo y costo estimados, se indexa en segundo plano; después, asocia el bloque a una sala. Los mensajes de Discord se recuerdan desde que el bot se une, y se rellenan hasta 7 días perdidos mientras estaba desconectado. Avisa a las personas de una sala antes de importar su conversación.
+En **Bloques de memoria → Importar un chat de KakaoTalk**, sube el chat exportado (CSV). Tras revisar la vista previa y el tiempo y costo estimados, se indexa en segundo plano; después, asocia el bloque a una sala. Los mensajes de Discord se recuerdan desde que el bot se une, y se rellenan hasta 7 días perdidos mientras estaba desconectado. Avisa a las personas de una sala antes de importar su conversación.
 
 ## Usar el bot en Discord
 
@@ -203,7 +203,7 @@ Lista completa y cómo cambiar los nombres: [wiki › Herramientas y límites](h
 
 ## Costos y servicios externos
 
-Masamong en sí, su base de datos (SQLite), la consola, las copias de seguridad, la búsqueda por palabras clave y el modo de práctica son **gratis**, sin suscripción. Solo pagas las **API externas que conectas**, directamente a esas empresas. Una clave de API es la contraseña que te da un servicio para usarlo.
+Masamong en sí, su base de datos (SQLite), la consola, las copias de seguridad, la búsqueda por palabras clave y el modo de práctica son **gratis**, sin suscripción. Solo pagas las **API externas que conectas**, directamente a esas empresas.
 
 | Para qué | Servicio | Clave | Conviene saber |
 |---|---|---|---|

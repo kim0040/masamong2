@@ -24,11 +24,11 @@ If the terminal says that `masamong` is not found, open a new terminal window, o
 
 ![The setup screen](https://github.com/kim0040/masamong2/raw/main/docs/images/readme/en/setup.png)
 
-The setup page takes you through five steps. You can leave at any point; it goes on where you stopped with **Home → Continue the setup**.
+The setup page takes you through five steps. You can leave at any point. As long as the key, Discord or the room is missing, **Continue the setup** on the Home page goes on where you stopped.
 
 1. **Basics.** Pick the **Bot's language**, the language the bot answers in, and press **Start**. The name, the data folder and the security settings are folded away and can stay as they are.
 2. **AI key.** Paste your key and press **Save key**. How to get one is [below](#get-an-ai-key). It worked when the page says **Connected**. Press **Next**.
-3. **Discord.** Make a bot on Discord's site and copy its token, a long password for the bot ([Make the bot](https://github.com/kim0040/masamong2/wiki/Connecting-Discord#1-make-the-bot)). Paste it here, press **Save and enable**, then **Open the invite in Discord** to add the bot to your server. On a first setup the service restarts by itself; if the page shows **Restart now**, press it. It worked when the page says that your bot is online on Discord.
+3. **Discord.** Make a bot on Discord's site and copy its token, a long password for the bot ([Make the bot](https://github.com/kim0040/masamong2/wiki/Connecting-Discord#1-make-the-bot)). Paste it here and press **Save and enable**. On a first setup the service then restarts by itself; if the page shows **Restart now**, press it. Then press **Open the invite in Discord** and add the bot to your server. It worked when the page says that your bot is online on Discord.
 4. **First room.** Pick the **Channel where the bot answers** (Masamong calls a channel a room). Leave **Reply mode** on **When mentioned**, look at **Bot names** (the names it listens to) and press **Save room**. If something would still keep the bot silent there, the page lists it.
 5. **Say hello.** Call the bot in Discord, as described [below](#say-hello-and-keep-the-bot-running).
 
@@ -55,6 +55,8 @@ The bot's answers are written by an AI service, and the service charges for them
 1. Press **Use another company's key**, pick the company under **AI service**, paste the key and press **Save key**. The page shows **The key works**.
 2. One more step: press **Use {name}'s recommended models** (the company's name stands where `{name}` is), look at the list and press **Use these models**. Now it shows **Connected**.
 
+A company that shows its models even without a key, such as NanoGPT, stays at **Key unverified**. The bot's first answer then shows whether the key works.
+
 - **Google Gemini** has a free key with daily limits. On the free tier Google uses the chats to improve its products, and people may read them. In the EEA, Switzerland and the UK a bot for other people needs the paid tier. You must be 18 or over.
 - **Anthropic** has no embedding model (memory search by meaning needs one) and no picture model. Add an OpenRouter, Gemini or OpenAI key for those later under **Connections**.
 
@@ -65,7 +67,7 @@ Keys go into the console. Never paste a key into a chat or an issue.
 1. On the **Say hello** step, open your room in Discord (**Open Discord**).
 2. Type `@`, pick the bot from the list and say hello. You can also copy the line that the page offers.
 3. The page changes from **Waiting for your call in Discord** to **The bot answered**. If there is no answer after a minute, press **Why no answer?** on the same page.
-4. Under **Keep the bot running**, turn on **Start when I log in** (on a server: **Start with the server**). Without it the bot stays off after the computer restarts. The command `masamong autostart on` does the same. A Linux server also needs `loginctl enable-linger $USER` once.
+4. Under **Keep the bot running**, turn on **Start when I log in** (on a server: **Start with the server**). Without it the bot stays off after the computer restarts. The command `masamong autostart on` does the same. A Linux server also needs `loginctl enable-linger $USER` once: log in to it with `ssh` and type it there.
 5. Press **Start using Masamong**.
 
 The bot answers only while the computer is on and awake. If it goes to sleep, the bot is silent. You can close the browser and the terminal; to come back, see [Open the console](#open-the-console).
