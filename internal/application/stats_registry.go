@@ -367,7 +367,7 @@ func statsProviderFamily(doc config.Document, key string) string {
 
 // statsModelVendors are the model vendors an unknown model id is exported under ("<vendor>/other").
 var statsModelVendors = []string{"openai", "anthropic", "google", "deepseek", "qwen", "meta-llama", "mistralai", "x-ai",
-	"voyageai", "cohere", "moonshotai", "z-ai", "minimax", "nvidia", "microsoft", "amazon", "practice"}
+	"voyageai", "mongodb", "cohere", "moonshotai", "z-ai", "minimax", "nvidia", "microsoft", "amazon", "practice"}
 
 // statsModelPrefixes name the vendor of a model id written without one.
 var statsModelPrefixes = [][2]string{{"gpt-", "openai"}, {"chatgpt-", "openai"}, {"o1", "openai"}, {"o3", "openai"},

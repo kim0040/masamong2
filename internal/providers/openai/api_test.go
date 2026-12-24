@@ -293,7 +293,7 @@ func TestRecommendOpenRouterMatchesProductDefaults(t *testing.T) {
 		"deepseek/deepseek-v4.1-flash",
 		"openai/gpt-5.6-luna",
 		"qwen/qwen3-embedding-8b",
-		"voyageai/rerank-2.5-lite",
+		"mongodb/rerank-2.5-lite", // the product's voyageai/rerank-2.5-lite, as OpenRouter lists it since it was renamed
 		"google/gemini-3.1-flash-image",
 	}
 	models := make([]Model, 0, len(ids))
@@ -307,7 +307,7 @@ func TestRecommendOpenRouterMatchesProductDefaults(t *testing.T) {
 		"planner":  "openai/gpt-5.6-luna",
 		"summary":  "deepseek/deepseek-v4.1-flash",
 		"embed":    "qwen/qwen3-embedding-8b",
-		"rerank":   "voyageai/rerank-2.5-lite",
+		"rerank":   "mongodb/rerank-2.5-lite",
 		"image":    "google/gemini-3.1-flash-image",
 	}
 	for role, model := range want {
@@ -422,7 +422,7 @@ func TestRecommendOpenRouterFromTheLiveShapedCatalog(t *testing.T) {
 		"response": "deepseek/deepseek-v4.1-flash",
 		"planner":  "openai/gpt-6-luna",
 		"embed":    "qwen/qwen3-embedding-8b",
-		"rerank":   "voyageai/rerank-3-lite",
+		"rerank":   "mongodb/rerank-3-lite",
 		"image":    "google/gemini-3.1-flash-image",
 	}
 	for role, id := range want {

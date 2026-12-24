@@ -26,7 +26,7 @@ func budgetFixture() []Model {
 		{ID: "qwen/qwen3-embedding-8b", Kind: "embedding", ContextLength: 32000, PromptPrice: "0.00000001", CompletionPrice: "0"},
 		{ID: "vendor/embed-cheap", Kind: "embedding", ContextLength: 8000, PromptPrice: "0.000000005", CompletionPrice: "0"},
 		{ID: "vendor/embed-unpriced", Kind: "embedding"},
-		{ID: "voyageai/rerank-3-lite", Kind: "rerank", ContextLength: 32000, PromptPrice: "0.00000002", CompletionPrice: "0"},
+		{ID: "mongodb/rerank-3-lite", Kind: "rerank", ContextLength: 32000, PromptPrice: "0.00000002", CompletionPrice: "0"},
 	}
 }
 
@@ -41,7 +41,7 @@ func ids(p []BudgetPick) []string {
 func TestBudgetRoleFiltersAndRanking(t *testing.T) {
 	got := Budget(APIOpenRouter, "https://openrouter.ai/api/v1", budgetFixture(), nil)
 
-	// families the curated rules name (deepseek, gpt, qwen3, voyageai, gemini) come first by blended
+	// families the curated rules name (deepseek, gpt, qwen3, mongodb, gemini) come first by blended
 	// price, then everything else; ":free", tiny context, unknown price and router prices never appear
 	if want := []string{"deepseek/deepseek-v4.1-flash", "openai/gpt-6-luna", "vendor/cheap-nobody"}; !slices.Equal(ids(got["response"]), want) {
 		t.Errorf("response = %v, want %v", ids(got["response"]), want)
@@ -67,7 +67,7 @@ func TestBudgetRoleFiltersAndRanking(t *testing.T) {
 	if want := []string{"qwen/qwen3-embedding-8b", "vendor/embed-cheap"}; !slices.Equal(ids(got["embed"]), want) {
 		t.Errorf("embed = %v, want %v", ids(got["embed"]), want)
 	}
-	if want := []string{"voyageai/rerank-3-lite"}; !slices.Equal(ids(got["rerank"]), want) {
+	if want := []string{"mongodb/rerank-3-lite"}; !slices.Equal(ids(got["rerank"]), want) {
 		t.Errorf("rerank = %v, want %v", ids(got["rerank"]), want)
 	}
 	if want := []string{"google/gemini-3.1-flash-lite-image", "google/gemini-3.1-flash-image"}; !slices.Equal(ids(got["image"]), want) {

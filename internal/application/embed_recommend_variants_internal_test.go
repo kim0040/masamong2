@@ -16,7 +16,7 @@ import (
 func rerankPickService(t *testing.T, tier string, rerankKey string, embed config.Model) *Service {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"data":[{"id":"qwen/qwen3-embedding-8b","object":"model"},{"id":"voyageai/rerank-2.5-lite","object":"model"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen/qwen3-embedding-8b","object":"model"},{"id":"mongodb/rerank-2.5-lite","object":"model"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 	t.Setenv("PICK_FIXTURE_KEY", "fixture-only")
@@ -138,7 +138,7 @@ func TestModelsRecommendAppliesWidthOfTheKeptPicks(t *testing.T) {
 	// sequential: it installs the process's host profile
 	stale := config.Model{Provider: "openrouter", Model: "text-embedding-3-large", Dimensions: 1024}
 	s := rerankPickService(t, hostprofile.TierMedium, "", stale)
-	picks := map[string]any{"embed": "qwen/qwen3-embedding-8b", "rerank": "voyageai/rerank-2.5-lite"}
+	picks := map[string]any{"embed": "qwen/qwen3-embedding-8b", "rerank": "mongodb/rerank-2.5-lite"}
 	r := widthExecute(s, "models.recommend", map[string]any{"provider": "pick-fixture", "apply": true, "picks": picks})
 	if !r.OK || r.Output["embed_dimensions"] != 1024 || s.Doc().Models["embed"].Dimensions != 1024 {
 		t.Fatal("embed and rerank picked together: reranking becomes usable, so the default width")

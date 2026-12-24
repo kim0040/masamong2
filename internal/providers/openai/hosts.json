@@ -155,7 +155,7 @@
       "planner": {"kind": "chat", "has": ["gpt", "luna"], "not": ["audio", "search"]},
       "summary": {"kind": "chat", "has": ["deepseek", "flash"], "not": ["vision"]},
       "embed": {"kind": "embedding", "has": ["qwen3", "embedding", "8b"]},
-      "rerank": {"kind": "rerank", "has": ["voyageai", "rerank", "lite"]},
+      "rerank": {"kind": "rerank", "has": ["mongodb", "rerank", "lite"]},
       "image": {"kind": "image", "has": ["gemini", "flash", "image"], "not": ["lite", "pro"]}
     },
     "gemini": {
