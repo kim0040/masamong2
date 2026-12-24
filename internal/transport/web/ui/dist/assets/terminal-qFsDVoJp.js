@@ -1,0 +1,1 @@
+import{M as e,N as t,r as n}from"./Button-TiP55OLS.js";var r=new Set([`$$slots`,`$$events`,`$$legacy`]);function i(i,a){let o=e(a,r),s={name:`terminal`,size:24,node:[[`path`,{d:`M12 19h8`}],[`path`,{d:`m4 17 6-6-6-6`}]]};n(i,t(()=>o,{get icon(){return s}}))}export{i as t};

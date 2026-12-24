@@ -1,1 +1,0 @@
-import{bt as e}from"./Button-BEuZDIO-.js";async function t(){await e();let t=document.querySelectorAll(`dialog[open]`),n=(t[t.length-1]??document).querySelector(`[aria-invalid="true"]`);n?.closest(`details`)?.setAttribute(`open`,``),n?.focus()}export{t};

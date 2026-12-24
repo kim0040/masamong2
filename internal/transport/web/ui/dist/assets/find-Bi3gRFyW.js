@@ -1,0 +1,2 @@
+function e(e,...t){let n=e.normalize(`NFC`).toLowerCase().split(/\s+/).filter(Boolean);if(!n.length)return!0;let r=t.map(e=>e??``).join(`
+`).normalize(`NFC`).toLowerCase();return n.every(e=>r.includes(e))}export{e as t};

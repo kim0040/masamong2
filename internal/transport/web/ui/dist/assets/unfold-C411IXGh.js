@@ -1,0 +1,1 @@
+function e(e,t){let n=!1,r=!1,i=()=>r=!1,a=t=>{t!==n&&(n=t,t&&!e.open?e.open=r=!0:!t&&r&&(e.open=r=!1))};return e.addEventListener(`click`,i),a(t),{update:a,destroy:()=>e.removeEventListener(`click`,i)}}export{e as t};
