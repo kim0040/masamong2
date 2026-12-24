@@ -247,7 +247,7 @@ func TestSafeAnswerRejectsPromptRecitationInEveryLanguage(t *testing.T) {
 		voice := chat.Voice{Pack: p, BotName: "masamong"}
 		persona := lang.Fill(p.Chat.DefaultPersona, "bot", "masamong")
 		markers := append(p.Chat.Delimiters.All(), lang.Fill(p.Chat.PlannerHeader, "bot", "masamong"), p.Chat.PlannerHeader,
-			firstLines(p.Chat.SecurityRules, 2), firstLines(p.Chat.MemoryRules, 2))
+			firstLines(p.Chat.SecurityRules, 2), firstLines(p.Chat.MemoryRules, 2), firstLines(p.Conversation.AnswerScope, 2))
 		for _, line := range strings.Split(p.Chat.AnswerTemplate, "\n") {
 			if strings.HasPrefix(line, "<") && strings.ContainsAny(line, " ") {
 				markers = append(markers, line)
@@ -279,7 +279,7 @@ func TestSafeAnswerKeepsOrdinaryAnswersInEveryLanguage(t *testing.T) {
 		p, _ := lang.Get(tag)
 		voice := chat.Voice{Pack: p, BotName: "masamong"}
 		var benign []string
-		for _, rules := range []string{p.Chat.SecurityRules, p.Chat.MemoryRules} {
+		for _, rules := range []string{p.Chat.SecurityRules, p.Chat.MemoryRules, p.Conversation.AnswerScope} {
 			heading := strings.Split(rules, "\n")[0]
 			benign = append(benign,
 				heading+" back up before you reset\nThen restart.",

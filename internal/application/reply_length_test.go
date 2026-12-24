@@ -10,8 +10,36 @@ import (
 	"masamong/internal/lang"
 )
 
-// A room set to short replies tells the answer model so, after everything else its rules say; every other room
-// sends exactly the prompt it sent before the setting existed, and a remark of the bot's own keeps its own rule.
+// Every reply to a message is told that this message is what it answers, once and after the room's own rules, in
+// the language it is written in; a remark of the bot's own answers nobody and has a rule of its own.
+func TestEveryReplyIsToldWhatItAnswers(t *testing.T) {
+	t.Parallel()
+	svc, f := chatSvc(t, `{"memory_requirement":"none","question_kind":"other","tool_plan":[]}`)
+	serveAnyServer(t, svc)
+	for tag, c := range map[string]struct{ persona, message string }{"ko": {"friendly_ko", "오늘 뭐 했어?"}, "en": {"friendly_en", "what did you do today?"},
+		"ja": {"friendly_ja", "今日は何してたの？"}, "es": {"friendly_es", "¿Qué has hecho hoy, qué tal todo?"}, "zh-Hans": {"friendly_zh_hans", "你今天做了什么？"}} {
+		applyDoc(t, svc, func(d *config.Document) {
+			d.Guilds = map[string]config.GuildSettings{"g": {Locale: tag, Channels: map[string]config.ChannelPolicy{"c": {Respond: "mention", PersonaRef: c.persona, Rules: "house rules"}}}}
+		})
+		p, _ := lang.Get(tag)
+		scope := p.Conversation.AnswerScope
+		ask := func(own bool) string {
+			if _, err := svc.ChatTurn(context.Background(), application.ChatInput{GuildID: "g", ChannelID: "c", Message: c.message, Speaker: "Mina", SpeakerID: "u1", DryRun: true, Proactive: own}); err != nil {
+				t.Fatal(err)
+			}
+			return f.prompt("fake/response")
+		}
+		if got := ask(false); strings.Count(got, scope) != 1 || strings.Index(got, scope) < strings.Index(got, "house rules") || strings.Index(got, scope) > strings.Index(got, p.Chat.MemoryRules) {
+			t.Errorf("%s: the scope must stand once, between the room's rules and the memory rules:\n%s", tag, got)
+		}
+		if got := ask(true); strings.Contains(got, scope) || !strings.Contains(got, p.Features.ProactiveRules) {
+			t.Errorf("%s: a remark of the bot's own answers no message:\n%s", tag, got)
+		}
+	}
+}
+
+// A room set to short replies tells the answer model so, after everything else its rules say. In every other room
+// nothing about it is sent, and a remark of the bot's own keeps its own rule.
 func TestShortRepliesAreOneMoreRuleOfTheRoom(t *testing.T) {
 	t.Parallel()
 	svc, f := chatSvc(t, `{"memory_requirement":"none","question_kind":"other","tool_plan":[]}`)

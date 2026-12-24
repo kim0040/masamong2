@@ -276,10 +276,14 @@ func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
 	if note := s.roomStyleRules(in.GuildID, in.ChannelID, t.pol, t.voice.Pack); note != "" && !in.DryRun {
 		rules = strings.TrimSpace(rules + "\n\n" + note)
 	}
-	// last, so that it stands after the persona's and the room style's say about length; a remark of the
-	// bot's own has its own rule above
-	if t.pol.Conversation.ReplyLength == "short" && !in.Proactive && !in.banter {
-		rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Conversation.ReplyShort)
+	// last, so that they stand after the persona's and the room style's say about length; a remark of the
+	// bot's own has its own rule above. The scope: in a month of replies more than one in four also took up
+	// something nobody had asked about, mostly an earlier topic of the conversation it was given.
+	if !in.Proactive && !in.banter {
+		rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Conversation.AnswerScope)
+		if t.pol.Conversation.ReplyLength == "short" {
+			rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Conversation.ReplyShort)
+		}
 	}
 	t.rules = rules
 	mem := gatedMemory{s: s, eng: t.eng, inv: &action.Invoker{Via: "chat", GuildID: in.GuildID, ChannelID: in.ChannelID, UserID: in.SpeakerID}, noWarm: !s.warmsQueries(t.doc, in)}

@@ -14,7 +14,7 @@ import (
 //   - the first sentence of the system prompt that was actually sent (persona, rules, agent prompt),
 //   - the exact delimiter tokens that fence the planner's data blocks,
 //   - the planner's header sentence ("You are the intent analyzer for <bot>. Output valid JSON only."),
-//   - the first two lines of the memory and security rule sections together (a "### Always" heading alone
+//   - the first two lines of the memory, security and scope rule sections together (a "### Always" heading alone
 //     is an ordinary markdown heading),
 //   - the answer template's attribute-style tag lines ("<recent_chat for reference>"); bare tags such
 //     as <memory> are not markers, a code explanation uses them.
@@ -81,7 +81,7 @@ func buildRecitationMarkers(tag string) *recitationMarkers {
 			m.literals = append(m.literals, d)
 		}
 	}
-	for _, rules := range []string{c.MemoryRules, c.SecurityRules} {
+	for _, rules := range []string{c.MemoryRules, c.SecurityRules, p.Conversation.AnswerScope} {
 		if opening := firstLines(rules, 2); strings.Count(opening, "\n") == 1 {
 			m.literals = append(m.literals, opening)
 		}
