@@ -1115,6 +1115,7 @@
   "reminders.offer_gone": "这个计划已过期，无法再提醒。",
   "reminders.past": "那个时间已经过去了。",
   "reminders.no_time": "我没能看出该在什么时候提醒你。",
+  "reminders.which_day": "我不确定是哪一天。请同时写上星期几或日期。",
   "reminders.invalid_date": "这个日期不存在，请检查日期。",
   "reminders.help": "例如 `{/remind} 明天下午3点 开会`、`{/remind} 30分钟后 洗衣服` 或 `{/remind} 每天上午9点 拉伸`",
   "reminders.default_content": "提醒",

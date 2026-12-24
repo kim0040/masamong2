@@ -1117,6 +1117,7 @@
   "reminders.offer_gone": "이미 지난 일정이거나 더는 알림을 만들 수 없는 제안이에요.",
   "reminders.past": "이미 지난 시각이에요. 앞으로 올 시각을 알려 주세요.",
   "reminders.no_time": "언제 알려 드릴지 모르겠어요. 날짜나 시각을 함께 적어 주세요.",
+  "reminders.which_day": "어느 날인지 모르겠어요. 요일이나 날짜도 함께 적어 주세요.",
   "reminders.invalid_date": "달력에 없는 날짜예요. 날짜를 확인해 주세요.",
   "reminders.help": "예: `{/remind} 내일 오후 3시 회의`, `{/remind} 30분 뒤 빨래`, `{/remind} 매일 오전 9시 스트레칭`",
   "reminders.default_content": "알림",

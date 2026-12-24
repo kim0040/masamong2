@@ -320,19 +320,21 @@ func (s *Service) remindersPropose(req action.Request) action.Result {
 }
 
 // readWhen reads the time asked for: from one text that says everything, or from the words for the time and those for
-// what to remind. The words for the time are read alone when they have a time of day, else together with the others
-// ("내일" and "3시 회의"). A repetition counts only where the time is said: "매일 하는 운동" is what to remind.
+// what to remind. The words for the time are read alone, and the time of day is looked for in the others when they say
+// none ("내일" and "3시 회의"). Words that say no time at all are read together with the others. A repetition counts only
+// where the time is said: "매일 하는 운동" is what to remind.
 func (s *Service) readWhen(locale, text, when, what string, now time.Time, loc *time.Location) (reminders.When, error) {
 	words := lang.For(locale, s.Doc().I18n.DefaultLocale).Time
 	opt := reminders.Options{DefaultTime: s.toolString("reminders.propose", "default_time", "09:00")}
 	if text != "" || when == "" || what == "" {
 		return reminders.Parse(cmp.Or(text, when, what), now, loc, words, opt)
 	}
+	opt.Then = what
 	alone, err := reminders.Parse(when, now, loc, words, opt)
-	if err == nil && (alone.Repeat != nil || alone.Candidates[0].Precision != reminders.DayOnly) {
+	if err == nil {
 		return alone, nil
 	}
-	opt.Once = true
+	opt.Then, opt.Once = "", true
 	if both, e := reminders.Parse(when+" "+what, now, loc, words, opt); e == nil {
 		return both, nil
 	}
@@ -346,6 +348,8 @@ func whenProblem(err error) string {
 		return "past"
 	case errors.Is(err, reminders.ErrInvalidDate):
 		return "invalid_date"
+	case errors.Is(err, reminders.ErrWhichDay):
+		return "which_day"
 	}
 	return "no_time"
 }

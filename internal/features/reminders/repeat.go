@@ -27,7 +27,8 @@ type Repeat struct {
 //
 // days is several weekdays with no "every" ("월수금 7시", "mon to fri 8am"): a repetition when a clock time is said too,
 // else a stretch of days ("토요일부터 일요일까지 여행").
-var repeatKinds = []string{"hours", "two_days", "weekdays", "weekends", "weekly", "days", "month_end", "monthly", "daily", "other"}
+// several is a repetition with more than one time ("하루 세 번"), and there is no rule for it either.
+var repeatKinds = []string{"several", "hours", "two_days", "weekdays", "weekends", "weekly", "days", "month_end", "monthly", "daily", "other"}
 
 // repetition reads the words of a repetition, and how long it goes on when they say so.
 func (r *reading) repetition() {
@@ -35,6 +36,8 @@ func (r *reading) repetition() {
 		for m := range r.find(r.w.Repeat[kind]...) {
 			rep := &Repeat{Kind: kind}
 			switch kind {
+			case "several":
+				rep.Kind = RepeatOther
 			case "hours":
 				n, ok := r.number(m.g["n"])
 				if rep.Every = int(n); !ok || n != math.Trunc(n) || n < 1 || n > MaxEveryHours {
@@ -47,7 +50,7 @@ func (r *reading) repetition() {
 			case "weekends":
 				rep.Kind, rep.Weekdays = RepeatWeekly, []int{0, 6}
 			case "days":
-				if _, ok := r.clock(); !ok {
+				if clocks, _ := r.clocks(); len(clocks) == 0 {
 					continue
 				}
 				rep.Kind, rep.Weekdays = RepeatWeekly, r.weekdays(m.g["days"])
@@ -69,7 +72,7 @@ func (r *reading) repetition() {
 					r.half, r.part = half, m.g[half]
 				}
 			}
-			r.rep = rep
+			r.rep, r.rule = rep, m.span
 			break
 		}
 		if r.rep != nil {

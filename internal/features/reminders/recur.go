@@ -109,9 +109,21 @@ func daysIn(y int, mo time.Month) int {
 	return time.Date(y, mo+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
-// Next is the first occurrence strictly after the given moment. A wall-clock time that a daylight-saving
-// change skips falls on the instant Go gives for it (an hour later in the same day); one it repeats is
-// the first of the two.
+// wallClock is the moment clocks in loc show h:mi on a day. A time that a daylight-saving change skips falls on the
+// instant Go gives for it (an hour later in the same day); one that comes twice is the first of the two, where Go
+// promises neither.
+func wallClock(y int, mo time.Month, d, h, mi int, loc *time.Location) time.Time {
+	t := time.Date(y, mo, d, h, mi, 0, 0, loc)
+	_, offset := t.Zone()
+	if _, before := t.Add(-3 * time.Hour).Zone(); before > offset {
+		if first := t.Add(time.Duration(offset-before) * time.Second); first.Format(time.DateTime) == t.Format(time.DateTime) {
+			return first
+		}
+	}
+	return t
+}
+
+// Next is the first occurrence strictly after the given moment (see wallClock for the days of a daylight-saving change).
 func (r Rule) Next(after time.Time, loc *time.Location) (time.Time, bool) {
 	r, err := r.Normalize()
 	if err != nil {
@@ -131,7 +143,7 @@ func (r Rule) Next(after time.Time, loc *time.Location) (time.Time, bool) {
 	switch r.Kind {
 	case RepeatDaily, RepeatWeekly:
 		for i := 0; i <= 8; i++ {
-			c := time.Date(y, mo, d+i, h, mi, 0, 0, loc)
+			c := wallClock(y, mo, d+i, h, mi, loc)
 			if r.Kind == RepeatWeekly && !hasDay(r.Weekdays, int(time.Date(y, mo, d+i, 12, 0, 0, 0, time.UTC).Weekday())) {
 				continue
 			}
@@ -143,7 +155,7 @@ func (r Rule) Next(after time.Time, loc *time.Location) (time.Time, bool) {
 		for i := 0; i <= 25; i++ {
 			first := time.Date(y, mo+time.Month(i), 1, 0, 0, 0, 0, time.UTC)
 			dd := min(r.Day, daysIn(first.Year(), first.Month()))
-			c := time.Date(first.Year(), first.Month(), dd, h, mi, 0, 0, loc)
+			c := wallClock(first.Year(), first.Month(), dd, h, mi, loc)
 			if c.After(after) {
 				return c, true
 			}

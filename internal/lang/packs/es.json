@@ -399,7 +399,12 @@
       "pasado mañana": 2,
       "ayer": -1,
       "manana": 1,
-      "pasado manana": 2
+      "pasado manana": 2,
+      "esta mañana": 0,
+      "esta manana": 0,
+      "esta tarde": 0,
+      "esta noche": 0,
+      "esta madrugada": 0
     },
     "weekdays": [
       [
@@ -447,10 +452,8 @@
       "p.m.",
       "de la tarde",
       "por la tarde",
-      "esta tarde",
       "de la noche",
       "por la noche",
-      "esta noche",
       "del mediodía",
       "del mediodia"
     ],
@@ -463,7 +466,12 @@
       "mañanas": "08:00",
       "tardes": "15:00",
       "noches": "21:00",
-      "mediodia": "12:00"
+      "mediodia": "12:00",
+      "esta mañana": "08:00",
+      "esta manana": "08:00",
+      "esta tarde": "15:00",
+      "esta noche": "21:00",
+      "esta madrugada": "05:00"
     },
     "months": [
       [
@@ -614,8 +622,7 @@
     ],
     "night": [
       "de la noche",
-      "por la noche",
-      "esta noche"
+      "por la noche"
     ],
     "dawn": [
       "de la madrugada"
@@ -754,7 +761,14 @@
         "\\bcada\\s+(?:dos|2|tres|3)(?P<post>\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?|dom|lun|mar|mi[ée]|jue|vie|s[áa]b)\\b)",
         "\\bcada\\s+(?:\\d+|dos|tres|cuatro|cinco|seis|diez|quince|treinta)\\s+(?:minutos|d[ií]as|semanas|meses|años)\\b",
         "\\bcada\\s+(?:minuto|año)\\b",
-        "\\banualmente\\b"
+        "\\banualmente\\b",
+        "\\bcada\\s+(?:siete|ocho|nueve|once|doce|veinte|cuarenta)\\s+(?:minutos|d[ií]as|semanas|meses|años)\\b",
+        "\\bcada\\s+(?:media\\s+hora|trimestre|quincena)\\b",
+        "\\b(?:cada\\s+(?:primer|segundo|tercer|cuarto|[uú]ltimo)|todos\\s+los\\s+(?:primeros|segundos|terceros|cuartos|[uú]ltimos))(?P<post>\\s+(?:domingos?|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bados?)\\b)"
+      ],
+      "several": [
+        "\\b(?:dos|tres|cuatro|cinco|seis|\\d+)\\s+veces\\s+(?:al|a\\s+la|por)\\s+(?:d[ií]a|semana|mes|año)\\b",
+        "\\b(?:cada\\s+|todos\\s+los\\s+d[ií]as\\s+)?(?:por\\s+la\\s+)?mañana\\s+y\\s+(?:por\\s+la\\s+)?(?:noche|tarde)\\b"
       ]
     },
     "during": [
@@ -764,7 +778,64 @@
       "hasta el día",
       "hasta el",
       "hasta"
-    ]
+    ],
+    "from_before": [
+      "a partir del",
+      "a partir de la",
+      "a partir de",
+      "empezando el",
+      "empezando",
+      "desde el",
+      "desde la",
+      "desde"
+    ],
+    "weeks": {
+      "esta semana": 0,
+      "la próxima semana": 1,
+      "la proxima semana": 1,
+      "próxima semana": 1,
+      "proxima semana": 1,
+      "la semana que viene": 1,
+      "semana que viene": 1,
+      "la semana próxima": 1,
+      "la semana proxima": 1
+    },
+    "nth": {
+      "primer": 1,
+      "el primer": 1,
+      "segundo": 2,
+      "el segundo": 2,
+      "tercer": 3,
+      "el tercer": 3,
+      "cuarto": 4,
+      "el cuarto": 4
+    },
+    "nth_month": [
+      "\\bdel\\s+mes\\b",
+      "\\bde\\s+(?P<mon>[a-záéíóú]{4,12})\\b"
+    ],
+    "ask": [
+      "recuérdame",
+      "recuerdame",
+      "recordarme",
+      "avísame",
+      "avisame",
+      "despiértame",
+      "despiertame"
+    ],
+    "day_halves": {
+      "esta mañana": "am",
+      "esta manana": "am",
+      "esta tarde": "pm",
+      "esta noche": "night",
+      "esta madrugada": "dawn"
+    },
+    "nth_of": {
+      "último": -1,
+      "el último": -1,
+      "ultimo": -1,
+      "el ultimo": -1
+    }
   },
   "conversation": {
     "refer_system": "Decides a qué líneas anteriores del chat se refiere un mensaje para el bot de Discord {bot}. Devuelve solo una línea de JSON.",

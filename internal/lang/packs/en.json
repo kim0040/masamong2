@@ -523,7 +523,11 @@
       "the day after tomorrow": 2,
       "day after tomorrow": 2,
       "tmr": 1,
-      "tmw": 1
+      "tmw": 1,
+      "this morning": 0,
+      "this afternoon": 0,
+      "this evening": 0,
+      "tonight": 0
     },
     "weekdays": [
       [
@@ -558,20 +562,16 @@
       "am",
       "a.m.",
       "in the morning",
-      "this morning",
       "morning"
     ],
     "pm": [
       "pm",
       "p.m.",
       "in the afternoon",
-      "this afternoon",
       "afternoon",
       "in the evening",
-      "this evening",
       "evening",
       "at night",
-      "tonight",
       "night"
     ],
     "day_parts": {
@@ -582,7 +582,10 @@
       "evening": "18:00",
       "tonight": "21:00",
       "night": "21:00",
-      "midnight": "00:00"
+      "midnight": "00:00",
+      "this morning": "08:00",
+      "this afternoon": "15:00",
+      "this evening": "18:00"
     },
     "months": [
       [
@@ -729,7 +732,6 @@
     ],
     "night": [
       "at night",
-      "tonight",
       "night"
     ],
     "before": [
@@ -875,9 +877,15 @@
       ],
       "other": [
         "\\bevery\\s+(?:other|second|2nd|third|3rd)(?P<post>\\s+(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)\\b)",
-        "\\bevery\\s+(?:\\d+|other|second|two|three|four|five|six|ten|few)\\s*(?:minutes?|mins?|days?|weeks?|months?|years?)\\b",
         "\\bevery\\s+(?:minute|year)\\b",
-        "\\b(?:biweekly|fortnightly|yearly|annually)\\b"
+        "\\b(?:biweekly|fortnightly|yearly|annually)\\b",
+        "\\bevery\\s+(?:other|second|2nd|third|3rd|fourth|4th|\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|sixty|few|couple\\s+of)\\s*(?:minutes?|mins?|days?|weeks?|months?|years?|weekends?|mornings?|evenings?|nights?)\\b",
+        "\\bevery\\s+(?:half\\s+(?:an\\s+)?hour|quarter|fortnight)\\b",
+        "\\bevery\\s+(?:first|1st|fourth|4th|last)(?P<post>\\s+(?:sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sun|mon|tues?|wed|thurs?|thur|thu|fri|sat)\\b)"
+      ],
+      "several": [
+        "\\b(?:twice|(?:\\d+|two|three|four|five|six)\\s*(?:times|x))\\s+(?:a|per|each|every)\\s+(?:day|week|month|year)\\b",
+        "\\b(?:every|each)\\s+morning\\s*(?:and|&|,)\\s*(?:every\\s+)?(?:evening|night)\\b"
       ]
     },
     "during": [
@@ -888,7 +896,65 @@
       "till",
       "til",
       "through"
-    ]
+    ],
+    "from_before": [
+      "starting from",
+      "starting on",
+      "starting",
+      "beginning from",
+      "beginning on",
+      "beginning",
+      "from",
+      "as of"
+    ],
+    "weeks": {
+      "this week": 0,
+      "next week": 1,
+      "the week after next": 2,
+      "week after next": 2
+    },
+    "nth": {
+      "first": 1,
+      "the first": 1,
+      "second": 2,
+      "the second": 2,
+      "third": 3,
+      "the third": 3,
+      "fourth": 4,
+      "the fourth": 4,
+      "1st": 1,
+      "the 1st": 1,
+      "2nd": 2,
+      "the 2nd": 2,
+      "3rd": 3,
+      "the 3rd": 3,
+      "4th": 4,
+      "the 4th": 4
+    },
+    "nth_month": [
+      "\\b(?:of|in)\\s+the\\s+month\\b",
+      "\\b(?:of|in)\\s+(?P<mon>[a-z]{3,9})\\b"
+    ],
+    "ask": [
+      "remind me",
+      "remind",
+      "alert me",
+      "notify me",
+      "ping me",
+      "wake me up",
+      "wake me",
+      "tell me"
+    ],
+    "day_halves": {
+      "this morning": "am",
+      "this afternoon": "pm",
+      "this evening": "pm",
+      "tonight": "night"
+    },
+    "nth_of": {
+      "last": -1,
+      "the last": -1
+    }
   },
   "conversation": {
     "refer_system": "You decide which earlier chat lines a message to the Discord bot {bot} refers to. Output one line of JSON only.",

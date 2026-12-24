@@ -1115,6 +1115,7 @@
   "reminders.offer_gone": "This plan has passed and cannot be reminded of any more.",
   "reminders.past": "That time has already passed.",
   "reminders.no_time": "I could not tell when to remind you.",
+  "reminders.which_day": "I could not tell which day you mean. Say the weekday or the date too.",
   "reminders.invalid_date": "That date does not exist. Check the day and month.",
   "reminders.help": "e.g. `{/remind} tomorrow 3pm meeting`, `{/remind} in 30 minutes laundry` or `{/remind} every day at 9am stretch`",
   "reminders.default_content": "Reminder",

@@ -92,6 +92,57 @@ var everyday = map[string][]said{
 		{"격일로 오전 9시 운동", "09-29 09:00", "운동", "hours 48"},
 		{"3일마다 물 주기", "09-29 09:00", "물 주기", "other"},
 		{"매일경제 구독 내일 오후 3시", "09-29 15:00", "매일경제 구독", ""},
+		// several times and days in one text
+		{"7시 영화 예매 9시에 알려줘", "09-28 21:00 | 09-29 09:00", "7시 영화 예매", ""},
+		{"3시 회의 2시 50분에 알려줘", "09-28 14:50 | 09-29 02:50", "3시 회의", ""},
+		{"매주 월요일 11시 금요일 발표 준비", "09-28 11:00 | 09-28 23:00", "금요일 발표 준비", "weekly 1"},
+		{"매일 밤 11시 내일 준비물 챙기기", "09-28 23:00", "내일 준비물 챙기기", "daily"},
+		{"매일 9시 오늘 할 일 정리", "09-28 21:00 | 09-29 09:00", "오늘 할 일 정리", "daily"},
+		{"매일 9시 10월 5일 시험 공부", "09-28 21:00 | 09-29 09:00", "10월 5일 시험 공부", "daily"},
+		{"매주 금요일 6시 다음 주 식단 짜기", "10-02 06:00 | 10-02 18:00", "다음 주 식단 짜기", "weekly 5"},
+		{"9시에 다음 주 식단 짜기", "09-28 21:00 | 09-29 09:00", "다음 주 식단 짜기", ""},
+		{"매주 월요일 회의 자료 내일 3시에 보내기", "09-29 03:00 | 09-29 15:00", "매주 월요일 회의 자료 보내기", ""},
+		{"내일 3시 매일 먹는 약 사기", "09-29 03:00 | 09-29 15:00", "매일 먹는 약 사기", ""},
+		{"매일 먹는 약 내일 3시에 사기", "09-29 03:00 | 09-29 15:00", "매일 먹는 약 사기", ""},
+		{"내일 3시 매일 먹는 약 자주 가는 약국에서 사기", "09-29 03:00 | 09-29 15:00", "매일 먹는 약 자주 가는 약국에서 사기", ""},
+		{"내일 9시~10시 회의", "09-29 09:00 | 09-29 21:00", "9시~10시 회의", ""},
+		{"내일 오전 9~10시 회의", "09-29 09:00", "오전 9~10시 회의", ""},
+		{"내일 9시부터 10시까지 회의", "09-29 09:00 | 09-29 21:00", "9시부터 10시까지 회의", ""},
+		{"내일 오전 9시~오후 6시 근무", "09-29 09:00", "오전 9시~오후 6시 근무", ""},
+		{"내일 9시부터 오후 6시까지 근무", "09-29 09:00 | 09-29 21:00", "9시부터 오후 6시까지 근무", ""},
+		{"내일 9~18시 근무", "09-29 09:00", "9~18시 근무", ""},
+		{"2~3시간 뒤 전화", "09-28 13:00", "전화", ""},
+		{"밤 10시 점심 도시락 싸기", "09-28 22:00", "점심 도시락 싸기", ""},
+		// where a repetition begins
+		{"내일 8시부터 매일 약", "09-29 08:00 | 09-29 20:00", "약", "daily"},
+		{"내일 아침 8시부터 매일 약", "09-29 08:00", "약", "daily"},
+		{"약 먹기 내일 8시부터 매일", "09-29 08:00 | 09-29 20:00", "약 먹기", "daily"},
+		{"내일 8시 매일 약 먹기", "09-29 08:00 | 09-29 20:00", "약 먹기", "daily"},
+		{"수요일부터 매일 9시 약", "09-30 09:00 | 09-30 21:00", "약", "daily"},
+		{"3일 뒤부터 매일 오전 9시 약", "10-01 09:00", "약", "daily"},
+		{"10월 5일부터 매주 월요일 7시 수업", "10-05 07:00 | 10-05 19:00", "수업", "weekly 1"},
+		{"다음 주부터 매일 오전 9시 운동", "10-05 09:00", "운동", "daily"},
+		{"다음 달부터 매달 1일 오전 9시 월세", "10-01 09:00", "월세", "monthly 1"},
+		{"다음 주 월수금 7시 운동", "10-05 07:00 | 10-05 19:00", "운동", "weekly 1 3 5 until 2026-10-11"},
+		{"이번 달 매일 오전 9시 약", "09-29 09:00", "약", "daily until 2026-09-30"},
+		{"내일 정오부터 매일 물", "09-29 12:00", "물", "daily"},
+		{"내년부터 매주 월요일 오전 9시 회의", "2027-01-04 09:00", "회의", "weekly 1"},
+		{"매달 25일 금요일 모임 준비 9시", "10-25 09:00 | 10-25 21:00", "금요일 모임 준비", "monthly 25"},
+		{"일주일에 한 번 월요일 9시 청소", "09-28 21:00 | 10-05 09:00", "청소", "weekly"},
+		{"한 달에 한 번 5일 9시 정산", "10-05 09:00 | 10-05 21:00", "정산", "monthly"},
+		// a weekday of a month
+		{"다음 달 첫째 월요일 9시 회의", "10-05 09:00 | 10-05 21:00", "회의", ""},
+		{"다음 달 마지막 주 금요일 오후 6시 회식", "10-30 18:00", "회식", ""},
+		{"10월 둘째 주 화요일 오전 9시 검진", "10-13 09:00", "검진", ""},
+		{"셋째 주 금요일 오후 3시 회의", "10-16 15:00", "회의", ""},
+		// a word of the time that is part of another one
+		{"7시 저녁 약속", "09-28 19:00", "저녁 약속", ""},
+		{"저녁 7:00 약속", "09-28 19:00", "약속", ""},
+		{"내일 저녁밥 사기", "09-29 18:00", "저녁밥 사기", ""},
+		{"내일 저녁에 장보기", "09-29 18:00", "장보기", ""},
+		// written with no question left
+		{"07:30 기상", "09-29 07:30", "기상", ""},
+		{"2026-10-05 10:00 발표", "10-05 10:00", "발표", ""},
 		// another language on a Korean server
 		{"tomorrow at 15:30 call", "09-29 15:30", "call", ""},
 		{"3pm tomorrow call", "09-29 15:00", "call", ""},
@@ -135,6 +186,31 @@ var everyday = map[string][]said{
 		{"every other friday at 5pm drinks", "10-02 17:00", "drinks", "other"},
 		{"every day until friday at 9am pill", "09-29 09:00", "pill", "daily until 2026-10-02"},
 		{"weekly report tomorrow at 9am", "09-29 09:00", "weekly report", ""},
+		{"remind me tomorrow at 9 to call the 7 o'clock shop", "09-29 09:00 | 09-29 21:00", "call the 7 o'clock shop", ""},
+		{"3pm meeting remind me at 2:50pm", "09-28 14:50", "3pm meeting", ""},
+		{"the week after next on monday at 9am review", "10-12 09:00", "review", ""},
+		{"tonight at 2:30am flight", "09-29 02:30", "flight", ""},
+		{"midnight tonight backup", "09-29 00:00", "backup", ""},
+		{"tonight lunch prep", "09-28 21:00", "lunch prep", ""},
+		{"this evening call mom", "09-28 18:00", "call mom", ""},
+		{"this afternoon at 3 call", "09-28 15:00", "call", ""},
+		{"meeting tomorrow 3-4pm", "09-29 15:00", "meeting 3-4pm", ""},
+		{"every day at 9am prepare for tomorrow", "09-29 09:00", "prepare for tomorrow", "daily"},
+		{"every monday at 11am prepare the friday report", "09-28 11:00", "prepare the friday report", "weekly 1"},
+		{"every evening read the next chapter", "09-28 18:00", "read the next chapter", "daily"},
+		{"from 9am tomorrow every day pill", "09-29 09:00", "pill", "daily"},
+		{"every weekday starting next month at 8am bus", "10-01 08:00", "bus", "weekly 1 2 3 4 5"},
+		{"mon-fri 9:00-18:00 work", "09-29 09:00", "9:00-18:00 work", "weekly 1 2 3 4 5"},
+		{"in the morning call mom", "09-29 08:00", "call mom", ""},
+		{"room 9a tomorrow 10am meeting", "09-29 10:00", "room 9a meeting", ""},
+		{"tomorrow room 9a 10am meeting", "09-29 10:00", "room 9a meeting", ""},
+		{"call at 9 about next week", "09-28 21:00 | 09-29 09:00", "call next week", ""},
+		{"every day at 9am starting friday pill", "10-02 09:00", "pill", "daily"},
+		{"starting next week every day at 9am run", "10-05 09:00", "run", "daily"},
+		{"tomorrow at 8pm take pills every day", "09-29 20:00", "take pills", "daily"},
+		{"tomorrow at 3pm buy the every day cream", "09-29 15:00", "buy the every day cream", ""},
+		{"the last friday of the month at 5pm drinks", "10-30 17:00", "drinks", ""},
+		{"the first monday of november at 9am report", "11-02 09:00", "report", ""},
 	},
 	"ja": {
 		{"一時間後に洗濯", "09-28 11:00", "洗濯", ""},
@@ -161,6 +237,19 @@ var everyday = map[string][]said{
 		{"毎月末に請求書", "09-30 09:00", "請求書", "monthly 31"},
 		{"2時間ごとに水", "09-28 12:00", "水", "hours 2"},
 		{"毎日新聞を明日午後3時に買う", "09-29 15:00", "毎日新聞 買う", ""},
+		{"夜の9時に電話", "09-28 21:00", "電話", ""},
+		{"今夜2時に試合", "09-29 02:00", "試合", ""},
+		{"今日の正午に昼食", "09-28 12:00", "昼食", ""},
+		{"明日昼食の予約", "09-29 12:00", "昼食の予約", ""},
+		{"明日の朝ごはんを買う", "09-29 08:00", "朝ごはんを買う", ""},
+		{"第2金曜日の夜8時に飲み会", "10-09 20:00", "飲み会", ""},
+		{"3時の会議 2時50分に教えて", "09-28 14:50 | 09-29 02:50", "3時の会議", ""},
+		{"明日9時から10時まで会議", "09-29 09:00 | 09-29 21:00", "9時から10時まで会議", ""},
+		{"来月最初の月曜日9時に会議", "10-05 09:00 | 10-05 21:00", "会議", ""},
+		{"明日から毎日9時に薬", "09-29 09:00 | 09-29 21:00", "薬", "daily"},
+		{"来週から毎日9時に運動", "10-05 09:00 | 10-05 21:00", "運動", "daily"},
+		{"毎日9時に明日の準備", "09-28 21:00 | 09-29 09:00", "明日の準備", "daily"},
+		{"明日3時に毎日の薬を買う", "09-29 03:00 | 09-29 15:00", "毎日の薬を買う", ""},
 	},
 	"es": {
 		{"en una hora lavar", "09-28 11:00", "lavar", ""},
@@ -184,6 +273,12 @@ var everyday = map[string][]said{
 		{"cada mes el 25 alquiler", "10-25 09:00", "alquiler", "monthly 25"},
 		{"cada 2 horas agua", "09-28 12:00", "agua", "hours 2"},
 		{"cada 3 días regar", "09-29 09:00", "regar", "other"},
+		{"mañana a las 9 llamar a la tienda de las 7", "09-29 09:00 | 09-29 21:00", "llamar a la tienda de las 7", ""},
+		{"esta noche a las 2 partido", "09-29 02:00", "partido", ""},
+		{"la semana que viene el lunes a las 9 reunión", "10-05 09:00 | 10-05 21:00", "reunión", ""},
+		{"el primer lunes del mes a las 9 informe", "10-05 09:00 | 10-05 21:00", "informe", ""},
+		{"cada día a las 21:00 preparar lo de mañana", "09-28 21:00", "preparar lo de mañana", "daily"},
+		{"a partir de mañana cada día a las 8:30 pastilla", "09-29 08:30 | 09-29 20:30", "pastilla", "daily"},
 	},
 	"zh-Hans": {
 		{"一小时后洗衣服", "09-28 11:00", "洗衣服", ""},
@@ -211,6 +306,16 @@ var everyday = map[string][]said{
 		{"周二三点开会", "09-29 03:00 | 09-29 15:00", "开会", ""},
 		{"每月25号交房租", "10-25 09:00", "交房租", "monthly 25"},
 		{"每2小时喝水", "09-28 12:00", "喝水", "hours 2"},
+		{"今晚2点看球", "09-29 02:00", "看球", ""},
+		{"8点早餐", "09-29 08:00", "早餐", ""},
+		{"明天晚饭7点", "09-29 19:00", "晚饭", ""},
+		{"7点的电影 6点提醒我", "09-28 18:00 | 09-29 06:00", "7点的电影", ""},
+		{"明天9点到10点开会", "09-29 09:00 | 09-29 21:00", "9点到10点开会", ""},
+		{"下个月第一个星期一9点开会", "10-05 09:00 | 10-05 21:00", "开会", ""},
+		{"每天下午3点吃药", "09-28 15:00", "吃药", "daily"},
+		{"从明天开始每天9点吃药", "09-29 09:00 | 09-29 21:00", "吃药", "daily"},
+		{"下周开始每天9点跑步", "10-05 09:00 | 10-05 21:00", "跑步", "daily"},
+		{"明天3点买每天吃的药", "09-29 03:00 | 09-29 15:00", "买每天吃的药", ""},
 	},
 }
 
@@ -265,8 +370,8 @@ func TestWordsThatAreNoTime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 9, 28, 10, 0, 0, 0, kst)
 	for tag, list := range map[string][]string{
-		"ko":      {"두 시간짜리 영화", "3번 말했잖아", "퇴근 10분 전에 알려줘", "다음 주", "금요", "한시라도 빨리", "다음 달에 여권 갱신", "30초 뒤"},
-		"en":      {"sat to sun trip", "one more time", "ten people came", "in a hurry", "the weekly report", "daily standup"},
+		"ko":      {"두 시간짜리 영화", "3번 말했잖아", "퇴근 10분 전에 알려줘", "다음 주", "금요", "한시라도 빨리", "다음 달에 여권 갱신", "30초 뒤", "내일 25시 회의", "매일 25:00 약"},
+		"en":      {"sat to sun trip", "one more time", "ten people came", "in a hurry", "the weekly report", "daily standup", "tomorrow at 25:00", "at 9:75 call"},
 		"ja":      {"一時停止", "一分咲き", "毎日新聞"},
 		"es":      {"las tres amigas", "una media naranja", "el mar"},
 		"zh-Hans": {"快一点", "一分钱一分货"},
@@ -278,10 +383,66 @@ func TestWordsThatAreNoTime(t *testing.T) {
 			}
 		}
 	}
-	ko, _ := lang.Get("ko")
-	for text, want := range map[string]error{"오늘 오전 9시": ErrPast, "어제 3시": ErrPast, "2월 30일": ErrInvalidDate, "내년 2월 30일": ErrInvalidDate} {
+	ko, _ := lang.Get("ko") // the others are read on a Korean server too
+	for text, want := range map[string]error{"오늘 오전 9시": ErrPast, "어제 3시": ErrPast, "2월 30일": ErrInvalidDate, "내년 2월 30일": ErrInvalidDate,
+		"이번 달 마지막 금요일 9시 회식": ErrPast, "this morning at 9 call": ErrPast, "esta mañana a las 9 llamar": ErrPast, "这个月最后一个星期五9点聚餐": ErrPast,
+		"다음 주 9시 회의": ErrWhichDay, "다음 달 9시 회의": ErrWhichDay, "회의 9시 다음 주": ErrWhichDay, "다음 주 저녁 7시 회식": ErrWhichDay, "다음 주 점심 약속": ErrWhichDay,
+		"다음 달에 여권 갱신": ErrWhichDay, "내년 3시 회의": ErrWhichDay, "last friday at 3pm": ErrPast, "9시 회의 다음 주에 알려줘": ErrWhichDay, "remind me next week to call at 9": ErrWhichDay, "next week at 9 dentist": ErrWhichDay, "next month at 9": ErrWhichDay, "dentist at 9 next week": ErrWhichDay,
+		"来週9時に会議": ErrWhichDay, "来週9:00に会議": ErrWhichDay, "la próxima semana a las 9": ErrWhichDay, "下周9点开会": ErrWhichDay} {
 		if w, err := Parse(text, now, kst, ko.Time, Options{}); !errors.Is(err, want) {
 			t.Errorf("%q = %+v, %v; want %v", text, w, err, want)
+		}
+	}
+}
+
+// A repetition there is no rule for must be recognised, so that it can be refused: it is no single moment, and no
+// repetition of another kind.
+func TestRepetitionsWithoutARule(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 9, 28, 10, 0, 0, 0, kst)
+	for tag, list := range map[string][]string{
+		"ko": {"매달 마지막 금요일 오전 9시에 회식", "매달 셋째 주 금요일 9시 회식", "매월 첫째 월요일 9시 보고", "매달 금요일 9시 모임", "15분마다 스트레칭", "격주 금요일 9시 회의", "한 달에 두 번 9시 청소",
+			"하루에 두 번 9시 약", "하루 3번 약", "일주일에 세 번 운동", "매일 아침 저녁 약", "아침저녁으로 약", "3일마다 물 주기", "분기마다 보고서", "매년 10월 5일 생일", "매일 7시, 19시 약", "매일 아침 9시 저녁 7시 약"},
+		"en": {"every fifteen minutes stretch", "every half hour water", "every other weekend at 9 clean", "every second monday at 9 sync", "every two weeks at 9 clean", "twice a day pill",
+			"three times a week gym", "every morning and evening pill", "every quarter report", "the last friday of every month at 5pm drinks", "every first monday of the month at 9 report",
+			"every month on friday at 5pm drinks", "the second tuesday of each month at 9 class"},
+		"ja": {"毎月最終金曜日9時に会議", "毎月第2火曜日9時に会議", "15分ごとに休憩", "一日三回薬", "毎日朝晩薬", "隔週金曜9時に会議", "四半期ごとに報告"},
+		"es": {"el último viernes de cada mes a las 9 cena", "cada primer lunes del mes a las 9 informe", "tres veces al día pastilla", "cada quince minutos estirar", "cada media hora agua",
+			"mañana y noche pastilla", "cada trimestre informe"},
+		"zh-Hans": {"每个月最后一个星期五9点聚餐", "每月第二个星期二9点开会", "每15分钟休息", "一天两次吃药", "每天三次吃药", "早晚各一次吃药", "每半个小时喝水", "每个季度报告"},
+	} {
+		words, _ := lang.Get(tag)
+		for _, text := range list {
+			if w, err := Parse(text, now, kst, words.Time, Options{DefaultTime: "09:00"}); err != nil || w.Repeat == nil || w.Repeat.Kind != RepeatOther {
+				t.Errorf("%s: %q = %+v %v, %v", tag, text, w, w.Repeat, err)
+			}
+		}
+	}
+}
+
+// The time of day is looked for in what to remind before the usual one stands in.
+func TestTheTimeOfDayMayStandWithWhatToRemind(t *testing.T) {
+	t.Parallel()
+	ko, _ := lang.Get("ko")
+	now := time.Date(2026, 9, 28, 10, 0, 0, 0, kst)
+	for _, c := range []struct{ when, what, want string }{
+		{"매일", "오전 10시 스트레칭", "09-29 10:00"},
+		{"내일", "9시 회의", "09-29 09:00 | 09-29 21:00"},
+		{"내일", "저녁 7시 회식", "09-29 19:00"},
+		{"내일", "오후 3시 회의 10분 전", "09-29 14:50"},
+		{"내일", "저녁 약속", "09-29 18:00"},
+		{"내일", "call at 3pm", "09-29 15:00"},
+		{"내일", "빨래", "09-29 09:00"},
+		{"내일 아침", "3시 회의 준비", "09-29 08:00"},
+		{"내일 7시", "3시 회의 준비", "09-29 07:00 | 09-29 19:00"},
+	} {
+		w, err := Parse(c.when, now, kst, ko.Time, Options{DefaultTime: "09:00", Then: c.what})
+		var got []string
+		for _, at := range w.Candidates {
+			got = append(got, at.At.Format("01-02 15:04"))
+		}
+		if err != nil || strings.Join(got, " | ") != c.want {
+			t.Errorf("%q and %q = %v, %v; want %s", c.when, c.what, got, err, c.want)
 		}
 	}
 }
@@ -306,7 +467,7 @@ func TestTheTimeWordsOfEveryPackWork(t *testing.T) {
 	for _, tag := range lang.Available() {
 		p, _ := lang.Get(tag)
 		w := p.Time
-		patterns := slices.Concat(w.Hours, w.Dates, w.DayOfMonth, w.After, w.Before, w.Amounts, w.MonthEnd, w.During)
+		patterns := slices.Concat(w.Hours, w.Dates, w.DayOfMonth, w.After, w.Before, w.Amounts, w.MonthEnd, w.During, w.NthMonth, w.RepeatOf)
 		for kind, list := range w.Repeat {
 			if !slices.Contains(repeatKinds, kind) {
 				t.Errorf("%s: unknown kind of repetition %q", tag, kind)

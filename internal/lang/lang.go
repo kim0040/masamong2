@@ -130,6 +130,15 @@ type Time struct {
 	During       []string            `json:"during,omitempty"`        // with a repetition: how long it goes on (n, unit)
 	UntilBefore  []string            `json:"until_before,omitempty"`  // with a repetition, before a day: its last one (until)
 	UntilAfter   []string            `json:"until_after,omitempty"`   // the same after a day: 까지
+	FromBefore   []string            `json:"from_before,omitempty"`   // with a repetition, before a day, a week or a month: it begins then (starting)
+	FromAfter    []string            `json:"from_after,omitempty"`    // the same after it: 부터
+	RepeatOf     []string            `json:"repeat_of,omitempty"`     // patterns right after a repetition whose words only describe something: 매일 [먹는] 약
+	Weeks        map[string]int      `json:"weeks,omitempty"`         // a whole week, with no weekday: next week 1
+	Nth          map[string]int      `json:"nth,omitempty"`           // before a weekday: which one of the month (셋째 주 금요일); the last is -1
+	NthOf        map[string]int      `json:"nth_of,omitempty"`        // the same in words that need the month beside them: "last friday" alone is over
+	NthMonth     []string            `json:"nth_month,omitempty"`     // patterns of the month of such a weekday, besides months_ahead (mo or mon; neither: this one)
+	Ask          []string            `json:"ask,omitempty"`           // words of asking for a reminder: of several times said, the one beside them counts
+	Particles    []string            `json:"particles,omitempty"`     // what may follow a part of the day in one word (저녁에); in 저녁밥 it is part of what to remind
 }
 
 // Conversation prompts: which earlier lines a call points at, whether a message with the bot's name is

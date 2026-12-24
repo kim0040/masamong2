@@ -1116,6 +1116,7 @@
   "reminders.offer_gone": "この予定は過ぎたため、もうリマインドできません。",
   "reminders.past": "その時刻はすでに過ぎています。",
   "reminders.no_time": "いつリマインドすればよいか分かりませんでした。",
+  "reminders.which_day": "どの日か分かりませんでした。曜日か日付も書いてください。",
   "reminders.invalid_date": "指定した日付は存在しません。日付を確認してください。",
   "reminders.help": "例: `{/remind} 明日の午後3時 会議`、`{/remind} 30分後 洗濯`、`{/remind} 毎日午前9時 ストレッチ`",
   "reminders.default_content": "リマインダー",

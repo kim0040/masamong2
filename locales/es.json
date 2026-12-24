@@ -1115,6 +1115,7 @@
   "reminders.offer_gone": "Este plan ya pasó y no se puede recordar más.",
   "reminders.past": "Esa hora ya pasó.",
   "reminders.no_time": "No pude saber cuándo recordarte.",
+  "reminders.which_day": "No supe qué día es. Di también el día de la semana o la fecha.",
   "reminders.invalid_date": "Esa fecha no existe. Comprueba el día y el mes.",
   "reminders.help": "p. ej. `{/remind} mañana a las 3 reunión`, `{/remind} en 30 minutos la colada` o `{/remind} cada mañana a las 9 estirar`",
   "reminders.default_content": "Recordatorio",
