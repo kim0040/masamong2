@@ -90,7 +90,7 @@ Code: [`internal/connectors/discord/gateway.go`](../../internal/connectors/disco
 
 6. **Stop words**: while a reply to that person is in progress, a message that is nothing but a stop word cancels that reply.
 7. **A command** goes straight to `runCommand`, which runs the Action. When the tool has no answer, the request carries on as a chat turn.
-8. **Merge** ([`merge.go`](../../internal/connectors/discord/merge.go)): a call goes into the merger. A message that only calls the bot waits a moment for what follows. `answerHeld` turns the held messages into one turn.
+8. **Merge** ([`merge.go`](../../internal/connectors/discord/merge.go)): a call goes into the merger. A message that only calls the bot waits a moment for what follows. `answerHeld` turns the held messages into one turn. During the wait the first model calls of that turn are made already (`prepareHeld` → `Service.PrepareTurn`, section 4 below).
 
 A direct message goes to `onDirectMessage`. It needs no mention and passes `dm.allow` and the daily limits. The context of a direct message never mixes with server memory.
 
@@ -141,6 +141,14 @@ Code: [`internal/chat/runtime.go`](../../internal/chat/runtime.go) `Runtime.Answ
    - **The waiting has an end** (`memoryLimits`): 5 s for the index after a start, 12 s for the query embeddings (shared by the queries of one search), 5 s for the reranker (shared by its two looks). Without the index or the embedding the reply is made without memory, and the model is told that memory could not be checked. Without the reranker the memories keep their first order. The reason is kept in the turn's record (`memory_error`, `rerank_error`) and shown in the conversation detail. Indexing, evaluation and searches in the console have no such limits.
 4. **`answer`**: builds the answer prompt and calls the answer model. An answer that repeats itself is cut (`loopguard.go`), and if the model says the prompt is too long, the conversation and memory are cut back and it is asked once more.
 
+**Calls made early** (`chat.prepare_ahead`, on by default, [E-14](decisions.en.md#e-14)). Three places do not wait for the step before them.
+
+- In the 1.5 seconds in which messages are held ([`prepare.go`](../../internal/application/prepare.go)): the context is read, and the classifier, the planner, the first round of the tool loop and the query embedding are asked. When more of the message comes, they are asked again with it.
+- While the classifier picks lines of other conversations ([`internal/application/ahead.go`](../../internal/application/ahead.go)): the planner and the loop's first round, as they are when it picks none.
+- While a loop that ran tools asks whether more is needed ([`internal/chat/ahead.go`](../../internal/chat/ahead.go)): the answer from what is there. It is dropped when the loop calls another tool.
+
+A result is used only when everything that goes to the model is the same to the last character. Otherwise the call is made anew, so what the answer says stays the same. The dropped calls are on the books too, and `ahead` in the turn record has how many were made, how many were used and what the dropped ones cost.
+
 **The turn's guard** ([`internal/chat/guard.go`](../../internal/chat/guard.go)) counts the budget of one reply (`per_request_budget_usd`) and its outside calls (`max_external_attempts`). Past either, the remaining tools and the memory search are skipped and the skipped steps are recorded. The answer itself is still given.
 
 </details>
@@ -156,6 +164,7 @@ Code: [`internal/chat/toolloop.go`](../../internal/chat/toolloop.go) `ToolLoop.D
 - **A missing value is not filled in.** It is left as `needs_input` and the reply asks for it.
 - **Calls of one round run at the same time.** A search holds the most it may cost for its depth before it starts.
 - **Tools that end the loop**: a short message answered by a place search asks for no further round (`chat.loop_final`).
+- **Told that it is wrong**: when somebody says that a fact in the bot's answer is wrong, or doubts it, that fact is looked up again. Teasing and complaints about the tone start no search ([E-15](decisions.en.md#e-15)).
 - **Tool results are fenced.** They sit between markers made new for each turn, and chat-template tokens are removed, so the text of a web page cannot read as an instruction ([`untrusted.go`](../../internal/chat/untrusted.go)).
 - **Deep searches**: when a search runs long, the bot posts a quiet "still looking" line and deletes it before the answer (`chat.progress`).
 

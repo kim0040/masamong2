@@ -88,6 +88,8 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [E-11](#e-11) | A failure is told in the person's language | v1.6.0 | Raw error text is never shown | kept |
 | [E-12](#e-12) | Every turn is told once more what it answers | v1.14.0 | Earlier topics nobody asked about and repeats made replies long | kept |
 | [E-13](#e-13) | Lines needed from other conversations are chosen from the last half hour, with the ones next to them | v1.14.0 | In a fast room the line "is that right?" is about was not among the candidates | kept |
+| [E-14](#e-14) | Model calls that are almost certain are made early, and used only when the request is the same | v1.15.0 | Replies come sooner and say the same | kept |
+| [E-15](#e-15) | Told that a fact is wrong, the bot looks it up again | v1.15.0 | It sometimes apologised or insisted without checking | kept |
 | [F-1](#f-1) | Models per role, providers per host family | 09-30, v1.1.0 | Hosts accept different fields | kept |
 | [F-2](#f-2) | Fallbacks per role, with a breaker | 10-15, v1.7.0 | A provider outage must not become a failed reply | kept |
 | [F-3](#f-3) | One tool registry; the gate inside Execute | 09-23 | Declare once, the same limits on every path | kept |
@@ -634,8 +636,34 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
   - More candidates, but only the picked lines → people write one sentence in several messages. Of 92 turns that needed a line, 16 then got all they needed; with two lines on either side, 35.
   - Everything from the picked line on → 45, along with much that has nothing to do with it.
 - **Now**: the candidates are up to 30 lines of the last half hour, the bot's answers to other people included. Each picked line comes with up to two lines on either side within three minutes. When the classifier picks nothing or fails, nothing comes in. Of what the bot said only stored answers are candidates: a withdrawal follows an answer's link, and other posts have none. The lines are read again after the choice, so that what somebody deletes, edits or withdraws in the second it takes does not reach the answer. In a blind comparison over 32 conversations modelled on a fast room, the score rose from 5.7 to 7.6 out of 10; over 100 ordinary conversations there was no difference.
-- **Cost**: the classifier is asked in eight of ten turns instead of six, and the answer of such a turn comes about a second later. One call costs less than $0.0001. `attribution: structural` makes none.
+- **Cost**: the classifier is asked in eight of ten turns instead of six, and the answer of such a turn comes about a second later (since v1.15.0 only when it picks a line, [E-14](#e-14)). One call costs less than $0.0001. `attribution: structural` makes none.
 - **Sources**: [memory operations §10](../memory-operations.md) (Korean), release notes [v1.14.0](../../release-notes/v1.14.0.md).
+
+</details>
+
+<a id="e-14"></a>
+<details>
+<summary><b>E-14. Model calls that are almost certain are made early, and used only when the request is the same</b></summary>
+
+- **Why**: one reply takes three or four model calls, and each waited for the one before it, although what it waited for rarely changes the next request. The small classifier picks no line two times in three, and nine times in ten the tool loop ends with "nothing more to look up". Nothing at all happened in the 1.5 seconds the bot waits for the rest of a message.
+- **Alternatives considered and why they were dropped**:
+  - Dropping the classifier or the last check → that buys time with the quality of the answer.
+  - Waiting less for the rest of a message → a request sent in pieces becomes two turns ([E-10](#e-10)).
+  - Using the result of a similar request → an answer made for another conversation would go out.
+- **Now**: calls are made early in three places. While the bot waits for the rest of a message, the turn's first calls; while the classifier runs, the planner's and the tool loop's first call; while the loop asks whether more is needed, the answer. A result is used only when everything that goes to the model is the same to the last character. Otherwise it is dropped and the call is made as before, so what the answer says does not change. A call made early is never cancelled: it is read to its end and its cost is on the books. `ahead` in the turn record says how many were made, how many were used and what the dropped ones cost. `chat.prepare_ahead: off` turns it off. It is not used with a provider that has a `daily_limit`, a model server on this computer or your own network, a message with pictures, chime-ins or practice.
+- **Cost**: worked out from the record of an instance with 650 replies a month, a reply comes 2.4 seconds sooner on average (out of 12), and the dropped calls cost $0.2 to $0.9 a month. A message deleted within 1.5 seconds may already have reached the model provider.
+- **Sources**: [message flow, section 4](message-flow.en.md), release notes [v1.15.0](../../release-notes/v1.15.0.md).
+
+</details>
+
+<a id="e-15"></a>
+<details>
+<summary><b>E-15. Told that a fact is wrong, the bot looks it up again</b></summary>
+
+- **Why**: to "no" or "that's wrong" the bot sometimes apologised or repeated itself without anything new to go by. The tool rules only knew "the last answer was thin".
+- **Alternatives considered and why they were dropped**: code that always searches when a word like "wrong" is there → one complaint in three was teasing or about the tone, and many corrections have no such word ("wasn't it Park Chan-wook?").
+- **Now**: the rules of the tool loop (`chat.tool_policy` in the language pack) have it check a fact of the bot's answer again when somebody says it is wrong or doubts it, with what they say is right in the query. It does not search for teasing, insults, complaints about the tone or what no search can tell. In 34 made-up conversations it looked again in all 17 that called for it (13 before) and in none of the other 17.
+- **Sources**: [tools and languages](../tools-and-languages.md) (Korean), release notes [v1.15.0](../../release-notes/v1.15.0.md).
 
 </details>
 
@@ -929,4 +957,4 @@ Read the decision behind an item before proposing it again.
 
 ---
 
-As of v1.14.0 (2026-12-25). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
+As of v1.15.0 (2026-12-25). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
