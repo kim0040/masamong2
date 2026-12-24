@@ -101,28 +101,30 @@ var (
 )
 
 // streamRefused reads from a refusal of a streamed request what to leave out: the count of tokens, or streaming itself.
-// A host that names no field at all may mean it too: without it the request is the one that every host took before.
-func streamRefused(resp *providers.Response, err error, sh shape) (shape, bool) {
+// A host that names no field at all may mean it too: without it the request is the one that every host took before. sure:
+// the host named this field and no other, so it is to blame whatever else the host refuses next.
+func streamRefused(resp *providers.Response, err error, sh shape) (next shape, sure, ok bool) {
 	if resp == nil || resp.Status < 400 || resp.Status >= 500 && resp.Status != http.StatusNotImplemented {
-		return sh, false
+		return sh, false, false
 	}
 	switch errclass.FromStatus(resp.Status) {
 	case errclass.Auth, errclass.Quota, errclass.RateLimited, errclass.Timeout:
-		return sh, false
+		return sh, false, false
 	}
 	said := strings.ToLower(string(resp.Body))
+	sure = !namesField.MatchString(said)
 	switch {
 	case !sh.NoStreamOptions && (strings.Contains(said, "stream_options") || strings.Contains(said, "include_usage")):
 		sh.NoStreamOptions = true
 	case namesStream.MatchString(said):
 		sh.NoStream = true
-	case errclass.FromStatus(resp.Status) == errclass.BadRequest && !namesField.MatchString(said) &&
+	case errclass.FromStatus(resp.Status) == errclass.BadRequest && sure &&
 		slices.Contains([]errclass.Class{errclass.BadRequest, errclass.Unsupported, errclass.Unknown}, errclass.Of(err)):
-		sh.NoStream = true
+		sh.NoStream, sure = true, false
 	default:
-		return sh, false
+		return sh, false, false
 	}
-	return sh, true
+	return sh, sure, true
 }
 
 // post sends one written chat request, whose answer may be a stream when st is set.
@@ -130,10 +132,15 @@ func (a *Adapter) post(ctx context.Context, addr string, headers map[string]stri
 	if st == nil {
 		return a.Client.PostJSON(ctx, addr, headers, body)
 	}
-	return a.Client.PostStream(ctx, addr, headers, body, "application/json", providers.Stream{
+	resp, err := a.Client.PostStream(ctx, addr, headers, body, "application/json", providers.Stream{
 		Read:  func(b *providers.StreamBody) error { return st.readFrom(b, b.Begun, b.Ended) },
 		Again: st.again,
 	})
+	if err == nil && !st.came && looksStreamed(resp.Body) {
+		// a host (or a proxy before it) may call its stream something else: it then arrives here as one body
+		err = st.readFrom(bytes.NewReader(resp.Body), func() {}, func() {})
+	}
+	return resp, err
 }
 
 // readFrom reads one stream to its end; begun is called with each text, ended once the answer is complete. An error is the
@@ -256,24 +263,7 @@ func (a *Adapter) parseChat(contentType string, body []byte) (ChatResult, error)
 	return ParseChat(contentType, body)
 }
 
-// parseMislabelled is parseChat for the answer to a request that asked for a stream: a host (or a proxy before it) may
-// send one under another content type, and it then arrives here as one body.
-func (a *Adapter) parseMislabelled(contentType string, body []byte) (ChatResult, error) {
-	if !looksStreamed(body) {
-		return a.parseChat(contentType, body)
-	}
-	st := &streamed{a: a, req: ChatRequest{Sink: nobody{}}}
-	if err := st.readFrom(bytes.NewReader(body), func() {}, func() {}); err != nil {
-		return ChatResult{}, err
-	}
-	return st.parsed(nil)
-}
-
-type nobody struct{}
-
-func (nobody) Text(string) {}
-func (nobody) Void() bool  { return true }
-
+// looksStreamed reports a body in the server-sent events format.
 func looksStreamed(body []byte) bool {
 	for _, field := range []string{"data:", "event:", "id:", "retry:", ":"} {
 		if bytes.HasPrefix(bytes.TrimSpace(body), []byte(field)) {

@@ -227,6 +227,22 @@ event: message_stop
 data: {"type":"message_stop"}
 
 `},
+	// each text begins in the first event of its block, and the counts that do not change are empty at the end
+	{"an anthropic-format host", APIAnthropic,
+		`{"model":"m-5","content":[{"type":"text","text":"One."},{"type":"text","text":"Two, three."}],"stop_reason":"end_turn","usage":{"input_tokens":20,"cache_creation_input_tokens":5,"cache_read_input_tokens":7,"cache_creation":{"ephemeral_5m_input_tokens":2,"ephemeral_1h_input_tokens":3},"output_tokens":6}}`,
+		`data: {"type":"message_start","message":{"model":"m-5","usage":{"input_tokens":20,"cache_creation_input_tokens":5,"cache_read_input_tokens":7,"cache_creation":{"ephemeral_5m_input_tokens":2,"ephemeral_1h_input_tokens":3},"output_tokens":1}}}
+
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"One."}}
+
+data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":"Two, "}}
+
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"three."}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":null,"cache_creation_input_tokens":null,"cache_read_input_tokens":null,"cache_creation":null,"output_tokens":6}}
+
+data: {"type":"message_stop"}
+
+`},
 }
 
 // sameResult compares two answers without what differs by nature (the time a call took).
@@ -686,24 +702,48 @@ func TestRequestsThatAreNeverStreamed(t *testing.T) {
 	}
 }
 
-// A host that answers in one piece although it was asked to stream is read as ever; nobody hears the text early. So is
-// one that streams and calls it something else.
+// A host that answers in one piece although it was asked to stream is read as ever; nobody hears the text early.
 func TestAHostThatIgnoresTheWishToStream(t *testing.T) {
 	t.Parallel()
-	for name, write := range map[string]func(w http.ResponseWriter){
-		"json": func(w http.ResponseWriter) {
-			answerJSON(w, `{"model":"m","choices":[{"message":{"content":"whole"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}`)
-		},
-		"a stream called plain text": func(w http.ResponseWriter) {
-			w.Header().Set("Content-Type", "text/plain")
-			_, _ = io.WriteString(w, ": hello\n\n"+chatChunk("who", "")+chatChunk("le", "stop")+`data: {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2}}`+"\n\ndata: [DONE]\n\n")
-		},
+	_, a := newStreamHost(t, APICompatible, func(_ int, _ map[string]any, w http.ResponseWriter, _ *http.Request) {
+		answerJSON(w, `{"model":"m","choices":[{"message":{"content":"whole"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}`)
+	})
+	sink := &heardText{}
+	out, err := a.Chat(context.Background(), ask(sink))
+	if err != nil || out.Content != "whole" || out.PromptTokens != 4 || sink.pieces != 0 {
+		t.Errorf("%v %+v, heard %q", err, out, sink.text)
+	}
+}
+
+// A stream that its host, or a proxy before it, calls something else arrives in one piece. All that holds for a stream
+// holds for it: it may break off, and it may not say what it used.
+func TestAStreamUnderAnotherName(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		stream  string
+		content string
+		asked   string // by two calls
+	}{
+		"complete":          {": hello\n\n" + chatChunk("who", "") + chatChunk("le", "stop") + usageChunk + "data: [DONE]\n\n", "whole", "stream+usage stream+usage"},
+		"without a count":   {chatChunk("who", "") + chatChunk("le", "stop") + "data: [DONE]\n\n", "whole", "stream+usage plain"},
+		"cut in the middle": {chatChunk("who", ""), "plain", "stream+usage plain plain"},
 	} {
-		_, a := newStreamHost(t, APICompatible, func(_ int, _ map[string]any, w http.ResponseWriter, _ *http.Request) { write(w) })
-		sink := &heardText{}
-		out, err := a.Chat(context.Background(), ask(sink))
-		if err != nil || out.Content != "whole" || out.PromptTokens != 4 || sink.pieces != 0 {
-			t.Errorf("%s: %v %+v, heard %q", name, err, out, sink.text)
+		host, a := newStreamHost(t, APICompatible, func(_ int, body map[string]any, w http.ResponseWriter, _ *http.Request) {
+			if body["stream"] != true {
+				answerJSON(w, plainAnswer)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, c.stream)
+		})
+		a.Price = func(string) (float64, float64, bool) { return 1e-6, 2e-6, true }
+		out, err := a.Chat(context.Background(), ask(&heardText{}))
+		if err != nil || out.Content != c.content || out.PromptTokens == 0 || out.CompletionTokens == 0 || out.CostUSD == nil || *out.CostUSD <= 0 {
+			t.Errorf("%s: %v %+v", name, err, out)
+		}
+		_, _ = a.Chat(context.Background(), ask(&heardText{}))
+		if got := wishes(host.requests()); got != c.asked {
+			t.Errorf("%s: asked for %s, want %s", name, got, c.asked)
 		}
 	}
 }

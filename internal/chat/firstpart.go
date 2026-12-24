@@ -124,11 +124,11 @@ func standsAlone(part string, limit int, clean func(string) bool) bool {
 	return clean == nil || clean(part)
 }
 
-// Listy reports a line that is part of a list, quote, table or heading (its neighbours read as one block). ">>> " quotes
-// the rest of its message, however many paragraphs that is.
+// Listy reports a line, without the space around it, that is part of a list, quote, table or heading (its neighbours read
+// as one block). ">>> " quotes the rest of its message, however many paragraphs that is.
 func Listy(line string) bool {
 	for _, p := range []string{"- ", "* ", "• ", "> ", ">>> ", "|", "#"} {
-		if strings.HasPrefix(line, p) {
+		if strings.HasPrefix(line+" ", p) { // the mark may stand alone, with its text in the next line
 			return true
 		}
 	}

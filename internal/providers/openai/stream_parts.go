@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"maps"
@@ -59,7 +60,7 @@ func (p *chatParts) add(name string, data []byte) (string, bool) {
 	keep(&p.upstream, chunk.Provider)
 	keep(&p.usage, chunk.Usage) // the last one is the answer's: a host may count along in every chunk
 	if name == "error" && !says(chunk.Error) {
-		chunk.Error = append(chunk.Error, data...)
+		chunk.Error = bytes.Clone(data)
 	}
 	if keep(&p.failed, chunk.Error) {
 		return "", true
@@ -197,7 +198,7 @@ func (p *anthropicParts) add(name string, data []byte) (string, bool) {
 		return "", true
 	case "error":
 		if !keep(&p.failed, ev.Error) {
-			p.failed = append(p.failed, data...)
+			p.failed = bytes.Clone(data)
 		}
 		return "", true
 	}
@@ -218,10 +219,13 @@ func (p *anthropicParts) block(index int, kind string) *anthropicBlock {
 	return p.begin(index, map[string]json.RawMessage{"type": quoted(kind)})
 }
 
-// count takes the use of tokens an event reports. The counts only grow, but a host may send a zero for one it has
-// reported before.
+// count takes the use of tokens an event reports. The counts only grow, but a host may send a zero or a null for one it
+// has reported before.
 func (p *anthropicParts) count(usage map[string]json.RawMessage) {
 	for key, raw := range usage {
+		if !says(raw) {
+			continue
+		}
 		n, isNumber := decode.Number(raw)
 		if old, had := decode.Number(p.usage[key]); isNumber && had && old > n {
 			continue
@@ -262,6 +266,8 @@ func (p *anthropicParts) written() string {
 		for _, field := range []string{"thinking", "text", "input"} {
 			if text := b.added[field]; text != nil {
 				all.WriteString(text.String())
+			} else {
+				all.WriteString(decode.Str(b.start[field])) // nothing followed what the block began with
 			}
 		}
 	}

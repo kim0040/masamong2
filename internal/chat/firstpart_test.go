@@ -32,6 +32,7 @@ func TestFirstPart(t *testing.T) {
 		"a list after a sentence":             {"살 거 적어 줄게\n- 우유\n- 빵\n\n이 두 개야.\n\n끝", "", true},
 		"a list in the next":                  {"두 개면 돼.\n\n- 우유\n- 빵", "두 개면 돼.", true},
 		"numbers":                             {"1. 우유\n\n2. 빵\n\n3. 물", "", true},
+		"a quote that begins with its mark":   {">>> \n옛말에 이런 게 있어.\n\n가는 말이 고와야\n\n오는", "", true},
 		"a year is no number of a list":       {"2026년이야.\n\n맞지?", "2026년이야.", true},
 		"a heading":                           {"## 내일 날씨\n\n비 안 와.\n\n끝", "", true},
 		"a quote":                             {"> 비가 온다\n\n라고 했어.\n\n끝", "", true},
@@ -149,7 +150,7 @@ func TestAfterFirstPart(t *testing.T) {
 
 func TestListy(t *testing.T) {
 	t.Parallel()
-	for s, want := range map[string]bool{"- a": true, "* a": true, "• a": true, "> a": true, ">>> a": true, ">>>a": false, "| a |": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
+	for s, want := range map[string]bool{"- a": true, "* a": true, "• a": true, "> a": true, ">>> a": true, ">>>": true, ">": true, ">>>a": false, "---": false, "": false, "| a |": true, "12. b": true, "3) c": true, "2026년에": false, "# h": true, "그냥": false} {
 		if Listy(s) != want {
 			t.Errorf("%q", s)
 		}

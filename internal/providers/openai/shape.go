@@ -272,7 +272,10 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, st *streamed,
 	if a.API == APIAnthropic {
 		retries = 4
 	}
-	var blamed shape // the stream field the last refusal was put down to: kept only when leaving it out helped
+	// the stream field the last refusal was put down to, and whether it named that field and no other: kept only when
+	// leaving it out helped
+	var blamed shape
+	sure := false
 	for attempt := 0; ; attempt++ {
 		addr, headers := a.BaseURL+"/chat/completions", a.headers()
 		if a.API == APIAnthropic {
@@ -306,13 +309,15 @@ func (a *Adapter) postShaped(ctx context.Context, req ChatRequest, st *streamed,
 		}
 		err = mapErr(err, resp)
 		if st != nil && !sh.NoStream {
-			if next, ok := streamRefused(resp, err, sh); ok {
-				blamed, sh = learnedFlags(sh, next), next
+			if next, named, ok := streamRefused(resp, err, sh); ok {
+				blamed, sure, sh = learnedFlags(sh, next), named, next
 				retries++ // the other fields keep their number of tries
 				continue
 			}
 		}
-		blamed = shape{} // it was refused without it too
+		if !sure {
+			blamed = shape{} // it was refused without it too
+		}
 		if hasImages(req) && visionRefused(err) {
 			// the model takes no pictures: dropping optional fields would not help (vision.go)
 			a.visionOff.Store(req.Model, now())

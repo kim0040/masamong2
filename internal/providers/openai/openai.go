@@ -1085,8 +1085,6 @@ func (a *Adapter) chatOnce(ctx context.Context, req ChatRequest, learn bool) (Ch
 		out, err = st.parsed(err)
 	case err != nil:
 		return st.done(ChatResult{}, err)
-	case st != nil:
-		out, err = a.parseMislabelled(resp.ContentType, resp.Body)
 	default:
 		out, err = a.parseChat(resp.ContentType, resp.Body)
 	}

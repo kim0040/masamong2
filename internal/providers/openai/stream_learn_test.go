@@ -163,6 +163,43 @@ func TestStreamingIsNotBlamedForAnotherRefusal(t *testing.T) {
 	}
 }
 
+// A host may refuse the stream field by its name and then another one. Both lessons are kept, or every answer would begin
+// with a refused request.
+func TestAHostThatRefusesTwoFields(t *testing.T) {
+	t.Parallel()
+	temp := 0.2
+	for name, c := range map[string]struct {
+		field, refusal string
+		take           func(*ChatRequest)
+		next           string // what the second call asked for
+	}{
+		"the temperature": {"temperature", `{"error":{"message":"temperature is not supported"}}`, func(r *ChatRequest) { r.Temperature = &temp }, "stream"},
+		// that lesson holds for this call only
+		"thinking off": {"reasoning_effort", `{"error":{"message":"reasoning_effort: extra inputs are not permitted"}}`, func(r *ChatRequest) { r.Effort = "none" }, "stream stream"},
+	} {
+		host, a := newStreamHost(t, APICompatible, func(_ int, body map[string]any, w http.ResponseWriter, _ *http.Request) {
+			switch {
+			case body["stream_options"] != nil:
+				refuse(w, 400, `{"error":{"message":"stream_options: extra inputs are not permitted"}}`)
+			case body[c.field] != nil:
+				refuse(w, 400, c.refusal)
+			default:
+				events(w, goodStream)
+			}
+		})
+		for range 2 {
+			req := ask(&heardText{})
+			c.take(&req)
+			if out, err := a.Chat(context.Background(), req); err != nil || out.Content != "streamed" {
+				t.Errorf("%s: %v %q", name, err, out.Content)
+			}
+		}
+		if got := wishes(host.requests()); got != "stream+usage stream stream "+c.next {
+			t.Errorf("%s: asked for %s", name, got)
+		}
+	}
+}
+
 // A request that is wrong whether or not it is streamed ends with the error it always ended with; nothing is learned.
 func TestAWrongRequestStaysWrong(t *testing.T) {
 	t.Parallel()
@@ -269,6 +306,8 @@ func TestAStreamThatCountsOnlyWhatItWasAsked(t *testing.T) {
 	}{
 		"no count at the end": {APIAnthropic, "streamed words", anthropicStart + anthropicText("streamed words") +
 			"event: message_delta\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}` + "\n\n" + stop, 140, "stream plain"},
+		"no piece after the first event": {APIAnthropic, "streamed words", anthropicStart +
+			`data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":"streamed words"}}` + "\n\n" + stop, 140, "stream plain"},
 		"no reason either": {APIAnthropic, "streamed words", anthropicStart + anthropicText("streamed words") + stop, 140, "stream plain"},
 		"a count of zero":  {APICompatible, "streamed words", chatChunk("streamed words", "stop") + zero, 12, "stream+usage plain"},
 		"no words":         {APICompatible, "", chatChunk("", "stop") + zero, 12, "stream+usage stream+usage"},
@@ -411,6 +450,8 @@ func TestAStreamThatEndsWithAnErrorIsPaidFor(t *testing.T) {
 		"anthropic": {APIAnthropic, anthropicStart + anthropicText(text) + overloaded, 140, EstimateTokens(text)},
 		"a host that counts along": {APICompatible, `data: {"choices":[{"index":0,"delta":{"role":"assistant"}}],"usage":{"prompt_tokens":12,"completion_tokens":1}}` + "\n\n" +
 			chatChunk(text, "") + `data: {"error":{"code":502,"message":"gone"}}` + "\n\n", 12, EstimateTokens(text)},
+		"an error beside an empty field": {APICompatible, `data: {"choices":[{"index":0,"delta":{"role":"assistant"}}],"usage":{"prompt_tokens":12,"completion_tokens":1}}` + "\n\n" +
+			chatChunk(text, "") + "event: error\n" + `data: {"error":null,"message":"upstream overloaded"}` + "\n\n", 12, EstimateTokens(text)},
 		"before the first word": {APIAnthropic, anthropicStart + overloaded, 140, 0},
 	} {
 		for _, holdAt := range []string{"", "Words"} {
