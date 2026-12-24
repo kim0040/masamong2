@@ -109,7 +109,7 @@ A backup carries memory, conversations, people, rooms and settings. Keys, logs, 
 5. **New computer**: on a server, log in to it with `ssh` for the steps from here on. Check that `masamong backup list` shows the backup, then run `masamong backup restore --name <backup> --confirm <backup>`. It checks the whole copy and prepares the restore.
 6. **New computer**: run `masamong start`. The restore is only prepared until then; the start loads the backup.
 7. Open the console with `masamong open`, or, for a server, with `masamong connect you@new-server` on your own computer. Enter the model API keys and the Discord token again under **Connections**.
-8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot; on a Linux server also run `loginctl enable-linger $USER` once. On a server, type both in the `ssh` window.
+8. `masamong doctor` lists what still needs setup. `masamong autostart on` starts Masamong again after a reboot; if it shows another command, run that too. On a server, type it in the `ssh` window.
 
 ## Reset
 

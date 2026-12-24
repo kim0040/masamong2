@@ -79,16 +79,15 @@ Debian, Ubuntu, Raspberry Pi OS에서 `curl`이 없다고 나오면 먼저 `sudo
 #### 화면 없는 서버나 Raspberry Pi
 
 1. 봇을 돌릴 사용자로 서버에 직접 로그인합니다(`ssh 사용자@서버`). `su`나 `sudo -i`로 바꿔 들어가지 마세요.
-2. 서버에서 아래 네 줄을 실행합니다.
+2. 서버에서 아래 세 줄을 실행합니다.
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
-   차례대로 설치하고, 봇 서비스를 켜고, 서버를 다시 켜면 봇도 켜지게 하고, 로그아웃해도 계속 돌게 합니다. **마지막 줄을 빼먹지 마세요.** 없으면 로그아웃할 때 봇이 멈춥니다. systemd가 없는 시스템에서는 `autostart on`이 대신 `crontab -e`에 넣을 줄을 알려 줍니다.
+   차례대로 설치하고, 봇 서비스를 켜고, 서버와 함께 켜져서 로그아웃해도 계속 돌게 합니다. 마지막 줄이 명령을 하나 더 보여 주면 그것도 실행하세요. 이 설정을 관리자에게만 맡기는 시스템이 있고, systemd가 없는 시스템은 `crontab -e`에 넣을 줄이 필요합니다.
 
 3. 내 컴퓨터에도 마사몽을 설치하되, 첫 설정 화면은 열지 않게 합니다. macOS·Linux에서는:
 

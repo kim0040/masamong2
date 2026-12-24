@@ -67,7 +67,7 @@ Keys go into the console. Never paste a key into a chat or an issue.
 1. On the **Say hello** step, open your room in Discord (**Open Discord**).
 2. Type `@`, pick the bot from the list and say hello. You can also copy the line that the page offers.
 3. The page changes from **Waiting for your call in Discord** to **The bot answered**. If there is no answer after a minute, press **Why no answer?** on the same page.
-4. Under **Keep the bot running**, turn on **Start when I log in** (on a server: **Start with the server**). Without it the bot stays off after the computer restarts. The command `masamong autostart on` does the same. A Linux server also needs `loginctl enable-linger $USER` once: log in to it with `ssh` and type it there.
+4. Under **Keep the bot running**, turn on **Start when I log in** (on a server: **Start with the server**). Without it the bot stays off after the computer restarts. The command `masamong autostart on` does the same. If the page of a Linux server shows a command below the switch, log in to the server with `ssh` and run it there once.
 5. Press **Start using Masamong**.
 
 The bot answers only while the computer is on and awake. If it goes to sleep, the bot is silent. You can close the browser and the terminal; to come back, see [Open the console](#open-the-console).

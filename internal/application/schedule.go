@@ -538,7 +538,7 @@ func (s *Service) autostartResult(req action.Request, st launcher.Autostart) act
 	c := uiCatalog()
 	locale := c.Resolve(orDefault(req.Locale, s.alertLocale()))
 	switch {
-	case st.Enabled && st.Method == "systemd":
+	case st.Enabled && st.Method == "systemd" && st.Linger != "off":
 		out["message"] = c.T(locale, "autostart.on_server")
 	case st.Enabled:
 		out["message"] = c.T(locale, "autostart.on_desktop")
@@ -549,7 +549,7 @@ func (s *Service) autostartResult(req action.Request, st launcher.Autostart) act
 	if st.Enabled {
 		switch st.Linger {
 		case "off":
-			notices = append(notices, c.T(locale, "maint.autostart_linger")+" loginctl enable-linger $USER")
+			notices = append(notices, c.T(locale, "maint.autostart_linger")+" "+launcher.LingerCommand())
 		case "unknown":
 			notices = append(notices, c.T(locale, "maint.autostart_linger_unknown")+" loginctl show-user --property=Linger $USER")
 		}

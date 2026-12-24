@@ -332,7 +332,7 @@ func (s *Service) checklist(db *storage.Store, memCounts map[string]int) []map[s
 	}
 	if !s.practice { // the practice service never starts by itself
 		if st := s.startsWithComputer(); st.Supported {
-			items = append(items, map[string]any{"id": "autostart", "done": st.Enabled, "route": "/maintenance"})
+			items = append(items, map[string]any{"id": "autostart", "done": st.Enabled && st.Linger != "off", "route": "/maintenance"})
 		}
 	}
 	return append(items, []map[string]any{

@@ -81,16 +81,15 @@ Masamong 本身免费。想先看看的话，练习模式不需要密钥，也�
 #### 没有屏幕的服务器或 Raspberry Pi
 
 1. 用将要运行机器人的账户直接登录服务器（`ssh user@server`）。不要用 `su` 或 `sudo -i` 切换。
-2. 在服务器上运行下面四行：
+2. 在服务器上运行下面三行：
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
-   它们依次是：安装、启动机器人服务、让服务器重启后机器人也启动、让你退出登录后它继续运行。**最后一行不要省略**，否则你一退出登录机器人就会停止。在没有 systemd 的系统上，`autostart on` 会改为给出一行要用 `crontab -e` 添加的内容。
+   它们依次是：安装、启动机器人服务、让机器人随服务器启动并在你退出登录后继续运行。如果最后一行又显示了一条命令，请把它也运行一次：有些系统只允许管理员更改这项设置，没有 systemd 的系统则需要用 `crontab -e` 添加一行。
 
 3. 在你自己的电脑上也安装 Masamong，但不要打开首次设置页面。macOS 或 Linux：
 

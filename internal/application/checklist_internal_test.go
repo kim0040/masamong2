@@ -37,6 +37,11 @@ func TestChecklistOffersToStartWithTheComputer(t *testing.T) {
 	if at, done := item(); at != 4 || !done {
 		t.Errorf("registered: item %d, done %v", at, done)
 	}
+	st.Linger = "off" // it starts when somebody logs in to the server, and stops at the logout
+	s.startup.drop()
+	if _, done := item(); done {
+		t.Error("done although the bot stops when its user logs out")
+	}
 	st.Supported = false
 	s.startup.drop()
 	if at, _ := item(); at != -1 {

@@ -24,6 +24,10 @@ func TestAutostartMessagesAndNotices(t *testing.T) {
 		if got, want := onServer.Output["message"], text.T(lang, "autostart.on_server"); got != want {
 			t.Errorf("%s server: %q, want %q", lang, got, want)
 		}
+		untilLogout := s.autostartResult(req, launcher.Autostart{Enabled: true, Method: "systemd", Linger: "off"})
+		if got, want := untilLogout.Output["message"], text.T(lang, "autostart.on_desktop"); got != want {
+			t.Errorf("%s server that waits for a login: %q, want %q", lang, got, want)
+		}
 		onDesktop := s.autostartResult(req, launcher.Autostart{Enabled: true, Method: "launchd"})
 		if got, want := onDesktop.Output["message"], text.T(lang, "autostart.on_desktop"); got != want {
 			t.Errorf("%s desktop: %q, want %q", lang, got, want)
@@ -43,7 +47,7 @@ func TestAutostartMessagesAndNotices(t *testing.T) {
 	inWSL = func() bool { return true }
 	both := s.autostartResult(req, launcher.Autostart{Enabled: true, Method: "systemd", Linger: "off"})
 	notice, _ := both.Output["notice"].(string)
-	if !strings.Contains(notice, text.T("en", "autostart.wsl")) || !strings.Contains(notice, "loginctl enable-linger $USER") {
+	if !strings.Contains(notice, text.T("en", "autostart.wsl")) || !strings.HasSuffix(strings.TrimSuffix(notice, " "+text.T("en", "autostart.wsl")), launcher.LingerCommand()) {
 		t.Errorf("both notices: %q", notice)
 	}
 	off := s.autostartResult(req, launcher.Autostart{Enabled: false, Method: "systemd"})

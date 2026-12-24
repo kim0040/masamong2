@@ -135,9 +135,9 @@ func linuxSystemdTest(t *testing.T) (root, bin string) {
 	t.Setenv("MASAMONG_AUTOSTART_NO_EXEC", "")
 	t.Setenv("MASAMONG_DATA_ROOT", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
-	oldSystemd, oldRun := systemdSystemDir, runUserRoot
-	systemdSystemDir, runUserRoot = t.TempDir(), t.TempDir()
-	t.Cleanup(func() { systemdSystemDir, runUserRoot = oldSystemd, oldRun })
+	oldSystemd, oldRun, oldLinger := systemdSystemDir, runUserRoot, lingerDir
+	systemdSystemDir, runUserRoot, lingerDir = t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "linger")
+	t.Cleanup(func() { systemdSystemDir, runUserRoot, lingerDir = oldSystemd, oldRun, oldLinger })
 	bin = t.TempDir()
 	for _, n := range []string{"masamong", "masamongd"} {
 		if err := os.WriteFile(filepath.Join(bin, n), []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -184,11 +184,19 @@ esac
 exit 0
 `
 
+// fakeLoginctl refuses, as systems do that leave this to an administrator, unless FAKE_LINGER names the folder.
+const fakeLoginctl = `#!/bin/sh
+echo "loginctl $*" >> "$FAKE_SYSTEMCTL_LOG"
+[ -n "$FAKE_LINGER" ] && mkdir -p "$FAKE_LINGER" && : > "$FAKE_LINGER/$3"
+`
+
 func withFakeSystemctl(t *testing.T, mode, unit, link, logPath string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(fakeSystemctl), 0o755); err != nil {
-		t.Fatal(err)
+	for name, body := range map[string]string{"systemctl": fakeSystemctl, "loginctl": fakeLoginctl} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin:/bin")
 	t.Setenv("FAKE_SYSTEMCTL_MODE", mode)
@@ -301,6 +309,34 @@ func TestAutostartIsFoundFromAnyLogin(t *testing.T) {
 	}
 	if st, err := SetAutostart(root, false); err != nil || st.Enabled || entries() != 0 {
 		t.Fatalf("both off: %+v, %v, %d entries", st, err, entries())
+	}
+}
+
+// On a server the bot must also run while nobody is logged in. Switching it on sees to that, once; where only an
+// administrator may, the status says so and the command names the user.
+func TestSystemdAutostartOutlivesTheLogin(t *testing.T) {
+	root, _ := linuxSystemdTest(t)
+	u, err := user.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	unit, logPath := AutostartStatus(root).Path, filepath.Join(t.TempDir(), "log")
+	withFakeSystemctl(t, "ok", unit, systemdLink(unit), logPath)
+	if st, err := SetAutostart(root, true); err != nil || !st.Enabled || st.Linger != "off" {
+		t.Fatalf("refused: %+v, %v", st, err)
+	}
+	if want := "sudo loginctl enable-linger " + u.Username; LingerCommand() != want {
+		t.Errorf("the command is %q, want %q", LingerCommand(), want)
+	}
+	t.Setenv("FAKE_LINGER", lingerDir)
+	for i := 0; i < 2; i++ {
+		if st, err := SetAutostart(root, true); err != nil || !st.Enabled || st.Linger != "on" {
+			t.Fatalf("allowed: %+v, %v", st, err)
+		}
+	}
+	raw, _ := os.ReadFile(logPath)
+	if ask := "loginctl --no-ask-password enable-linger " + u.Username + "\n"; strings.Count(string(raw), ask) != 2 {
+		t.Errorf("want two questions, one refused and one allowed:\n%s", raw)
 	}
 }
 

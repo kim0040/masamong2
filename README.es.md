@@ -78,16 +78,15 @@ Si en Debian, Ubuntu o Raspberry Pi OS falta `curl`, ejecuta antes `sudo apt ins
 #### Un servidor o una Raspberry Pi sin pantalla
 
 1. Inicia sesión en el servidor directamente con el usuario que va a ejecutar el bot (`ssh user@server`), no con `su` ni `sudo -i`.
-2. Ejecuta allí estas cuatro líneas:
+2. Ejecuta allí estas tres líneas:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
-   Instalan Masamong, inician el servicio del bot, lo vuelven a iniciar tras un reinicio y lo mantienen en marcha cuando cierras la sesión. **No te saltes la última línea:** sin ella, el bot se detiene al cerrar la sesión. En un sistema sin systemd, `autostart on` muestra en su lugar una línea para añadir con `crontab -e`.
+   Instalan Masamong, inician el servicio del bot y hacen que arranque con el servidor y siga en marcha cuando cierras la sesión. Si la última línea muestra otro comando, ejecútalo también: algunos sistemas reservan este ajuste al administrador, y uno sin systemd necesita una línea en `crontab -e`.
 
 3. Instala Masamong también en tu propio ordenador, sin abrir la página de configuración. En macOS o Linux:
 

@@ -79,16 +79,15 @@ If `curl` is missing on Debian, Ubuntu or Raspberry Pi OS, run `sudo apt install
 #### A server or a Raspberry Pi without a screen
 
 1. Log in to the server as the user that will run the bot: `ssh user@server`. Log in directly, not with `su` or `sudo -i`.
-2. Run these four lines there:
+2. Run these three lines there:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
-   They install Masamong, start the bot's service, start it again after a reboot, and keep it running after you log out. **Do not skip the last line:** without it the bot stops when you log out. On a system without systemd, `autostart on` prints a line to add with `crontab -e` instead.
+   They install Masamong, start the bot's service, and let it start with the server and keep running after you log out. If the last line shows another command, run that too: some systems leave this setting to an administrator, and a system without systemd needs a line in `crontab -e`.
 
 3. On your own computer, install Masamong too, without its setup page. On macOS or Linux:
 

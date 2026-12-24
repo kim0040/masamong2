@@ -72,7 +72,7 @@ Before a release, on computers that have no Masamong yet (the update row: on one
 | One line on Windows | Paste the line from [Installation](https://github.com/kim0040/masamong2/wiki/Installation#quick-install) into PowerShell | Installs without administrator rights, the setup page opens, `masamong open` works in the same window |
 | One line on a Mac | The same in Terminal | The setup page opens; `~/.local/bin/masamong open` works in the same window |
 | One line on a Linux desktop | The same in a terminal | The setup page opens; Masamong is in the applications menu |
-| One line on a server | Over SSH: the line, `start`, `autostart on`, `loginctl enable-linger`; then `masamong connect` from another computer | The console of the server opens, signed in |
+| One line on a server | Over SSH: the line, `start`, `autostart on`; log out; then `masamong connect` from another computer | The bot is still running, and the console of the server opens, signed in |
 | The ZIP with a double-click | Download the Windows ZIP with a browser, Extract All, double-click **Install Masamong** | After the Windows warning (More info, Run anyway) it installs and the setup page opens |
 | Start menu entry and small Mac app | Click each | The console opens, signed in |
 | Restart and login | Turn on start at login, restart the computer, log in | The bot is back and no window stays open |

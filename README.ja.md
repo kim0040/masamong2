@@ -79,16 +79,15 @@ Debian、Ubuntu、Raspberry Pi OSで`curl`がないときは、先に`sudo apt i
 #### 画面のないサーバーやRaspberry Pi
 
 1. ボットを動かすユーザーでサーバーに直接ログインします（`ssh user@server`）。`su`や`sudo -i`で切り替えないでください。
-2. サーバーで次の4行を実行します。
+2. サーバーで次の3行を実行します。
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
-   順に、インストールし、ボットのサービスを起動し、再起動後も起動するようにし、ログアウト後も動き続けるようにします。**最後の行を省かないでください。** 省くと、ログアウトしたときにボットが止まります。systemdのないシステムでは、`autostart on`が代わりに`crontab -e`に追加する行を表示します。
+   順に、インストールし、ボットのサービスを起動し、サーバーと一緒に起動してログアウト後も動き続けるようにします。最後の行が別のコマンドを表示したら、それも実行してください。この設定を管理者にだけ許すシステムがあり、systemdのないシステムでは`crontab -e`に追加する行が必要です。
 
 3. 自分のパソコンにもMasamongを入れます。このとき初回セットアップの画面は開かないようにします。macOSかLinuxでは:
 

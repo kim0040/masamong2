@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Starting at login registers the Masamong command with the operating system for the current user
@@ -225,6 +227,27 @@ func lingerState() string {
 	return "off"
 }
 
+// letLinger asks systemd to run this user's services without a login: a server needs it, and nobody should have to know
+// about it. Some servers leave that to an administrator (LingerCommand).
+func letLinger() bool {
+	u, err := user.Current()
+	if err != nil || lingerState() == "on" {
+		return err == nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "loginctl", "--no-ask-password", "enable-linger", u.Username).Run() == nil
+}
+
+// LingerCommand is what an administrator runs where this user may not switch it on.
+func LingerCommand() string {
+	name := "$USER"
+	if u, err := user.Current(); err == nil {
+		name = u.Username
+	}
+	return "sudo loginctl enable-linger " + name
+}
+
 // AutostartStatus reports whether this instance starts at login.
 func AutostartStatus(dataRoot string) Autostart {
 	path, method := autostartPath(dataRoot)
@@ -385,7 +408,12 @@ func enableSystemd(dataRoot, unitPath string) (Autostart, error) {
 	if !ok {
 		return fail(reason, detail)
 	}
-	return AutostartStatus(dataRoot), nil
+	lingers := letLinger()
+	st := AutostartStatus(dataRoot)
+	if lingers {
+		st.Linger = "on" // also where the state cannot be read
+	}
+	return st, nil
 }
 
 func dirExists(path string) bool {

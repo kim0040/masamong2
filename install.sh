@@ -250,6 +250,12 @@ app_tmp=""
 trap 'rm -rf "$tmp"; [ -z "$app_tmp" ] || rm -rf "$app_tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# the new programs are tried before they go in place, and some servers run nothing from the folder for temporary files
+printf '#!/bin/sh\n' >"$tmp/try" && chmod 755 "$tmp/try"
+if ! "$tmp/try" 2>/dev/null; then
+	rm -rf "$tmp"
+	tmp=$(mktemp -d "$HOME/.masamong-install.XXXXXX") || die "cannot write to $HOME"
+fi
 
 # Find a file next to the script or inside the release archive unpacked under $tmp.
 locate() {
@@ -333,11 +339,6 @@ $first_err"
 	else
 		problem="the new masamong does not run on this computer"
 	fi
-	case "$first_err" in
-	*"Permission denied"*)
-		problem="$problem
-Programs may not run from the folder for temporary files here. Run the same line again after: export TMPDIR=\"\$HOME\"" ;;
-	esac
 	die "$problem"
 fi
 
@@ -538,12 +539,7 @@ else
 		next_no=3
 	elif have systemctl; then
 		say "  2. Start it again after a restart:        $cmd autostart on"
-		if have loginctl; then
-			say "  3. Keep it running after you log out:     loginctl enable-linger $user"
-			next_no=4
-		else
-			next_no=3
-		fi
+		next_no=3
 	else
 		say "  2. Start it again after a restart: run crontab -e and add the line  @reboot $bindir/masamong start"
 		next_no=3

@@ -21,7 +21,7 @@ On Windows, the commands the console shows you (sign in again, sign out, "the se
 
 ### Start with the computer
 
-The bot is off after a restart of the computer unless it starts by itself. Turn on **Start when I log in** under **Maintenance** (on a server without a screen the switch is called **Start with the server**; the last page of the first setup has it too), tick **Start at login** in the icon's menu, or run `masamong autostart on`. A Linux server also needs `loginctl enable-linger $USER` once, or the bot stops when you log out; the Maintenance page says so while it is missing.
+The bot is off after a restart of the computer unless it starts by itself. Turn on **Start when I log in** under **Maintenance** (on a server without a screen the switch is called **Start with the server**; the last page of the first setup has it too), tick **Start at login** in the icon's menu, or run `masamong autostart on`. On a Linux server this also keeps the bot running after you log out. Where only an administrator may allow that, the Maintenance page shows the command to run once on the server.
 
 ### Opening the console of a remote server (start here)
 

@@ -212,15 +212,10 @@ On a desktop, **ASK** me first; it does the same as the switch on the last setup
 masamong autostart on
 ```
 
-On a Linux server, also run this once. Without it the bot starts after a reboot only when I log in, and stops when I log out:
-
-```bash
-loginctl enable-linger "$USER"
-```
-
 What `autostart on` may say:
 
-- On a server it says `Masamong now starts by itself when this server starts.` and, while the line above has not been run, that it is still needed.
+- On a Linux server it says `Masamong now starts by itself when this server starts.` The bot then also keeps running after I log out.
+- Where only an administrator may allow that, it prints `sudo loginctl enable-linger` with my user name. Without it the bot stops when I log out. **ASK** me before you run it: it needs administrator rights.
 - Without systemd (Alpine, FreeBSD, some containers) it fails and prints a line to add with `crontab -e`: `@reboot <full path>/masamong start`.
 - If systemd does not know this login, it says so: log in directly as that user (`ssh user@server`, not `su` or `sudo -i`) and run it again.
 - In WSL it says that WSL stops when its windows are closed: use the Windows installer instead.

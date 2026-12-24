@@ -463,7 +463,8 @@ esac
 `, uid, user, uid))
 }
 
-const fakeMasamongBody = `printf '%s\n' "$*" >>"$FAKE_LOG"
+const fakeMasamongBody = `case "$0" in "${FAKE_NOEXEC:-/none}"/*) echo "$0: Permission denied" >&2; exit 126 ;; esac
+printf '%s\n' "$*" >>"$FAKE_LOG"
 case "$1" in
 version)
 	if [ -n "${FAKE_VERSION_ERROR:-}" ]; then
@@ -721,7 +722,6 @@ func TestInstallScriptFirstInstallationOnAServerShowsNextSteps(t *testing.T) {
 	writeFakeUname(t, bin, "Linux", "x86_64")
 	writeFakeID(t, bin, "1000", "alice")
 	writeInstallTool(t, bin, "systemctl", "exit 0\n")
-	writeInstallTool(t, bin, "loginctl", "exit 0\n")
 	archive := makeInstallArchive(t, script, nil)
 	env := testInstallEnv(t, home, bin, map[string]string{
 		"DISPLAY":        ":1",
@@ -737,8 +737,7 @@ func TestInstallScriptFirstInstallationOnAServerShowsNextSteps(t *testing.T) {
 		"Masamong is installed.",
 		"  1. Start it:                              " + full + " start",
 		"  2. Start it again after a restart:        " + full + " autostart on",
-		"  3. Keep it running after you log out:     loginctl enable-linger alice",
-		"  4. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
+		"  3. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
 		"                                            masamong connect alice@192.0.2.20",
 	} {
 		if !strings.Contains(out, want) {
@@ -810,35 +809,29 @@ func TestInstallScriptOnAMacOverSSH(t *testing.T) {
 	}
 }
 
-func TestInstallScriptServerTextWithoutLoginctlSkipsLinger(t *testing.T) {
-	script := installScriptTestText(t)
-	home, prefix := t.TempDir(), t.TempDir()
-	bin := newInstallPATH(t)
+// Some servers run nothing from the folder for temporary files. The new programs are then tried from the home folder,
+// and nothing stays behind there.
+func TestInstallScriptWhereTemporaryFilesDoNotRun(t *testing.T) {
+	home, prefix, noexec, bin := t.TempDir(), t.TempDir(), t.TempDir(), newInstallPATH(t)
 	writeFakeUname(t, bin, "Linux", "x86_64")
 	writeFakeID(t, bin, "1000", "alice")
-	writeInstallTool(t, bin, "systemctl", "exit 0\n")
-	archive := makeInstallArchive(t, script, nil)
-	env := testInstallEnv(t, home, bin, map[string]string{
-		"SSH_CONNECTION": "192.0.2.10 50000 192.0.2.20 22",
-		"FAKE_LOG":       filepath.Join(home, "calls"),
-	})
+	chmod, err := exec.LookPath("chmod")
+	if err != nil {
+		t.Skip(err)
+	}
+	writeInstallTool(t, bin, "chmod", fmt.Sprintf("case \"$2\" in '%s'/*/try) exit 0 ;; esac\nexec '%s' \"$@\"\n", noexec, chmod))
+	archive := makeInstallArchive(t, installScriptTestText(t), nil)
+	env := testInstallEnv(t, home, bin, map[string]string{"TMPDIR": noexec, "FAKE_NOEXEC": noexec, "FAKE_LOG": filepath.Join(home, "calls")})
 	out, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), "--prefix", prefix, "--no-modify-path")
 	if err != nil {
 		t.Fatalf("install.sh: %v\n%s", err, out)
 	}
-	full := filepath.Join(prefix, "bin", "masamong")
-	for _, want := range []string{
-		"  2. Start it again after a restart:        " + full + " autostart on",
-		"  3. On your own computer, with Masamong installed there too (after the @: the address you use for ssh):",
-		"                                            masamong connect alice@192.0.2.20",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output has no %q:\n%s", want, out)
-		}
+	if _, err := os.Stat(filepath.Join(prefix, "bin", "masamongd")); err != nil {
+		t.Error(err)
 	}
-	for _, bad := range []string{"Keep it running after you log out", "4. On your own computer"} {
-		if strings.Contains(out, bad) {
-			t.Errorf("output has %q without loginctl:\n%s", bad, out)
+	for _, pattern := range []string{filepath.Join(home, ".masamong*"), filepath.Join(noexec, "*")} {
+		if left, _ := filepath.Glob(pattern); len(left) > 0 {
+			t.Errorf("left behind: %v", left)
 		}
 	}
 }
@@ -1194,14 +1187,6 @@ func TestInstallScriptShowsTheFirstVersionErrorLine(t *testing.T) {
 		"first line only": {
 			errText: "cannot start: first line\nsecond line details",
 			wants:   []string{"the new masamong does not run on this computer", "cannot start: first line"},
-		},
-		"temporary folder permission": {
-			errText: "/tmp/masamong: Permission denied",
-			wants: []string{
-				"the new masamong does not run on this computer",
-				"/tmp/masamong: Permission denied",
-				`Programs may not run from the folder for temporary files here. Run the same line again after: export TMPDIR="$HOME"`,
-			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

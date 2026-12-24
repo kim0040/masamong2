@@ -70,25 +70,24 @@ Two computers are involved. The **server** runs the bot. **Your own computer** s
 #### On the server
 
 1. Log in directly as the user that will run the bot: `ssh user@server`, where `user` is your user name there and `server` its address. Do not switch users afterwards with `su` or `sudo -i`.
-2. Run these four lines, one after another:
+2. Run these three lines, one after another:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kim0040/masamong2/main/install.sh | sh
    ~/.local/bin/masamong start
    ~/.local/bin/masamong autostart on
-   loginctl enable-linger $USER
    ```
 
 | Line | What it does | What you see |
 |---|---|---|
 | 1 | Installs Masamong | `Masamong is installed.` and a short list of what comes next |
 | 2 | Starts the bot's service in the background | "masamong is running at http://127.0.0.1:8787", and the command for your own computer |
-| 3 | Makes the bot start again after a restart of the server | `Masamong now starts by itself when this server starts.` While line 4 is still missing, it also says that line 4 is needed |
-| 4 | Keeps the bot running after you log out, and starts it after a reboot | Nothing |
+| 3 | Lets the bot start with the server and keep running after you log out | `Masamong now starts by itself when this server starts.` |
 
 What line 3 can answer instead:
 
-- **On a system without systemd** (Alpine, FreeBSD, some containers) it fails and prints a line for you to add with `crontab -e`: `@reboot <full path>/masamong start`. If you do not know the editor that opens there, close it and run this instead, with the line from your screen between the quotation marks: `(crontab -l 2>/dev/null; echo '<that line>') | crontab -`. Leave out line 4.
+- **"The bot now stops when you log out"**, and a line that begins with `sudo loginctl enable-linger`: on this server only an administrator may change that. Run the line once. If you have no administrator rights, ask whoever runs the server to do it.
+- **On a system without systemd** (Alpine, FreeBSD, some containers) it fails and prints a line for you to add with `crontab -e`: `@reboot <full path>/masamong start`. If you do not know the editor that opens there, close it and run this instead, with the line from your screen between the quotation marks: `(crontab -l 2>/dev/null; echo '<that line>') | crontab -`.
 - **"systemd does not know this login"**: you got to this user with `su` or `sudo -i`. Log out, log in directly as this user and run line 3 again.
 - **In WSL** (Linux inside Windows) it says that WSL stops when its windows are closed, and the bot with it. Use the [Windows installer](#windows-10-or-11) instead.
 
@@ -179,7 +178,7 @@ The bot answers only while the computer is on and awake, and after a restart it 
 - Or type `masamong autostart on` (`masamong autostart off` turns it off again).
 - The Masamong icon next to the clock (Windows, Linux) or in the menu bar (Mac) has **Start at login** in its menu.
 
-On a computer with a desktop the bot starts when you log in, not before. A Windows computer that has to run the bot before anybody logs in needs a [boot task](#windows-start-at-boot-before-login). A Linux server also needs `loginctl enable-linger $USER`, once.
+On a computer with a desktop the bot starts when you log in, not before. A Windows computer that has to run the bot before anybody logs in needs a [boot task](#windows-start-at-boot-before-login). On a Linux server without a screen it starts with the server; if switching it on shows a command, run that once on the server.
 
 To open the console again: the Start menu (Windows), the applications menu (Linux), **Masamong** in the Applications folder of your home folder (Mac), the icon next to the clock or in the menu bar, or `masamong open`. For a server: `masamong connect user@server` on your own computer.
 
@@ -215,7 +214,7 @@ What happens during an update, and if it is interrupted: [How an update replaces
      & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys
      ```
 
-   This stops the bot (every bot, if several run from these programs), turns off start at login, removes the programs, the menu entry or the small app and the PATH entry, and says where the data folder is. If you installed into another folder, add `--prefix DIR` (Windows: `-Prefix <folder>`). If the bot's service does not stop, nothing is removed and the script says so. A bot that runs from another folder is left running.
+   This stops the bot (every bot, if several run from these programs), turns off start at login, removes the programs, the menu entry or the small app and the PATH entry, and says where the data folder is. If you installed into another folder, add `--prefix DIR` (Windows: `-Prefix <folder>`). If the bot's service does not stop, nothing is removed and the script says so. A bot that runs from another folder is left running. On a Linux server, starting by itself also allowed the programs of your user to run without a login; if nothing else needs that, `sudo loginctl disable-linger $USER` takes it back.
 4. Delete the data folder. Step 3 said where it is; normally it is here:
    - Mac: in Finder, choose **Go → Go to Folder…**, type `~/Library/Application Support` and move the folder `Masamong` to the Trash.
    - Windows: press Windows+R, type `%APPDATA%`, press Enter and delete the folder `Masamong`.

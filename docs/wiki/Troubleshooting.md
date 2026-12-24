@@ -34,7 +34,7 @@ After an update or a restore the service can take several minutes to start. If `
 | The bot shows as offline in Discord | Is its computer on and awake? Run `masamong status`; if it is stopped, `masamong start`. Then look at **Connections → Discord** |
 | The bot is online but silent | Press **Why no answer?** on the room's page. A channel that is not saved as a room answers commands only. In a "When mentioned" room, call it by name or @mention it |
 | The bot answers twice | Two computers run with the same bot token. On the old one run `masamong stop` and `masamong autostart off` |
-| The bot is gone after the computer restarted | Turn on **Start when I log in** (on a server **Start with the server**) under **Maintenance**, or run `masamong autostart on`. A Linux server also needs `loginctl enable-linger $USER` once: log in to the server with `ssh` and type it there |
+| The bot is gone after the computer restarted | Turn on **Start when I log in** (on a server **Start with the server**) under **Maintenance**, or run `masamong autostart on`. If it shows a command that begins with `sudo loginctl enable-linger`, log in to the server with `ssh` and run it there once |
 | The console is in another language | Press the button with a sun, a moon or a monitor at the top right and choose under **Language** |
 
 ## Windows blocks Masamong
