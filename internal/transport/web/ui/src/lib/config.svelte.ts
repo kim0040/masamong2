@@ -91,10 +91,20 @@ export function useConfig() {
 
 export type Op = { path: string[]; value?: unknown; op?: 'set' | 'unset' }
 
+type PatchOptions = { quiet?: boolean; success?: string; base?: number }
+let saving: Promise<unknown> = Promise.resolve()
+
 /** Applies edits; toasts the outcome unless quiet. base is the revision the edits were made on (a form
  * that has held a draft for a while passes its own, so a change made elsewhere meanwhile is a conflict
- * instead of being overwritten); without it the current revision is used. */
-export async function patchConfig(ops: Op[], opts: { quiet?: boolean; success?: string; base?: number } = {}): Promise<ActionResult> {
+ * instead of being overwritten); without it the current revision is used. An edit waits for the one before
+ * it: two controls changed one right after the other are not each other's conflict. */
+export function patchConfig(ops: Op[], opts: PatchOptions = {}): Promise<ActionResult> {
+  const saved = saving.then(() => save(ops, opts))
+  saving = saved.catch(() => {})
+  return saved
+}
+
+async function save(ops: Op[], opts: PatchOptions): Promise<ActionResult> {
   const r = await call('config.patch', { ops }, { base_revision: opts.base ?? cfg.revision })
   if (r.ok) {
     await loadConfig(true)
