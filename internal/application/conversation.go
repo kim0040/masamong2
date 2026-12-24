@@ -446,17 +446,6 @@ func describedPicture(content string) string {
 	return ""
 }
 
-// postedFor maps the bot's posted messages among ids to the request their turn answered (the turn's own message),
-// or "" when the delivery did not clear the answer for replay. Unregistered messages are left out.
-func (s *Service) postedFor(ids []string) (map[string]string, error) {
-	details, err := s.postedDetails(ids)
-	out := make(map[string]string, len(details))
-	for id, post := range details {
-		out[id] = post.request
-	}
-	return out, err
-}
-
 type postedDetail struct {
 	request, turn string
 	start, end    int

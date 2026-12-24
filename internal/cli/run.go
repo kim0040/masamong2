@@ -639,16 +639,6 @@ func WriteResult(w io.Writer, opt Options, res action.Result) int {
 	return 0
 }
 
-func JSONEqualSchema(a, b []byte) bool {
-	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return false
-	}
-	ab, _ := json.Marshal(x)
-	bb, _ := json.Marshal(y)
-	return bytes.Equal(ab, bb)
-}
-
 var hostProfileOnce sync.Once
 
 // applyHostProfile installs the machine's tier before the CLI opens the instance itself (no daemon

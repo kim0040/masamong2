@@ -523,30 +523,6 @@ func (s *Service) resolveEvidence(body map[string]any) {
 	})
 }
 
-func evidenceTextMatches(v any, texts []string) bool {
-	switch x := v.(type) {
-	case string:
-		for _, text := range texts {
-			if strings.Contains(x, strings.TrimSuffix(text, "…")) {
-				return true
-			}
-		}
-	case []any:
-		for _, c := range x {
-			if evidenceTextMatches(c, texts) {
-				return true
-			}
-		}
-	case map[string]any:
-		for _, c := range x {
-			if evidenceTextMatches(c, texts) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func evidenceMatches(v any, keys map[string]bool) bool {
 	switch x := v.(type) {
 	case string:

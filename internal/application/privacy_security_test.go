@@ -420,3 +420,28 @@ func TestImportPreviewUsesRequestCancellation(t *testing.T) {
 		t.Fatalf("preview ignored context: %+v\n%s", r, logs.String())
 	}
 }
+
+// evidenceTextMatches reports whether any string inside v holds one of texts.
+func evidenceTextMatches(v any, texts []string) bool {
+	switch x := v.(type) {
+	case string:
+		for _, text := range texts {
+			if strings.Contains(x, strings.TrimSuffix(text, "…")) {
+				return true
+			}
+		}
+	case []any:
+		for _, c := range x {
+			if evidenceTextMatches(c, texts) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, c := range x {
+			if evidenceTextMatches(c, texts) {
+				return true
+			}
+		}
+	}
+	return false
+}

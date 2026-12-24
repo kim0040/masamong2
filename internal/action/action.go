@@ -1,4 +1,4 @@
-// Package action is the wire-level Command/Query envelope shared by CLI, GUI, and the Discord simulator.
+// Package action is the wire-level Command/Query envelope shared by the CLI, the console and Discord.
 // Transports must not call storage directly (02장, 17장).
 package action
 

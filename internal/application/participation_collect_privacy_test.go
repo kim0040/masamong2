@@ -67,17 +67,6 @@ func nextNow(t *testing.T, svc *application.Service, id string) string {
 	return next
 }
 
-// waitNext waits until a row's features.next is set and returns it.
-func waitNext(t *testing.T, svc *application.Service, id string) string {
-	t.Helper()
-	var next string
-	testutil.WaitFor(t, 5*time.Second, "features.next of "+id, func() bool {
-		next = nextNow(t, svc, id)
-		return next != ""
-	})
-	return next
-}
-
 // waitWatching waits for the number of collected rows that still wait for what happens next.
 func waitWatching(t *testing.T, svc *application.Service, n int) {
 	t.Helper()

@@ -1472,21 +1472,6 @@ func (s *Service) createPoll(p poll.Poll) error {
 	return err
 }
 
-func (s *Service) savePoll(p poll.Poll) error {
-	raw, err := poll.Marshal(p)
-	if err != nil {
-		return err
-	}
-	err = s.Store.WithWriter(func(tx *sql.Tx) error {
-		return s.Store.UpsertPoll(tx, p.ID, p.ScopeKey, p.Revision, string(raw), s.Clock.Now().UTC().Format(time.RFC3339))
-	})
-	if err == nil {
-		// Counts only: ballots never leave the domain, and watchers re-fetch the tally themselves.
-		s.emit("poll", p.ID, map[string]any{"status": string(p.Status), "revision": p.Revision})
-	}
-	return err
-}
-
 var errPollNotFound = errors.New("poll not found")
 
 // pollBase is the revision a vote or close is checked against. A change made from a view of the poll

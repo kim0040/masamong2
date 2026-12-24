@@ -894,13 +894,6 @@ func (s *Service) reindexAll(rooms map[string]store.RoomText, model, provider st
 	return ids
 }
 
-func orUnknown(s string) string {
-	if s == "" {
-		return "unknown"
-	}
-	return s
-}
-
 func providerIDs(d config.Document) []string {
 	out := make([]string, 0, len(d.Providers))
 	for k := range d.Providers {

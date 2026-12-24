@@ -17,14 +17,6 @@ func Recover(log *slog.Logger, where string) {
 	}
 }
 
-// Go runs fn in a new goroutine that recovers.
-func Go(log *slog.Logger, where string, fn func()) {
-	go func() {
-		defer Recover(log, where)
-		fn()
-	}()
-}
-
 // Run calls fn and returns a panic as an error, for callers that record an outcome.
 func Run(log *slog.Logger, where string, fn func()) (err error) {
 	defer func() {

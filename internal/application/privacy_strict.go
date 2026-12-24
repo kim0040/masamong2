@@ -12,7 +12,6 @@ import (
 	"masamong/internal/config"
 	"masamong/internal/features/privacy"
 	"masamong/internal/lang"
-	"masamong/internal/storage"
 )
 
 // Strict privacy (docs/plan-memory-conversation.md §5.4.8, P4-7): guilds.<g>.privacy options a server can
@@ -37,41 +36,6 @@ func (s *Service) guildPrivacy(guildID string) config.GuildPrivacy {
 		return config.GuildPrivacy{}
 	}
 	return s.Doc().Guilds[guildID].Privacy
-}
-
-// profileWithdrawn are the person references of everyone who withdrew the profile scope.
-func (s *Service) profileWithdrawn(db *storage.Store) map[string]bool {
-	out := map[string]bool{}
-	rows, err := db.Reader().Query(`SELECT user_id FROM consent_state WHERE scope=? AND status=?`, privacy.Profile, privacy.Withdrawn)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			out[personRef(id)] = true
-		}
-	}
-	return out
-}
-
-// profileWithdrawnTx reads under a writer transaction whether the person behind ref withdrew the
-// profile scope (consent rows hold account IDs, so the few withdrawn ones are compared by reference).
-func profileWithdrawnTx(tx *sql.Tx, ref string) (bool, error) {
-	if ref == "" || !tableExists(tx, "consent_state") {
-		return false, nil
-	}
-	ids, err := withdrawnTx(tx, privacy.Profile)
-	if err != nil {
-		return false, err
-	}
-	for id := range ids {
-		if personRef(id) == ref {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // withdrawnTx are the accounts that withdrew any of scopes, read under a writer transaction.

@@ -74,13 +74,6 @@ func TestRedactLeavesOrdinaryTextAlone(t *testing.T) {
 	}
 }
 
-func TestHealthSeparatesLayers(t *testing.T) {
-	h := Health(true, true, true)
-	if h["readiness"] != true || h["feature_degraded"] != true {
-		t.Fatalf("%+v", h)
-	}
-}
-
 func TestRedactKeepsTheLineAroundNewKeyShapes(t *testing.T) {
 	got := Redact("GET https://apihub.example/x?authKey=KMASECRET123&tm=1 failed")
 	if got != "GET https://apihub.example/x?authKey=***&tm=1 failed" {

@@ -1,3 +1,4 @@
+// Package discord connects the service to Discord: it receives messages and commands, and sends the replies.
 package discord
 
 import (

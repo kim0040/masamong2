@@ -62,7 +62,7 @@ func TestPipeRunEmitsJSONActionSchema(t *testing.T) {
 	if strings.Contains(pipe.String(), "\x1b[") {
 		t.Fatal("ANSI in pipe doctor")
 	}
-	if !JSONEqualSchema(pipe.Bytes(), flag.Bytes()) {
+	if !sameJSON(pipe.Bytes(), flag.Bytes()) {
 		t.Fatalf("pipe doctor JSON must match --output json\npipe=%s\nflag=%s", pipe.String(), flag.String())
 	}
 }
@@ -101,7 +101,7 @@ func TestRunNOCOLORAndCIForceJSONOnTTY(t *testing.T) {
 		if code := run(ctx, []string{"--data-root", dir, "--output", "json", "doctor"}, &flagged, &errb, false, true); code != 0 {
 			t.Fatal(flagged.String())
 		}
-		if !JSONEqualSchema(out.Bytes(), flagged.Bytes()) {
+		if !sameJSON(out.Bytes(), flagged.Bytes()) {
 			t.Fatalf("%s=%s JSON must match --output json\nenv=%s\nflag=%s", envKey, envVal, out.String(), flagged.String())
 		}
 	}
@@ -485,4 +485,15 @@ func TestStopStillStopsTheServiceWhenTheTrayCannotBeClosed(t *testing.T) {
 	if !strings.Contains(errb.String(), "stopping the service anyway") {
 		t.Fatalf("the tray failure must be reported: %s", errb.String())
 	}
+}
+
+// sameJSON reports whether two documents hold the same values.
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	ab, _ := json.Marshal(x)
+	bb, _ := json.Marshal(y)
+	return bytes.Equal(ab, bb)
 }

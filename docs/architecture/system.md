@@ -67,7 +67,7 @@
 |---|---|
 | [`cmd/masamongd`](../../cmd/masamongd) | 데몬 진입점, 감시 프로세스, 유지보수 모드 |
 | [`cmd/masamong`](../../cmd/masamong) | CLI·런처 진입점 |
-| [`internal/connectors/discord`](../../internal/connectors/discord) | Gateway, 메시지 받기와 묶기, 명령, 답 보내기와 렌더링, 스레드, 수정·삭제 조정 큐, 로컬 시뮬레이터 |
+| [`internal/connectors/discord`](../../internal/connectors/discord) | Gateway, 메시지 받기와 묶기, 명령, 답 보내기와 렌더링, 스레드, 수정·삭제 조정 큐 |
 | [`internal/transport/web`](../../internal/transport/web) | loopback HTTP 서버, 세션·토큰, `/api/action`, `/lite`, 내장 콘솔 |
 | [`internal/transport/web/ui`](../../internal/transport/web/ui) | Svelte 콘솔 원본과 커밋된 빌드 결과(`dist`) |
 | [`internal/cli`](../../internal/cli), [`internal/tui`](../../internal/tui), [`internal/tray`](../../internal/tray), [`internal/launcher`](../../internal/launcher) | 명령 해석, 터미널 출력, 트레이 아이콘, 데몬 찾기·시작·자동 시작 |

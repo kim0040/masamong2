@@ -291,8 +291,6 @@ func Open(db *storage.Store) (*Store, error) {
 	return st, nil
 }
 
-func now() string { return time.Now().UTC().Format(time.RFC3339) }
-
 // nowT is the store's clock (Now when set, else the wall clock). Stored times
 // are UTC RFC3339; day values (memory_spend) are UTC YYYY-MM-DD.
 func (s *Store) nowT() time.Time {

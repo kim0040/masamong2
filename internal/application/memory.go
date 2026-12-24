@@ -348,12 +348,7 @@ func (s *Service) importFailure(req action.Request, err error, result any) actio
 	return action.Fail(req, errcode.InvalidInput, key, s.msg(req, key), detail)
 }
 
-// memoryStatus is memory.blocks.list's extra section.
-func (s *Service) memoryStatus() map[string]any {
-	return s.memoryStatusFor(context.Background(), false, false)
-}
-
-// memoryStatusFor is memoryStatus with the message-vector section filled further: pending adds the
+// memoryStatusFor is memory.blocks.list's extra section, its message-vector part filled further: pending adds the
 // waiting count, estimate the cost of turning the setting on (see messageVectorStatus). One engine lookup
 // serves the whole section.
 func (s *Service) memoryStatusFor(ctx context.Context, pending, estimate bool) map[string]any {

@@ -67,7 +67,7 @@ Stop: no new requests are taken, and replies in progress get 12 more seconds to 
 |---|---|
 | [`cmd/masamongd`](../../cmd/masamongd) | Daemon entry point, the supervisor, maintenance mode |
 | [`cmd/masamong`](../../cmd/masamong) | CLI and launcher entry point |
-| [`internal/connectors/discord`](../../internal/connectors/discord) | Gateway, receiving and merging messages, commands, sending and rendering replies, threads, the edit and delete reconciliation queue, a local simulator |
+| [`internal/connectors/discord`](../../internal/connectors/discord) | Gateway, receiving and merging messages, commands, sending and rendering replies, threads, the edit and delete reconciliation queue |
 | [`internal/transport/web`](../../internal/transport/web) | Loopback HTTP server, sessions and tokens, `/api/action`, `/lite`, the embedded console |
 | [`internal/transport/web/ui`](../../internal/transport/web/ui) | The Svelte console's source and its committed build output (`dist`) |
 | [`internal/cli`](../../internal/cli), [`internal/tui`](../../internal/tui), [`internal/tray`](../../internal/tray), [`internal/launcher`](../../internal/launcher) | Command parsing, terminal output, the tray icon, finding and starting the daemon, start at login |

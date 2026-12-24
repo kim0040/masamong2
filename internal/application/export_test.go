@@ -505,13 +505,6 @@ func AddParticipationChannelsForTest(s *Service, n int, touched time.Time) {
 	}
 }
 
-// ParticipationChannelCountForTest is how many channel entries the participation engine holds.
-func ParticipationChannelCountForTest(s *Service) int {
-	s.part.mu.Lock()
-	defer s.part.mu.Unlock()
-	return len(s.part.chans)
-}
-
 // CapsCacheForTest is provider's capability cache, as an adapter built now is given it (shareCaps).
 func CapsCacheForTest(s *Service, provider string) *openai.CapsCache {
 	return s.modelCaps(provider, s.Doc().Providers[provider])
@@ -860,9 +853,6 @@ func SetFetchSoftForTest(s *Service, d time.Duration) func() {
 func SearchDeadlineForTest(kind, depth string) time.Duration {
 	return defaultSearchLimits.timeout(kind, depth)
 }
-
-// SearchTotalForTest is how long a whole search at a depth may take across the services it tries.
-func SearchTotalForTest(depth string) time.Duration { return defaultSearchLimits.totalTimeout(depth) }
 
 // SetSearchLimitsForTest sets one service's limit and the whole search's limit at a depth in s, and the
 // time under which the next service is not asked; it returns the restore.

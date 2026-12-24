@@ -32,9 +32,6 @@ func Fee(kind, depth string) float64 {
 	return 0.01
 }
 
-// ReportsCost is whether the service's answer carries what the request cost (Response.CostUSD).
-func ReportsCost(kind string) bool { return kind == "exa" }
-
 // MaxExtra is how many of a deep search's reworded queries (Query.Extra) a service runs.
 const MaxExtra = 2
 

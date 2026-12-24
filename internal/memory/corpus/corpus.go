@@ -85,15 +85,6 @@ func Classify(content string, isBot bool, priorKind string) string {
 	return classifyWith(m, content, isBot, priorKind)
 }
 
-// ClassifyLocale classifies with one export locale's markers (false when the locale has no file).
-func ClassifyLocale(locale, content string, isBot bool, priorKind string) (string, bool) {
-	m, ok := markersFor(locale)
-	if !ok {
-		return "", false
-	}
-	return classifyWith(m, content, isBot, priorKind), true
-}
-
 func classifyWith(m *markerSet, content string, isBot bool, priorKind string) string {
 	if priorKind == BotRecord || isBot {
 		return BotRecord

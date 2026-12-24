@@ -67,7 +67,7 @@ func TestCLIUsesDaemonAndConsoleRevisionStaysCurrent(t *testing.T) {
 		wantCode := WriteResult(&want, opt, expected)
 		out.Reset()
 		code := Run(ctx, append([]string{"--data-root", root}, args...), &out, &stderr, true)
-		if code != wantCode || !JSONEqualSchema(out.Bytes(), want.Bytes()) {
+		if code != wantCode || !sameJSON(out.Bytes(), want.Bytes()) {
 			t.Fatalf("daemon output differs for %v: want %s got %s", args, want.String(), out.String())
 		}
 	}

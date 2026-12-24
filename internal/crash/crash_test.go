@@ -15,10 +15,11 @@ func TestRecoverKeepsTheProcessAndLogsTheStack(t *testing.T) {
 	var buf bytes.Buffer
 	var mu sync.Mutex
 	log := slog.New(slog.NewTextHandler(&lockedWriter{w: &buf, mu: &mu}, nil))
-	Go(log, "test goroutine", func() {
+	go func() {
+		defer Recover(log, "test goroutine")
 		var m map[string]int
 		m["boom"] = 1 // nil map write panics
-	})
+	}()
 	testutil.WaitFor(t, 5*time.Second, "the goroutine crash in the log", func() bool {
 		mu.Lock()
 		defer mu.Unlock()

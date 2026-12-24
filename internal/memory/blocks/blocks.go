@@ -60,20 +60,6 @@ func ScopeFingerprint(blockIDs []string, revision int) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func PlatformOfRoom(sourceRoom string) string {
-	if strings.HasPrefix(sourceRoom, "kakao:") {
-		return "kakao"
-	}
-	return "discord"
-}
-
-func TimeSemantics(platform string) string {
-	if platform == "kakao" {
-		return "naive"
-	}
-	return "offset"
-}
-
 func LabelForRoom(sourceRoom string) string {
 	parts := strings.Split(sourceRoom, ":")
 	if len(parts) >= 3 && parts[0] == "discord" {

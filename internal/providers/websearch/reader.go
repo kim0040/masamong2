@@ -114,12 +114,8 @@ func (r *Reader) Read(ctx context.Context, pageURL string, maxChars int) (Page, 
 	return parseReader(resp.ContentType, resp.Body, maxChars, r.cred.Value())
 }
 
-// ParseReader reads {"code":200,"data":{"title","url","content","usage":{"tokens"}}}.
-func ParseReader(contentType string, body []byte, maxChars int) (Page, error) {
-	return parseReader(contentType, body, maxChars)
-}
-
-// parseReader is ParseReader; the message of a refused read has the key values (secrets) cut out.
+// parseReader reads {"code":200,"data":{"title","url","content","usage":{"tokens"}}}; the message of a refused read has
+// the key values (secrets) cut out.
 func parseReader(contentType string, body []byte, maxChars int, secrets ...string) (Page, error) {
 	obj, err := decode.Object(contentType, body)
 	if err != nil {

@@ -18,7 +18,7 @@ func TestIndexReloadGoroutinesAreOwnedByTheService(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
-			if strings.Contains(line, "Reload()") && strings.Contains(line, "crash.Go(") {
+			if strings.Contains(line, "Reload()") && strings.Contains(strings.TrimSpace(line), "go ") {
 				t.Errorf("%s:%d reloads the index in an unowned goroutine; use s.ownedGo", file, i+1)
 			}
 		}

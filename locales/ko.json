@@ -115,7 +115,7 @@
   "features.reason.no_key": "API 키 없음 (이 기능은 응답하지 않음)",
   "features.reason.practice_sample": "연습용 샘플 데이터",
   "features.reason.rag_dependency_deferred": "기억 인덱스 작업 대기 중",
-  "features.reason.simulator_only": "Discord 토큰 미설정 (시뮬레이터 모드)",
+  "features.reason.simulator_only": "Discord 토큰 미설정",
   "features.reason.noweb_build": "웹 콘솔 제외 빌드",
   "features.reason.configured": "연결됨",
   "jobs.title": "작업 관리",

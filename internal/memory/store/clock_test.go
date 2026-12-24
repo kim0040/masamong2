@@ -45,3 +45,5 @@ func TestStoredTimesComeFromTheInjectedClock(t *testing.T) {
 		t.Fatalf("relabeled room updated_at %q, want %q", roomAt, want)
 	}
 }
+
+func now() string { return time.Now().UTC().Format(time.RFC3339) }

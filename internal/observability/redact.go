@@ -68,13 +68,3 @@ func numericValue(v string) bool {
 	}
 	return true
 }
-
-func Health(liveness, dbOK, featureDegraded bool) map[string]any {
-	ready := liveness && dbOK
-	return map[string]any{
-		"liveness":               liveness,
-		"readiness":              ready,
-		"feature_degraded":       featureDegraded,
-		"not_a_single_ready_bit": true,
-	}
-}
