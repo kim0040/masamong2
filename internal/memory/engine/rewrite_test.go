@@ -452,8 +452,9 @@ func TestARewriteStopsAndGoesOn(t *testing.T) {
 	e, h, ids := rewriteEngine(t, 60)
 	e.Settings.Workers = 2
 	cutSummaries(t, e, ids...)
+	// the fifth text spends it: that one gets no vector, and neither does the other worker's when it is at the same point
 	first := rewriteAll(t, e, RewriteOptions{BudgetUSD: 0.0005})
-	if first.StoppedBy != "budget" || first.Rewritten < 4 || first.Rewritten > 7 || first.SpentUSD < 0.0005 {
+	if first.StoppedBy != "budget" || first.Rewritten < 3 || first.Rewritten > 4 || first.SpentUSD < 0.0005 {
 		t.Fatalf("budget: %+v", first)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
