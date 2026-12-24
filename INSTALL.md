@@ -73,7 +73,7 @@ Options:
 
 Where it installs and what it changes (**tell me before you run it**):
 
-- `masamong` and `masamongd` go in the user's own folder: `~/.local/bin` on macOS, Linux and FreeBSD, `%LOCALAPPDATA%\Programs\Masamong` on Windows. Data stays in a separate folder.
+- `masamong` and `masamongd` go in the user's own folder: `~/.local/bin` on macOS, Linux and FreeBSD, `%LOCALAPPDATA%\Programs\Masamong` on Windows. Data stays in a separate folder, which the installer does not touch.
 - On macOS, Linux and FreeBSD, if that folder is not on PATH, `install.sh` appends one line to my shell profile (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or `~/.profile`; for fish it only prints a hint). Tell me afterwards which file it changed, and use `--no-modify-path` if I decline. On Windows it adds the folder to the user PATH.
 - It adds an entry that opens the console: "Masamong" in the Start menu (Windows), in the applications menu (Linux desktop), or a small `Masamong.app` in `~/Applications` (macOS).
 - With `sudo` a first installation stops and says so. Run it without.
