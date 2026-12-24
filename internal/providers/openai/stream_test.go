@@ -422,6 +422,31 @@ func TestAStreamedLineHasNoLimit(t *testing.T) {
 	}
 }
 
+// Some hosts send the whole answer once more at the end, as the message it is when nothing is streamed, or beside every
+// piece as far as it has come: that is no more text. Others call each piece a message, and those are the text.
+func TestAMessageBesideThePiecesIsNotMoreText(t *testing.T) {
+	t.Parallel()
+	const whole = `"message":{"role":"assistant","content":"Hello there."}`
+	event := func(choice string) string { return `data: {"model":"m","choices":[{"index":0,` + choice + "}]}\n\n" }
+	for name, stream := range map[string]string{
+		"at the end, beside an empty delta": chatChunk("Hello ", "") + chatChunk("there.", "") + event(`"delta":{},`+whole+`,"finish_reason":"stop"`),
+		"at the end, in a chunk of its own": chatChunk("Hello ", "") + chatChunk("there.", "stop") + event(whole+`,"finish_reason":"stop"`),
+		"beside every piece": event(`"delta":{"role":"assistant","content":"Hello "},"message":{"role":"assistant","content":"Hello "}`) +
+			event(`"delta":{"content":"there."},`+whole) + event(`"delta":{},`+whole+`,"finish_reason":"stop"`),
+		"the only text there is": event(`"delta":{"role":"assistant","content":""}`) + event(`"delta":{},`+whole+`,"finish_reason":"stop"`),
+		"each piece a message":   event(`"message":{"role":"assistant","content":"Hello "}`) + event(`"delta":{},"message":{"content":"there."},"finish_reason":"stop"`),
+	} {
+		_, a := newStreamHost(t, APICompatible, func(_ int, _ map[string]any, w http.ResponseWriter, _ *http.Request) {
+			events(w, stream+usageChunk+"data: [DONE]\n\n")
+		})
+		sink := &heardText{}
+		out, err := a.Chat(context.Background(), ask(sink))
+		if err != nil || out.Content != "Hello there." || sink.text != out.Content || out.FinishReason != "stop" {
+			t.Errorf("%s: %v %q, heard %q", name, err, out.Content, sink.text)
+		}
+	}
+}
+
 // Without a finish reason an answer that ends is one that broke off; with one it is complete, whether or not the host
 // says goodbye.
 func TestAStreamIsCompleteWithAFinishReason(t *testing.T) {

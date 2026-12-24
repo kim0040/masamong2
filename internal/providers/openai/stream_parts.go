@@ -36,6 +36,7 @@ type chatParts struct {
 	model, upstream, usage, failed json.RawMessage
 	finish                         string
 	text, thought                  strings.Builder
+	deltas                         bool // the text comes in deltas: a message beside or after them repeats it
 	done                           bool
 }
 
@@ -76,8 +77,8 @@ func (p *chatParts) add(name string, data []byte) (string, bool) {
 		if c.Index != 0 {
 			continue
 		}
-		piece := c.Delta
-		if !says(piece) {
+		piece, delta := c.Delta, says(c.Delta)
+		if !delta && !p.deltas {
 			piece = c.Message // some hosts call the piece by the name it has in a whole answer
 		}
 		var m struct {
@@ -87,7 +88,9 @@ func (p *chatParts) add(name string, data []byte) (string, bool) {
 			Thinking  json.RawMessage `json:"reasoning_content"`
 		}
 		_ = json.Unmarshal(piece, &m)
-		added += contentText(m.Content)
+		text := contentText(m.Content)
+		added += text
+		p.deltas = p.deltas || delta && text != ""
 		p.thought.WriteString(cmp.Or(decode.Str(m.Reasoning), decode.Str(m.Thinking)))
 		p.finish = cmp.Or(decode.Str(c.Finish), p.finish)
 		keep(&p.failed, c.Error)
