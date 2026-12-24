@@ -134,6 +134,14 @@ service_state() {
 	esac
 }
 
+# the folder of the Masamong that runs the service, when that is one in another folder
+other_folder() {
+	pid=$("$bindir/masamong" status --output json 2>/dev/null | sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([1-9][0-9]*\).*/\1/p' | head -1)
+	[ -n "$pid" ] || return 0
+	exe=$(ps -o args= -p "$pid" 2>/dev/null | sed -n 's| --.*||; /^\/.*\/masamongd$/p')
+	if [ -x "$exe" ] && [ ! "$exe" -ef "$bindir/masamongd" ]; then dirname -- "$exe"; fi
+}
+
 if [ "$uninstall" = 1 ]; then
 	have_program=0
 	if [ -e "$bindir/masamong" ] || [ -e "$bindir/masamongd" ]; then have_program=1; fi
@@ -142,7 +150,11 @@ if [ "$uninstall" = 1 ]; then
 		data_root=$("$bindir/masamong" status --output json 2>/dev/null | sed -n 's/.*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
 	fi
 	if [ "$have_program" = 1 ]; then
-		if [ -x "$bindir/masamong" ]; then
+		other=""
+		if [ -x "$bindir/masamong" ]; then other=$(other_folder); fi
+		if [ -n "$other" ]; then
+			say "The bot goes on running from $other."
+		elif [ -x "$bindir/masamong" ]; then
 			"$bindir/masamong" autostart off --output json >/dev/null 2>&1 || true
 			"$bindir/masamong" stop --output json >/dev/null 2>&1 || true
 			case "$(service_state)" in
@@ -299,7 +311,12 @@ for notice in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do
 done
 
 if [ "$service" = unknown ]; then service=$(service_state); fi # the new version can tell
+if [ "$service" = running ]; then
+	other=$(other_folder)
+	if [ -n "$other" ]; then service=other; fi
+fi
 case "$service" in
+other) say "The bot goes on running from $other." ;;
 running)
 	"$bindir/masamong" restart --output json >/dev/null 2>&1 && say "restarted the running service with the new version" ||
 		say "the service is still running the old version: run 'masamong restart'" ;;

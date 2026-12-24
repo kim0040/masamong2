@@ -208,6 +208,36 @@ func TestInstallScriptRemovesNothingWhileTheServiceRuns(t *testing.T) {
 	}
 }
 
+// Two installations with one data folder: the service of the other one is not stopped, restarted or taken out of what
+// starts at login.
+func TestInstallScriptLeavesTheServiceOfAnotherFolderAlone(t *testing.T) {
+	program := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FAKE_LOG\"\n" + `echo '{"ok":true,"output":{"version":"9.9.9","running":true,"starting":false,"pid":4711}}'` + "\n"
+	archive := makeInstallArchive(t, installScriptTestText(t), map[string]string{"masamong": program, "masamongd": program})
+	for _, args := range [][]string{{"--uninstall"}, {"--no-modify-path", "--no-app"}} {
+		for _, mine := range []bool{false, true} {
+			home, tools, log := t.TempDir(), newInstallPATH(t), filepath.Join(t.TempDir(), "asked")
+			here, there := filepath.Join(home, "one", "bin"), filepath.Join(home, "the other", "bin")
+			writeFileWithMode(t, filepath.Join(there, "masamongd"), "#!/bin/sh\n", 0o755)
+			for _, name := range []string{"masamong", "masamongd"} {
+				writeFileWithMode(t, filepath.Join(here, name), program, 0o755)
+			}
+			runs := there
+			if mine {
+				runs = here
+			}
+			writeInstallTool(t, tools, "ps", `[ "$*" = "-o args= -p 4711" ] && printf '%s\n' '`+runs+`/masamongd --data-root /srv/masamongd'`+"\n")
+			env := testInstallEnv(t, home, tools, map[string]string{"FAKE_LOG": log})
+			said, err := runInstallScript(t, env, filepath.Join(archive, "install.sh"), append(args, "--prefix", filepath.Dir(here))...)
+			raw, _ := os.ReadFile(log)
+			calls := string(raw)
+			touched := strings.Contains(calls, "stop") || strings.Contains(calls, "restart") || strings.Contains(calls, "autostart")
+			if touched != mine || strings.Contains(said, "goes on running from "+there+".") == mine || (err != nil) != (mine && args[0] == "--uninstall") {
+				t.Errorf("%v, its own service %v: %v\n%s\nasked:\n%s", args, mine, err, said, calls)
+			}
+		}
+	}
+}
+
 func installScriptTestText(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "install.sh"))
