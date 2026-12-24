@@ -125,6 +125,51 @@ func TestAConnectionThatFallsSilentIsLost(t *testing.T) {
 	}
 }
 
+// The other end may still hear the bot when nothing arrives from it any more. A goodbye would end the session there, and
+// what people wrote meanwhile would not be sent again: the connection is cut, and the next one goes on with the session.
+func TestASilentConnectionIsLeftWithoutAGoodbye(t *testing.T) {
+	t.Parallel()
+	type visit struct {
+		op    int
+		ended error
+	}
+	visits := make(chan visit, 4)
+	sess := sessionOn(t, gatewayPlaying(t, func(c *websocket.Conn) {
+		hello(c, 45*time.Second)
+		var first struct {
+			Op int `json:"op"`
+		}
+		_ = c.ReadJSON(&first)
+		_ = c.WriteMessage(websocket.TextMessage, []byte(readyEvent("one")))
+		var err error
+		for err == nil {
+			_, _, err = c.ReadMessage()
+		}
+		visits <- visit{first.Op, err}
+	}), 300*time.Millisecond)
+	for i, op := range []int{2, 6} { // identify, resume
+		if err := sess.Open(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case v := <-visits:
+			if v.op != op {
+				t.Errorf("connection %d began with op %d, want %d", i+1, v.op, op)
+			}
+			if websocket.IsCloseError(v.ended, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				t.Errorf("connection %d ended with %v", i+1, v.ended)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the silent connection is still open")
+		}
+		testutil.WaitFor(t, 10*time.Second, "the session to let go of the connection", func() bool {
+			sess.RLock()
+			defer sess.RUnlock()
+			return !sess.DataReady
+		})
+	}
+}
+
 // On a quiet server the answers to the heartbeats are all that arrives. They are enough.
 func TestAConnectionWithOnlyHeartbeatsStays(t *testing.T) {
 	t.Parallel()

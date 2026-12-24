@@ -2,7 +2,9 @@ package discord
 
 import (
 	"context"
+	"errors"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -47,7 +49,20 @@ func (c *watchedConn) Read(p []byte) (int, error) {
 	if err := c.limitRead(nil); err != nil {
 		return 0, err
 	}
-	return c.Conn.Read(p)
+	n, err := c.Conn.Read(p)
+	if errors.Is(err, os.ErrDeadlineExceeded) && c.silent() {
+		// DiscordGo says goodbye on a connection it cannot read from, and after a goodbye Discord throws the session away
+		// with everything the bot has missed. Nothing goes out on this one any more, so the next connection can go on.
+		_ = c.Conn.Close()
+	}
+	return n, err
+}
+
+// silent says whether a read that ran out of time did so because nothing arrived, not at its user's own deadline.
+func (c *watchedConn) silent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.own.IsZero() || time.Now().Before(c.own)
 }
 
 func (c *watchedConn) SetReadDeadline(t time.Time) error { return c.limitRead(&t) }
