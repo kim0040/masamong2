@@ -202,4 +202,11 @@ func TestBatchResolverFindsTheSubmittingProvider(t *testing.T) {
 	if _, err := resolve(engine.BatchProvider{ID: "removed", BaseURL: own.BaseURL, API: own.API}); err == nil || !strings.Contains(err.Error(), "not configured") {
 		t.Fatalf("a removed provider: %v", err)
 	}
+	off := s.Doc()
+	p := off.Providers["other"]
+	p.Disabled = true
+	off.Providers = map[string]config.Provider{"other": p}
+	if _, err := s.batchResolver(off, eng)(other); err == nil || !strings.Contains(err.Error(), "turned off") {
+		t.Fatalf("a provider that is turned off: %v", err)
+	}
 }

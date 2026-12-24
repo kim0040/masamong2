@@ -919,8 +919,12 @@ func (m Model) Without(gone func(provider string) bool) (Model, bool) {
 		return m, false
 	default:
 		f := left[0]
+		left = left[1:]
+		for i := range left { // they keep the role's effort, not that of the one in its place
+			left[i].Effort = cmp.Or(left[i].Effort, m.Effort)
+		}
 		m = Model{Provider: f.Provider, Model: f.Model, PriceInPerMTok: f.PriceInPerMTok, PriceOutPerMTok: f.PriceOutPerMTok,
-			PriceCachedInPerMTok: f.PriceCachedInPerMTok, TimeoutSeconds: f.TimeoutSeconds, Effort: cmp.Or(f.Effort, m.Effort), Fallbacks: left[1:]}
+			PriceCachedInPerMTok: f.PriceCachedInPerMTok, TimeoutSeconds: f.TimeoutSeconds, Effort: cmp.Or(f.Effort, m.Effort), Fallbacks: left}
 	}
 	return m, true
 }

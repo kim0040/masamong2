@@ -142,6 +142,9 @@ func (s *Service) llmAdapterFor(doc config.Document, role string) (*openai.Adapt
 		return nil, fmt.Errorf("models.%s not configured", role)
 	}
 	p, ok := doc.Providers[m.Provider]
+	if p.Disabled {
+		return nil, fmt.Errorf("models.%s.provider %q is turned off", role, m.Provider)
+	}
 	if ok && p.Kind == config.KindPractice {
 		return practiceAdapter(p.BaseURL, doc.I18n.DefaultLocale, 120*time.Second, s.Log), nil
 	}
@@ -150,9 +153,6 @@ func (s *Service) llmAdapterFor(doc config.Document, role string) (*openai.Adapt
 	}
 	if !ok || p.Kind != config.KindOpenAI {
 		return nil, fmt.Errorf("models.%s.provider %q is not an openai_compat provider", role, m.Provider)
-	}
-	if p.Disabled {
-		return nil, fmt.Errorf("models.%s.provider %q is turned off", role, m.Provider)
 	}
 	cred, err := s.credential(p.CredentialRef)
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) llmAdapterFor(doc config.Document, role string) (*openai.Adapt
 // batchResolver finds the provider a memory batch was submitted to (engine.BatchProvider: its config id,
 // address and family) for the batch's polls, results, cancel and cleanup: the engine's own adapter when
 // its role still uses that provider, else one built from the config by id. A provider that was removed,
-// is not an OpenAI-compatible one any more, or now has another address or family cannot read the batch:
+// is turned off, is not an OpenAI-compatible one any more, or now has another address or family cannot read the batch:
 // the job stops with that error instead of polling a host that does not know it.
 func (s *Service) batchResolver(doc config.Document, eng *engine.Engine) engine.BatchResolver {
 	same := func(a *openai.Adapter, p engine.BatchProvider) bool {
@@ -195,6 +195,8 @@ func (s *Service) batchResolver(doc config.Document, eng *engine.Engine) engine.
 		switch {
 		case !ok:
 			return nil, fmt.Errorf("provider %q is not configured any more", p.ID)
+		case cp.Disabled:
+			return nil, fmt.Errorf("provider %q is turned off", p.ID)
 		case cp.Kind != config.KindOpenAI || s.practice:
 			return nil, fmt.Errorf("provider %q is not an openai_compat provider any more", p.ID)
 		}

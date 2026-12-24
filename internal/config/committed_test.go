@@ -261,7 +261,7 @@ func TestParseCommittedLeavesOutTheServicesOfANewerVersion(t *testing.T) {
 	want, err := Parse(settings(func(t tree) {
 		set(t, []any{"exa", "tavily"}, "web_search", "order")
 		set(t, map[string]any{"provider": "openrouter", "model": "c", "effort": "high", "timeout_seconds": 20, "price_out_per_mtok": 2,
-			"fallbacks": []any{fallback("openrouter", "d", nil)}}, "models", "response")
+			"fallbacks": []any{fallback("openrouter", "d", tree{"effort": "high"})}}, "models", "response") // the effort of the role
 		set(t, map[string]any{"provider": "openrouter", "model": "e"}, "models", "planner")
 		models := t["models"].(map[string]any)
 		delete(models, "summary")
