@@ -84,6 +84,39 @@ func TestEditAndDeleteFollowTheAuthor(t *testing.T) {
 	}
 }
 
+// The People page takes a person's name from what is stored of them. Of a deleted message nothing counts any more.
+func TestANameIsNotTakenFromADeletedMessage(t *testing.T) {
+	t.Parallel()
+	st := openStore(t)
+	now := time.Now()
+	old, last := mk(0, now.Add(-time.Hour)), mk(1, now)
+	old.ActorAccount, last.ActorAccount, old.ActorLabel, last.ActorLabel = "alice", "alice", "Alice", "Alice (new)"
+	if _, err := st.InsertObservations([]corpus.Observation{old, last}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		delete func() error
+		want   string
+	}{
+		{func() error { return nil }, "Alice (new)"},
+		{func() error {
+			_, err := st.DeleteMessages("discord", []string{last.NativeMessageID}, now.Format(time.RFC3339))
+			return err
+		}, "Alice"},
+		{func() error {
+			_, err := st.DeleteAccountMessages("discord", "alice", now.Format(time.RFC3339))
+			return err
+		}, ""},
+	} {
+		if err := step.delete(); err != nil {
+			t.Fatal(err)
+		}
+		if names, err := st.AccountLabels("discord", []string{"alice"}); err != nil || names["alice"] != step.want {
+			t.Errorf("named %q (%v), want %q", names["alice"], err, step.want)
+		}
+	}
+}
+
 func TestWithdrawalRemovesImportedAccountWithoutNativeMessageID(t *testing.T) {
 	st := openStore(t)
 	o := mk(0, time.Now())

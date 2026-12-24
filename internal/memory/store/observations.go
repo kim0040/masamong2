@@ -320,12 +320,13 @@ func (s *Store) invalidateLeaves(tx *sql.Tx, observationIDs ...string) error {
 	return nil
 }
 
-// AccountLabels is the name each platform account last wrote under (the console's People page).
+// AccountLabels is the name each platform account last wrote under (the console's People page), as far as one of its
+// messages is still stored.
 func (s *Store) AccountLabels(platform string, accounts []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, a := range accounts {
 		var label string
-		err := s.DB.Reader().QueryRow(`SELECT actor_label FROM memory_observations WHERE platform=? AND actor_account=?
+		err := s.DB.Reader().QueryRow(`SELECT actor_label FROM memory_observations WHERE platform=? AND actor_account=? AND deleted_at=''
 			ORDER BY parsed_time DESC LIMIT 1`, platform, a).Scan(&label)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
