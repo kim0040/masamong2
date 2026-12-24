@@ -2,7 +2,7 @@
 // the server each room belongs to, and what a picker leaves out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadLib } from './lib-load.mjs'
+import { libURL, loadLib } from './lib-load.mjs'
 
 const r = await loadLib('rooms.ts', [["from './find'", `from "${libURL('find.ts')}"`]])
 const w = { hidden: (t) => `hidden …${t}`, room: (t) => `room …${t}`, server: (t) => `server …${t}`, kakao: 'Kakao' }

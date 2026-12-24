@@ -1,7 +1,7 @@
 // The rules of the Connections page: groups, role states, what may be saved, which models a picker lists.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadLib } from './lib-load.mjs'
+import { libURL, loadLib } from './lib-load.mjs'
 
 const c = await loadLib('connections.ts', [["from './find'", `from "${libURL('find.ts')}"`]])
 
