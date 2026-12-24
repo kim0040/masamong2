@@ -61,7 +61,7 @@ func findBlock(t *testing.T, svc *application.Service, room string) map[string]a
 
 func waitJob(t *testing.T, svc *application.Service, id string) map[string]any {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second) // -race on a slow runner takes a while for the 3000-row prepare
+	deadline := time.Now().Add(3 * time.Minute) // the 3000-row prepare: 3 s alone, over a minute with -race on a busy machine
 	for time.Now().Before(deadline) {
 		r := exec(svc, "jobs.get", map[string]any{"id": id})
 		if r.OK {
