@@ -12,7 +12,7 @@ import (
 
 // The autostart Actions say what holds now and what a server's registration does not do, in the person's language.
 func TestAutostartMessagesAndNotices(t *testing.T) {
-	s := &Service{DataRoot: t.TempDir(), I18n: i18n.New()}
+	s := privacyService(t)
 	oldWSL := inWSL
 	inWSL = func() bool { return false }
 	t.Cleanup(func() { inWSL = oldWSL })

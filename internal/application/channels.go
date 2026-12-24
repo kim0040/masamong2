@@ -430,7 +430,7 @@ func (s *Service) channelsInvite(req action.Request) action.Result {
 		"url":              u,
 		"permissions":      perms,
 		"server_approval":  s.Doc().Access.ApprovalRequired(),
-		"permissions_note": "platform-owned invite; a server admin must approve it",
+		"permissions_note": s.msg(req, "channels.invite_note"),
 	})
 }
 

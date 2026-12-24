@@ -1,7 +1,7 @@
 <script lang="ts">
   // a key (or reference to one) for a service, or the Discord token: typed here, stored by the server
   import { focusFirstInvalid } from '../../lib/focus'
-  import { t } from '../../lib/i18n.svelte'
+  import { t, has } from '../../lib/i18n.svelte'
   import { tp, platform } from '../../lib/platform'
   import { call } from '../../lib/api.svelte'
   import { patchConfig } from '../../lib/config.svelte'
@@ -59,12 +59,13 @@
     await saved(id)
   }
   // where the provider in the key dialog hands out keys
-  const keyHost = $derived(keyFor && keyFor !== 'discord' ? conn.hostOf((conn.providers.data?.providers ?? []).find((p: any) => p.id === keyFor) ?? {}) : null)
+  const keyKind = $derived((conn.providers.data?.providers ?? []).find((p: any) => p.id === keyFor)?.kind ?? '')
+  const keyHost = $derived(keyFor && keyFor !== 'discord' ? conn.hostOf({ id: keyFor, kind: keyKind }) : null)
 </script>
 
 <Dialog bind:open={keyOpen} title={keyFor === 'discord' ? t('conn.set_token') : t('conn.key_for', { id: conn.provName(keyFor) })} description={conn.providers.data?.keychain ? t('conn.key_desc_keychain') : tp('conn.key_desc')} size="sm">
   <div class="stack">
-    {#if keyHost?.key_url}<p class="small">{t('conn.key_where', { name: keyHost.name })} <a href={keyHost.key_url} target="_blank" rel="noopener">{t('conn.get_key')}</a></p>{/if}
+    {#if keyHost?.key_url}<p class="small">{t('conn.key_where', { name: keyHost.name ?? conn.provName(keyFor) })} <a href={keyHost.key_url} target="_blank" rel="noopener">{t('conn.get_key')}</a>{#if has(`conn.key_note.${keyKind}`)}<br />{t(`conn.key_note.${keyKind}`)}{/if}</p>{/if}
     <Segmented label={t('conn.key_mode')} bind:value={keyMode} options={[{ value: 'value', label: t('conn.key_mode.value') }, { value: 'ref', label: t('conn.key_mode.ref') }]} />
     {#if keyMode === 'value'}
       <Field id="kv" label={t('conn.key')} hint={t('conn.key_hint')} error={keyErr || undefined}>{#snippet children({ id, describedby, invalid })}<Input {id} type="password" aria-describedby={describedby} {invalid} bind:value={keyValue} autocomplete="off" />{/snippet}</Field>

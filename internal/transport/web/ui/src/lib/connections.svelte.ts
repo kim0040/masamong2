@@ -19,6 +19,8 @@ export class Connections {
   readonly channels = resource<any>('channels.list', () => ({}), { live: ['discord', 'config'], poll: CHANNELS_POLL_MS })
   /** services whose connection test is running, by id */
   testing = $state<Record<string, boolean>>({})
+  /** what a person still has to switch on at the host for a key that works only in part, by service id */
+  todo = $state<Record<string, string>>({})
   #capsTimers: ReturnType<typeof setTimeout>[] = []
 
   constructor() {
@@ -43,7 +45,7 @@ export class Connections {
   hostOf = (p: any): any =>
     this.modelCaps[p.id]
       ? (this.providers.data?.hosts ?? []).find((h: any) => (this.modelCaps[p.id].host ? h.id === this.modelCaps[p.id].host : h.api === this.modelCaps[p.id].api && h.api !== 'compatible'))
-      : (this.providers.data?.web_hosts ?? []).find((h: any) => h.kind === p.kind)
+      : [...(this.providers.data?.web_hosts ?? []), ...(this.providers.data?.data_hosts ?? [])].find((h: any) => h.kind === p.kind)
   keyless = (p: any): boolean => p.kind === 'open_meteo' || p.kind === 'exchangerate' || p.builtin || isPractice(p) || !!this.hostOf(p)?.keyless
   groupOf = (p: any): Group => groupOf(p, this.modelCaps, this.webKinds)
   removable = (p: any): boolean => !p.builtin && !isPractice(p) && this.groupOf(p) !== 'data'
@@ -100,8 +102,10 @@ export class Connections {
     this.testing[id] = true
     const r = await call('providers.test', { id, list_only: listOnly, ...(confirmModel ? { confirm_chat_model: confirmModel } : {}) })
     this.testing[id] = false
+    this.todo[id] = r.ok && r.output?.not_enabled ? r.output.message : ''
     const keyCheck = r.output?.key_check
-    if (r.ok && r.output?.model_list === 'unavailable' && keyCheck !== 'chat') toast('warn', t('conn.no_list_test', { id: this.provName(id) }), t('conn.no_list_test_body'))
+    if (this.todo[id]) toast('warn', t('conn.test_part', { id: this.provName(id) }))
+    else if (r.ok && r.output?.model_list === 'unavailable' && keyCheck !== 'chat') toast('warn', t('conn.no_list_test', { id: this.provName(id) }), t('conn.no_list_test_body'))
     else if (r.ok && keyCheck === 'unverified') toast('warn', t('conn.key_unverified', { id: this.provName(id) }), t('conn.key_unverified_body'))
     else if (r.ok && keyCheck === 'key') toast('ok', t('conn.test_key', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)
     else if (r.ok && keyCheck === 'list') toast('ok', t('conn.test_key_list', { id: this.provName(id) }), r.output?.latency_ms ? ms(r.output.latency_ms) : undefined)

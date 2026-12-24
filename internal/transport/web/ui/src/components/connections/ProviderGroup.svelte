@@ -83,6 +83,7 @@
           {#if h.key_updated_at}<dt>{t('conn.key_age')}</dt><dd title={datetime(h.key_updated_at, true)} class:old={Date.now() - Date.parse(h.key_updated_at) > KEY_OLD_DAYS * DAY_MS}>{relative(h.key_updated_at)}</dd>{/if}
         </dl>
       {/if}
+      {#if conn.todo[p.id]}<div class="callout warn tight"><span class="ic"><I.TriangleAlert size={14} /></span><span class="xs">{conn.todo[p.id]}{#if host?.key_url}{' '}<a href={host.key_url} target="_blank" rel="noopener">{t('conn.host_page')}</a>{/if}</span></div>{/if}
       {#if chatProof?.id === p.id}
         <div class="callout warn tight">
           <span class="ic"><I.TriangleAlert size={14} /></span>

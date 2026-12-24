@@ -338,7 +338,8 @@ func (r *Registry) reserve(id string) error {
 // waiting for minutes. A test shortens it for its own service (serviceHooks.probeTimeout).
 const probeTimeout = 15 * time.Second
 
-// Probe makes the cheapest real request for provider id so 'providers test' proves the credential works.
+// Probe makes the cheapest real request for provider id so 'providers test' proves the credential works; where a key
+// opens several services one by one, it makes one for each.
 func (r *Registry) Probe(ctx context.Context, id string) (map[string]any, error) {
 	return r.probe(ctx, id, nil)
 }
@@ -356,16 +357,16 @@ func (r *Registry) probe(ctx context.Context, id string, fetched *openai.Catalog
 	if r.hooks != nil {
 		limit = durationOr(time.Duration(r.hooks.probeTimeout.Load()), probeTimeout)
 	}
+	whole := ctx
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	start := time.Now()
 	out := map[string]any{"id": id, "kind": st.Kind}
+	var off []string // services of the key that are not switched on at the host
 	var err error
 	switch st.Kind {
 	case config.KindKMA:
-		var w []kma.Warning
-		w, err = r.KMA.ActiveWarnings(ctx)
-		out["active_warnings"] = len(w)
+		off, err = r.probeParts(whole, id, limit, r.kmaParts(out)...)
 	case config.KindFX:
 		var rates fx.Rates
 		rates, err = r.FX.Latest(ctx, "USD")
@@ -376,9 +377,18 @@ func (r *Registry) probe(ctx context.Context, id string, fetched *openai.Catalog
 		q, err = r.Finnhub.Quote(ctx, "AAPL")
 		out["sample_symbol"] = q.Symbol
 	case config.KindKakaoSearch, config.KindTavily, config.KindLinkup, config.KindExa, config.KindSerper, config.KindBrave, config.KindTinyFish:
-		var res websearch.Response
-		res, err = r.Search[id].Search(ctx, websearch.Query{Text: "weather", Max: 1})
-		out["documents"] = len(res.Results)
+		parts := []probePart{{"", func(ctx context.Context) error {
+			res, err := r.Search[id].Search(ctx, websearch.Query{Text: "weather", Max: 1})
+			out["documents"] = len(res.Results)
+			return err
+		}}}
+		if id == r.placesID { // places.search uses this Kakao key
+			parts = append(parts, probePart{"places", func(ctx context.Context) error {
+				_, err := r.Places.Places(ctx, "서울역", 1)
+				return err
+			}})
+		}
+		off, err = r.probeParts(whole, id, limit, parts...)
 	case config.KindJinaReader:
 		var p websearch.Page
 		p, err = r.Reader.Read(ctx, "https://example.com", 200)
@@ -415,6 +425,9 @@ func (r *Registry) probe(ctx context.Context, id string, fetched *openai.Catalog
 		out["sample_place"] = p.Name
 	case config.KindFake:
 		out["fake"] = true
+	}
+	if len(off) > 0 {
+		out["not_enabled"] = off
 	}
 	out["latency_ms"] = time.Since(start).Milliseconds()
 	return out, err

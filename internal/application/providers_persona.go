@@ -65,7 +65,7 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 			}
 		}
 		return action.OK(req, map[string]any{"providers": out, "kinds": config.ProviderKinds, "credential_values_included": false, "health": s.providerHealth(),
-			"model_prices": prices, "keychain": secrets.KeychainSupported(), "hosts": openai.Hosts(), "web_hosts": websearch.Hosts, "model_providers": caps,
+			"model_prices": prices, "keychain": secrets.KeychainSupported(), "hosts": openai.Hosts(), "web_hosts": websearch.Hosts, "data_hosts": dataHosts, "model_providers": caps,
 			"search_order": s.searchOrder(), "embed_width": s.embedWidthInfo(), "resting_models": s.restingModels(), "model_reasoning": s.modelReasoning()})
 	case "providers.add":
 		return s.providerAdd(req, in)
@@ -162,7 +162,9 @@ func (s *Service) providers(ctx context.Context, req action.Request) action.Resu
 			}
 			return s.providerFail(req, id, err)
 		}
-		if out["key_check"] != "unverified" {
+		if off, _ := out["not_enabled"].([]string); len(off) > 0 {
+			out["message"] = s.partsOff(req, st.Kind, off)
+		} else if out["key_check"] != "unverified" {
 			s.noteProvider(id, nil)
 		}
 		// the one time the host is asked about its role models' reasoning: after the answer, not before it
