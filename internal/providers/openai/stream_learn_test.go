@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"masamong/internal/errclass"
 )
@@ -224,6 +225,31 @@ func TestAStreamThatDoesNotSayWhatItUsed(t *testing.T) {
 		if got := wishes(host.requests()); got != "stream+usage "+c.next {
 			t.Errorf("%s: asked for %s", name, got)
 		}
+	}
+}
+
+// A host that keeps the connection open after the end of its answer has ended it all the same. This one did not say what
+// it used either.
+func TestAHostThatDoesNotHangUpAfterItsAnswer(t *testing.T) {
+	t.Parallel()
+	host, a := newStreamHost(t, APICompatible, func(_ int, body map[string]any, w http.ResponseWriter, r *http.Request) {
+		if body["stream"] != true {
+			answerJSON(w, plainAnswer)
+			return
+		}
+		events(w, chatChunk("streamed words", "stop"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	a.Client.StreamQuiet = 300 * time.Millisecond
+	a.Price = func(string) (float64, float64, bool) { return 1e-6, 2e-6, true }
+	out, err := a.Chat(context.Background(), ask(&heardText{}))
+	if err != nil || out.Content != "streamed words" || out.CompletionTokens != EstimateTokens("streamed words") || out.CostUSD == nil {
+		t.Fatalf("%v %+v", err, out)
+	}
+	_, _ = a.Chat(context.Background(), ask(&heardText{}))
+	if got := wishes(host.requests()); got != "stream+usage plain" {
+		t.Errorf("asked for %s", got)
 	}
 }
 

@@ -131,20 +131,23 @@ func (a *Adapter) post(ctx context.Context, addr string, headers map[string]stri
 		return a.Client.PostJSON(ctx, addr, headers, body)
 	}
 	return a.Client.PostStream(ctx, addr, headers, body, "application/json", providers.Stream{
-		Read:  func(b *providers.StreamBody) error { return st.readFrom(b, b.Begun) },
+		Read:  func(b *providers.StreamBody) error { return st.readFrom(b, b.Begun, b.Ended) },
 		Again: st.again,
 	})
 }
 
-// readFrom reads one stream to its end; begun is called with its first text. An error is the connection's. A stream that
-// ends in order but in the middle of the answer is none (cutShort).
-func (s *streamed) readFrom(r io.Reader, begun func()) error {
+// readFrom reads one stream to its end; begun is called with each text, ended once the answer is complete. An error is the
+// connection's. A stream that ends in order but in the middle of the answer is none (cutShort).
+func (s *streamed) readFrom(r io.Reader, begun, ended func()) error {
 	s.parts, s.came = newParts(s.a.API), true
 	err := readEvents(r, func(name string, data []byte) bool {
 		text, done := s.parts.add(name, data)
 		if text != "" {
 			begun()
 			s.req.Sink.Text(text)
+		}
+		if s.parts.ended() {
+			ended()
 		}
 		return done
 	})
@@ -260,7 +263,7 @@ func (a *Adapter) parseMislabelled(contentType string, body []byte) (ChatResult,
 		return a.parseChat(contentType, body)
 	}
 	st := &streamed{a: a, req: ChatRequest{Sink: nobody{}}}
-	if err := st.readFrom(bytes.NewReader(body), func() {}); err != nil {
+	if err := st.readFrom(bytes.NewReader(body), func() {}, func() {}); err != nil {
 		return ChatResult{}, err
 	}
 	return st.parsed(nil)

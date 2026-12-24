@@ -181,6 +181,47 @@ func TestAStreamMayNotFallSilentOnceItHasBegun(t *testing.T) {
 	}
 }
 
+// A host may leave the connection open after the whole answer, with signs of life or without. That is its end, soon.
+func TestAStreamThatIsCompleteIsNotWaitedFor(t *testing.T) {
+	t.Parallel()
+	for name, life := range map[string]string{"silent": "", "signs of life": ":\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const quiet = 300 * time.Millisecond
+			srv, n := eventServer(t, func(_ int32, _ http.ResponseWriter, r *http.Request, flush func(string)) {
+				flush("all of it")
+				for r.Context().Err() == nil {
+					flush(life)
+					time.Sleep(quiet / 10)
+				}
+			})
+			c := streamClient()
+			c.StreamQuiet = quiet
+			got := ""
+			_, err := post(context.Background(), c, srv.URL, Stream{
+				Read: func(b *StreamBody) error {
+					buf := make([]byte, 64)
+					for {
+						k, err := b.Read(buf)
+						if got += string(buf[:k]); strings.HasPrefix(got, "all of it") {
+							b.Ended()
+						}
+						if err == io.EOF {
+							return nil
+						} else if err != nil {
+							return err
+						}
+					}
+				},
+				Again: func() bool { return false },
+			})
+			if err != nil || !strings.HasPrefix(got, "all of it") || n.Load() != 1 {
+				t.Fatalf("%v after %q", err, got)
+			}
+		})
+	}
+}
+
 // Text that keeps coming keeps the answer alive, however long all of it takes.
 func TestAStreamThatKeepsWritingIsNotSilent(t *testing.T) {
 	t.Parallel()
@@ -291,7 +332,7 @@ func TestAStreamHasTheSizeLimit(t *testing.T) {
 		flush(strings.Repeat("x", 40))
 	})
 	c := streamClient()
-	for limit, fits := range map[int64]bool{79: false, 80: true} {
+	for limit, fits := range map[int64]bool{80/streamRoom - 1: false, 80 / streamRoom: true} {
 		c.MaxBody = limit
 		n.Store(0)
 		_, err := post(context.Background(), c, srv.URL, Stream{

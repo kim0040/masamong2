@@ -449,7 +449,7 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			continue
 		}
 		if errors.Is(readErr, errBodyLimit) {
-			return nil, c.tooLarge(redacted, attempt, resp.StatusCode)
+			return nil, tooLarge(redacted, attempt, resp.StatusCode, c.MaxBody*streamRoom)
 		}
 		if readErr != nil {
 			last = classify(readErr, redacted, attempt)
@@ -467,7 +467,7 @@ func (c *Client) do(ctx context.Context, method, rawURL string, headers map[stri
 			continue
 		}
 		if int64(len(data)) > c.MaxBody {
-			return nil, c.tooLarge(redacted, attempt, resp.StatusCode)
+			return nil, tooLarge(redacted, attempt, resp.StatusCode, c.MaxBody)
 		}
 		out := &Response{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: data, URL: redacted, Attempts: attempt, Elapsed: time.Since(start), Header: resp.Header}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {

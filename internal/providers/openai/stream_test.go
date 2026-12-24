@@ -308,7 +308,7 @@ func TestAStreamMayBeCutAnywhereByTheNetwork(t *testing.T) {
 		for at := 0; at <= len(c.stream); at++ {
 			sink := &heardText{}
 			st := &streamed{a: &Adapter{API: c.api}, req: ChatRequest{Sink: sink}}
-			err := st.readFrom(io.MultiReader(strings.NewReader(c.stream[:at]), strings.NewReader(c.stream[at:])), func() {})
+			err := st.readFrom(io.MultiReader(strings.NewReader(c.stream[:at]), strings.NewReader(c.stream[at:])), func() {}, func() {})
 			if err != nil || !st.whole {
 				t.Fatalf("%s cut at %d: %v whole %v", c.name, at, err, st.whole)
 			}
@@ -323,7 +323,7 @@ func TestAStreamMayBeCutAnywhereByTheNetwork(t *testing.T) {
 		// byte by byte, as the slowest network would
 		sink := &heardText{}
 		st := &streamed{a: &Adapter{API: c.api}, req: ChatRequest{Sink: sink}}
-		if err := st.readFrom(oneByte{strings.NewReader(c.stream)}, func() {}); err != nil || sink.text != want.Content {
+		if err := st.readFrom(oneByte{strings.NewReader(c.stream)}, func() {}, func() {}); err != nil || sink.text != want.Content {
 			t.Errorf("%s byte by byte: %v %q", c.name, err, sink.text)
 		}
 	}
@@ -465,7 +465,7 @@ func TestAStreamIsCompleteWithAFinishReason(t *testing.T) {
 		{"no stop reason", APIAnthropic, anthropicStart + anthropicText("text"), false},
 	} {
 		st := &streamed{a: &Adapter{API: c.api}, req: ChatRequest{Sink: &heardText{}}}
-		err := st.readFrom(strings.NewReader(c.body), func() {})
+		err := st.readFrom(strings.NewReader(c.body), func() {}, func() {})
 		if err != nil || st.whole != c.whole {
 			t.Errorf("%s: %v whole %v", c.name, err, st.whole)
 		}
