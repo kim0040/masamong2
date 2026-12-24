@@ -9,7 +9,8 @@
   import { toast } from '../lib/toast.svelte'
   import { overview } from '../lib/overview.svelte'
   import { cfg } from '../lib/config.svelte'
-  import { roomEntries, finds } from '../lib/palette'
+  import { finds } from '../lib/find'
+  import { roomEntries } from '../lib/palette'
   import { roomWords } from '../lib/rooms.svelte'
   import * as I from '../lib/icons'
 
@@ -82,7 +83,7 @@
   })
   const filtered = $derived.by(() => {
     const s = q.trim()
-    const list = s ? items.filter((i) => finds(i, s)) : items.filter((i) => i.group !== t('palette.settings'))
+    const list = s ? items.filter((i) => finds(s, i.label, i.hint, i.keywords)) : items.filter((i) => i.group !== t('palette.settings'))
     return list.slice(0, 60)
   })
   $effect(() => {

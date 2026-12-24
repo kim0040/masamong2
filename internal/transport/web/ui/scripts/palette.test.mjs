@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { libURL, loadLib } from './lib-load.mjs'
 
 const p = await loadLib('palette.ts', [["from './rooms'", `from "${libURL('rooms.ts', [["from './find'", `from "${libURL('find.ts')}"`]])}"`]])
+const { finds } = await loadLib('find.ts')
 const w = { hidden: (t) => `hidden …${t}`, room: (t) => `room …${t}`, server: (t) => `server …${t}`, kakao: 'Kakao' }
 const list = {
   guilds: [{ id: '900000000000000001', name: 'Sunday Climbers' }, { id: '900000000000000002', name: '900000000000000002' }],
@@ -25,7 +26,7 @@ test('a room entry has the names of the room and of its server, and opens its pa
 })
 
 test('typed words find a room in any order, in any case, and by its ID', () => {
-  const found = (typed) => p.roomEntries(list, w).filter((r) => p.finds(r, typed)).map((r) => r.label)
+  const found = (typed) => p.roomEntries(list, w).filter((r) => finds(typed, r.label, r.hint, r.keywords)).map((r) => r.label)
   assert.deepEqual(found('잡담'), ['#잡담'])
   assert.deepEqual(found('gear'), ['#Gear-Talk'])
   assert.deepEqual(found('#gear'), ['#Gear-Talk'])
