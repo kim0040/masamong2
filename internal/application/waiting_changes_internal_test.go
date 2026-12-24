@@ -136,9 +136,10 @@ func TestARefusedChangeIsAppliedOnceTheCauseIsGone(t *testing.T) {
 	if n := waitingCount(t, s, "source-change"); n != 1 {
 		t.Fatalf("%d events wait after the tries, want the one", n)
 	}
-	if got := notices(); !slices.Equal(got, []string{"danger changes_waiting", "doctor"}) {
-		t.Errorf("the operator sees %v", got)
-	}
+	// while it is tried again, which here is most of the time, a change this young is no news
+	testutil.WaitFor(t, 20*time.Second, "the operator to be told", func() bool {
+		return slices.Equal(notices(), []string{"danger changes_waiting", "doctor"})
+	})
 	allow()
 	applied(t, s)
 	if got := storedLine(t, s, "secret"); got != "" {
