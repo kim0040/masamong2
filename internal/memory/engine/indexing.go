@@ -861,10 +861,13 @@ func (e *Engine) embedDocs(ctx context.Context, texts []string, fallback float64
 	return openai.EmbedResult{}, last
 }
 
+// summaryRunes is the length a stored summary is cut at.
+const summaryRunes = 400
+
 func normalizeSummary(text, body string) string {
 	s := strings.TrimSpace(strings.ReplaceAll(text, "\n", " "))
-	if r := []rune(s); len(r) > 400 {
-		s = strings.TrimRight(string(r[:400]), " ") + "…"
+	if r := []rune(s); len(r) > summaryRunes {
+		s = strings.TrimRight(string(r[:summaryRunes]), " ") + "…"
 	}
 	if s == "" {
 		r := []rune(body)
@@ -911,12 +914,12 @@ func (e *Engine) askSummary(ctx context.Context, body string, b *budget) (openai
 		}
 		e.recordCall(ctx, summaryCall(e.Models.Summary, e.CallProviders.Summary, res, latency), res.CostUSD, fallbackSummaryCall, logged)
 	}
-	if err != nil {
+	if err != nil && res.CostUSD == nil {
 		return res, err
 	}
-	b.add(res.CostUSD, fallbackSummaryCall)
+	b.add(res.CostUSD, fallbackSummaryCall) // a failed call that was billed as well
 	e.spend("summary", res.CostUSD, fallbackSummaryCall)
-	return res, nil
+	return res, err
 }
 
 // summaryVector is the vector of a summary as it is stored: a kept one, or a new one on b.

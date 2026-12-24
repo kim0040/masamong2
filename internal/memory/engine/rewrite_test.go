@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -305,6 +306,8 @@ func TestTheOldSummaryStaysWithoutAWholeNewOne(t *testing.T) {
 		{"no text", func(string) (string, string) { return " ", "stop" }, func(r RewriteReport) int { return r.KeptEmpty }},
 		{"cut by its limit", func(string) (string, string) { return wholeAnswer, "length" }, func(r RewriteReport) int { return r.KeptUnfinished }},
 		{"cut by a host that does not say so", func(string) (string, string) { return cutText(9), "" }, func(r RewriteReport) int { return r.KeptUnfinished }},
+		{"cut by a filter", func(string) (string, string) { return "가평 캠핑을", "content_filter" }, func(r RewriteReport) int { return r.KeptUnfinished }},
+		{"longer than a summary is stored", func(string) (string, string) { return strings.Repeat("캠핑 준비물을 나눴다. ", 40), "stop" }, func(r RewriteReport) int { return r.KeptUnfinished }},
 		{"the host fails", func(string) (string, string) { return "", "error" }, func(r RewriteReport) int { return r.Failed }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -347,6 +350,49 @@ func TestARewriteTakesUpATextThatOnlyMissesItsVector(t *testing.T) {
 	}
 	if chats, _ := h.asked(); chats != 1 {
 		t.Errorf("%d summaries paid for, want 1", chats)
+	}
+}
+
+// The text may take the last of the budget. Its vector is another paid call: it waits for the next run, which finds the
+// text already paid for.
+func TestARewriteStopsBetweenTheTextAndItsVector(t *testing.T) {
+	e, h, ids := rewriteEngine(t, 1)
+	cutSummaries(t, e, ids[0])
+	before := leafRow(t, e, ids[0])
+	if rep := rewriteAll(t, e, RewriteOptions{BudgetUSD: 0.0001}); rep.StoppedBy != "budget" || rep.Left != 1 || rep.Failed != 0 {
+		t.Fatalf("%+v", rep)
+	}
+	if chats, embeds := h.asked(); chats != 1 || embeds != 0 {
+		t.Errorf("%d summaries and %d vectors asked for on a budget of one summary", chats, embeds)
+	}
+	if leafRow(t, e, ids[0]) != before {
+		t.Error("the old summary or its vector did not stay")
+	}
+	if rep := rewriteAll(t, e, RewriteOptions{}); rep.Rewritten != 1 {
+		t.Fatalf("%+v", rep)
+	}
+	if chats, embeds := h.asked(); chats != 1 || embeds != 1 {
+		t.Errorf("%d summaries and %d vectors asked for in all, want one of each", chats, embeds)
+	}
+}
+
+// An answer without a text is billed all the same: it counts against the budget and is on the books. One that ran out
+// of room is asked for twice.
+func TestARewritePaysForAnswersWithoutText(t *testing.T) {
+	e, h, ids := rewriteEngine(t, 6)
+	e.Settings.Workers = 1
+	cutSummaries(t, e, ids...)
+	if _, err := e.Store.DB.DB.Exec(`DELETE FROM memory_spend`); err != nil {
+		t.Fatal(err)
+	}
+	h.set(func(string) (string, string) { return "", "length" }, nil)
+	rep := rewriteAll(t, e, RewriteOptions{BudgetUSD: 0.00025})
+	if chats, _ := h.asked(); chats != 4 || rep.StoppedBy != "budget" || rep.KeptEmpty != 2 || rep.Left != 4 || math.Abs(rep.SpentUSD-0.0004) > 1e-9 {
+		t.Fatalf("asked %d times: %+v", chats, rep)
+	}
+	var usd float64
+	if err := e.Store.DB.DB.QueryRow(`SELECT usd FROM memory_spend WHERE kind='summary'`).Scan(&usd); err != nil || math.Abs(usd-rep.SpentUSD) > 1e-9 {
+		t.Errorf("the books have %v of %v (%v)", usd, rep.SpentUSD, err)
 	}
 }
 
@@ -407,7 +453,7 @@ func TestARewriteStopsAndGoesOn(t *testing.T) {
 	e.Settings.Workers = 2
 	cutSummaries(t, e, ids...)
 	first := rewriteAll(t, e, RewriteOptions{BudgetUSD: 0.0005})
-	if first.StoppedBy != "budget" || first.Rewritten < 5 || first.Rewritten > 7 || first.SpentUSD < 0.0005 {
+	if first.StoppedBy != "budget" || first.Rewritten < 4 || first.Rewritten > 7 || first.SpentUSD < 0.0005 {
 		t.Fatalf("budget: %+v", first)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

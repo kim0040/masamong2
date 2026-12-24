@@ -81,7 +81,8 @@ func summaryCutOff(summary string) bool {
 func wholeSummary(res openai.ChatResult, body string) (string, bool) {
 	text := normalizeSummary(res.Content, body)
 	switch {
-	case res.FinishReason == "length":
+	case res.FinishReason == "length", res.FinishReason == "content_filter",
+		utf8.RuneCountInString(strings.TrimSpace(res.Content)) > summaryRunes: // cut by normalizeSummary
 		return "", false
 	case !summaryCutOff(text):
 		return text, true
@@ -270,7 +271,7 @@ func (r *rewrite) write(ctx context.Context, ids []string) error {
 				}
 				r.mu.Lock()
 				defer r.mu.Unlock()
-				if err != nil && ctx.Err() != nil || errors.Is(err, store.ErrTooLate) {
+				if err != nil && ctx.Err() != nil || errors.Is(err, store.ErrTooLate) || errors.Is(err, errBudgetSpent) {
 					return // stopped, not failed: the next run writes it
 				}
 				var failure storeFailure
@@ -301,6 +302,10 @@ func (r *rewrite) write(ctx context.Context, ids []string) error {
 // storeFailure is an error of the database, not of a provider.
 type storeFailure struct{ error }
 
+// errBudgetSpent ends a summary between its two paid calls. It is not counted as failed: the next run writes it, and
+// finds the text already paid for.
+var errBudgetSpent = errors.New("memory: the budget is spent")
+
 // one writes one summary again and says which count of the report it belongs to. An error comes with Failed.
 func (r *rewrite) one(ctx context.Context, l store.SummarizedLeaf) (*int, error) {
 	e, rep := r.e, &r.rep
@@ -320,6 +325,9 @@ func (r *rewrite) one(ctx context.Context, l store.SummarizedLeaf) (*int, error)
 		}
 		// in place of the cut one; a run that ends before the vector is there does not pay for the text again
 		_ = e.Store.PutSummaryText(store.CacheKey(e.Models.Summary, "summary-text", l.Body), l.LeafID, l.Body, text)
+		if !r.b.ok() {
+			return &rep.Failed, errBudgetSpent
+		}
 	}
 	vec, err := e.summaryVector(ctx, text, r.b)
 	if err != nil {
