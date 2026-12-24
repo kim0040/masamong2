@@ -83,7 +83,8 @@ type namedNotes struct {
 // records agree: the order in which the conversation's people first wrote, which is how the prompt counted them, and
 // the item's own speakers. The title has no speakers; it is named when the items it was written with settle its
 // numbers. What a member asked to have remembered has their words, not a prompt's numbers, and a text with a number
-// that somebody typed in the conversation (a gate "p1") is left as it is.
+// that somebody typed in the conversation (a gate "p1") is left as it is, as is all of a conversation whose words have
+// changed since.
 func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot string) (namedNotes, error) {
 	var sum namedNotes
 	var r memRoom
@@ -147,6 +148,15 @@ func (s *Service) nameEpisode(ctx context.Context, db *storage.Store, id, bot st
 	}
 	err = db.WithWriterContext(ctx, func(tx *sql.Tx) error {
 		sum.items, sum.titles = 0, 0
+		// words that were changed or deleted, also since they were read here, may have held what a number stood for
+		if gone, err := store.SourcesBlocked(tx, ids); err != nil || gone {
+			return err
+		}
+		var edited bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM memory_observations WHERE observation_id IN (SELECT value FROM json_each(?)) AND edited_at<>'')`,
+			segment).Scan(&edited); err != nil || edited {
+			return err
+		}
 		for _, n := range notes {
 			text := named[n.id]
 			if text == "" {

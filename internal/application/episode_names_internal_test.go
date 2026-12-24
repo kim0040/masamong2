@@ -119,6 +119,24 @@ func TestOldNotesGetTheirPeopleBack(t *testing.T) {
 	episode("ep_typed", "p1 주차", h1)
 	item("typed", "ep_typed", "p1에 주차함", first, "active", h1, "11")
 	want["typed"], want["ep_typed"] = "p1에 주차함", "p1 주차"
+	// a conversation somebody changed or deleted a message of since: the first may have spoken of the gate, and the
+	// other's words are on their way out (the deletion is committed, its cleaning up is not done)
+	i1, j1 := say("9", "11", "파란 구역에 주차했어"), say("10", "11", "매일 거기에 대")
+	episode("ep_edited", "p1 주차", i1, j1)
+	item("edited", "ep_edited", "매일 p1에 주차함", first, "active", j1, "11")
+	want["edited"], want["ep_edited"] = "매일 p1에 주차함", "p1 주차"
+	k1, l1 := say("12", "11", "나 이사 가"), say("13", "22", "도와줄게")
+	episode("ep_deleting", "p1의 이삿날", k1, l1)
+	item("deleting", "ep_deleting", "p2가 이사를 도움", first, "active", l1, "22")
+	want["deleting"], want["ep_deleting"] = "p2가 이사를 도움", "p1의 이삿날"
+	if err := db.WithWriter(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE memory_observations SET edited_at=? WHERE observation_id=?`, later, i1); err != nil {
+			return err
+		}
+		return store.Tombstone(tx, "source", k1, later)
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f1, g1 := say("6", "11", "<@999> 내일 비 와?"), say("7", "22", "우산 챙길게")
 	episode("ep_bot", "p2의 우산", f1, g1)
 	item("asked", "ep_bot", "p2가 우산을 챙김", first, "active", g1, "22")
