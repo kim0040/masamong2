@@ -64,6 +64,15 @@
     const el = step && document.querySelector(`[data-tour="${step.target}"]`)
     if (el) rect = el.getBoundingClientRect()
   }
+  // The page goes on loading behind the card: a banner that appears late pushes everything down.
+  $effect(() => {
+    const el = open && step && document.querySelector(`[data-tour="${step.target}"]`)
+    if (!el) return
+    const o = new ResizeObserver(measure)
+    const main = document.getElementById('main')
+    for (const e of [el, main, main?.parentElement]) if (e) o.observe(e) // a long page only moves: then the column around it grows
+    return () => o.disconnect()
+  })
   async function nextStep() {
     if (i + 1 >= steps.length) return finish()
     i++
