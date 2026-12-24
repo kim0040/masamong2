@@ -186,10 +186,10 @@ var DefaultAutoPolicy = AutoPolicy{
 }
 
 // RerankMinUSD is what the product must have left to ask the rerank model. The sandbox keeps 0.02
-// (MinRemainingBudgetUSD, which its contract pins), many times what a call costs. A search beside a tool
-// loop never has that much: of the usual 0.05 for a turn 0.03 is set aside for what the loop may still pay
-// for its searches. So every question that also used a tool was answered from pieces nobody had checked
-// against it. Reading 30 pieces costs 0.0004, all 100 of a pool 0.0013 and the 150 after a recovery 0.002.
+// (MinRemainingBudgetUSD, which its contract pins), many times what a call costs: a turn that has paid for
+// two or three web searches, or whose models are dear, has less than that left of the usual 0.05, and would
+// be answered from pieces nobody had checked against the question. Reading 30 pieces costs 0.0004, all 100
+// of a pool 0.0013 and the 150 after a recovery 0.002.
 const RerankMinUSD = 0.005
 
 // Reason strings are shared with the sandbox trace field `ranking_auto_reason`.

@@ -19,7 +19,7 @@ In short:
 
 ![Home: service, Discord, database, model and memory status, this month's spend](docs/images/readme/en/home.png)
 
-Version: `1.13.0`
+Version: `1.14.0`
 
 **Contents**: [What you need](#what-you-need) · [Getting started](#getting-started) · [If something does not work](#if-something-does-not-work) · [What it does](#what-it-does) · [Screenshots](#screenshots) · [Using it in Discord](#using-it-in-discord) · [Costs and outside services](#costs-and-outside-services) · [Update and uninstall](#update-and-uninstall) · [Docs](#docs) · [For developers](#for-developers) · [Install with AI](#install-with-an-ai-coding-agent) · [License](#license) · [Disclaimer](#disclaimer)
 

@@ -67,6 +67,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [C-10](#c-10) | Large imports can use batch APIs | v1.1.0 | The first preparation makes many calls | kept |
 | [C-11](#c-11) | Host tiers and an automatic memory limit | 10-12 | So a small machine does not stall | kept |
 | [C-12](#c-12) | ADR-18: unloading idle rooms | 10-13 | Resident memory grows with the message count | on hold |
+| [C-13](#c-13) | The reranker reads in two looks, and only money really spent counts against the budget | v1.14.0 | Questions that used a tool were answered from unchecked memories | kept |
 | [D-1](#d-1) | ADR-17: room memory is short derived lines with evidence | 10-11 | Without a room-level record the flow is lost | kept |
 | [D-2](#d-2) | Derived work has its own monthly budget | 10-11 | Background work must not block replies | kept |
 | [D-3](#d-3) | A delete takes the replies that read it; a withdrawal follows the whole chain | v1.1.1 | Copied source lists grew with the square | kept |
@@ -85,6 +86,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [E-9](#e-9) | Search depth follows the question | v1.2.0 | Snippets alone make shallow answers | kept |
 | [E-10](#e-10) | One turn per room at a time; a burst becomes one turn | 2026-10 | Replies must not interleave | kept |
 | [E-11](#e-11) | A failure is told in the person's language | v1.6.0 | Raw error text is never shown | kept |
+| [E-12](#e-12) | Every turn is told once more what it answers | v1.14.0 | Earlier topics nobody asked about and repeats made replies long | kept |
 | [F-1](#f-1) | Models per role, providers per host family | 09-30, v1.1.0 | Hosts accept different fields | kept |
 | [F-2](#f-2) | Fallbacks per role, with a breaker | 10-15, v1.7.0 | A provider outage must not become a failed reply | kept |
 | [F-3](#f-3) | One tool registry; the gate inside Execute | 09-23 | Declare once, the same limits on every path | kept |
@@ -374,6 +376,20 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 </details>
 
+<a id="c-13"></a>
+<details>
+<summary><b>C-13. The rerank model reads the candidates in two looks, and only money really spent counts against the budget</b></summary>
+
+- **Why**: when a memory search that runs beside the tool loop sets aside what the loop may still spend, too little is left for the rerank model. Questions with a paying tool on offer were answered without it from v1.1.1 on. Reading all 100 candidates every time would double the cost.
+- **Alternatives considered and why they were dropped**:
+  - 40 or 30 candidates only → more questions whose answer is on record are missed (4 and 6 of 235).
+  - Always all 100 → nothing is missed, at twice the cost.
+  - The first 30, and the other 70 only when needed → 2 are missed, at the cost of before. Taken.
+- **Now**: the first 30, 0.7 as the mark of a clear match and the minimum of $0.005 are the product's values. The sandbox path keeps its policy and its parity.
+- **Sources**: [memory operations §2](../memory-operations.md) (Korean), release notes [v1.14.0](../../release-notes/v1.14.0.md).
+
+</details>
+
 ## D. Room memory and person memory
 
 <a id="d-1"></a>
@@ -591,6 +607,19 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 - **Now**: the bot, the CLI and the console use message keys, and the cause goes to the log.
 - **Sources**: release notes [v1.6.0](../../release-notes/v1.6.0.md).
+
+</details>
+
+<a id="e-12"></a>
+<details>
+<summary><b>E-12. Every turn is told once more what it answers</b></summary>
+
+- **Why**: the answer model gets the earlier lines of the room as well. Left at that, topics nobody asked about, other people's questions and things already said were added to the reply and made it long.
+- **Alternatives considered and why they were dropped**:
+  - Showing less of the earlier conversation → "that one" and "the person from before" can no longer be understood.
+  - A lower limit on the length → an answer that needs the room is cut off.
+- **Now**: the rules of every turn say to answer the last message only, and to use the earlier lines only to understand and answer it (`conversation.answer_scope`). In a blind comparison over 68 invented conversations, replies with something nobody asked for fell from 19 to 4 and long ones from 26 to 2, while as many answered the whole question.
+- **Sources**: [tools and languages](../tools-and-languages.md) (Korean), release notes [v1.14.0](../../release-notes/v1.14.0.md).
 
 </details>
 
@@ -884,4 +913,4 @@ Read the decision behind an item before proposing it again.
 
 ---
 
-As of v1.13.0 (2026-12-24). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
+As of v1.14.0 (2026-12-25). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.

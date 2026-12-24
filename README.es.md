@@ -18,7 +18,7 @@ En resumen:
 
 ![Inicio: estado del servicio, Discord, base de datos, modelo y memoria, gasto de este mes](docs/images/readme/es/home.png)
 
-Versión: `1.13.0`
+Versión: `1.14.0`
 
 **Contenido**: [Qué necesitas](#qué-necesitas) · [Primeros pasos](#primeros-pasos) · [Si algo no funciona](#si-algo-no-funciona) · [Qué hace](#qué-hace) · [Capturas de pantalla](#capturas-de-pantalla) · [Usar el bot en Discord](#usar-el-bot-en-discord) · [Costos y servicios externos](#costos-y-servicios-externos) · [Actualizar y desinstalar](#actualizar-y-desinstalar) · [Documentación](#documentación) · [Para desarrolladores](#para-desarrolladores) · [Instalar con IA](#instalar-con-un-agente-de-ia) · [Licencia](#licencia) · [Aviso legal](#aviso-legal)
 
