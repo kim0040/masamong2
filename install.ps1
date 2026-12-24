@@ -32,6 +32,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 # Where the user PATH lives; tests point it at a scratch key.
 $script:UserEnvironmentKey = 'Environment'
 if ($env:MASAMONG_INSTALL_ENV_KEY) { $script:UserEnvironmentKey = $env:MASAMONG_INSTALL_ENV_KEY }
+$script:LoginKey = 'Software\Microsoft\Windows\CurrentVersion\Run' # what starts at login
 
 function Normalize-PathEntry([string]$Value) {
   if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
@@ -338,6 +339,40 @@ function Get-InstanceRoots($Processes) {
   return @($roots)
 }
 
+# Whether a program is one of another installation of Masamong. The programs use the real name of a folder behind a
+# symbolic link, so one that was created at the same moment as ours is ours.
+function Test-OtherInstall([string]$Program, [string]$InstallDir) {
+  if ([string]::IsNullOrWhiteSpace($Program)) { return $false }
+  try {
+    $own = Join-Path $InstallDir ([IO.Path]::GetFileName($Program))
+    if ([string]::Equals((Normalize-PathEntry $Program), (Normalize-PathEntry $own), [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    return (Get-Item -LiteralPath $Program -Force -ErrorAction Stop).CreationTimeUtc -ne (Get-Item -LiteralPath $own -Force -ErrorAction Stop).CreationTimeUtc
+  } catch { return $true } # one of the two is gone
+}
+
+# The folder of the running service with this process ID when it belongs to another installation, or nothing.
+function Get-OtherServiceFolder($ProcessId, [string]$InstallDir) {
+  if (-not $ProcessId) { return '' }
+  foreach ($process in @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop | Where-Object { $_.ProcessId -eq $ProcessId })) {
+    if (Test-OtherInstall $process.ExecutablePath $InstallDir) { return [IO.Path]::GetDirectoryName($process.ExecutablePath) }
+  }
+  return ''
+}
+
+# Whether the entry that starts the icon at login for this data folder belongs to another installation.
+function Test-OtherLoginEntry([string]$Root, [string]$InstallDir) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:LoginKey, $false)
+  if ($null -eq $key) { return $false }
+  try {
+    foreach ($name in @($key.GetValueNames() | Where-Object { $_ -like 'Masamong-*' })) {
+      $entry = [pscustomobject]@{ CommandLine = [string]$key.GetValue($name) }
+      if ($entry.CommandLine -notmatch '^\s*"([^"]+)"' -or -not (Test-OtherInstall $Matches[1] $InstallDir)) { continue }
+      if ([string]::Equals((Get-ProcessRoot $entry), (Normalize-PathEntry $Root), [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+  } finally { $key.Close() }
+  return $false
+}
+
 # The status of an instance once it runs or is stopped. A service that is still starting (a migration, an
 # unfinished restore) cannot take a stop request, and ending it by force would cut that work off, so it is
 # waited for. A version that does not report this state calls such a service "not running", and one without its
@@ -366,7 +401,8 @@ function Get-SettledStatus([string]$Cli, [string]$Root, [int]$WaitSeconds = 600)
   }
 }
 
-# Stops every Masamong instance that runs from InstallDir. RunningRoots is filled from a complete status
+# Stops every Masamong instance that runs from InstallDir; one of another installation, and what starts that one at login,
+# is left alone, also when both use the same data folder. RunningRoots is filled from a complete status
 # snapshot before the first stop, so a failure partway through still leaves an exact restart list. By force ends
 # only what was asked to stop and does not within GraceSeconds, and what serves nothing: a tray, or a supervisor
 # between two starts of a service that crashes.
@@ -376,6 +412,7 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
   $cliExists = Test-Path -LiteralPath $cli -PathType Leaf
 
   $RunningRoots.Clear()
+  $others = @()
   $patience = [DateTime]::UtcNow.AddSeconds(600)
   while ($true) {
     $roots = @()
@@ -385,6 +422,12 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
       if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
       $status = Get-SettledStatus $cli $root
       if ($status.output.running -ne $true) { continue }
+      $other = Get-OtherServiceFolder (Get-Field $status.output 'pid') $InstallDir
+      if ($other) {
+        if ($others -notcontains $other) { Write-Host "The bot goes on running from $other." }
+        $others += $other
+        continue
+      }
       if ((Get-Field $status.output 'console') -eq $false) {
         # it takes no stop request, and Windows does not let go of the program file of a running service
         throw "Masamong runs with its console turned off for data root '$root', so this script cannot stop it. Stop it where it was started (its service manager, or Ctrl+C in its terminal), then run this again."
@@ -396,7 +439,7 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
     if ($asked.Count -gt 0) { Write-Host 'Stopping the running bot. This can take up to a minute.' }
     foreach ($root in $roots) {
       if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-      if ($RemoveAutostart) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'autostart', 'off') }
+      if ($RemoveAutostart -and -not (Test-OtherLoginEntry $root $InstallDir)) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'autostart', 'off') }
       if ($asked.Contains($root)) { $null = Invoke-Masamong $cli @('--output', 'json', '--data-root', $root, 'stop') }
     }
 

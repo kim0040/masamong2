@@ -33,6 +33,8 @@ $scratchKey = 'Software\MasamongInstallTest-' + [guid]::NewGuid().ToString('N')
 $env:MASAMONG_INSTALL_ENV_KEY = $scratchKey
 . (Join-Path $root 'install.ps1')
 Remove-Item Env:MASAMONG_INSTALL_LIBRARY
+$realLoginKey = $script:LoginKey
+$script:LoginKey = "$scratchKey\Run"
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('masamong-install-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -471,7 +473,62 @@ try {
     $listed = @(& $oldGetProcesses $olderCli (Join-Path $slowDir 'masamongd.exe') | ForEach-Object { $_.ProcessId })
     Check (($listed -join ',') -eq '40,41,42') "the services and icons of this installation are found (got: $($listed -join ', '))"
     Check (@(Get-InstanceRoots @($icon)) -contains $rootOne) 'the data folder of an icon that was started at login is read'
+
+    # --- two installations with one data folder: what belongs to the other one is left alone ---
+    Check ($realLoginKey -eq 'Software\Microsoft\Windows\CurrentVersion\Run') 'the entries that start at login are looked for where Windows has them'
+    $movedDir = Join-Path $tmp 'moved from'
+    $keptDir = Join-Path $tmp 'moved to'
+    foreach ($folder in @($movedDir, $keptDir)) {
+      New-Item -ItemType Directory -Path $folder | Out-Null
+      foreach ($name in $script:ProgramNames) { Set-Content -LiteralPath (Join-Path $folder $name) -Value 'x' }
+      Start-Sleep -Milliseconds 50 # two installations are never created at the same moment
+    }
+    Set-Item Function:\Get-InstalledProcesses -Value $oldGetProcesses
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $script:installTestCalls.Add(($Arguments -join ' '))
+      if ($Arguments -contains 'status') { return '{"output":' + $script:installTestAnswers[0] + '}' }
+      if ($Arguments -contains 'stop') { $script:installTestProcesses = @() }
+      return '{"ok":true}'
+    }
+    $env:MASAMONG_DATA_ROOT = $rootOne
+    $atLogin = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($script:LoginKey)
+    try {
+      foreach ($case in @(
+        @{ Case = 'both are of the other one'; Service = $keptDir; Login = $keptDir; Stops = 0; Offs = 0 },
+        @{ Case = 'the service is of the other one'; Service = $keptDir; Login = $movedDir; Stops = 0; Offs = 1 },
+        @{ Case = 'the entry at login is of the other one'; Service = $movedDir; Login = $keptDir; Stops = 1; Offs = 0 },
+        @{ Case = 'the entry at login is of a folder that is gone'; Service = $movedDir; Login = (Join-Path $tmp 'gone'); Stops = 1; Offs = 0 },
+        @{ Case = 'both are of this one'; Service = $movedDir; Login = $movedDir; Stops = 1; Offs = 1 },
+        @{ Case = 'nothing starts at login'; Service = $movedDir; Login = ''; Stops = 1; Offs = 1 },
+        @{ Case = 'Windows does not name the program of the service'; Service = ''; Login = $movedDir; Stops = 1; Offs = 1 })) {
+        $running = [pscustomobject]@{ ProcessId = 51; ExecutablePath = $null; CommandLine = $null }
+        if ($case.Service) {
+          $running.ExecutablePath = Join-Path $case.Service 'masamongd.exe'
+          $running.CommandLine = "`"$($running.ExecutablePath)`" --web --data-root `"$rootOne`""
+        }
+        foreach ($name in @($atLogin.GetValueNames())) { $atLogin.DeleteValue($name, $false) }
+        $atLogin.SetValue('Other Program', '"C:\Other\other.exe" "--data-root" "' + $rootOne + '"')
+        $atLogin.SetValue('Masamong-00000000', '"' + (Join-Path $keptDir 'masamong.exe') + '" "--data-root" "' + $rootTwo + '" "tray"')
+        if ($case.Login) { $atLogin.SetValue('Masamong-1a2b3c4d', '"' + (Join-Path $case.Login 'masamong.exe') + '" "--data-root" "' + $rootOne + '" "tray"') }
+        Reset-InstallTest @($running) @('{"running":true,"starting":false,"pid":51}')
+        $said = @(Stop-InstalledPrograms $movedDir $olderRoots -RemoveAutostart -GraceSeconds 1 6>&1 | ForEach-Object { "$_" }) -join "`n"
+        $offs = @($script:installTestCalls | Where-Object { $_ -match ' autostart off$' }).Count
+        $words = if ($case.Stops) { 'Stopping the running bot. This can take up to a minute.' } else { "The bot goes on running from $keptDir." }
+        Check ((Get-InstallTestStops) -eq $case.Stops -and $offs -eq $case.Offs -and $olderRoots.Count -eq $case.Stops -and $script:installTestEnded.Count -eq 0 -and $said -eq $words) "two installations, $($case.Case): stopped $(Get-InstallTestStops), taken from the login $offs ($said)"
+      }
+
+      # an update does not start the bot of the other installation from its own folder
+      Reset-InstallTest @([pscustomobject]@{ ProcessId = 51; ExecutablePath = Join-Path $keptDir 'masamongd.exe'; CommandLine = 'masamongd.exe --web' }) @('{"running":true,"starting":false,"pid":51}')
+      foreach ($name in $script:ProgramNames) { Set-Content -LiteralPath ((Join-Path $movedDir $name) + '.new') -Value 'new' }
+      $null = Invoke-InstallTransaction $movedDir $script:ProgramNames '.new' $script:ProgramNames $olderRoots (Get-UserPath) $env:Path $false $null
+      Check (@($script:installTestCalls | Where-Object { $_ -notmatch ' status$' }).Count -eq 0 -and (Get-Content -LiteralPath (Join-Path $movedDir 'masamongd.exe')) -eq 'new') "an update leaves the bot of another installation as it is (calls: $($script:installTestCalls -join ' | '))"
+      Remove-UserPathEntry $movedDir
+      $env:Path = $processPathBefore
+    } finally { $atLogin.Close() }
     Remove-Item Function:\Get-CimInstance, Function:\Stop-Process, Function:\Reset-InstallTest, Function:\Get-InstallTestStops
+    Set-Item Function:\Get-InstalledProcesses -Value { param([string]$CliPath, [string]$DaemonPath) return @($script:installTestProcesses) }
+    $env:MASAMONG_DATA_ROOT = Join-Path $tmp 'missing-default-root'
 
     $partialDir = Join-Path $tmp 'transaction-partial-stop'
     New-Item -ItemType Directory -Path $partialDir | Out-Null
