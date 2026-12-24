@@ -928,6 +928,13 @@ function Read-CredentialTargets([string[]]$Listing) {
 
 function Get-MasamongCredentials { return @(Read-CredentialTargets @(& cmdkey.exe '/list:masamong/*' 2>$null)) }
 
+# Deletes saved keys and returns those that are still there.
+function Remove-MasamongCredentials([string[]]$Targets) {
+  foreach ($target in $Targets) { & cmdkey.exe "/delete:$target" | Out-Null }
+  $left = @(Get-MasamongCredentials)
+  return @($Targets | Where-Object { $left -contains $_ })
+}
+
 # What a removal says about the saved keys. With the piped script there is no file to run again.
 function Get-RemoveKeysHint([bool]$Piped) {
   $again = 'run this again with -Uninstall -RemoveKeys'
@@ -997,8 +1004,9 @@ if ($Uninstall) {
     # that was kept, and removing them would leave its settings pointing at nothing.
     $keys = @(Get-MasamongCredentials)
     if ($keys.Count -gt 0 -and $RemoveKeys) {
-      foreach ($target in $keys) { & cmdkey.exe "/delete:$target" | Out-Null }
-      Write-Host "Removed $($keys.Count) saved key(s) from Windows Credential Manager."
+      $left = @(Remove-MasamongCredentials $keys)
+      Write-Host "Removed $($keys.Count - $left.Count) saved key(s) from Windows Credential Manager."
+      if ($left.Count -gt 0) { Write-Warning "Windows did not delete $($left -join ', '): delete what is left in Control Panel > Credential Manager." }
     } elseif ($keys.Count -gt 0) {
       Write-Host "$($keys.Count) saved API key(s) remain in Windows Credential Manager (masamong/...)."
       Write-Host (Get-RemoveKeysHint (-not $here))

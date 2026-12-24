@@ -842,6 +842,19 @@ try {
     "    $($koreanWords[0]): masamong/home-1a2b/discord.token  ")
   Check ((@(Read-CredentialTargets $koreanKeys) -join ' ') -ceq $keyTargets) 'the saved keys are read from a Korean cmdkey'
   Check (@(Read-CredentialTargets @('', 'Currently stored credentials for masamong/*:', '', '* NONE *', 'credentials: masamong/*')).Count -eq 0) 'without saved keys none is read'
+  $script:installTestKeys = $keyTargets.Split(' ')
+  Set-Item 'Function:\cmdkey.exe' -Value {
+    param([string]$Question)
+    if ($Question -like '/list:*') { return @($script:installTestKeys | ForEach-Object { "    Target: LegacyGeneric:target=$_" }) }
+    if ($Question -notlike '*discord.token') { $script:installTestKeys = @($script:installTestKeys | Where-Object { "/delete:$_" -ne $Question }) }
+    return 'CMDKEY: some words'
+  }
+  $script:installTestKeys = @($script:installTestKeys) + 'masamong/home/exa'
+  $left = @(Remove-MasamongCredentials (Get-MasamongCredentials))
+  Check (($left -join ' ') -eq 'masamong/home-1a2b/discord.token' -and (@(Get-MasamongCredentials) -join ' ') -eq ($left -join ' ')) "a key that Windows does not delete is not counted as deleted ($($left -join ', '))"
+  $script:installTestKeys = @('masamong/home/exa')
+  Check (@(Remove-MasamongCredentials (Get-MasamongCredentials)).Count -eq 0) 'keys that are deleted leave nothing to name'
+  Remove-Item -LiteralPath 'Function:\cmdkey.exe'
   Check ((Get-RemoveKeysHint $true).Contains('& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys') -and
          (Get-RemoveKeysHint $false).Contains('run this again with -Uninstall -RemoveKeys')) 'the hint about saved keys names a line that works without a file'
   $namedCli = Join-Path $tmp 'names-its-folder.exe'
