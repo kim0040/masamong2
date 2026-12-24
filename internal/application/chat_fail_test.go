@@ -44,7 +44,7 @@ func TestAFailedTestAnswerSaysWhatToDo(t *testing.T) {
 		{"a refused key", refusing(401, `{"error":{"message":"No auth credentials found","code":401}}`), errcode.ProviderRejected, "키를 다시"},
 		{"an unknown model", refusing(404, `{"error":{"message":"No endpoints found for shared/model.","code":404}}`), errcode.ProviderRejected, "shared/model 모델을 쓸 수 없어서"},
 		{"nobody there", changed(func(*config.Document) {}), errcode.ProviderUnavailable, "인터넷 연결"},
-		{"replies off", changed(func(d *config.Document) { d.Tools["chat.respond"] = tools.Settings{Enabled: boolp(false)} }), errcode.FeatureDisabled, "꺼져 있어요"},
+		{"replies off", changed(func(d *config.Document) { d.Tools["chat.respond"] = tools.Settings{Enabled: boolp(false)} }), errcode.FeatureDisabled, "꺼져 있습니다"},
 		{"no key", changed(func(d *config.Document) {
 			p := d.Providers["resp-host"]
 			p.CredentialRef = "env:MASAMONG_NO_SUCH_KEY_IN_TESTS"

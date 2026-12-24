@@ -3668,7 +3668,7 @@
   "setup.room.id_hint": "In Discord open User Settings → Advanced and turn on Developer Mode. Then right-click the server icon and choose Copy Server ID; for the channel, Copy Channel ID.",
   "setup.room.ids_invalid": "Server and channel IDs are 5–25 digits.",
   "setup.room.invite_first": "Rooms of the servers the bot is in are listed here. Invite the bot to a server first.",
-  "setup.room.memory": "What is said in this room is stored on this computer, and the bot looks things up in it later. Tell the people there. To store nothing, turn off \"Store live messages\" on the Memory tab of the room's page.",
+  "setup.room.memory": "What is said in this room is stored on this computer, and the bot looks things up in it later. Tell the people there. To keep it out of the bot's memory, turn off \"Store live messages\" on the Memory tab of the room's page. What people say to the bot and what it answers is kept even then, so that the bot can follow the conversation and you can look at it under Conversations.",
   "setup.room.names_hint": "The bot also answers when somebody says one of these names. Separate them with commas. It calls itself by the first.",
   "setup.room.nav": "First room",
   "setup.room.pick": "Channel where the bot answers",

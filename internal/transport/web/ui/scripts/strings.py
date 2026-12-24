@@ -341,7 +341,7 @@ add("setup", {
     "room.channel": ("채널 ID", "Channel ID"),
     "room.ids_invalid": ("서버 ID와 채널 ID는 숫자 5~25자리로 입력하세요.", "Server and channel IDs are 5–25 digits."),
     "room.names_hint": ("이 이름으로 불러도 봇이 답합니다. 여러 개면 쉼표로 나눕니다. 봇은 자신을 첫 번째 이름으로 부릅니다.", "The bot also answers when somebody says one of these names. Separate them with commas. It calls itself by the first."),
-    "room.memory": ("이 방의 대화는 이 컴퓨터에 저장되고, 봇이 나중에 기억에서 찾아 씁니다. 방 사람들에게도 알려 주세요. 저장하지 않으려면 방 화면의 [기억] 탭에서 [실시간 메시지 저장]을 끄세요.", "What is said in this room is stored on this computer, and the bot looks things up in it later. Tell the people there. To store nothing, turn off \"Store live messages\" on the Memory tab of the room's page."),
+    "room.memory": ("이 방의 대화는 이 컴퓨터에 저장되고, 봇이 나중에 기억에서 찾아 씁니다. 방 사람들에게도 알려 주세요. 기억에 넣지 않으려면 방 화면의 [기억] 탭에서 [실시간 메시지 저장]을 끄세요. 봇에게 한 말과 봇의 답은 그래도 남습니다. 봇이 대화를 이어 가고, [대화 기록]에서 확인할 수 있게 하기 위해서입니다.", "What is said in this room is stored on this computer, and the bot looks things up in it later. Tell the people there. To keep it out of the bot's memory, turn off \"Store live messages\" on the Memory tab of the room's page. What people say to the bot and what it answers is kept even then, so that the bot can follow the conversation and you can look at it under Conversations."),
     "room.save": ("이 방 저장", "Save room"),
     "room.connecting": ("봇이 Discord에 접속하기를 기다리는 중입니다.", "Waiting for the bot to connect to Discord."),
     "room.blocked": ("방은 저장했지만 아직 이 방에서는 답하지 못합니다", "The room is saved, but the bot cannot answer there yet"),

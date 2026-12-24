@@ -2970,7 +2970,7 @@
   "setup.room.hidden": "Sin mostrar: {n|# canal|# canales} que el bot no puede ver. En Discord, dale al bot el permiso «Ver canal» allí.",
   "setup.room.bot_first": "Conecta primero el bot en el paso anterior. Después aparecerán aquí los canales que puedes elegir.",
   "setup.room.names_hint": "El bot también responde cuando alguien dice uno de estos nombres. Sepáralos con comas. Él se presenta con el primero.",
-  "setup.room.memory": "Lo que se dice en esta sala se guarda en este equipo y el bot lo consulta después. Avisa a quienes están en ella. Para no guardar nada, desactiva «Guardar mensajes en vivo» en la pestaña Memoria de la página de la sala.",
+  "setup.room.memory": "Lo que se dice en esta sala se guarda en este equipo y el bot lo consulta después. Avisa a quienes están en ella. Para que no entre en la memoria del bot, desactiva «Guardar mensajes en vivo» en la pestaña Memoria de la página de la sala. Lo que se le dice al bot y lo que responde se guarda de todos modos, para que pueda seguir la conversación y tú puedas verlo en Conversaciones.",
   "setup.room.connecting": "Esperando a que el bot se conecte a Discord.",
   "setup.room.blocked": "La sala está guardada, pero el bot aún no puede responder en ella",
   "setup.skip_all": "Hacer el resto más tarde",
