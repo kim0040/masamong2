@@ -178,8 +178,12 @@ func (s *Store) EventIDs(kind string) (toApply, setAside []string, err error) {
 
 // readEventDir reads a kind's directory; one that was never made holds nothing. The caller holds eventFileMu.
 func (s *Store) readEventDir(kind string) ([]os.DirEntry, error) {
-	entries, err := os.ReadDir(s.eventDir(kind))
+	dir := s.eventDir(kind)
+	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
+		if _, there := os.Lstat(dir); there == nil {
+			return nil, &os.PathError{Op: "read", Path: dir, Err: errors.New("not a directory")} // Windows says "not found" of a file here
+		}
 		return nil, nil
 	}
 	return entries, err
