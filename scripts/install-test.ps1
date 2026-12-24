@@ -481,6 +481,85 @@ try {
   Check (($found | Where-Object { $_ -like 'E:\bots\three*' }).Count -eq 1) 'a --data-root=<path> is read'
   Check ($found.Count -le 3) 'the default root is listed once with the others'
 
+  # --- an installation that was cut off does not block the next one ---
+  # Each case: what is on the disk (the content of a program is its version, 'broken' does not start), and the two
+  # programs that the next run goes on with. '!' stands for a file that is not there.
+  $realInvoke = (Get-Item Function:\Invoke-Masamong).ScriptBlock
+  $goodManifest = '{"version":1,"files":["masamong.exe","masamongd.exe"]}'
+  $cutOff = @(
+    @{ Case = 'while the new files are staged'; Want = 'v1 v1'; Files = @{ 'masamong.exe' = 'v1'; 'masamongd.exe' = 'v1'; 'masamong.exe.new' = 'v2'; 'masamongd.exe.new' = 'half' } },
+    @{ Case = 'with the first program set aside'; Want = 'v1 v1'; Files = @{ 'masamong.exe.old' = 'v1'; 'masamongd.exe' = 'v1'; 'masamong.exe.new' = 'v2'; 'masamongd.exe.new' = 'v2' } },
+    @{ Case = 'between the two programs'; Want = 'v1 v1'; Files = @{ 'masamong.exe' = 'v2'; 'masamong.exe.old' = 'v1'; 'masamongd.exe' = 'v1'; 'masamongd.exe.new' = 'v2' } },
+    @{ Case = 'with the second program set aside'; Want = 'v1 v1'; Files = @{ 'masamong.exe' = 'v2'; 'masamong.exe.old' = 'v1'; 'masamongd.exe.old' = 'v1'; 'masamongd.exe.new' = 'v2' } },
+    @{ Case = 'after both programs, with a notice set aside'; Want = 'v2 v2'; Files = @{ 'masamong.exe' = 'v2'; 'masamong.exe.old' = 'v1'; 'masamongd.exe' = 'v2'; 'masamongd.exe.old' = 'v1'; 'LICENSE.old' = 'text'; 'LICENSE.new' = 'text' } },
+    @{ Case = 'after both programs, and the new ones do not start'; Want = 'v1 v1'; Files = @{ 'masamong.exe' = 'broken'; 'masamong.exe.old' = 'v1'; 'masamongd.exe' = 'v2'; 'masamongd.exe.old' = 'v1' } },
+    @{ Case = 'with the manifest set aside'; Want = 'v2 v2'; Files = @{ 'masamong.exe' = 'v2'; 'masamong.exe.old' = 'v1'; 'masamongd.exe' = 'v2'; 'masamongd.exe.old' = 'v1'; '.masamong-manifest.json.old' = $goodManifest; '.masamong-manifest.json.new' = '{"vers' } },
+    @{ Case = 'with a manifest that was not written to its end'; Want = 'v2 v2'; Files = @{ 'masamong.exe' = 'v2'; 'masamongd.exe' = 'v2'; '.masamong-manifest.json' = ''; '.masamong-manifest.json.old' = $goodManifest } },
+    @{ Case = 'while the old files are deleted'; Want = 'v2 v2'; Files = @{ 'masamong.exe' = 'v2'; 'masamongd.exe' = 'v2'; 'masamongd.exe.old' = 'v1'; '.masamong-manifest.json' = $goodManifest; '.masamong-manifest.json.old' = $goodManifest } },
+    @{ Case = 'while it was undone'; Want = 'v1 v1'; Files = @{ 'masamong.exe' = 'v1'; 'masamongd.exe' = 'v2'; 'masamongd.exe.old' = 'v1' } },
+    @{ Case = 'between the two programs of a first installation'; Want = 'v2 !'; Files = @{ 'masamong.exe' = 'v2'; 'masamongd.exe.new' = 'v2' } })
+  try {
+    Set-Item Function:\Invoke-Masamong -Value {
+      param([string]$Exe, [string[]]$Arguments)
+      $said = (Get-Content -LiteralPath $Exe -Raw).Trim()
+      if ($said -eq 'broken') { throw 'it does not start' }
+      return '{"output":{"version":"' + $said + '"}}'
+    }
+    $installFiles = @($script:KnownInstallFiles)
+    foreach ($cut in $cutOff) {
+      $cutDir = Join-Path $tmp ('cut-' + [guid]::NewGuid().ToString('N'))
+      New-Item -ItemType Directory -Path $cutDir | Out-Null
+      foreach ($file in $cut.Files.Keys) { Set-Content -LiteralPath (Join-Path $cutDir $file) -Value $cut.Files[$file] }
+      $said = ''
+      try {
+        Assert-InstallDirectory $cutDir
+        Repair-InterruptedInstall $cutDir $installFiles $tmp
+        Assert-NoInstallRecoveryFiles $cutDir $installFiles
+      } catch { $said = $_.Exception.Message }
+      $pair = (@(foreach ($file in $script:ProgramNames) {
+        $path = Join-Path $cutDir $file
+        if (Test-Path -LiteralPath $path) { (Get-Content -LiteralPath $path -Raw).Trim() } else { '!' }
+      }) -join ' ')
+      $lost = @($cut.Files.Keys | Where-Object { $_ -like '*.old' -and -not (Test-Path -LiteralPath (Join-Path $cutDir ($_ -replace '\.old$', ''))) })
+      Check ($said -eq '' -and $pair -eq $cut.Want -and $lost.Count -eq 0) "cut off $($cut.Case): the next run goes on with '$pair' ($said)"
+      if ($cut.Files.ContainsKey('.masamong-manifest.json.old')) { Check ($null -ne (Read-InstallManifest $cutDir)) "cut off $($cut.Case): the manifest is whole again" }
+    }
+
+    # a file that a program holds: nothing can be put in order, and the person is told what helps
+    $heldDir = Join-Path $tmp 'cut-held'
+    New-Item -ItemType Directory -Path $heldDir | Out-Null
+    foreach ($file in @('masamong.exe', 'masamongd.exe', 'masamong.exe.old')) { Set-Content -LiteralPath (Join-Path $heldDir $file) -Value 'v2' }
+    $holder = [IO.File]::Open((Join-Path $heldDir 'masamong.exe.old'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $heldMessage = ''
+    try { Repair-InterruptedInstall $heldDir $installFiles $tmp } catch { $heldMessage = $_.Exception.Message } finally { $holder.Close() }
+    Check ($heldMessage -match 'earlier installation was interrupted' -and $heldMessage.Contains("delete the folder $heldDir") -and $heldMessage.Contains('%APPDATA%\Masamong and stays')) "a leftover that a program holds is named with what helps ($heldMessage)"
+  } finally { Set-Item Function:\Invoke-Masamong -Value $realInvoke }
+
+  # --- whose folder it is: only our own names, or MASAMONG_FORCE for the piped script ---
+  $foreignDir = Join-Path $tmp 'foreign-install'
+  New-Item -ItemType Directory -Path $foreignDir | Out-Null
+  foreach ($file in @('masamong.exe', 'notes.txt')) { Set-Content -LiteralPath (Join-Path $foreignDir $file) -Value 'x' }
+  $foreignMessage = ''
+  try { Assert-InstallDirectory $foreignDir } catch { $foreignMessage = $_.Exception.Message }
+  Check ($foreignMessage -match '-Force' -and $foreignMessage.Contains("`$env:MASAMONG_FORCE = '1'")) "a folder with other files is refused, and both ways to use it are named ($foreignMessage)"
+  $env:MASAMONG_FORCE = '1'
+  $forced = $true
+  try { Assert-InstallDirectory $foreignDir } catch { $forced = $false }
+  Remove-Item Env:MASAMONG_FORCE
+  Check $forced 'MASAMONG_FORCE=1 allows a folder with other files'
+  Remove-Item -LiteralPath (Join-Path $foreignDir 'notes.txt')
+  New-Item -ItemType Directory -Path (Join-Path $foreignDir 'LICENSE') | Out-Null
+  $foreignMessage = ''
+  try { Assert-InstallDirectory $foreignDir } catch { $foreignMessage = $_.Exception.Message }
+  Check ($foreignMessage -match '-Force') 'a folder of the same name as one of our files is not ours'
+  Remove-Item -LiteralPath (Join-Path $foreignDir 'LICENSE')
+  foreach ($file in @('masamongd.exe.new', 'LICENSE.old')) { Set-Content -LiteralPath (Join-Path $foreignDir $file) -Value 'x' }
+  $owned = $true
+  try { Assert-InstallDirectory $foreignDir } catch { $owned = $false }
+  Check $owned 'a folder with nothing but our own files is ours without a manifest'
+  $null = Remove-ManagedFiles $foreignDir
+  Check (-not (Test-Path -LiteralPath $foreignDir)) 'a removal takes what an interrupted installation left with it'
+
   # --- WIN-9: the script parses when it is piped into iex ---
   $env:MASAMONG_INSTALL_LIBRARY = '1'
   $piped = $true

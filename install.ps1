@@ -4,6 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall -RemoveKeys
 #   irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1 | iex
+# An install folder with other files in it is refused; -Force, or $env:MASAMONG_FORCE = '1' for the piped line, uses it.
 # -RemoveKeys also deletes the API keys Masamong saved in Windows Credential Manager (masamong/...).
 param(
   [switch]$Uninstall,
@@ -15,7 +16,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = 'kim0040/masamong2'
 $script:ManifestName = '.masamong-manifest.json'
-$script:KnownInstallFiles = @('masamong.exe', 'masamongd.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
+$script:ProgramNames = @('masamong.exe', 'masamongd.exe')
+$script:KnownInstallFiles = @($script:ProgramNames) + @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
 # Windows PowerShell 5.1 offers TLS 1.0/1.1 by default; GitHub needs 1.2.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 # Where the user PATH lives; tests point it at a scratch key.
@@ -56,8 +58,8 @@ function Assert-SafePrefix([string]$Path) {
   return $full
 }
 
-function Read-InstallManifest([string]$Dir) {
-  $path = Join-Path $Dir $script:ManifestName
+function Read-InstallManifest([string]$Dir, [string]$Suffix = '') {
+  $path = (Join-Path $Dir $script:ManifestName) + $Suffix
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
   try {
     $manifest = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
@@ -84,8 +86,10 @@ function Get-ManagedFiles([string]$Dir) {
 function Remove-ManagedFiles([string]$Dir) {
   if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return $true }
   foreach ($name in Get-ManagedFiles $Dir) {
-    $path = Join-Path $Dir $name
-    if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+    foreach ($suffix in @('', '.new', '.old')) { # the last two: what an interrupted installation left
+      $path = (Join-Path $Dir $name) + $suffix
+      if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+    }
   }
   if (@(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop).Count -eq 0) {
     Remove-Item -LiteralPath $Dir -Force -ErrorAction Stop
@@ -93,13 +97,22 @@ function Remove-ManagedFiles([string]$Dir) {
   return -not (Test-Path -LiteralPath $Dir -PathType Container)
 }
 
-function Assert-InstallDirectory([string]$Dir, [switch]$AllowNonEmpty) {
-  if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return }
-  if ($null -ne (Read-InstallManifest $Dir)) { return }
-  $items = @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop)
-  if ($items.Count -gt 0 -and -not $AllowNonEmpty) {
-    throw "Install directory '$Dir' is not empty and has no Masamong manifest. Review its contents and rerun with -Force to use it."
+# Whether everything in a folder has a name that this script gives, also in the middle of an installation. An
+# installation that was cut off before it wrote its manifest leaves such a folder.
+function Test-OnlyOwnFiles([string]$Dir) {
+  $own = @($script:KnownInstallFiles) + $script:ManifestName
+  foreach ($item in @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction Stop)) {
+    if ($item.PSIsContainer -or $own -notcontains ($item.Name -replace '\.(?:new|old)$', '')) { return $false }
   }
+  return $true
+}
+
+# MASAMONG_FORCE=1 is -Force for the piped script, which takes no switches.
+function Assert-InstallDirectory([string]$Dir, [switch]$AllowNonEmpty) {
+  if ($AllowNonEmpty -or $env:MASAMONG_FORCE -eq '1' -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return }
+  foreach ($suffix in @('', '.old')) { if ($null -ne (Read-InstallManifest $Dir $suffix)) { return } }
+  if (Test-OnlyOwnFiles $Dir) { return }
+  throw "The folder '$Dir' has files in it that are not from Masamong. Look at what is there. To install into it anyway, run install.ps1 with -Force, or type `$env:MASAMONG_FORCE = '1' and run the same line again."
 }
 
 function Has-PathEntry([string]$PathValue, [string]$Entry) {
@@ -217,6 +230,26 @@ function Assert-ProgramRuns([string]$Exe, [string]$ScratchDir) {
   $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
   try { $null = Invoke-Masamong $Exe @('--output', 'json', 'version') }
   finally { $env:MASAMONG_DATA_ROOT = $previous }
+}
+
+# The version that a program names, or nothing when it does not start. It is asked with a data folder that does not
+# exist, as in Assert-ProgramRuns.
+function Get-ProgramVersion([string]$Exe, [string]$ScratchDir) {
+  $question = if ((Split-Path -Leaf $Exe) -eq 'masamongd.exe') { @('--version') } else { @('--output', 'json', 'version') }
+  $previous = $env:MASAMONG_DATA_ROOT
+  $env:MASAMONG_DATA_ROOT = Join-Path $ScratchDir 'no-data'
+  try { return [string]((Invoke-Masamong $Exe $question | Out-String).Trim() | ConvertFrom-Json -ErrorAction Stop).output.version }
+  catch { return '' }
+  finally { $env:MASAMONG_DATA_ROOT = $previous }
+}
+
+# Whether the two installed programs are a whole pair: both are there and start, and they are of one version.
+function Test-InstalledPair([string]$Dir, [string]$ScratchDir) {
+  $versions = @(foreach ($name in $script:ProgramNames) {
+    $exe = Join-Path $Dir $name
+    if (Test-Path -LiteralPath $exe -PathType Leaf) { Get-ProgramVersion $exe $ScratchDir } else { '' }
+  })
+  return [bool]($versions[0] -and $versions[0] -eq $versions[1])
 }
 
 function Get-InstalledProcesses([string]$CliPath, [string]$DaemonPath) {
@@ -362,6 +395,11 @@ function Stop-InstalledPrograms([string]$InstallDir, [System.Collections.Generic
 function Assert-Copy([string]$Source, [string]$Destination) {
   Copy-Item -LiteralPath $Source -Destination $Destination -Force -ErrorAction Stop
   if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) { throw "Copy did not create $Destination" }
+  # On the disk before it takes the place of another file: a power cut right after that would leave an empty program.
+  try {
+    $stream = [IO.File]::Open($Destination, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read)
+    try { $stream.Flush($true) } finally { $stream.Close() }
+  } catch { }
   $sourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
   $destHash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
   if ($sourceHash -ne $destHash) { throw "Copied file did not verify: $Destination" }
@@ -525,6 +563,35 @@ function Assert-NoInstallRecoveryFiles([string]$Dir, [string[]]$Names, [switch]$
   $manifest = Join-Path $Dir $script:ManifestName
   foreach ($suffix in @('.old', '.new')) {
     if (Test-Path -LiteralPath ($manifest + $suffix)) { throw "An unfinished install recovery file exists: $($manifest + $suffix)" }
+  }
+}
+
+# Clears what an installation left that was cut off by a closed window or a power cut, where nothing could undo it.
+# The staged files (.new) are only copies. The files set aside (.old) go back over the programs when these are no whole
+# pair: the swap, or its undoing, stopped halfway. Else the new pair was complete, and they are deleted.
+function Repair-InterruptedInstall([string]$Dir, [string[]]$Names, [string]$ScratchDir) {
+  try {
+    foreach ($name in @($Names) + $script:ManifestName) {
+      $staged = (Join-Path $Dir $name) + '.new'
+      if (Test-Path -LiteralPath $staged -PathType Leaf) { Remove-Item -LiteralPath $staged -Force -ErrorAction Stop }
+    }
+    $restore = $false
+    if (@($script:ProgramNames | Where-Object { Test-Path -LiteralPath ((Join-Path $Dir $_) + '.old') -PathType Leaf }).Count -gt 0) {
+      $restore = -not (Test-InstalledPair $Dir $ScratchDir)
+    }
+    foreach ($name in @($Names) + $script:ManifestName) {
+      $path = Join-Path $Dir $name
+      $backup = $path + '.old'
+      if (-not (Test-Path -LiteralPath $backup -PathType Leaf)) { continue }
+      $back = -not (Test-Path -LiteralPath $path -PathType Leaf)
+      if ($script:ProgramNames -contains $name) { $back = $back -or $restore }
+      if ($name -eq $script:ManifestName) { $back = $null -eq (Read-InstallManifest $Dir) }
+      if (-not $back) { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop; continue }
+      if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+      Move-Item -LiteralPath $backup -Destination $path -Force -ErrorAction Stop
+    }
+  } catch {
+    throw "An earlier installation was interrupted. Close Masamong (icon next to the clock, Stop Masamong), delete the folder $Dir and run the same line again. Your data is in %APPDATA%\Masamong and stays. ($($_.Exception.Message))"
   }
 }
 
@@ -705,11 +772,18 @@ if ($Uninstall) {
   return
 }
 
+# One installation at a time: the second would take the files that the first is about to use for leftovers.
+$mutex = New-Object System.Threading.Mutex($false, 'Local\MasamongInstaller')
+try { $alone = $mutex.WaitOne(0) } catch { $alone = $true } # the one before was ended without letting go of it
+if (-not $alone) {
+  $mutex.Dispose()
+  throw 'Masamong is being installed in another window. Wait until that is done.'
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("masamong-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -ErrorAction Stop | Out-Null
 $runningRoots = New-Object 'System.Collections.Generic.List[string]'
-$installedCli = Join-Path $dest 'masamong.exe'
-$exeNames = @('masamong.exe', 'masamongd.exe')
+$exeNames = @($script:ProgramNames)
 $installNames = @($exeNames)
 $managedFiles = @($exeNames)
 try {
@@ -754,6 +828,7 @@ try {
   # folder is proven writable and the new programs/notices are staged beside the old ones.
   Assert-Writable $dest
   $noticeNames = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt')
+  Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
   foreach ($name in $exeNames) { Assert-Copy (Join-Path $tmp $name) ((Join-Path $dest $name) + '.new') }
   foreach ($notice in $noticeNames) {
@@ -775,6 +850,8 @@ try {
   $oldManagedFiles = Read-InstallManifest $dest
   Invoke-InstallTransaction $dest $installNames '.new' $managedFiles $runningRoots $pathBefore $processPathBefore $manifestPreviouslyPresent $oldManagedFiles
 } finally {
+  $mutex.ReleaseMutex()
+  $mutex.Dispose()
   foreach ($name in @($exeNames) + @($noticeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
   if (Test-Path -LiteralPath $tmp) {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop
