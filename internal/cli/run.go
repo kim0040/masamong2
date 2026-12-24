@@ -25,8 +25,12 @@ import (
 	"masamong/internal/launcher"
 	"masamong/internal/tools"
 	"masamong/internal/transport/web"
+	"masamong/internal/tray"
 	"masamong/internal/tui"
 )
+
+// systemLang is the language of the computer a person runs the command on; tests replace it.
+var systemLang = tray.SystemLang
 
 type Options struct {
 	DataRoot      string
@@ -232,6 +236,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, webBuild,
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
+	}
+	// A person at a terminal reads the output in the language of their computer unless --locale says
+	// otherwise. Pipes and JSON keep English, so scripts read the same texts everywhere.
+	if opt.Locale == "" && DecideOutput(opt, stdoutTTY) == "rich" {
+		opt.Locale = systemLang()
 	}
 	for _, note := range opt.notes {
 		fmt.Fprintln(stderr, note)
