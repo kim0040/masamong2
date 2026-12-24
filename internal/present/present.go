@@ -18,6 +18,7 @@ type View struct {
 	Action   string
 	Code     string
 	Message  string
+	Notice   string // what the person still has to do or know
 	Fields   []KV
 	Tables   []Table
 	Raw      string
@@ -51,8 +52,9 @@ func Build(res action.Result) View {
 	if msg, ok := res.Output["message"].(string); ok {
 		v.Message = msg
 	}
+	v.Notice, _ = res.Output["notice"].(string)
 	for _, k := range sortedKeys(res.Output) {
-		if skipped[k] {
+		if skipped[k] || k == "notice" && v.Notice != "" {
 			continue
 		}
 		switch x := res.Output[k].(type) {

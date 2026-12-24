@@ -48,6 +48,9 @@ func Render(w io.Writer, res action.Result, color bool) {
 	if v.Message != "" {
 		fmt.Fprintf(w, "  %s\n", v.Message)
 	}
+	if v.Notice != "" {
+		fmt.Fprintf(w, "\n  %s\n\n", paint(styleWarn, v.Notice))
+	}
 	if len(v.Fields) > 0 {
 		width := 0
 		for _, kv := range v.Fields {
