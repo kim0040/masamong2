@@ -735,14 +735,31 @@ function Get-ReleaseBinaries([string]$OutputDir) {
   return $releaseDir
 }
 
-# Credential Manager entries Masamong wrote: target "masamong/<instance>/<key id>".
-function Get-MasamongCredentials {
-  $targets = New-Object 'System.Collections.Generic.List[string]'
-  $listing = @(& cmdkey.exe '/list:masamong/*' 2>$null)
-  foreach ($line in $listing) {
-    if ("$line" -match '(?i)Target:\s*(?:LegacyGeneric:target=)?(masamong/\S+)') { $targets.Add($Matches[1]) }
+# Credential Manager entries Masamong wrote: target "masamong/<instance>/<key id>". cmdkey translates its words, so
+# only what stands before the target on every system is looked for.
+function Read-CredentialTargets([string[]]$Listing) {
+  foreach ($line in $Listing) {
+    if ($line -match '(?i)(?:target=|:\s*)(masamong/\S+)\s*$' -and $Matches[1] -ne 'masamong/*') { $Matches[1] }
   }
-  return @($targets)
+}
+
+function Get-MasamongCredentials { return @(Read-CredentialTargets @(& cmdkey.exe '/list:masamong/*' 2>$null)) }
+
+# What a removal says about the saved keys. With the piped script there is no file to run again.
+function Get-RemoveKeysHint([bool]$Piped) {
+  $again = 'run this again with -Uninstall -RemoveKeys'
+  if ($Piped) { $again = "run & ([scriptblock]::Create((irm https://raw.githubusercontent.com/$repo/main/install.ps1))) -Uninstall -RemoveKeys" }
+  return "  Remove them too: $again, or delete them in Control Panel > Credential Manager."
+}
+
+# The data folder of this account's service: the one the program names, or the default one when it does not answer.
+function Get-DataFolder([string]$Cli) {
+  $folder = ''
+  if (Test-Path -LiteralPath $Cli -PathType Leaf) {
+    try { $folder = [string]((Invoke-Masamong $Cli @('--output', 'json', 'status') | Out-String).Trim() | ConvertFrom-Json -ErrorAction Stop).output.data_root } catch { }
+  }
+  if ([string]::IsNullOrWhiteSpace($folder)) { $folder = [string](@(Get-InstanceRoots @())[0]) }
+  return $folder
 }
 
 # Used by tests: load the functions above and stop.
@@ -759,6 +776,7 @@ $dest = Assert-SafePrefix $Prefix
 if (-not $Uninstall) { Assert-InstallDirectory $dest -AllowNonEmpty:$Force }
 
 if ($Uninstall) {
+  $dataFolder = Get-DataFolder (Join-Path $dest 'masamong.exe')
   $runningRoots = New-Object 'System.Collections.Generic.List[string]'
   Stop-InstalledPrograms $dest $runningRoots -RemoveAutostart
   $directoryRemoved = Remove-ManagedFiles $dest
@@ -766,7 +784,8 @@ if ($Uninstall) {
   $env:Path = Remove-PathEntry $env:Path $dest
   if (Has-PathEntry (Get-UserPath).Value $dest) { throw "Uninstall did not remove $dest from the user PATH." }
   if (-not $directoryRemoved) { Write-Host "Removed Masamong-managed files from $dest; kept the directory because it still contains other files." }
-  else { Write-Host "Removed Masamong from $dest. Your data folder (%APPDATA%\Masamong) was kept." }
+  else { Write-Host "Removed Masamong from $dest." }
+  if ($dataFolder -and (Test-Path -LiteralPath $dataFolder -PathType Container)) { Write-Host "Your data folder was kept: $dataFolder. Your backups are inside it." }
   # API keys saved in Windows Credential Manager stay unless asked for: they belong to the data folder
   # that was kept, and removing them would leave its settings pointing at nothing.
   $keys = @(Get-MasamongCredentials)
@@ -775,7 +794,9 @@ if ($Uninstall) {
     Write-Host "Removed $($keys.Count) saved key(s) from Windows Credential Manager."
   } elseif ($keys.Count -gt 0) {
     Write-Host "$($keys.Count) saved API key(s) remain in Windows Credential Manager (masamong/...)."
-    Write-Host '  Remove them too: run this again with -Uninstall -RemoveKeys, or delete them in Control Panel > Credential Manager.'
+    Write-Host (Get-RemoveKeysHint (-not $here))
+  } elseif ($RemoveKeys) {
+    Write-Host 'No saved Masamong keys were found in Windows Credential Manager.'
   }
   return
 }

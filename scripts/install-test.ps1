@@ -572,6 +572,32 @@ try {
   $null = Remove-ManagedFiles $foreignDir
   Check (-not (Test-Path -LiteralPath $foreignDir)) 'a removal takes what an interrupted installation left with it'
 
+  # --- a removal names the data folder and the saved keys ---
+  $keyTargets = 'masamong/home/openrouter masamong/home-1a2b/discord.token'
+  $englishKeys = @('', 'Currently stored credentials for masamong/*:', '', '    Target: LegacyGeneric:target=masamong/home/openrouter', '    Type: Generic ',
+    '    User: masamong', '    Local machine persistence', '    ', '    Target: masamong/home-1a2b/discord.token', '    Type: Generic ')
+  Check ((@(Read-CredentialTargets $englishKeys) -join ' ') -ceq $keyTargets) 'the saved keys are read from an English cmdkey'
+  $koreanWords = @(([string][char]0xB300 + [char]0xC0C1), ([string][char]0xC885 + [char]0xB958)) # target, type
+  $koreanKeys = @('', ('masamong/*' + [char]0xC5D0 + ' :'), '', "    $($koreanWords[0]): LegacyGeneric:target=masamong/home/openrouter", "    $($koreanWords[1]): Generic ",
+    "    $($koreanWords[0]): masamong/home-1a2b/discord.token  ")
+  Check ((@(Read-CredentialTargets $koreanKeys) -join ' ') -ceq $keyTargets) 'the saved keys are read from a Korean cmdkey'
+  Check (@(Read-CredentialTargets @('', 'Currently stored credentials for masamong/*:', '', '* NONE *', 'credentials: masamong/*')).Count -eq 0) 'without saved keys none is read'
+  Check ((Get-RemoveKeysHint $true).Contains('& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kim0040/masamong2/main/install.ps1))) -Uninstall -RemoveKeys') -and
+         (Get-RemoveKeysHint $false).Contains('run this again with -Uninstall -RemoveKeys')) 'the hint about saved keys names a line that works without a file'
+  $namedCli = Join-Path $tmp 'names-its-folder.exe'
+  Set-Content -LiteralPath $namedCli -Value 'x'
+  $env:MASAMONG_DATA_ROOT = Join-Path $tmp 'default data'
+  try {
+    Set-Item Function:\Invoke-Masamong -Value { param([string]$Exe, [string[]]$Arguments) return '{"output":{"running":false,"data_root":"D:\\bot data"}}' }
+    Check ((Get-DataFolder $namedCli) -ceq 'D:\bot data') 'the data folder that the program names is the one that is kept'
+    Set-Item Function:\Invoke-Masamong -Value { param([string]$Exe, [string[]]$Arguments) throw 'it does not start' }
+    Check ((Get-DataFolder $namedCli) -eq (Join-Path $tmp 'default data')) 'a program that does not answer leaves the default data folder'
+    Check ((Get-DataFolder (Join-Path $tmp 'missing.exe')) -eq (Join-Path $tmp 'default data')) 'without a program the default data folder is named'
+  } finally {
+    Set-Item Function:\Invoke-Masamong -Value $realInvoke
+    Remove-Item Env:MASAMONG_DATA_ROOT
+  }
+
   # --- WIN-9: the script parses when it is piped into iex ---
   $env:MASAMONG_INSTALL_LIBRARY = '1'
   $piped = $true
