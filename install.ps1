@@ -953,17 +953,22 @@ function Get-DataFolder([string]$Cli) {
   return $folder
 }
 
-# One lock for the account, also between its sessions.
-function Get-InstallLockName { return 'Global\MasamongInstaller-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
+# One lock for the computer: two accounts can use one folder.
+function Get-InstallLockName { return 'Global\MasamongInstaller' }
 
 # One installation or removal at a time: a second one would take the files that the first is about to use for leftovers.
-# Where Windows gives no lock, it goes on without one.
+# A lock that this window may not open is in use, too: by another account, or by a window with administrator rights.
+# Where Windows gives no lock at all, it goes on without one.
 function Enter-InstallLock {
-  try { $lock = New-Object System.Threading.Mutex($false, (Get-InstallLockName)) } catch { return $null }
+  $busy = 'Masamong is being installed or removed in another window. Wait until that is done.'
+  try { $lock = New-Object System.Threading.Mutex($false, (Get-InstallLockName)) } catch {
+    if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { throw $busy }
+    return $null
+  }
   try { $alone = $lock.WaitOne(0) } catch { $alone = $true } # the one before was ended without letting go of it
   if ($alone) { return $lock }
   $lock.Dispose()
-  throw 'Masamong is being installed or removed in another window. Wait until that is done.'
+  throw $busy
 }
 
 function Exit-InstallLock($Lock) {
@@ -1025,6 +1030,7 @@ $exeNames = @($script:ProgramNames)
 $noticeNames = @($script:KnownInstallFiles | Where-Object { $exeNames -notcontains $_ })
 $installNames = @($exeNames)
 $managedFiles = @($exeNames)
+$staging = $false # whether the .new files in the folder are ours yet
 $lock = Enter-InstallLock
 try {
   New-Item -ItemType Directory -Path $tmp -ErrorAction Stop | Out-Null
@@ -1071,6 +1077,7 @@ try {
   Write-Host 'Installing.'
   Assert-Writable $dest
   $firstInstall = Test-FirstInstall $dest
+  $staging = $true
   $repaired = Repair-InterruptedInstall $dest (@($exeNames) + @($noticeNames)) $tmp
   Assert-NoInstallRecoveryFiles $dest (@($exeNames) + @($noticeNames))
   foreach ($name in $exeNames) { Assert-Copy (Join-Path $tmp $name) ((Join-Path $dest $name) + '.new') }
@@ -1095,8 +1102,10 @@ try {
   Unblock-Programs $dest
 } finally {
   try {
-    # the programs last: a folder with nothing but a LICENSE.new would not count as ours
-    foreach ($name in @($noticeNames) + @($exeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
+    if ($staging) {
+      # the programs last: a folder with nothing but a LICENSE.new would not count as ours
+      foreach ($name in @($noticeNames) + @($exeNames)) { Remove-Item -LiteralPath ((Join-Path $dest $name) + '.new') -Force -ErrorAction SilentlyContinue }
+    }
     if (Test-Path -LiteralPath $tmp) {
       Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop
       if (Test-Path -LiteralPath $tmp) { throw "Installer temporary folder was not removed: $tmp" }

@@ -713,7 +713,7 @@ try {
     }
   } finally { Set-Item Function:\Invoke-Masamong -Value $realInvoke }
 
-  # --- one installation or removal at a time, in every window of the account ---
+  # --- one installation or removal at a time, in every window of the computer ---
   $lockDir = Join-Path $tmp 'locked'
   New-Item -ItemType Directory -Path $lockDir | Out-Null
   Set-Content -LiteralPath (Join-Path $lockDir 'masamongd.exe.new') -Value 'x'
@@ -721,7 +721,7 @@ try {
     $ErrorActionPreference = 'Continue'
     return (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -Uninstall -Prefix $lockDir 2>&1 | Out-String -Width 400)
   }
-  Check ((Get-InstallLockName) -like 'Global\MasamongInstaller-S-1-*') "the lock is one for the account ($(Get-InstallLockName))"
+  Check ((Get-InstallLockName) -like 'Global\*') "the lock is one for every session of the computer ($(Get-InstallLockName))"
   $lock = Enter-InstallLock
   try { $said = Invoke-Removal } finally { Exit-InstallLock $lock }
   Check ($null -ne $lock -and (Test-Said $said 'installed or removed in another window') -and (Test-Path -LiteralPath (Join-Path $lockDir 'masamongd.exe.new'))) "a removal takes nothing while an installation runs in another window ($said)"
@@ -732,7 +732,20 @@ try {
   $lock = Enter-InstallLock
   Exit-InstallLock $lock
   Check ($null -eq $lock) 'where Windows gives no lock, an installation goes on without one'
+  Set-Item Function:\Get-InstallLockName -Value { throw (New-Object UnauthorizedAccessException 'denied') }
+  $said = ''
+  try { Exit-InstallLock (Enter-InstallLock) } catch { $said = $_.Exception.Message }
+  Check ($said -match 'in another window') "a lock that may not be opened is one in use ($said)"
   Set-Item Function:\Get-InstallLockName -Value $realLockName
+  if ($PSVersionTable.PSVersion.Major -gt 5) { Write-Host 'skip the lock of another account: only Windows PowerShell 5.1 makes one here' } else {
+    $everyone = New-Object Security.Principal.SecurityIdentifier('S-1-1-0')
+    $closed = New-Object Security.AccessControl.MutexSecurity
+    $closed.AddAccessRule((New-Object Security.AccessControl.MutexAccessRule($everyone, 'FullControl', 'Deny')))
+    $created = $false
+    $others = New-Object System.Threading.Mutex($false, (Get-InstallLockName), [ref]$created, $closed)
+    try { $said = Invoke-Removal } finally { $others.Dispose() }
+    Check ($created -and (Test-Said $said 'installed or removed in another window')) "a removal waits for the installation of another account ($said)"
+  }
 
   # --- whose folder it is: only our own names, or MASAMONG_FORCE for the piped script ---
   $foreignDir = Join-Path $tmp 'foreign-install'
@@ -902,9 +915,18 @@ try { Get-Content -LiteralPath $PipedFile -Raw | Invoke-Expression } catch { "it
     # --- a computer that runs only approved scripts ---
     $said = & powershell -NoProfile -ExecutionPolicy Bypass -Command "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; Get-Content -LiteralPath '$pipedFile' -Raw | Invoke-Expression" 2>&1 | Out-String -Width 400
     Check ((Test-Said $said 'only approved scripts on this computer') -and $said -notmatch 'no network here' -and -not (Test-Path -LiteralPath $env:LOCALAPPDATA)) "where PowerShell runs only approved scripts the first line says so ($said)"
+
+    # --- a download that fails touches nothing in the folder ---
+    $foreignNew = Join-Path $env:LOCALAPPDATA 'Programs\Masamong\LICENSE.new'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $foreignNew) | Out-Null
+    Set-Content -LiteralPath $foreignNew -Value 'of somebody else'
+    $env:MASAMONG_FORCE = '1'
+    $said = & powershell -NoProfile -ExecutionPolicy Bypass -File $pipedChild $pipedFile (Get-InstallLockName) 2>&1 | Out-String -Width 400
+    Check ($said -match 'it ends with: no network here' -and (Test-Path -LiteralPath $foreignNew)) "a download that fails leaves the files in the folder alone ($said)"
   } finally {
     $ErrorActionPreference = 'Stop'
     $env:LOCALAPPDATA = $localBefore
+    Remove-Item Env:MASAMONG_FORCE -ErrorAction SilentlyContinue
   }
 
   # --- the whole script with programs that only answer: install, repair what was cut off, remove ---
