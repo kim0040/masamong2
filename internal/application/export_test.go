@@ -128,6 +128,12 @@ func (s *Service) pruneKind(kind string, keep int) []string {
 // tests that need a shape config.apply would refuse.
 func (s *Service) SetDocForTest(doc config.Document) { s.setDoc(doc, s.Revision()) }
 
+// CallAheadToOwnServersForTest has turns make their calls ahead although a test's models are on this machine.
+func (s *Service) CallAheadToOwnServersForTest() { s.hooks.aheadToOwn.Store(true) }
+
+// OwnServerForTest is ownServer.
+func OwnServerForTest(baseURL string) bool { return ownServer(baseURL) }
+
 // SetPendingRecountGapForTest shortens the least time between two counts of messages waiting for a vector.
 func (s *Service) SetPendingRecountGapForTest(d time.Duration) {
 	s.pendingMsgs.mu.Lock()

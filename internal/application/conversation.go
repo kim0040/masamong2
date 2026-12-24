@@ -73,8 +73,9 @@ func (s *Service) botAccount(lines []conversation.Line) string {
 
 // callerConversation builds the turn's context from the caller's conversation. ok is false when the
 // channel turned attribution off or the turn has no Discord message to start from (console and lab
-// turns), and the turn uses the plain history as before.
-func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *engine.Engine, pol config.ChannelPolicy, voice chat.Voice, llm chatLLM) (convContext, bool) {
+// turns), and the turn uses the plain history as before. early, when not nil, gets the history as it is without the
+// lines the classifier may add, right before the classifier is asked.
+func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *engine.Engine, pol config.ChannelPolicy, voice chat.Voice, llm chatLLM, early func([]chat.Turn)) (convContext, bool) {
 	mode := pol.Attribution
 	if mode == "" {
 		mode = config.AttributionModes[0]
@@ -114,6 +115,9 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 	keep := needed
 	var refs []string
 	if mode == "on" && len(cands) > 0 {
+		if early != nil {
+			early(s.shownConversation(in, voice, botID, lines, derived, att, needed, keep, nil).history)
+		}
 		var cost float64
 		var state string
 		refs, cost, state = s.resolveReference(ctx, in, cands, voice, llm)
@@ -126,6 +130,26 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 		// the model took about a second: what was deleted, changed or withdrawn meanwhile is not told on
 		lines, derived, _ = read()
 	}
+	shown := s.shownConversation(in, voice, botID, lines, derived, att, needed, keep, refs)
+	out.history, out.sources = shown.history, shown.sources
+	out.ledger["callers"] = shown.callers
+	if shown.omitted > 0 {
+		out.ledger["omitted"] = shown.omitted
+	}
+	return out, true
+}
+
+// shownConversation is a caller's conversation as the prompts show it.
+type shownConversation struct {
+	history []chat.Turn
+	sources []string
+	callers int // the people who talk to the bot in it
+	omitted int // lines left out for the budget
+}
+
+// shownConversation makes it of the lines to keep. needed are the ones that are part of the conversation or were
+// picked for the call (refs), without the ones next to those. It marks the derived requests it shows as used.
+func (s *Service) shownConversation(in ChatInput, voice chat.Voice, botID string, lines []conversation.Line, derived map[string]*derivedRequest, att conversation.Attribution, needed, keep, refs []string) (out shownConversation) {
 	picked := conversation.Keep(lines, keep)
 	// how many people talk to the bot in this conversation (a thread is not offered to a group)
 	people := map[string]bool{}
@@ -134,7 +158,7 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 			people[l.AuthorID] = true
 		}
 	}
-	out.ledger["callers"] = len(people)
+	out.callers = len(people)
 	var context []conversation.Line
 	pastTarget := false // picked is in delivery order, including ties
 	for _, l := range picked {
@@ -160,11 +184,8 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 			context = append(context, l)
 		}
 	}
-	context, omitted := conversation.Select(context, s.Doc().Chat.TranscriptBudget(), transcriptMinLines, refs,
+	context, out.omitted = conversation.Select(context, s.Doc().Chat.TranscriptBudget(), transcriptMinLines, refs,
 		func(l conversation.Line) bool { return !containsString(needed, l.ID) })
-	if omitted > 0 {
-		out.ledger["omitted"] = omitted
-	}
 	room := engine.RoomKey(in.GuildID, in.ChannelID)
 	names := map[string]string{}
 	for _, l := range lines {
@@ -193,7 +214,7 @@ func (s *Service) callerConversation(ctx context.Context, in ChatInput, eng *eng
 			}
 		}
 	}
-	return out, true
+	return out
 }
 
 // lineStats counts, body-free, where a turn's lines came from, for the attribution ledger: a conversation that

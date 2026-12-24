@@ -23,6 +23,19 @@ type turnMade struct {
 	with    map[string]any // nil when the turn ended before it had a persona
 	steps   []chat.Span    // what the turn did before and after the runtime made the answer (step)
 	early   bool           // the first part of the answer went out before the rest was written (earlyReply)
+	ahead   map[string]any // what became of the model calls made ahead (ahead.go); nil when none was
+}
+
+// noteAhead keeps how many calls were made ahead, how many of them the turn took and what the rest cost, and the same
+// for the answer.
+func (m *turnMade) noteAhead(made, used int, lostUSD float64, answer *chat.AheadTrace) {
+	if m == nil || made == 0 && answer == nil {
+		return
+	}
+	m.ahead = map[string]any{"calls": made, "used": used, "lost_usd": lostUSD}
+	if answer != nil {
+		m.ahead["answer"] = answer
+	}
 }
 
 // triggerScheduled is the trigger of a task's run (runTask); every other turn has turnTrigger's.
@@ -89,6 +102,9 @@ func (m turnMade) record(body map[string]any, res chat.Result) {
 	}
 	if m.early {
 		body["early_start"] = true
+	}
+	if m.ahead != nil {
+		body["ahead"] = m.ahead
 	}
 	if res.Intent.Kind != "" && res.Intent.Source != "none" {
 		body["question_kind"] = res.Intent.Kind

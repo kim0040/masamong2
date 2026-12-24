@@ -117,6 +117,8 @@ type ChatInput struct {
 	flight *turnFlight
 	// made is what the turn's answer is made with, for its record (turn_made.go).
 	made *turnMade
+	// now is the turn's time as its prompts give it: one for the whole turn, so that a request made twice is the same.
+	now time.Time
 }
 
 // Held says when the messages of a turn came in. A connector waits a moment for the rest of a request that comes in
@@ -147,6 +149,8 @@ func (r chatRoute) callEffort() string {
 type chatLLM struct {
 	s      *Service
 	routes map[string]chatRoute
+	ahead  *aheadCalls // the calls made ahead for this turn (ahead.go); nil for none
+	leads  bool        // calls through it are themselves made ahead, for the turn to come (prepare.go)
 }
 
 // Chat asks the role's model. When it fails (the model is gone or overloaded, the host times out, a
@@ -172,6 +176,20 @@ func (c chatLLM) ChatHeard(ctx context.Context, role string, msgs []chat.Msg, ma
 	}
 	if hasImages(msgs) {
 		return c.chatWithImages(ctx, role, msgs, maxTokens, temperature) // vision.go
+	}
+	if c.ahead != nil && sink == nil {
+		if key, ok := c.textKey(ctx, role, msgs, maxTokens, temperature); ok {
+			if c.leads {
+				call := c.textAhead(ctx, key, role, msgs, maxTokens, temperature)
+				if !call.wait(ctx) {
+					return chat.Completion{}, ctx.Err()
+				}
+				return call.text, call.err
+			}
+			if call := c.ahead.take(ctx, key); call != nil {
+				return call.text, call.err
+			}
+		}
 	}
 	out, err := c.ask(ctx, r, role, msgs, maxTokens, temperature, false, sink)
 	if err == nil || out.BrokenOff || ctx.Err() != nil { // the turn's own deadline: no time left to ask another model
@@ -268,6 +286,8 @@ func (c chatLLM) ask(ctx context.Context, r chatRoute, role string, msgs []chat.
 	}
 	if res.CostUSD != nil {
 		cost = *res.CostUSD
+	} else if err != nil && errors.Is(context.Cause(ctx), chat.ErrGivenUp) {
+		cost = c.s.givenUpCost(r, msgs, maxTokens)
 	}
 	// a failed call counts as a call even when the provider reported no cost (a timed-out call may
 	// still be billed; its cost is not known here)

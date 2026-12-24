@@ -50,6 +50,9 @@ type serviceHooks struct {
 	// chatDeadlines replace chatDeadline's limits for the roles they name (chat_input.go); a test may
 	// change them while the service runs.
 	chatDeadlines atomic.Pointer[map[string]time.Duration]
+	// aheadToOwn has a turn make its calls ahead to a server of this machine too, where a test's models are (ahead.go);
+	// a test may change it while the service runs.
+	aheadToOwn atomic.Bool
 	// search replaces defaultSearchLimits (features.go); a test may change it while the service runs.
 	search atomic.Pointer[searchLimits]
 	// turnLimit hears when a turn's own time limit starts, and when it ends (chat_turn.go).

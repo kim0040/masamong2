@@ -18,7 +18,7 @@ import (
 )
 
 // The stages of a chat turn before its answer (chatTurn runs them in this order): wait for the channel,
-// admit the turn, open it, read the conversation, pick the tools, write the rules, read room memory.
+// admit the turn, open it, pick the tools, read the conversation, write the rules, read room memory.
 
 // turnRun is what one chat turn's stages share: the configuration it opened with and what it read and
 // decided before the answer.
@@ -120,9 +120,17 @@ func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &turnRun{doc: doc, rev: cur.rev, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes},
-		key: blocks.ChannelKey(in.GuildID, in.ChannelID), room: engine.RoomKey(in.GuildID, in.ChannelID)}, nil
+	t := &turnRun{doc: doc, rev: cur.rev, eng: eng, pol: pol, voice: voice, llm: chatLLM{s: s, routes: routes}, tz: s.instanceZone(),
+		key: blocks.ChannelKey(in.GuildID, in.ChannelID), room: engine.RoomKey(in.GuildID, in.ChannelID)}
+	if s.callsAhead(doc, *in, routes, "planner", doc.Chat.LoopRole()) {
+		t.llm.ahead = &aheadCalls{}
+	}
+	return t, nil
 }
+
+// attributedHistory is how many lines of a caller's conversation the answer may be shown: all that
+// callerConversation chose, which has a budget of its own.
+const attributedHistory = 80
 
 // readTurnContext reads the conversation the answer is built on: the caller's own conversation where the
 // channel attributes one, else the channel's plain history and recent lines. It records what the reply is
@@ -133,6 +141,9 @@ func (s *Service) openTurn(in *ChatInput) (*turnRun, error) {
 // link, and a deleted message takes only the replies that read it (store.ChatReaders). No prompt holds a row before
 // the last chat.HistoryShown, whichever rows are empty or long: every prompt built from this history keeps to them,
 // and a caller's conversation records each line it shows (conv.sources).
+//
+// While the reference classifier is asked, the calls that follow are made ahead on the conversation as it is
+// without what it may add (firstCallsAhead).
 func (s *Service) readTurnContext(ctx context.Context, in *ChatInput, t *turnRun) {
 	defer in.step("references")()
 	var windowShown, windowLinks []string
@@ -146,12 +157,12 @@ func (s *Service) readTurnContext(ctx context.Context, in *ChatInput, t *turnRun
 	for _, m := range t.recent {
 		t.ambient = append(t.ambient, m.ObservationID)
 	}
-	conv, attributed := s.callerConversation(ctx, *in, t.eng, t.pol, t.voice, t.llm)
+	conv, attributed := s.callerConversation(ctx, *in, t.eng, t.pol, t.voice, t.llm, func(history []chat.Turn) { s.firstCallsAhead(ctx, *in, t, history) })
 	t.conv = conv
 	if attributed {
 		// the caller's conversation replaces the channel's plain history and recent lines: the other
 		// conversations of the room are not shown to the planner or the answer at all
-		t.history, t.recent, t.maxHistory = conv.history, nil, 80
+		t.history, t.recent, t.maxHistory = conv.history, nil, attributedHistory
 		if in.sourceRefs != nil {
 			*in.sourceRefs = append(append(*in.sourceRefs, windowLinks...), conv.sources...)
 		}
@@ -265,7 +276,6 @@ func (s *Service) loadIndex(eng *engine.Engine) {
 
 // turnRuntime writes the turn's rules and persona and builds the runtime that answers it.
 func (s *Service) turnRuntime(in ChatInput, t *turnRun) *chat.Runtime {
-	t.tz = s.instanceZone()
 	rules := draftOr(in, in.DraftRules, t.pol.Rules)
 	if in.Proactive {
 		rules = strings.TrimSpace(rules + "\n\n" + t.voice.Pack.Features.ProactiveRules)
@@ -317,17 +327,23 @@ func (s *Service) turnMemory(ctx context.Context, in *ChatInput, t *turnRun, cha
 	}
 }
 
+// firstRequest is the part of the turn's request that its first model calls are made of (chat.FirstCalls).
+func (s *Service) firstRequest(in ChatInput, t *turnRun) chat.Request {
+	return chat.Request{
+		Message: in.Message, Speaker: in.Speaker, History: t.history, MaxHistory: t.maxHistory, MemoryOn: t.memoryOn, Tools: t.toolset, Voice: t.voice,
+		PlannerModel: "planner", LoopModel: t.doc.Chat.LoopRole(), ResponseModel: "response", Now: in.now, TZ: t.tz, Earlier: in.Earlier, ToolMode: s.toolMode(),
+	}
+}
+
 // turnRequest is the request the runtime answers.
 func (s *Service) turnRequest(in ChatInput, t *turnRun, images []chat.Image) chat.Request {
-	doc := t.doc
-	return chat.Request{
-		Message: in.Message, Speaker: in.Speaker, History: t.history, RecentRoom: t.recent,
-		Persona: t.persona, Rules: t.rules, AgentPrompt: doc.Memory.AgentPrompt,
-		Rooms: s.channelRooms(in.GuildID, in.ChannelID), MemoryOn: t.memoryOn, Tools: t.toolset, Voice: t.voice,
-		Ranking: rankingFor(in.Ranking, s.retrieveMode()), PlannerModel: "planner", LoopModel: doc.Chat.LoopRole(), ResponseModel: "response", TZ: t.tz,
-		BudgetUSD: parseUSD(doc.Memory.TurnBudgetUSD, 0.05), Earlier: in.Earlier,
-		Guard:      &chat.Guard{MaxUSD: parseUSD(doc.Limits.PerRequestBudgetUSD, 0), MaxCalls: doc.Limits.MaxExternalAttempts},
-		MaxHistory: t.maxHistory, ToolMode: s.toolMode(), LoopFinal: doc.Chat.LoopFinalMode(), RoomMemory: t.roomMemory, People: t.people, Images: images, TurnStart: in.started,
-		OnProgress: in.OnProgress, // nil-safe in the runtime; a lab or dry-run turn passes it on when set
-	}
+	doc, req := t.doc, s.firstRequest(in, t)
+	req.RecentRoom, req.Persona, req.Rules, req.AgentPrompt = t.recent, t.persona, t.rules, doc.Memory.AgentPrompt
+	req.Rooms, req.Ranking, req.BudgetUSD = s.channelRooms(in.GuildID, in.ChannelID), rankingFor(in.Ranking, s.retrieveMode()), parseUSD(doc.Memory.TurnBudgetUSD, 0.05)
+	req.Guard = &chat.Guard{MaxUSD: parseUSD(doc.Limits.PerRequestBudgetUSD, 0), MaxCalls: doc.Limits.MaxExternalAttempts}
+	req.LoopFinal, req.RoomMemory, req.People, req.Images = doc.Chat.LoopFinalMode(), t.roomMemory, t.people, images
+	req.AnswerAhead = s.callsAhead(doc, in, t.llm.routes, "response")
+	req.TurnStart = in.started
+	req.OnProgress = in.OnProgress // nil-safe in the runtime; a lab or dry-run turn passes it on when set
+	return req
 }

@@ -1258,7 +1258,13 @@ type ChatSettings struct {
 	// so the prompt's cached prefix stays put. Cheap once the provider's prompt cache hits; the minimum
 	// line count is not configurable.
 	TranscriptChars TranscriptChars `yaml:"transcript_chars,omitempty" json:"transcript_chars,omitempty"`
+	// PrepareAhead is whether a turn makes model calls it will almost certainly need before it is sure of it ("on",
+	// the default, or "off"): replies come sooner, and now and then a small call is paid for nothing.
+	PrepareAhead string `yaml:"prepare_ahead,omitempty" json:"prepare_ahead,omitempty"`
 }
+
+// PrepareAheadOn is the effective chat.prepare_ahead.
+func (c ChatSettings) PrepareAheadOn() bool { return c.PrepareAhead != "off" }
 
 // TranscriptChars is a present-only value: when the key is written it must be an integer 1000–20000.
 // Absence — never a value of 0 — means the default.

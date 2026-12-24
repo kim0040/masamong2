@@ -196,7 +196,7 @@ func (s *Service) recordChatTurn(ctx context.Context, in ChatInput, res *chat.Re
 }
 
 // chatTurn runs one turn's stages in order: wait for the channel (enterTurn), admit the turn (admitTurn),
-// open it (openTurn), read the conversation (readTurnContext), pick the tools (turnTools), write the rules
+// open it (openTurn), pick the tools (turnTools), read the conversation (readTurnContext), write the rules
 // (turnRuntime), read room memory (turnMemory), look at the pictures, answer, then note the answer
 // (noteAnswer), deliver it (deliverTurn), open the follow-up window (afterDelivery) and keep the exchange
 // (keepTurn). The first part of the answer may be delivered while the rest is being written (earlyReply); a turn
@@ -230,6 +230,7 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if err := s.admitTurn(ctx, &in); err != nil {
 		return chat.Result{}, err
 	}
+	in.now = time.Now()
 	t, err := s.openTurn(&in)
 	if err != nil {
 		return chat.Result{}, err
@@ -237,8 +238,8 @@ func (s *Service) chatTurn(ctx context.Context, in ChatInput) (chat.Result, erro
 	if err := s.awaitTurnChanges(ctx, in, &changeWait); err != nil { // again: a name call was judged by a model since
 		return chat.Result{}, err
 	}
-	s.readTurnContext(ctx, &in, t)
 	s.turnTools(in, t)
+	s.readTurnContext(ctx, &in, t)
 	rt := s.turnRuntime(in, t)
 	s.turnMemory(ctx, &in, t, changeWait)
 	var images []chat.Image
