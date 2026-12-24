@@ -32,12 +32,11 @@ func stuckGateway(t *testing.T) (*Gateway, *fakeDiscord, *bytes.Buffer) {
 	return g, fake, &logs
 }
 
-// A gateway that asks for a new connection with the first thing it says stops DiscordGo for good. Only a new process
-// gets out of that: the service asks for one, says so once, and does not wait for the session when it stops.
-func TestASessionThatHangsHasTheServiceRestarted(t *testing.T) {
-	t.Parallel()
-	g, fake, logs := stuckGateway(t)
-	up := websocket.Upgrader{}
+// hang connects the bot to a gateway that asks for a new connection with the first thing it says. That stops DiscordGo for
+// good.
+func hang(t *testing.T, g *Gateway, fake *fakeDiscord) (asked <-chan struct{}) {
+	t.Helper()
+	up, said := websocket.Upgrader{}, make(chan struct{}, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
@@ -45,12 +44,35 @@ func TestASessionThatHangsHasTheServiceRestarted(t *testing.T) {
 		}
 		defer c.Close()
 		_ = c.WriteMessage(websocket.TextMessage, []byte(`{"op":7,"d":null}`))
+		said <- struct{}{}
 		_, _, _ = c.ReadMessage()
 	}))
 	t.Cleanup(srv.Close)
 	fake.setResponse("/gateway", http.StatusOK, `{"url":"ws`+strings.TrimPrefix(srv.URL, "http")+`"}`)
 	g.open = g.sess.Open
 	g.startConnect()
+	return said
+}
+
+// The bot is stopped before anybody has noticed that its session hangs. It does not use up the time the stop may take.
+func TestStoppingBeforeTheHangingSessionIsNoticed(t *testing.T) {
+	t.Parallel()
+	g, fake, _ := stuckGateway(t)
+	g.conn.lookEvery, g.conn.stopFor = time.Hour, 100*time.Millisecond
+	<-hang(t, g, fake)
+	time.Sleep(200 * time.Millisecond) // it has read that by now
+	stopping := time.Now()
+	if !g.Wait(10 * time.Second) {
+		t.Errorf("stopping waited %s for the session", time.Since(stopping))
+	}
+}
+
+// Only a new process gets out of a session that hangs: the service asks for one, says so once, and does not wait for the
+// session when it stops.
+func TestASessionThatHangsHasTheServiceRestarted(t *testing.T) {
+	t.Parallel()
+	g, fake, logs := stuckGateway(t)
+	hang(t, g, fake)
 	select {
 	case l := <-g.svc.LifecycleRequests():
 		if l != "restart" {

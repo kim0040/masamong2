@@ -20,9 +20,9 @@ const (
 	// connectionHolds is how long a connection has to last until it counts as back. One that ends sooner belongs to the
 	// same outage, and the waits between the attempts go on growing.
 	connectionHolds = time.Minute
-	// sessionRetryMax is the longest wait instead of startupRetryMax while Discord takes the connections and ends them
-	// again: each of them may cost a new session, and a bot that starts more than 1,000 in a day loses its token. With
-	// waits of one to two minutes there are fewer.
+	// sessionRetryMax is the longest wait after a connection that Discord took and ended again: each of them may cost a new
+	// session, and a bot that starts more than 1,000 in a day loses its token. With one wait of one to two minutes for each
+	// of them there are fewer, whatever happens in between.
 	sessionRetryMax = 2 * time.Minute
 	// refusalAnswer is how long Discord may take to say whether it refuses the bot.
 	refusalAnswer = 10 * time.Second
@@ -43,8 +43,8 @@ type connection struct {
 	cancel  context.CancelFunc // ends the goroutine
 	back    time.Time          // when the newest session began or went on
 	holdFor time.Duration      // tests; zero = connectionHolds
-	// lookEvery is how often watchSession looks. Tests; zero = stuckLook.
-	lookEvery time.Duration
+	// lookEvery is how often watchSession looks, stopFor how long it waits at the end. Tests; zero = stuckLook, stuckStop.
+	lookEvery, stopFor time.Duration
 }
 
 // sessionAt is when the newest session began or went on.
@@ -59,12 +59,20 @@ type tries struct {
 	n     int
 	began time.Time     // when the last one began
 	wait  time.Duration // the most the next one waits; 0 = it does not wait
+	taken time.Duration // the longest wait there was after a connection that Discord had taken
 	err   error         // why the last one failed; nil before the first
 }
 
-// failed notes why the last attempt was not enough and doubles the next wait, up to most.
-func (t *tries) failed(err error, most time.Duration) {
-	t.err, t.wait = err, min(max(2*t.wait, startupRetryInitial), most)
+// failed notes why the last attempt was not enough and doubles the next wait. taken says that Discord had taken the
+// connection. An attempt it refuses in between does not make the wait after the next one it takes any shorter.
+func (t *tries) failed(err error, taken bool) {
+	t.err = err
+	if !taken {
+		t.wait = min(max(2*t.wait, startupRetryInitial), startupRetryMax)
+		return
+	}
+	t.taken = min(2*max(t.wait, t.taken, startupRetryInitial/2), sessionRetryMax)
+	t.wait = t.taken
 }
 
 // startConnect begins the first connection attempt in the background. The attempt is counted, so
@@ -133,7 +141,7 @@ func (g *Gateway) keepConnected(since time.Time, before func(ctx context.Context
 					return
 				}
 			}
-			t.failed(errNotHeld, sessionRetryMax)
+			t.failed(errNotHeld, true)
 		}
 	}()
 }
@@ -189,11 +197,7 @@ func (g *Gateway) connect(ctx context.Context, lost <-chan struct{}, t *tries) b
 			g.giveUp(t, refused)
 			return false
 		}
-		most := startupRetryMax
-		if lastAck(g.sess).After(t.began) { // Discord said hello: this one was taken
-			most = sessionRetryMax
-		}
-		t.failed(err, most)
+		t.failed(err, lastAck(g.sess).After(t.began)) // after Discord's hello the connection was taken
 	}
 	return false
 }

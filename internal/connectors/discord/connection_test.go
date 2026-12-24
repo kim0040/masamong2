@@ -318,6 +318,37 @@ func TestAGatewayThatEndsEachConnectionIsNotHammered(t *testing.T) {
 	}
 }
 
+// However the attempts end, in a day there are fewer than 1,000 that Discord takes and that may begin a session. The waits
+// are as short here as they get on average.
+func TestAttemptsStayBelowTheSessionsOfADay(t *testing.T) {
+	t.Parallel()
+	for name, refused := range map[string]int{"each is taken": 0, "every other one is refused": 1, "a few are refused in between": 5} {
+		var day time.Duration
+		n, a := 0, tries{wait: startupRetryInitial}
+		wait := func() { day += a.wait * 3 / 4 }
+		for wait(); day < 24*time.Hour; n++ {
+			a.failed(errNotHeld, true)
+			wait()
+			for range refused {
+				a.failed(errors.New("refused"), false)
+				wait()
+			}
+		}
+		if n >= 1000 {
+			t.Errorf("%s: %d sessions in a day", name, n)
+		}
+	}
+	var a tries
+	var waits []float64
+	for _, taken := range []bool{false, false, true, true, false, true, true, true, true, false, false, true} {
+		a.failed(errNotHeld, taken)
+		waits = append(waits, a.wait.Seconds())
+	}
+	if want := []float64{1, 2, 4, 8, 16, 32, 64, 120, 120, 30, 30, 120}; !slices.Equal(waits, want) {
+		t.Errorf("the waits are %v seconds, want %v", waits, want)
+	}
+}
+
 // A wrong token and an intent that is not allowed do not get better by trying again: the state is the one the first
 // connection has for it.
 func TestARefusedReconnectStops(t *testing.T) {
