@@ -121,6 +121,9 @@ jobs:
           $gotHash = (Get-FileHash release/masamong_windows_amd64.zip -Algorithm SHA256).Hash.ToUpperInvariant()
           if ($wantHash -ne $gotHash) { throw 'Windows archive checksum mismatch' }
           Expand-Archive release/masamong_windows_amd64.zip -DestinationPath win
+          foreach ($name in @('Install Masamong.cmd', 'README.txt')) {
+            if (-not (Test-Path -LiteralPath "win/masamong_windows_amd64/$name" -PathType Leaf)) { throw "the Windows archive has no $name" }
+          }
           $cli = (Resolve-Path win/masamong_windows_amd64/masamong.exe).Path
           $scratch = Join-Path $env:RUNNER_TEMP 'masamong-windows-smoke'
           $data = Join-Path $scratch 'data'
@@ -176,16 +179,25 @@ jobs:
       - run: cd release && sha256sum -c SHA256SUMS
       # The notes are committed before the tag (make release-notes VERSION=...): the Markdown is the
       # release text and the JSON is attached as release-notes.json, which the console reads. A tag
-      # without them keeps GitHub's generated notes.
+      # without them keeps GitHub's generated notes. Above both stands how to install: the release page is where
+      # somebody who searches for Masamong arrives, and its list of files does not say which one to take.
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="release-notes/$GITHUB_REF_NAME.md"
+          text="$RUNNER_TEMP/release-text.md"
+          cat >"$text" <<'EOF'
+          New here? Install with one line: https://github.com/kim0040/masamong2#quick-install
+
+          처음이라면 한 줄로 설치하세요: https://github.com/kim0040/masamong2/blob/main/README.ko.md#빠른-설치
+
+          EOF
           if [ -f "$notes" ] && [ -f "release-notes/$GITHUB_REF_NAME.json" ]; then
+            cat "$notes" >>"$text"
             mkdir -p "$RUNNER_TEMP/assets"
             cp "release-notes/$GITHUB_REF_NAME.json" "$RUNNER_TEMP/assets/release-notes.json"
-            gh release create "$GITHUB_REF_NAME" release/* "$RUNNER_TEMP/assets/release-notes.json" --title "Masamong $GITHUB_REF_NAME" --notes-file "$notes"
+            gh release create "$GITHUB_REF_NAME" release/* "$RUNNER_TEMP/assets/release-notes.json" --title "Masamong $GITHUB_REF_NAME" --notes-file "$text"
           else
             echo "::warning::no release-notes/$GITHUB_REF_NAME.md and .json; using generated notes"
-            gh release create "$GITHUB_REF_NAME" release/* --title "Masamong $GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" release/* --title "Masamong $GITHUB_REF_NAME" --generate-notes --notes-file "$text"
           fi

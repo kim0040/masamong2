@@ -305,6 +305,9 @@ func launchCommand(ctx context.Context, act string, opt Options, input json.RawM
 		}
 		return emit(action.Result{OK: true, Action: act, Output: out}, human)
 	case "launcher.tray":
+		if leftWindow(consoleProcesses(), root, opt.Locale) {
+			return 0
+		}
 		if !tray.Supported() {
 			// no icon in this build or session: behave like start
 			res, err := launcher.Open(ctx, openOptions(true))

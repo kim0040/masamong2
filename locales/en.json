@@ -142,6 +142,8 @@
   "daemon.no_tray_icon": "no menu bar icon here; masamong is running at http://{bind}",
   "daemon.gave_up": "Masamong stopped {count} times in a row and no longer starts again by itself (cause: {reason}). To see what is wrong, run: {command}",
   "daemon.gave_up_damaged": "The database is damaged: Masamong stopped {count} times in a row and no longer starts again by itself. To see the backups that can take its place, run: {command}",
+  "daemon.unpack_first": "Unpack the ZIP file first (right-click, Extract All), then double-click Install Masamong.",
+  "daemon.press_enter": "Press Enter to close this window.",
   "notices.collect_failed": "Collecting the notices did not finish. The details are in the daemon log.",
   "tool.http_failed": "{tool} did not answer.",
   "jobs.retry.ok": "Job queued for retry.",

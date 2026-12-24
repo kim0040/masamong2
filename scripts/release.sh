@@ -40,6 +40,14 @@ build() { # os arch cgo   (arch armv7 = GOARCH=arm GOARM=7, e.g. 32-bit Raspberr
 	printf 'Masamong %s (%s/%s)\n\nInstall: ./install.sh   (Windows: powershell -ExecutionPolicy Bypass -File install.ps1)\nThen:    masamong open\n\nBrand artwork: Created with Grok.\nLicenses: LICENSE, THIRD_PARTY_NOTICES.md, THIRD_PARTY_LICENSES.txt\n\nhttps://github.com/kim0040/masamong2\n' \
 		"$version" "$1" "$2" >"$dir/README.txt"
 	if [ "$1" = windows ]; then
+		# "Install Masamong" is what a person double-clicks: Explorer hides the ending, and install.ps1 is next to it.
+		# The README has their steps in place of the commands, then the rest of the one above; without the
+		# byte-order mark an old Notepad shows the Korean lines broken.
+		cp "$root/packaging/windows/Install Masamong.cmd" "$dir/"
+		cp "$root/assets/brand/app/app-icon.ico" "$dir/masamong.ico"
+		about=$(grep -v -e '^Install:' -e '^Then:' "$dir/README.txt" | cat -s)
+		cp "$root/packaging/windows/README.txt" "$dir/"
+		printf '%s\n' "$about" | awk '{ printf "%s\r\n", $0 }' >>"$dir/README.txt"
 		(cd "$out" && zip -qr "$name.zip" "$name")
 	else
 		(cd "$out" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$name.tar.gz" "$name")

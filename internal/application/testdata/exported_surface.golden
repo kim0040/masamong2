@@ -122,6 +122,8 @@ type DiscordSender interface
   method SendDM(ctx context.Context, userID string, card masamong/internal/action.Card, imageID string) error
 type DiscordSession interface
   method Session() (since time.Time, lost time.Time)
+type DiscordSettings interface
+  method RunsWith(d masamong/internal/config.Discord, token string) bool
 type DiscordStartupReporter interface
   method StartupStatus() DiscordStartupStatus
 type DiscordStartupStatus struct
