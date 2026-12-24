@@ -10,12 +10,14 @@
   let { autostart }: { autostart: Resource<any> } = $props() // runtime.autostart
   const a = $derived(autostart.data?.autostart)
   let busy = $state(false)
+  let failed = $state('') // stays on the page: it can hold a line to copy
   async function set(on: boolean) {
     busy = true
+    failed = ''
     const r = await call('runtime.autostart.set', { enabled: on })
     busy = false
     if (r.ok) toast('ok', on ? t('maint.autostart_on') : t('maint.autostart_off'))
-    else toast('error', t('common.failed'), r.error?.message)
+    else failed = r.error?.message || t('common.failed')
     void autostart.refresh()
   }
 </script>
@@ -23,8 +25,8 @@
 {#if a}
   <Switch checked={a.enabled} disabled={busy || !can('runtime.autostart.set')} label={t(a.method === 'systemd' ? 'maint.autostart_switch_server' : 'maint.autostart_switch')} hint={t(`maint.autostart_method.${a.method}`)} onchange={set} />
   {#if a.note}<p class="xs note break">{a.note}</p>{/if}
-  {#if a.enabled && a.linger === 'off'}<div class="callout warn"><span class="ic"><I.TriangleAlert size={16} /></span><span>{t('maint.autostart_linger')} <code>loginctl enable-linger</code></span></div>
-  {:else if a.enabled && a.linger === 'unknown'}<div class="callout"><span class="ic"><I.Info size={16} /></span><span>{t('maint.autostart_linger_unknown')} <code>loginctl show-user --property=Linger $USER</code></span></div>{/if}
+  {#if failed}<div class="callout danger" role="alert"><span class="ic"><I.TriangleAlert size={16} /></span><span class="break">{failed}</span></div>{/if}
+  {#if autostart.data.notice}<div class="callout" class:warn={a.linger !== 'unknown'}><span class="ic"><I.Info size={16} /></span><span class="break">{autostart.data.notice}</span></div>{/if}
 {/if}
 
 <style>
