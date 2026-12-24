@@ -108,8 +108,8 @@ func TestTheLabKeepsToTheMonthsBudget(t *testing.T) {
 	if r := search("rerank"); refused(r) {
 		t.Errorf("a search with $0.30 left: %v", r.Error)
 	}
-	spend(.29)
-	for _, left := range []string{"a cent", "nothing"} {
+	spend(.299)
+	for _, left := range []string{"a tenth of a cent", "nothing"} {
 		if r := search("rerank"); !refused(r) {
 			t.Errorf("a search that asks for the rerank model, with %s left: %v %v", left, r.Output, r.Error)
 		}

@@ -685,6 +685,7 @@ func (p Plan) Intent() (search.Intent, bool) {
 		Recent: p.TimeScope == "recent" || t.Kind == "recent", Intro: p.QuestionKind == "person_intro", Sensitive: p.Sensitive,
 		Kind: kind, Targets: append([]string{}, p.PersonTargets...), Time: t, SemanticQuery: p.SemanticQuery,
 		KeyTerms: p.KeyTerms, MemorySearchQuery: p.memoryQuery(), Unresolved: p.Unresolved, Source: "planner",
+		Optional: p.MemoryRequirement == "optional",
 	}, true
 }
 

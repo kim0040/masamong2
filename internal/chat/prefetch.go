@@ -18,10 +18,9 @@ type earlyMemory struct {
 
 // startEarlyMemory starts the search the plan asked for. Its admission is the one it has at its usual
 // place (the money cap only), and with or without a cap it starts once the model call and the paying steps
-// in flight have ended (WaitSpent): the loop's first call is what prices the rest of it. spent is what the turn's models cost so far (the planner's): the search's own
-// budget counts the loop for what it cost or, while the loop runs, for what its rounds can still cost
-// (earlyRemaining).
-func (rt *Runtime) startEarlyMemory(ctx context.Context, req Request, msg string, intent search.Intent, spent float64, loop *loopRun, nowT time.Time, sp *spanLog) *earlyMemory {
+// in flight have ended (WaitSpent), so that what they cost is known. spent is what the turn's models cost so
+// far (the planner's).
+func (rt *Runtime) startEarlyMemory(ctx context.Context, req Request, msg string, intent search.Intent, spent float64, nowT time.Time, sp *spanLog) *earlyMemory {
 	ctx, cancel := context.WithCancel(ctx)
 	e := &earlyMemory{intent: intent, cancel: cancel, done: make(chan struct{})}
 	go func() {
@@ -34,11 +33,8 @@ func (rt *Runtime) startEarlyMemory(ctx context.Context, req Request, msg string
 			}
 		}()
 		if req.Guard.AllowMoneyContext(ctx, "memory.search") {
-			// a model call or a fee still on its way is part of what the search may count on being spent, and the
-			// first call of the loop is the only thing the turn can price the rest of the loop by. The tools of a
-			// second plan (a loop that failed, shadow mode) are not decided yet, and are not counted.
 			req.Guard.WaitSpent(ctx)
-			remaining := memoryBudget(ctx, req.Guard, func() float64 { return earlyRemaining(req, spent, loop) })
+			remaining := memoryBudget(ctx, req.Guard, func() float64 { return earlyRemaining(req, spent) })
 			defer sp.begin("memory")()
 			e.mem = rt.searchMemory(ctx, req, msg, intent, remaining, nowT)
 		}
@@ -46,46 +42,16 @@ func (rt *Runtime) startEarlyMemory(ctx context.Context, req Request, msg string
 	return e
 }
 
-// loopPriceKnown reports whether the loop's rounds can be priced from what the turn has paid for models so
-// far: they are asked of the planner's model, whose calls the turn has already seen. chat.tool_model set to
-// another model has a price nothing known to the turn bounds, so a search beside such a loop would be told
-// a budget that cannot be shown to be no larger than the one it would have after the loop; it starts
-// after the loop, as before.
-func loopPriceKnown(req Request) bool {
-	return req.LoopModel == "" || req.LoopModel == req.PlannerModel
-}
-
-// feeAllowanceUSD is what a round of the loop that is still to come is counted to pay a service
-// (ToolInfo.Pays) in earlyRemaining: a web search costs about 0.007 (Exa's costDollars), rounded up. A fee
-// that is not known yet is not known; this is the estimate.
-const feeAllowanceUSD = 0.01
-
-// payingTools reports whether the set offers a tool that pays for itself (other than the memory search).
-func payingTools(ts Toolset) bool {
-	for _, t := range ts.Enabled {
-		if t.Pays && t.ID != "memory.search" {
-			return true
-		}
-	}
-	return false
-}
-
 // earlyRemaining is what a memory search that starts beside the tool loop may count on having left: the
-// budget less what the turn's models and the fees of its tools have cost (the search after the loop is
-// told the same, less what the loop then also costs). A loop that has ended counts for what it cost. One
-// that still runs counts for all of its rounds, each at the price of the dearest model call the turn has
-// had so far (at least the planner's) plus, when the toolset has a tool that pays for itself, a fee
-// allowance, and for a second planner call, which a loop that fails brings. Nothing better is known of a
-// call that has not been made, so the estimate errs towards less.
-func earlyRemaining(req Request, planCost float64, loop *loopRun) float64 {
-	ahead := loop.costAhead(max(planCost, req.Guard.MaxCall()))
-	if loop.running() {
-		ahead += planCost // the planner asked again when the loop fails
-		if payingTools(req.Tools) {
-			ahead += MaxLoopRounds * feeAllowanceUSD
-		}
-	}
-	return req.BudgetUSD - planCost - feesSoFar(req.Guard) - ahead
+// budget less what the turn has been charged so far, its model calls that have ended and the fees its tools
+// paid or hold. What the loop may still spend is not set aside. It was, so that this search was never told
+// more than one after the loop would be; but with a tool on offer that pays, that left the usual budget short
+// of what the rerank model needs, and the question was answered from memories nobody had checked, to save a
+// call that costs less than a tenth of one web search.
+func earlyRemaining(req Request, planCost float64) float64 {
+	held := req.Guard.HeldTotal() // before the spending, see feesSoFar
+	_, spent, _ := req.Guard.Totals()
+	return req.BudgetUSD - max(planCost, spent) - held
 }
 
 // wait is the search's result, once it has ended.

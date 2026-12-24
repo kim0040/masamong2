@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -365,6 +366,58 @@ func (ix *Index) rerankDocument(id, format string) string {
 	return string(r[:min(2000, len(r))])
 }
 
+// rerankPool asks the rerank model about the pool and returns the pieces it read, which the result's indices
+// point into. With Config.RerankFirst it takes a first look at a small pool of its own, the best of the fusion
+// and of every source, which holds the answer nearly always. The rest of the pool is only read for a question
+// that needs the memory when nothing in the first look is clearly about it: that is where an old or oddly
+// worded message is found. What a second look that fails would have added is left out.
+func (ix *Index) rerankPool(ctx context.Context, rr Reranker, req Request, f *Fusion, pool []string, trace map[string]any) ([]string, RerankResult, error) {
+	cfg := ix.Cfg
+	look := func(ids []string) (RerankResult, error) {
+		docs := make([]string, len(ids))
+		for i, id := range ids {
+			docs[i] = ix.rerankDocument(id, cfg.docFormat())
+		}
+		return rr.Rerank(ctx, req.Query, docs, len(docs))
+	}
+	if len(pool) == 0 {
+		return nil, RerankResult{}, errors.New("no candidates")
+	}
+	first := pool
+	if n := cfg.RerankFirst; n > 0 && n < len(pool) {
+		order, _, _ := guaranteePool(f, n, cfg.perSourceMin(), cfg.reserveMaxFrac())
+		first = order[:min(n, len(order))]
+	}
+	res, err := look(first)
+	if err != nil || len(first) == len(pool) || req.Intent.Optional || slices.ContainsFunc(res.Scores, func(s float64) bool { return s >= cfg.RerankEnough }) {
+		return first, res, err
+	}
+	rest := slices.DeleteFunc(slices.Clone(pool), setOf(first...).Has)
+	more, err := look(rest)
+	if err != nil {
+		trace["rerank_second_error"] = errorKind(err)
+		return first, res, nil
+	}
+	read := slices.Concat(first, rest)
+	type scored struct {
+		at    int
+		score float64
+	}
+	var all []scored
+	for i, at := range res.Indices {
+		all = append(all, scored{at, res.Scores[i]})
+	}
+	for i, at := range more.Indices {
+		all = append(all, scored{len(first) + at, more.Scores[i]})
+	}
+	slices.SortStableFunc(all, func(a, b scored) int { return cmp.Compare(b.score, a.score) })
+	both := RerankResult{Model: res.Model, CostUSD: res.CostUSD + more.CostUSD, Latency: res.Latency + more.Latency}
+	for _, s := range all {
+		both.Indices, both.Scores = append(both.Indices, s.at), append(both.Scores, s.score)
+	}
+	return read, both, nil
+}
+
 // ErrEmptyQuery is returned for a blank query.
 var ErrEmptyQuery = errors.New("search: empty query")
 
@@ -387,6 +440,7 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 		wanted = retrieval.Hybrid // R1 is sandbox ablation only; the product never runs it
 	}
 	auto := wanted == retrieval.Auto
+	policy := cfg.autoPolicy()
 	it := req.Intent
 	q := FitQuery(req.QueryVector, ix.LeafVecs.Dims)
 	pool := cfg.poolSize(topK, false)
@@ -403,7 +457,7 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 		rerankOK := boolOr(rc.Rerank.Enabled, true) && rr != nil && rr.Available(req.RemainingUSD)
 		a := assess(gen.fusion, th, gen.requested, gen.resolved)
 		trace["auto_confidence"] = a
-		dec := retrieval.DefaultAutoPolicy.Decide(a.Level, rerankOK, req.RemainingUSD, false)
+		dec := policy.Decide(a.Level, rerankOK, req.RemainingUSD, false)
 		if dec.Recover && boolOr(rc.Recovery.Enabled, true) {
 			scale := floatOr(rc.Recovery.LimitScale, 1.5)
 			pool = cfg.poolSize(topK, true)
@@ -419,9 +473,9 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 			ix.measureCandidates(req, gen2, pool, "recovery")
 			gen = gen2
 			recovered = true
-			dec = retrieval.DefaultAutoPolicy.Decide(a.Level, rerankOK, req.RemainingUSD, true)
+			dec = policy.Decide(a.Level, rerankOK, req.RemainingUSD, true)
 		} else if dec.Recover {
-			dec = retrieval.DefaultAutoPolicy.Decide(a.Level, rerankOK, req.RemainingUSD, true)
+			dec = policy.Decide(a.Level, rerankOK, req.RemainingUSD, true)
 			if dec.Mode == retrieval.Rerank {
 				dec.Reason = retrieval.ReasonRerankLowConfidence
 			} else {
@@ -446,19 +500,9 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 	scoreOf := map[string]float64{}
 	applied := string(mode)
 	if mode == retrieval.Rerank {
-		docs := make([]string, len(poolIDs))
-		for i, id := range poolIDs {
-			docs[i] = ix.rerankDocument(id, cfg.docFormat())
-		}
-		var res RerankResult
-		var err error
-		if len(docs) == 0 {
-			err = errors.New("no candidates")
-		} else {
-			res, err = rr.Rerank(ctx, req.Query, docs, min(len(docs), max(topK, min(pool, len(docs)))))
-		}
+		read, res, err := ix.rerankPool(ctx, rr, req, gen.fusion, poolIDs, trace)
 		if err != nil {
-			fb, fbReason := retrieval.DefaultAutoPolicy.Fallback()
+			fb, fbReason := policy.Fallback()
 			if !auto {
 				fb, fbReason = retrieval.Hybrid, retrieval.ReasonRerankFailed
 			}
@@ -472,17 +516,18 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 			var order []string
 			var scores []float64
 			for i, idx := range res.Indices {
-				if idx < 0 || idx >= len(poolIDs) {
+				if idx < 0 || idx >= len(read) {
 					continue
 				}
-				order = append(order, poolIDs[idx])
+				id := read[idx]
+				order = append(order, id)
 				scores = append(scores, res.Scores[i])
-				scoreOf[poolIDs[idx]] = res.Scores[i]
-				if res.Scores[i] < floor || seen.Has(poolIDs[idx]) {
+				scoreOf[id] = res.Scores[i]
+				if res.Scores[i] < floor || seen.Has(id) {
 					continue
 				}
-				seen[poolIDs[idx]] = struct{}{}
-				ranked = append(ranked, poolIDs[idx])
+				seen[id] = struct{}{}
+				ranked = append(ranked, id)
 			}
 			abstained = len(res.Indices) > 0 && len(ranked) == 0
 			ranked = ranked[:min(topK, len(ranked))]
@@ -494,6 +539,7 @@ func (ix *Index) Retrieve(ctx context.Context, req Request, emb QueryEmbedder, r
 			trace["rerank_cost_usd"] = res.CostUSD
 			trace["rerank_latency_ms"] = float64(res.Latency.Microseconds()) / 1000
 			trace["rerank_performed"] = true
+			trace["rerank_read"] = len(read)
 		}
 	} else {
 		ranked = fusionIDs[:min(len(fusionIDs), max(topK*4, pool))]

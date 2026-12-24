@@ -827,19 +827,6 @@ func (lr *loopRun) running() bool {
 	}
 }
 
-// costAhead is what the loop counts for in the money left to a step that starts beside it: what it cost
-// when it has ended, and while it runs what all its rounds can cost, each at the price of roundUSD (the
-// loop asks the planner's small model unless chat.tool_model says otherwise).
-func (lr *loopRun) costAhead(roundUSD float64) float64 {
-	switch {
-	case lr == nil:
-		return 0
-	case lr.running():
-		return MaxLoopRounds * roundUSD
-	}
-	return lr.trace.CostUSD
-}
-
 // startLoop starts the tool loop for the loop and shadow modes and returns the tools the planner may
 // still choose: all of them in planner and shadow mode, none in loop mode (memory.search is added by
 // the caller), all again when the model cannot take tools.

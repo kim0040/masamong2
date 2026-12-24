@@ -49,12 +49,12 @@
       "docs/architecture/glossary.md": "beb52b1cb17641aa"
     },
     "docs/architecture/memory": {
-      "docs/architecture/memory.en.md": "8c936610f948d496",
-      "docs/architecture/memory.md": "f3f4a96a96e5d40b"
+      "docs/architecture/memory.en.md": "bcb99f7e2d7c5643",
+      "docs/architecture/memory.md": "b2ff31e09a61e1b2"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "ba82bbd30fc6d03f",
-      "docs/architecture/message-flow.md": "7d93ed81f90e9687"
+      "docs/architecture/message-flow.en.md": "2204f7070694093c",
+      "docs/architecture/message-flow.md": "76321a87b92e509f"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "618cbabd16c660c1",
@@ -89,12 +89,12 @@
       "docs/wiki/기억-블록.md": "2ce5e628c78168a2"
     },
     "wiki/도구와-한도": {
-      "docs/wiki/Tools-and-Limits.md": "0b8bea06a1952cec",
-      "docs/wiki/도구와-한도.md": "bd7c869e3e0eba13"
+      "docs/wiki/Tools-and-Limits.md": "fb11b7dcdf43d09f",
+      "docs/wiki/도구와-한도.md": "5d9149906afad951"
     },
     "wiki/동시-처리와-성능": {
-      "docs/wiki/Concurrency-and-Performance.md": "40995c7d891446d2",
-      "docs/wiki/동시-처리와-성능.md": "3654a00b8665ee52"
+      "docs/wiki/Concurrency-and-Performance.md": "ef88af0acf734a76",
+      "docs/wiki/동시-처리와-성능.md": "ca304338e2c30991"
     },
     "wiki/릴리스-체크리스트": {
       "docs/wiki/Release-Checklist.md": "3f43f2af13582612",
@@ -121,8 +121,8 @@
       "docs/wiki/빠른-시작.md": "5bb5eea2faa2969e"
     },
     "wiki/설정-레퍼런스": {
-      "docs/wiki/Configuration-Reference.md": "fcf3d4b217b97275",
-      "docs/wiki/설정-레퍼런스.md": "7f4c6e59d10c87de"
+      "docs/wiki/Configuration-Reference.md": "adb8dab674d04a32",
+      "docs/wiki/설정-레퍼런스.md": "a3da1655a4832dfc"
     },
     "wiki/설치": {
       "docs/wiki/Installation.md": "1a07403260d477b9",

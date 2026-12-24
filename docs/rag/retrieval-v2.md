@@ -156,7 +156,7 @@ agreement ≥ high_agreement(0.6) & margin ≥ high_margin(0.15) → high
 |---|---|
 | person resolver / speaker·alias retriever 예외 | `person_retriever_error`, lexical+dense(+summary) 유지 |
 | semantic_query 임베딩 실패 | `multi_query_error`, q0만 |
-| reranker 키 없음 / 예산 < $0.02 | R0 (`no_rerank`) |
+| reranker 키 없음 / 예산 < $0.02(제품은 $0.005, [기억 운영 §2](../memory-operations.md)) | R0 (`no_rerank`) |
 | reranker 호출 실패·잘못된 응답 | R0 (`rerank_failed`), 오류 본문은 trace에 남기지 않음 |
 | 시간 창 파싱 실패 | `time_window_invalid`, scope 유지 |
 | 모든 rerank 점수 < floor | abstain → `insufficient_authorized_candidates` |

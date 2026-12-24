@@ -262,8 +262,8 @@ func (t *turn) planTurn(ctx context.Context) turnPlan {
 		t.pf.warm.stop() // a plan made again later searches without it
 	}
 	// the plan is all the memory search needs: while the loop still runs it starts now, beside the loop
-	if assessed.MemoryState == "search" && canSearch && loop.running() && loopPriceKnown(req) {
-		t.pf.early = t.rt.startEarlyMemory(ctx, req, t.msg, intent, t.res.CostUSD, loop, t.nowT, t.sp)
+	if assessed.MemoryState == "search" && canSearch && loop.running() {
+		t.pf.early = t.rt.startEarlyMemory(ctx, req, t.msg, intent, t.res.CostUSD, t.nowT, t.sp)
 	}
 	loopTools, loopRan := loop.wait()
 	t.res.WaitedOn = t.sp.joinLoop(loop, loopStart, plannerEnd)
@@ -629,12 +629,12 @@ func feesSoFar(g *Guard) float64 {
 }
 
 // memoryBudget is what a memory search may count on (left). When the bounds held by the tools under way
-// alone take that below what the reranker needs (retrieval's MinRemainingBudgetUSD), the search waits for
+// alone take that below what the reranker needs (retrieval.RerankMinUSD), the search waits for
 // them to end and counts what they really paid: a deep web search holds far more than it usually pays, and
 // a search told what the bound leaves would go without its reranker. Waiting for the fee is what the
 // search did before fees had bounds.
 func memoryBudget(ctx context.Context, g *Guard, left func() float64) float64 {
-	floor := retrieval.DefaultAutoPolicy.MinRemainingBudgetUSD
+	const floor = retrieval.RerankMinUSD
 	if l, held := left(), g.HeldTotal(); held > 0 && l < floor && l+held >= floor {
 		g.WaitHeld(ctx)
 	}
@@ -785,7 +785,7 @@ func compactTrace(t map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, k := range []string{"applied", "ranking", "ranking_requested", "ranking_auto_reason", "auto_confidence", "recovery_performed",
 		"retrievers_used", "candidate_union_n", "candidate_sources", "queries_used", "persons", "time", "rerank_model", "rerank_min_score",
-		"rerank_kept_n", "rerank_cost_usd", "rerank_latency_ms", "abstained", "abstain_reason", "rerank_error", "dropped_revised"} {
+		"rerank_read", "rerank_kept_n", "rerank_cost_usd", "rerank_latency_ms", "abstained", "abstain_reason", "rerank_error", "dropped_revised"} {
 		if v, ok := t[k]; ok {
 			out[k] = v
 		}

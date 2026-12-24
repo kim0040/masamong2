@@ -52,35 +52,34 @@ func (m *beganMemory) Search(ctx context.Context, req engine.SearchRequest) (sea
 	return m.latencyMemory.Search(ctx, req)
 }
 
-// The search that starts beside the loop is not told more than the one after it would be told. Rounds
-// dearer than the planner's call (a longer prompt, a model without the planner's discount) and a search
-// fee still on its way are what the planner's price cannot know: the search waits for the fee, and counts
-// the rounds still to come at the dearest model call the turn has seen.
-func TestEarlySearchIsNotToldMoreThanTheLoopAndFeesLeave(t *testing.T) {
-	const planCost = 0.0001
-	cases := []struct {
-		name           string
-		loopCost, fee  float64
-		sequentialLeft func() float64 // what the search after the loop would be told: 2 rounds ran
+// The search that starts beside the loop is told what the turn has really spent by then: at least the planner's call
+// and the loop's first one, at most all that the loop comes to (its fee and its second call may have ended before
+// the search got its turn). Nothing is set aside for what the loop may still ask for: with what a dear model could
+// still cost, no question that uses tools would have its memories checked by the rerank model, which needs less than
+// a tenth of one search's fee.
+func TestEarlySearchIsToldWhatTheTurnHasSpent(t *testing.T) {
+	for _, c := range []struct {
+		name                    string
+		planCost, loopCost, fee float64
 	}{
-		{"dear rounds", 0.008, 0.004, nil},
-		{"dear fee", 0.0001, 0.03, nil},
-	}
-	for _, c := range cases {
+		{"cheap model", 0.0001, 0.0001, 0.007},
+		{"dear model", 0.006, 0.008, 0.007},
+		{"dear fee", 0.0001, 0.0001, 0.03},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				m := &latencyMemory{started: time.Now()}
-				llm := &latencyLLM{plans: []string{planMemory}, rounds: searchRound(), roundTime: []time.Duration{fakeRound1, fakeRound2}, planCost: planCost, loopCost: c.loopCost}
-				req := requestWithPaidSearch()
-				res, err := (&Runtime{LLM: llm, Memory: plainMemory{m}, Tools: paidSearch(c.fee)}).Answer(context.Background(), req)
+				llm := &latencyLLM{plans: []string{planMemory}, rounds: searchRound(), roundTime: []time.Duration{fakeRound1, fakeRound2}, planCost: c.planCost, loopCost: c.loopCost}
+				res, err := (&Runtime{LLM: llm, Memory: plainMemory{m}, Tools: paidSearch(c.fee)}).Answer(context.Background(), requestWithPaidSearch())
 				if err != nil {
 					t.Fatal(err)
 				}
-				sequential := 0.05 - planCost - 2*c.loopCost - c.fee
-				if got := m.searches[0].RemainingUSD; got > sequential+1e-12 {
-					t.Fatalf("told %v, more than the %v the search after the loop would be told", got, sequential)
+				most := 0.05 - c.planCost - c.loopCost
+				least := most - c.loopCost - c.fee
+				if got := m.searches[0].RemainingUSD; got > most+1e-12 || got < least-1e-12 || got < retrieval.RerankMinUSD {
+					t.Fatalf("told %v, want between %v and %v; the rerank model needs %v", got, least, most, retrieval.RerankMinUSD)
 				}
-				if want := planCost + 2*c.loopCost + c.fee; math.Abs(res.CostUSD-want) > 1e-12 {
+				if want := c.planCost + 2*c.loopCost + c.fee; math.Abs(res.CostUSD-want) > 1e-12 {
 					t.Fatalf("turn cost %v, want %v", res.CostUSD, want)
 				}
 			})
@@ -88,9 +87,8 @@ func TestEarlySearchIsNotToldMoreThanTheLoopAndFeesLeave(t *testing.T) {
 	}
 }
 
-// A loop that asks another model than the planner's has a price nothing the turn has seen bounds: the
-// search waits for it, so that it is told what is really left.
-func TestSearchBesideAnotherModelsLoopWaitsForTheLoop(t *testing.T) {
+// A loop that asks another model than the planner's (chat.tool_model) does not hold the search up either.
+func TestSearchBesideAnotherModelsLoopStartsBesideIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const planCost, loopCost = 0.0001, 0.008
 		m := &beganMemory{latencyMemory: &latencyMemory{started: time.Now()}}
@@ -100,11 +98,10 @@ func TestSearchBesideAnotherModelsLoopWaitsForTheLoop(t *testing.T) {
 		if _, err := (&Runtime{LLM: llm, Memory: m, Tools: latencyTools}).Answer(context.Background(), req); err != nil {
 			t.Fatal(err)
 		}
-		loopEnd := fakeRound1 + fakeSearch + fakeRound2
-		if len(m.began) != 1 || m.began[0] < loopEnd {
-			t.Fatalf("the search began at %v, before the loop ended at %v", m.began, loopEnd)
+		if len(m.began) != 1 || m.began[0] >= fakeRound1+fakeSearch+fakeRound2 {
+			t.Fatalf("the search began at %v, not before the loop ended", m.began)
 		}
-		if got, want := m.searches[0].RemainingUSD, 0.05-planCost-2*loopCost; math.Abs(got-want) > 1e-12 {
+		if got, want := m.searches[0].RemainingUSD, 0.05-planCost-loopCost; math.Abs(got-want) > 1e-12 {
 			t.Fatalf("told %v, want %v", got, want)
 		}
 	})
@@ -245,7 +242,7 @@ func TestAnswerTimeIncludesTheContinuation(t *testing.T) {
 }
 
 // Under a money cap, a step is not admitted while a step that pays for itself is under way: its fee is
-// not in the spending yet. WaitSpent returns when it has ended; MaxCall is the dearest model call so far.
+// not in the spending yet. WaitSpent returns when it has ended.
 func TestMoneyCapWaitsForAStepThatPays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := &Guard{MaxUSD: 0.03}
@@ -275,12 +272,6 @@ func TestMoneyCapWaitsForAStepThatPays(t *testing.T) {
 		if admitted != 2*time.Second || waited != 2*time.Second {
 			t.Fatalf("admitted after %v, WaitSpent returned after %v, want both 2s", admitted, waited)
 		}
-		if got := g.MaxCall(); got != 0.004 {
-			t.Fatalf("dearest call %v", got)
-		}
-		if got := g.child().MaxCall(); got != 0.004 {
-			t.Fatalf("the child sees the turn's: %v", got)
-		}
 	})
 }
 
@@ -306,8 +297,8 @@ func (w *windowMemory) Search(ctx context.Context, req engine.SearchRequest) (se
 		Trace: map[string]any{"rerank_cost_usd": 0.0003}}, nil
 }
 
-// Without a money cap nothing holds the search back while the loop's first call is under way, and only that call
-// says what the loop costs: the search waits for it, so a loop dearer than the planner is not priced as the planner.
+// Without a money cap nothing holds the search back while the loop's first call is under way. It waits for it, so
+// that what the call cost is counted.
 func TestEarlySearchWithoutACapWaitsForTheLoopsFirstCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const planCost, loopCost = 0.0001, 0.008
@@ -319,8 +310,8 @@ func TestEarlySearchWithoutACapWaitsForTheLoopsFirstCall(t *testing.T) {
 		if _, err := (&Runtime{LLM: llm, Memory: m, Tools: latencyTools}).Answer(context.Background(), req); err != nil {
 			t.Fatal(err)
 		}
-		if got, sequential := m.searches[0].RemainingUSD, 0.03-planCost-2*loopCost; got > sequential+1e-12 {
-			t.Fatalf("told %v, more than the %v the search after the loop would be told", got, sequential)
+		if got, want := m.searches[0].RemainingUSD, 0.03-planCost-loopCost; math.Abs(got-want) > 1e-12 {
+			t.Fatalf("told %v, want %v", got, want)
 		}
 		if m.began[0] < fakeRound1 {
 			t.Fatalf("the search began at %v, before the loop's first call ended at %v", m.began[0], fakeRound1)

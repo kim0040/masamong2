@@ -14,6 +14,7 @@ import (
 	"math"
 
 	"masamong/internal/lang"
+	"masamong/internal/memory/retrieval"
 )
 
 // MinScores is `rerank_min_score`: a number, or {model: floor, "_default": floor}.
@@ -147,6 +148,13 @@ type Config struct {
 	HybridMinCos           float64             `json:"hybrid_min_cos"`
 	PersonAliases          map[string][]string `json:"person_aliases"`
 	Retrieval              RetrievalConfig     `json:"retrieval"`
+	// RerankMinUSD is what a search must have left to ask the rerank model; 0 = what the sandbox's policy says.
+	RerankMinUSD float64 `json:"-"`
+	// RerankFirst is how many pieces the rerank model reads at first. It reads the rest of the pool only when no
+	// piece of the first look reaches RerankEnough and the question cannot do without the memory (Intent.Optional).
+	// 0 = the whole pool at once, as the sandbox does.
+	RerankFirst  int     `json:"-"`
+	RerankEnough float64 `json:"-"`
 }
 
 // Default is the recipe the sandbox evaluated (config.example.json + retrieval_config.DEFAULTS).
@@ -181,6 +189,13 @@ func floatOr(v, def float64) float64 {
 }
 
 func (c Config) topK() int { return intOr(c.TopK, 5) }
+
+// autoPolicy is the sandbox's policy, with the product's own minimum for the rerank model when it has one.
+func (c Config) autoPolicy() retrieval.AutoPolicy {
+	p := retrieval.DefaultAutoPolicy
+	p.MinRemainingBudgetUSD = floatOr(c.RerankMinUSD, p.MinRemainingBudgetUSD)
+	return p
+}
 
 func (c Config) weights() [2]float64 {
 	if len(c.RRFWeights) >= 2 {

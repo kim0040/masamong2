@@ -19,6 +19,7 @@ import (
 	"masamong/internal/errclass"
 	"masamong/internal/memory/engine"
 	"masamong/internal/memory/leaves"
+	"masamong/internal/memory/retrieval"
 	"masamong/internal/memory/search"
 	"masamong/internal/memory/store"
 	"masamong/internal/providers"
@@ -306,6 +307,14 @@ func chainTimeout(a *openai.Adapter, first time.Duration) time.Duration {
 	return total
 }
 
+// The rerank model reads rerankFirst pieces of the pool of 100 first; when one of them scores rerankEnough the
+// rest stay unread (search.Config). Measured on real rooms (2026-12-25): of 222 questions whose answer all 100
+// pieces lead to, 2 are lost this way and 4 with a flat pool of 40, at half the price of reading all of them.
+const (
+	rerankFirst  = 30
+	rerankEnough = 0.7
+)
+
 // MemoryEngine returns the memory engine for the current config revision (built lazily).
 func (s *Service) MemoryEngine() (*engine.Engine, error) {
 	s.lifeMu.Lock()
@@ -367,6 +376,7 @@ func (s *Service) MemoryEngine() (*engine.Engine, error) {
 		recipe = leaves.Recipe{Size: 8, Split: leaves.SplitFixed, WithPrefix: true}
 	}
 	sc := search.Default()
+	sc.RerankMinUSD, sc.RerankFirst, sc.RerankEnough = retrieval.RerankMinUSD, rerankFirst, rerankEnough
 	if len(doc.Memory.PersonAliases) > 0 {
 		// operator-linked names join the ones observed from Discord accounts
 		sc.PersonAliases = doc.Memory.PersonAliases

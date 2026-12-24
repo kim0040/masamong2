@@ -41,7 +41,6 @@ type Guard struct {
 	paying  int     // steps that pay for themselves (ToolInfo.Pays) under way: their fee is not in spent yet
 	held    float64 // the bounds held by steps under way (AllowHoldingContext): their fees are not in spent yet
 	holds   int     // how many steps hold a bound
-	maxCall float64 // the dearest model call that has ended so far
 	parent  *Guard  // a step's own guard (child) passes everything on to the turn's
 }
 
@@ -61,7 +60,6 @@ func (g *Guard) Begin() func(float64) {
 		once.Do(func() {
 			g.mu.Lock()
 			g.spent += usd
-			g.maxCall = max(g.maxCall, usd)
 			g.models--
 			if g.changed != nil {
 				close(g.changed)
@@ -100,7 +98,7 @@ func (g *Guard) BeginPaid() func() {
 }
 
 // WaitSpent returns when no model call and no step that pays for itself is under way, or ctx ends: from then
-// on what the turn has been charged so far is known (PaidTotal, MaxCall), and a search can be told a budget
+// on what the turn has been charged so far is known (Totals, PaidTotal), and a search can be told a budget
 // that counts it. Without a money cap AllowMoneyContext does not wait for them, so this does. A step that
 // holds a bound (AllowHoldingContext) is not waited for: HeldTotal counts it.
 func (g *Guard) WaitSpent(ctx context.Context) {
@@ -126,19 +124,6 @@ func (g *Guard) WaitSpent(ctx context.Context) {
 			return
 		}
 	}
-}
-
-// MaxCall is the cost of the dearest model call of the turn that has ended so far: what the next call of
-// the same model can be expected to cost at the most, when nothing else is known about it.
-func (g *Guard) MaxCall() float64 {
-	if g == nil {
-		return 0
-	}
-	for ; g.parent != nil; g = g.parent {
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.maxCall
 }
 
 // AllowContext waits for model costs under a money cap, then checks the optional step's limits.

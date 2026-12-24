@@ -91,6 +91,7 @@ Code: [`internal/memory/engine/engine.go`](../../internal/memory/engine/engine.g
    - Medium → the rerank model (R2).
    - Low → one recovery (a wider pool and time window), then rerank.
    - With no rerank model, not enough budget or a failed call, the answer uses R0.
+   - The rerank model reads in two looks: 30 pieces first, and the rest of the pool only when none of them is clearly right (0.7 or more) and the question needs the memory.
 6. **Floor**: when the rerank score is under the model's floor, the evidence is left empty (abstain).
 7. **Finish**: overlapping leaves are merged, the raw text is expanded with the messages around it, and every piece of evidence gets a date.
 8. **Check again**: scope, revision, exclusions and tombstones are looked at once more just before the result enters the answer. A single hit outside the scope is recorded as a defect.

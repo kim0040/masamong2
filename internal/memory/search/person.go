@@ -25,6 +25,8 @@ type Intent struct {
 	MemorySearchQuery string    `json:"memory_search_query,omitempty"`
 	Unresolved        []string  `json:"unresolved,omitempty"`
 	Source            string    `json:"source"` // planner | none
+	// Optional: the planner says the question can be answered without the memory. No second look is paid for it.
+	Optional bool `json:"-"`
 }
 
 // textRules is the language-dependent part of person matching and lexical search.

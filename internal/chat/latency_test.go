@@ -400,12 +400,11 @@ func TestReplanKeepsOrDropsTheEarlySearch(t *testing.T) {
 	}
 }
 
-// What the search is told it may spend (its rerank gate) is never more than the turn would have left if
-// the search ran after the loop, the way it used to. A finished loop counts for what it cost, one still
-// running for what its rounds can cost.
-func TestEarlySearchIsNotToldMoreThanIsLeft(t *testing.T) {
+// What the search is told it may spend (its rerank gate) is what the turn's calls so far left: the planner's and
+// the loop's, whether the loop has ended or its first round alone.
+func TestEarlySearchCountsTheCallsSoFar(t *testing.T) {
 	const planCost, loopCost = 0.002, 0.002 // the loop asks the planner's model (chat.tool_model default)
-	sequential := func(rounds int) float64 { return 0.05 - planCost - float64(rounds)*loopCost }
+	left := func(rounds int) float64 { return 0.05 - planCost - float64(rounds)*loopCost }
 	t.Run("loop still running", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			m := &latencyMemory{started: time.Now()}
@@ -413,8 +412,8 @@ func TestEarlySearchIsNotToldMoreThanIsLeft(t *testing.T) {
 			if _, err := (&Runtime{LLM: llm, Memory: plainMemory{m}, Tools: latencyTools}).Answer(context.Background(), latencyRequest()); err != nil {
 				t.Fatal(err)
 			}
-			if got := m.searches[0].RemainingUSD; got > sequential(MaxLoopRounds)+1e-12 {
-				t.Fatalf("told %v, more than %v", got, sequential(MaxLoopRounds))
+			if got := m.searches[0].RemainingUSD; math.Abs(got-left(1)) > 1e-12 {
+				t.Fatalf("told %v, want %v", got, left(1))
 			}
 		})
 	})
@@ -425,8 +424,8 @@ func TestEarlySearchIsNotToldMoreThanIsLeft(t *testing.T) {
 			if _, err := (&Runtime{LLM: llm, Memory: plainMemory{m}, Tools: latencyTools}).Answer(context.Background(), latencyRequest()); err != nil {
 				t.Fatal(err)
 			}
-			if got := m.searches[0].RemainingUSD; math.Abs(got-sequential(1)) > 1e-12 {
-				t.Fatalf("told %v, want %v", got, sequential(1))
+			if got := m.searches[0].RemainingUSD; math.Abs(got-left(1)) > 1e-12 {
+				t.Fatalf("told %v, want %v", got, left(1))
 			}
 		})
 	})

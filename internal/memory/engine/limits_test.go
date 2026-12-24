@@ -135,6 +135,29 @@ func TestARerankerThatHangsLeavesTheFusionOrder(t *testing.T) {
 	}
 }
 
+// The looks of one search share the reranker's time: a second look that hangs costs what is left of it.
+func TestTheLooksOfASearchShareTheRerankersTime(t *testing.T) {
+	e, fp := indexed(t)
+	r := &reranker{e: e, within: time.Minute}
+	ask := func(docs ...string) error { _, err := r.Rerank(context.Background(), "q", docs, len(docs)); return err }
+	if err := ask("a", "b"); err != nil {
+		t.Fatal(err)
+	}
+	until := r.until
+	if err := ask("c", "d"); err != nil || until.IsZero() || !r.until.Equal(until) {
+		t.Fatalf("%v; the search's time ends at %v and then at %v", err, until, r.until)
+	}
+	r.until = time.Now().Add(limit) // the first look took the rest
+	fp.rerankDelay.Store(int64(hang))
+	started := time.Now()
+	if err := ask("e", "f"); errclass.Of(err) != errclass.Timeout {
+		t.Fatalf("error %v", err)
+	}
+	if took := time.Since(started); took >= hang {
+		t.Fatalf("the second look waited %v", took)
+	}
+}
+
 // restarted is an engine on the same store that has not loaded its index yet, as after a start.
 func restarted(t *testing.T) *Engine {
 	t.Helper()

@@ -36,7 +36,7 @@ func (s *Service) searchBudget() float64 {
 
 // rerankMinUSD must be left of the month for a search that calls the rerank model. With less, the automatic ranking does
 // without the model, and a search that asks for it by name is refused: it would call it whatever is left.
-var rerankMinUSD = retrieval.DefaultAutoPolicy.MinRemainingBudgetUSD
+const rerankMinUSD = retrieval.RerankMinUSD
 
 // budgetRefusal refuses searches with the rerank model that cost up to usd together (0: nobody knows) when the month has
 // too little left for them. It is nil when there is enough.

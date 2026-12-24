@@ -213,7 +213,7 @@ When a tool's limit is reached, the bot says so politely in the user's language.
 | `limits.monthly_budget_usd` | Replies pause when this month's effective model spend passes it (default $10.00). Use **Costs & limits** or `masamong usage reset` to start the count from now; undo is available this month. Daily history and provider usage or key limits stay unchanged, and the count resets automatically next month |
 | `limits.max_concurrent_turns` | Replies generated at the same time (default 8) — [Concurrency and performance](https://github.com/kim0040/masamong2/wiki/Concurrency-and-Performance) |
 | `providers.<id>.daily_limit` | Requests per day to one outside provider |
-| `memory.turn_budget_usd` | Memory search / rerank budget for one turn |
+| `memory.turn_budget_usd` | Memories are reranked only while $0.005 of this is left after what the turn has spent so far |
 | `memory.index_budget_usd` | Budget for background indexing in 24 hours |
 
 > [!TIP]

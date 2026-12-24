@@ -941,12 +941,13 @@ func (q queryEmbedder) EmbedQuery(ctx context.Context, text string) ([]float32, 
 
 type reranker struct {
 	e      *Engine
-	within time.Duration // 0 = no limit
+	within time.Duration // of all the looks of a search together, from the first one on; 0 = no limit
+	until  time.Time
 }
 
 // Available is false where the rerank role's provider has no rerank endpoint (OpenAI, Gemini): search
 // then ranks by fusion instead of failing a call per question.
-func (r reranker) Available(remaining float64) bool {
+func (r *reranker) Available(remaining float64) bool {
 	return RerankUsable(r.e.rerankLLM(), r.e.Models.Rerank)
 }
 
@@ -955,18 +956,21 @@ func RerankUsable(a *openai.Adapter, model string) bool {
 	return a != nil && a.Configured() && a.CanRerank() && model != ""
 }
 
-func (r reranker) Rerank(ctx context.Context, q string, docs []string, topN int) (search.RerankResult, error) {
+func (r *reranker) Rerank(ctx context.Context, q string, docs []string, topN int) (search.RerankResult, error) {
 	a := r.e.rerankLLM()
 	called := a != nil && a.Configured() && a.CanRerank() && r.e.Models.Rerank != "" && strings.TrimSpace(q) != "" && len(docs) > 0 && topN >= 1 && topN <= len(docs)
 	if a == nil {
 		return search.RerankResult{}, errors.New("memory: rerank provider not configured")
 	}
+	began := time.Now()
 	if r.within > 0 {
+		if r.until.IsZero() {
+			r.until = began.Add(r.within)
+		}
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, r.within)
+		ctx, cancel = context.WithDeadline(ctx, r.until)
 		defer cancel()
 	}
-	began := time.Now()
 	res, err := a.Rerank(ctx, r.e.Models.Rerank, q, docs, topN)
 	if called {
 		latency := res.Elapsed
@@ -1057,7 +1061,7 @@ func (e *Engine) Search(ctx context.Context, req SearchRequest) (search.Result, 
 	res, err := ix.Retrieve(ctx, search.Request{
 		Query: req.Query, QueryVector: vec, Intent: req.Intent, Ranking: req.Ranking, Scope: search.Scope{Rooms: req.Rooms, Exclude: setOf(req.Exclude)},
 		TopK: req.TopK, RemainingUSD: req.RemainingUSD, TimeReference: ref,
-	}, emb, reranker{e: e, within: req.Limits.Rerank})
+	}, emb, &reranker{e: e, within: req.Limits.Rerank})
 	if err == nil {
 		// Recheck the durable revisions after model calls. This also covers
 		// direct store mutations and the interval before OnRevised is delivered.

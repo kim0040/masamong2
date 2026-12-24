@@ -69,8 +69,8 @@ const (
 	imageDrawReserve    = 20 * time.Second
 	// imageSceneSearchMax is the most the search part may take.
 	imageSceneSearchMax = 8 * time.Second
-	// imageSceneRerankUSD is what the search may spend on reranking: the auto ranking reranks only with at
-	// least this much left (retrieval.DefaultAutoPolicy), as in a chat turn.
+	// imageSceneRerankUSD is what the search is told it may spend: more than the automatic ranking must have
+	// left to ask the rerank model (retrieval.RerankMinUSD).
 	imageSceneRerankUSD    = 0.02
 	imageSceneHitRunes     = 600  // one hit's conversation as the brief reads it, around its matched lines
 	imageSceneSummaryRunes = 200  // one hit's summary as the brief reads it
