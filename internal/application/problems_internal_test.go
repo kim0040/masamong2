@@ -237,7 +237,10 @@ func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
 		{8*time.Minute + 30*time.Second, nil, 8*time.Minute + 30*time.Second, 8*time.Minute + 20*time.Second},
 		{18 * time.Minute, nil, 8*time.Minute + 30*time.Second, 8*time.Minute + 20*time.Second},
 		{19 * time.Minute, nil, 19 * time.Minute, 8*time.Minute + 20*time.Second},
-		{-time.Hour, nil, -time.Hour, 8*time.Minute + 20*time.Second}, // the clock was set back
+		{-time.Hour, down, -time.Hour, -time.Hour}, // the clock was set back
+		{-time.Hour + 5*time.Second, down, -time.Hour, -time.Hour + 5*time.Second},
+		{-time.Hour + 10*time.Second, down, -time.Hour, -time.Hour + 5*time.Second},
+		{-time.Hour + 20*time.Second, nil, -time.Hour + 20*time.Second, -time.Hour + 5*time.Second},
 	} {
 		clk.t = start.Add(step.after)
 		if step.err == nil {
@@ -246,7 +249,7 @@ func TestProviderHealthIsWrittenWhenSomethingChanged(t *testing.T) {
 			s.noteProvider("tavily", step.err)
 		}
 		h, wrong := s.providerHealth()["tavily"], ""
-		if step.wrong >= 0 {
+		if step.wrong != -1 {
 			wrong = at(step.wrong)
 		}
 		if h.LastOK != at(step.ok) || h.LastErrorAt != wrong {

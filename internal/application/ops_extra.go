@@ -46,10 +46,9 @@ func (s *Service) noteProvider(id string, err error) {
 	_, _ = s.kvGet(key, &h)
 	refused := h.Rejected
 	now := s.Clock.Now().UTC()
-	okAt, _ := time.Parse(time.RFC3339, h.LastOK)
-	failedAt, _ := time.Parse(time.RFC3339, h.LastErrorAt)
+	okAt, failedAt := notedAt(&h.LastOK, now), notedAt(&h.LastErrorAt, now)
 	if err == nil {
-		if now.Sub(okAt).Abs() < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
+		if now.Sub(okAt) < 10*time.Minute && okAt.After(failedAt) && !h.Rejected {
 			return
 		}
 		h.LastOK, h.Rejected = now.Format(time.RFC3339), false
@@ -65,7 +64,7 @@ func (s *Service) noteProvider(id string, err error) {
 		if errors.As(err, &pe) && (pe.Status == 401 || pe.Status == 403) {
 			h.Rejected = true
 		}
-		if h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt).Abs() < time.Minute {
+		if h.LastError == said && h.Rejected == refused && failedAt.After(okAt) && now.Sub(failedAt) < time.Minute {
 			return
 		}
 	}
@@ -73,6 +72,16 @@ func (s *Service) noteProvider(id string, err error) {
 	if h.Rejected != refused {
 		s.emit("provider", id, nil) // the pages that show the key
 	}
+}
+
+// notedAt reads a noted time. One that is still to come was noted before the clock was set back, and becomes now: whatever
+// is noted next came after it.
+func notedAt(noted *string, now time.Time) time.Time {
+	at, _ := time.Parse(time.RFC3339, *noted)
+	if at.After(now) {
+		at, *noted = now, now.Format(time.RFC3339)
+	}
+	return at
 }
 
 // keyReplaced forgets that a provider refused the key it had: nothing is known about the new one yet.

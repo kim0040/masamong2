@@ -2,12 +2,15 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
 	"masamong/internal/action"
 	"masamong/internal/clock"
+	"masamong/internal/jobs"
 )
 
 // R07: persisted times come from the service clock, not the wall clock. The fixed times here are
@@ -49,6 +52,36 @@ func TestJobRowsStampTheServiceClock(t *testing.T) {
 	}
 	if got.CreatedAt != want || got.UpdatedAt != later.Format(time.RFC3339) {
 		t.Fatalf("updated row created_at=%q updated_at=%q, want %q/%q", got.CreatedAt, got.UpdatedAt, want, later.Format(time.RFC3339))
+	}
+}
+
+// Two callers want the same job at the same time: there is one, and both get it.
+func TestTheSameJobIsPutInOnce(t *testing.T) {
+	t.Parallel()
+	s := privacyService(t)
+	inTx, commit := make(chan struct{}), make(chan struct{})
+	first := make(chan error, 1)
+	go func() {
+		first <- s.Store.WithWriter(func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO jobs(id,type,status,idempotency_key,attempt,checkpoint,payload,result,error_code,created_at,updated_at)
+				VALUES('job_first','demo','pending','same',0,'','{}','','','','')`)
+			close(inTx)
+			<-commit
+			return err
+		})
+	}()
+	<-inTx
+	second := make(chan error, 1)
+	var got jobs.Job
+	go func() {
+		var err error
+		got, err = s.Enqueue("demo", "same", "{}")
+		second <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // it has looked, and waits to write
+	close(commit)
+	if err := errors.Join(<-first, <-second); err != nil || got.ID != "job_first" {
+		t.Fatalf("job %q (%v), want the first one", got.ID, err)
 	}
 }
 

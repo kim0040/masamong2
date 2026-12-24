@@ -108,6 +108,9 @@ func (s *Service) Enqueue(typ, idempotency, payload string) (jobs.Job, error) {
 	}
 	j := jobs.Job{ID: newID("job_"), Type: typ, Status: jobs.Pending, IdempotencyKey: idempotency, Payload: payload}
 	if err := s.insertJob(j); err != nil {
+		if was, not := getJobByIdempotency(s.Store, idempotency); idempotency != "" && not == nil {
+			return was, nil // somebody else was faster
+		}
 		return j, err
 	}
 	s.jobChanged(j)
