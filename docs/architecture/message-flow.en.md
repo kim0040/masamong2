@@ -165,6 +165,7 @@ Code: [`internal/chat/toolloop.go`](../../internal/chat/toolloop.go) `ToolLoop.D
 - **Calls of one round run at the same time.** A search holds the most it may cost for its depth before it starts.
 - **Tools that end the loop**: a short message answered by a place search asks for no further round (`chat.loop_final`).
 - **Told that it is wrong**: when somebody says that the bot's answer is wrong, or doubts it, a fact that is on the web is looked up again. Things about the people in the room, teasing and complaints about the tone start no search ([E-15](decisions.en.md#e-15)).
+- **A message that is only a name or a headline**: taken as asking what it is and where it stands, so it is searched. When the message names people of the room, the loop is told which names those are, so that it does not look them up on the web ([E-16](decisions.en.md#e-16)).
 - **Tool results are fenced.** They sit between markers made new for each turn, and chat-template tokens are removed, so the text of a web page cannot read as an instruction ([`untrusted.go`](../../internal/chat/untrusted.go)).
 - **Deep searches**: when a search runs long, the bot posts a quiet "still looking" line and deletes it before the answer (`chat.progress`).
 

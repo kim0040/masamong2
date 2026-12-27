@@ -382,6 +382,39 @@ func (s *Service) toldPeople(db *storage.Store, in ChatInput) []turnPerson {
 	return people
 }
 
+// nameMatcher says whether a word of a message is a display name, with the particles and honorifics a name takes.
+func (s *Service) nameMatcher() func(word, name string) bool {
+	doc := s.Doc()
+	return search.NameMatcher(lang.MergeSearch(append(slices.Clone(doc.Memory.Languages), "ko", "ja"), doc.BotNames()))
+}
+
+// membersNamed are the words of the message that name somebody of this room, as they stand there (lowercased): what the
+// tool loop is told, so that it does not look a friend up on the web. A name that could be two people's, the caller's own
+// and that of a person whose memory is off are left out, as everywhere names are resolved.
+func (s *Service) membersNamed(db *storage.Store, in ChatInput) []string {
+	tx, err := db.Reader().Begin()
+	if err != nil {
+		return nil
+	}
+	defer tx.Rollback()
+	rooms := s.personRooms(tx, in.GuildID, in.ChannelID, s.guildPrivacy(in.GuildID).CardChannelOnly)
+	people, names := s.resolvePeopleFor(tx, in, rooms, false)
+	text, matches := strings.ToLower(mentionPattern.ReplaceAllString(in.Message, " ")), s.nameMatcher()
+	var out []string
+	for _, p := range people {
+		word := "" // the longest of the person's names in the message
+		for name, refs := range names.aliases {
+			if p.link == store.LinkName && len(name) > len(word) && slices.Contains(refs, p.ref) && len(nameSpans(text, name, matches)) > 0 {
+				word = name
+			}
+		}
+		if word != "" {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
 func (s *Service) resolvePeople(tx *sql.Tx, in ChatInput, rooms map[string]bool) ([]turnPerson, turnNames) {
 	return s.resolvePeopleFor(tx, in, rooms, s.guildPrivacy(in.GuildID).OwnCardOnly)
 }
@@ -436,9 +469,7 @@ func (s *Service) resolvePeopleFor(tx *sql.Tx, in ChatInput, rooms map[string]bo
 	// Any valid planner target already has one of these exact signals. A guess
 	// cannot add an account, change the order, or displace an explicit target.
 	if len(names.aliases) > 0 {
-		doc := s.Doc()
-		matches := search.NameMatcher(lang.MergeSearch(append(slices.Clone(doc.Memory.Languages), "ko", "ja"), doc.BotNames()))
-		for _, ref := range names.match(text, matches) {
+		for _, ref := range names.match(text, s.nameMatcher()) {
 			add(ref, false, store.LinkName)
 		}
 	}

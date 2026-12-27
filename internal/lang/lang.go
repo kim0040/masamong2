@@ -298,6 +298,9 @@ type Chat struct {
 	// ToolPolicy is the system prompt of the tool loop ({bot}): when a tool is a must, when it is never
 	// used, how values are filled (never silently), and that tool output is untrusted data.
 	ToolPolicy string `json:"tool_policy"`
+	// ToolMembers tells the tool loop which names of the message ({names}) are people of this room, so that a
+	// friend's name is not sent to a search service.
+	ToolMembers string `json:"tool_members"`
 	// ToolAssumed is added to the answer's tool block when a result carries assumed_* values: say what
 	// was assumed and invite a correction.
 	ToolAssumed string `json:"tool_assumed"`
@@ -552,7 +555,7 @@ func (p *Pack) missing() []string {
 		"chat.continue_answer": c.ContinueAnswer, "chat.incomplete_answer": c.IncompleteAnswer, "chat.memory_rules": c.MemoryRules,
 		"chat.security_rules": c.SecurityRules, "chat.evidence_line": c.EvidenceLine, "chat.correction_line": c.CorrectionLine, "chat.summary_line": c.SummaryLine,
 		"chat.none": c.None, "chat.default_speaker": c.DefaultSpeaker, "chat.answer_template": c.AnswerTemplate,
-		"chat.tool_policy": c.ToolPolicy, "chat.tool_assumed": c.ToolAssumed, "chat.tool_queued": c.ToolQueued, "chat.tool_schedule": c.ToolSchedule, "chat.tool_disputed": c.ToolDisputed,
+		"chat.tool_policy": c.ToolPolicy, "chat.tool_members": c.ToolMembers, "chat.tool_assumed": c.ToolAssumed, "chat.tool_queued": c.ToolQueued, "chat.tool_schedule": c.ToolSchedule, "chat.tool_disputed": c.ToolDisputed,
 		"memory.summary_prompt": p.Memory.SummaryPrompt, "memory.query_instruction": p.Memory.QueryInstruction,
 		"memory.episode_extract_system": p.Memory.EpisodeExtractSystem, "memory.episode_extract": p.Memory.EpisodeExtract,
 		"memory.channel_state_system": p.Memory.ChannelStateSystem, "memory.channel_state": p.Memory.ChannelState,

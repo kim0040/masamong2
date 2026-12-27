@@ -90,6 +90,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [E-13](#e-13) | Lines needed from other conversations are chosen from the last half hour, with the ones next to them | v1.14.0 | In a fast room the line "is that right?" is about was not among the candidates | kept |
 | [E-14](#e-14) | Model calls that are almost certain are made early, and used only when the request is the same | v1.15.0 | Replies come sooner and say the same | kept |
 | [E-15](#e-15) | Told that a fact is wrong, the bot looks it up again | v1.15.0 | It sometimes apologised or insisted without checking | kept |
+| [E-16](#e-16) | A bare name or headline is searched, the name of somebody in the room is not | v1.16.0 | It asked back or guessed, and a friend's name went out in a query | kept |
 | [F-1](#f-1) | Models per role, providers per host family | 09-30, v1.1.0 | Hosts accept different fields | kept |
 | [F-2](#f-2) | Fallbacks per role, with a breaker | 10-15, v1.7.0 | A provider outage must not become a failed reply | kept |
 | [F-3](#f-3) | One tool registry; the gate inside Execute | 09-23 | Declare once, the same limits on every path | kept |
@@ -668,6 +669,17 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 </details>
 
+<a id="e-16"></a>
+<details>
+<summary><b>E-16. A bare name or headline is searched, the name of somebody in the room is not</b></summary>
+
+- **Why**: read in real answers, most of the missed searches were messages with no question in them: the name of a bill, a line a public figure said. Told to look again after "I couldn't find it", the bot repeated nearly the same shallow query. And once it took a member's name for a public person's and searched the web for it.
+- **Alternatives considered and why they were dropped**: code that always searches for a short message → "off work", "ugh, monday" are short too. Code that blocks a query with a member's name in it → it would also block a search that is needed when the name is a common word or a public person's.
+- **Now**: the rules of the tool loop (`chat.tool_policy` in the language pack) read such a message as "what is it and where does it stand". Looking again means other words and a deep search, and results that do not hold what was asked lead to one more search. The code finds the names of people in the room that the message mentions and tells the loop in one line (`chat.tool_members`). The names are in the message already, so nothing new goes to the model provider. In made-up conversations all 38 messages that were only a name or headline were searched (33 before), and 1 of 18 about somebody in the room was looked up on the web (3 before). In all five cases where the results lacked the answer it searched once more (half before), and it did not when they had it. The sets are small: do not read them as rates in real use.
+- **Sources**: [tools and languages](../tools-and-languages.md) (Korean), release notes [v1.16.0](../../release-notes/v1.16.0.md).
+
+</details>
+
 ## F. Providers, tools, languages
 
 <a id="f-1"></a>
@@ -958,4 +970,4 @@ Read the decision behind an item before proposing it again.
 
 ---
 
-As of v1.15.0 (2026-12-25). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
+As of v1.16.0 (2026-12-27). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.

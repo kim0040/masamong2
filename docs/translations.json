@@ -2,11 +2,11 @@
   "note": "Translation record checked by tools/doccheck. When a file of a group changes, bring the other languages along, then run: go run ./tools/doccheck -write",
   "groups": {
     "README": {
-      "README.es.md": "d22848aa21d3fabe",
-      "README.ja.md": "8eb999149a28925f",
-      "README.ko.md": "62cbc6cd58ce77e8",
-      "README.md": "584ff9b5bd378708",
-      "README.zh-Hans.md": "da8b8c76ae1b0912"
+      "README.es.md": "8e7348fbfb61d1f5",
+      "README.ja.md": "836bdd1209789375",
+      "README.ko.md": "4716b4865a176496",
+      "README.md": "de54453e891e4870",
+      "README.zh-Hans.md": "50c3d42318b6de8d"
     },
     "docs/architecture/README": {
       "docs/architecture/README.en.md": "42d69c945037dde7",
@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "445bfd7aedc2bb06",
-      "docs/architecture/decisions.md": "ff8cae75d79bbb3e"
+      "docs/architecture/decisions.en.md": "be62ac7833dc6c7e",
+      "docs/architecture/decisions.md": "7798befaa2dde11d"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "d272e07b5f3b2c9a",
-      "docs/architecture/message-flow.md": "4704461520d9527f"
+      "docs/architecture/message-flow.en.md": "02dbbdd0e878c9e9",
+      "docs/architecture/message-flow.md": "eb24bec3534e613e"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
@@ -73,8 +73,8 @@
       "docs/wiki/Discord-연결.md": "f32f80a14229d20b"
     },
     "wiki/Home": {
-      "docs/wiki/English.md": "98e94195a17de2fb",
-      "docs/wiki/Home.md": "efae5194d3f4ee59"
+      "docs/wiki/English.md": "9a28bc7014c8b0ab",
+      "docs/wiki/Home.md": "2f023f3c9e0fb084"
     },
     "wiki/개발-가이드": {
       "docs/wiki/Development-Guide.md": "915529245675d0fa",

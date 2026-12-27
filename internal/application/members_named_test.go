@@ -1,0 +1,49 @@
+package application
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"masamong/internal/memory/engine"
+)
+
+// The names the tool loop is told: as the message writes them, of people of this room only.
+func TestMembersNamed(t *testing.T) {
+	t.Parallel()
+	s := resolverService(t)
+	e, err := s.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range []struct{ id, name string }{{"101", "민수"}, {"101", "김민수"}, {"202", "Sam"}, {"303", "영희"}, {"404", "새봄"}, {"505", "새봄"}, {"606", "지우"}} {
+		ok, err := e.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", AuthorID: p.id, AuthorName: p.name, MessageID: p.id + p.name, At: time.Now().Add(time.Duration(i) * time.Second), Content: "hello"})
+		if err != nil || !ok {
+			t.Fatalf("seed: %v %v", ok, err)
+		}
+	}
+	d := s.Doc()
+	d.Access.BlockedUsers = []string{"606"}
+	s.setDoc(d, s.Revision())
+	for _, tc := range []struct {
+		msg  string
+		want []string
+	}{
+		{"민수 정치성향 뭐임", []string{"민수"}},
+		{"김민수는 요즘 뭐해", []string{"김민수"}},
+		{"SAM이랑 민수 중에 누가 더 게으름", []string{"민수", "sam"}},
+		{"갤럭시 S27 울트라", nil},
+		{"영희는 어떤 사람이야", nil},    // the caller
+		{"새봄이 어디 갔어", nil},      // two people's name
+		{"지우 뭐해", nil},          // memory off
+		{"<@101> 정치성향 뭐임", nil}, // a mention has no name to send out
+		{"나 뭐 좋아해?", nil},
+	} {
+		got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: tc.msg, SpeakerID: "303"})
+		slices.Sort(got)
+		slices.Sort(tc.want)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %q, want %q", tc.msg, got, tc.want)
+		}
+	}
+}

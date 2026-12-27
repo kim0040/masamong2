@@ -305,6 +305,8 @@ type ToolLoop struct {
 	Role  string     // model role (the planner's small fast model)
 	Voice Voice
 	Guard *Guard
+	// Members are the words of the message that name somebody of this room (Request.Members).
+	Members []string
 	// Record only notes what the model would have called (shadow mode): nothing is executed.
 	Record bool
 	// Final is config chat.loop_final (LoopFinalTools when empty). A round whose calls all settle the
@@ -404,6 +406,9 @@ func searchSettles(lc *loopCall, message string) bool {
 	return found >= searchEnough
 }
 
+// maxMemberNames is how much of the names of Members the loop is told, in characters.
+const maxMemberNames = 200
+
 func (l ToolLoop) messages(history []Turn, message, timeRef string) []LoopMsg {
 	v := l.Voice
 	c := v.pack().Chat
@@ -418,6 +423,10 @@ func (l ToolLoop) messages(history []Turn, message, timeRef string) []LoopMsg {
 	}
 	if len(picked) > 0 {
 		parts = append(parts, d.ConversationStart+" "+lang.Fill(c.ConversationHeader, "n", itoa(len(picked)))+"\n"+strings.Join(picked, "\n")+"\n"+d.ConversationEnd)
+	}
+	if len(l.Members) > 0 {
+		names, _ := clip(sanitize(v, strings.Join(l.Members, ", ")), maxMemberNames, c.Truncated)
+		parts = append(parts, lang.Fill(c.ToolMembers, "names", names))
 	}
 	parts = append(parts, d.MessageStart+"\n"+shown+"\n"+d.MessageEnd)
 	return []LoopMsg{{Role: "system", Content: lang.Fill(c.ToolPolicy, "bot", v.bot())}, {Role: "user", Content: strings.Join(parts, "\n\n")}}
@@ -887,7 +896,7 @@ func (rt *Runtime) startLoop(ctx context.Context, req Request, msg, timeRef stri
 		return lr, c.planner
 	}
 	lr.done = make(chan struct{})
-	l := ToolLoop{LLM: c.llm, Run: rt.Tools, Role: c.role, Voice: req.Voice, Guard: req.Guard, Record: lr.mode == ToolModeShadow, Final: req.LoopFinal}
+	l := ToolLoop{LLM: c.llm, Run: rt.Tools, Role: c.role, Voice: req.Voice, Guard: req.Guard, Members: req.Members, Record: lr.mode == ToolModeShadow, Final: req.LoopFinal}
 	if lr.mode == ToolModeLoop {
 		l.OnProgress = req.OnProgress
 		if req.AnswerAhead {

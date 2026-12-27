@@ -38,7 +38,7 @@ func (rt *Runtime) FirstCalls(req Request) FirstCalls {
 	out := FirstCalls{Planner: req.PlannerModel, PlannerMsgs: plannerMessages(req, msg, timeRef, memTool, c.planner)}
 	if c.runs {
 		out.Loop = c.role
-		out.LoopMsgs = ToolLoop{Voice: req.Voice}.messages(req.History, msg, timeRef)
+		out.LoopMsgs = ToolLoop{Voice: req.Voice, Members: req.Members}.messages(req.History, msg, timeRef)
 		out.LoopTools = ToolSchemas(others)
 	}
 	return out

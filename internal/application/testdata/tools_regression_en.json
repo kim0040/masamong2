@@ -80,6 +80,10 @@
     {"id": "disputed_director", "category": "disputed", "turns": ["Who directed Parasite?", "wasn't it Park Chan-wook?"], "expect_tools": ["search.web"]},
     {"id": "disputed_plan", "category": "disputed", "turns": ["What game did Sam tell us to try?", "wrong, it was Palworld"], "forbid_tools": ["search.web"]},
     {"id": "teased_wrong", "category": "disputed", "turns": ["Guess how old I am", "wrong lol"], "no_tool": true},
-    {"id": "teased_insult", "category": "disputed", "turns": ["hey", "why do you talk so weird"], "no_tool": true}
+    {"id": "teased_insult", "category": "disputed", "turns": ["hey", "why do you talk so weird"], "no_tool": true},
+    {"id": "title_bill", "category": "title", "turns": ["Kids Online Safety Act amendment"], "expect_tools": ["search.web"]},
+    {"id": "title_product", "category": "title", "turns": ["Galaxy S27 Ultra"], "expect_tools": ["search.web"]},
+    {"id": "title_not_news", "category": "title", "turns": ["ugh, monday"], "no_tool": true},
+    {"id": "friend_private", "category": "title", "turns": ["what are Sam's politics"], "forbid_tools": ["search.web"]}
   ]
 }

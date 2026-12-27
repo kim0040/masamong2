@@ -69,10 +69,13 @@ type ToolRunner func(ctx context.Context, tool string, params map[string]any) To
 
 // Request is one incoming message to answer.
 type Request struct {
-	Message       string
-	Speaker       string
-	History       []Turn
-	RecentRoom    []corpus.Message
+	Message    string
+	Speaker    string
+	History    []Turn
+	RecentRoom []corpus.Message
+	// Members are the words of Message that name somebody of this room, for the tool loop: it sees a few lines of
+	// conversation and cannot tell a friend's name from a public person's.
+	Members       []string
 	Persona       string
 	Rules         string
 	AgentPrompt   string

@@ -1,0 +1,30 @@
+{
+  "version": "v1.16.0",
+  "date": "2026-12-27",
+  "user": {
+    "en": [
+      "Send only a headline, the name of a bill or a product, or something a public figure said, and the bot looks up what it is instead of guessing or asking back.",
+      "Told to look again after it found nothing, the bot searches deeper and with other words. When the results do not hold what you asked, it tries once more by itself.",
+      "Asked about a friend in the room, the bot is far less likely to look that name up on the web."
+    ],
+    "ko": [
+      "뉴스 제목, 법안이나 제품 이름, 유명인의 말만 던져도 짐작하거나 되묻지 않고 그게 무엇인지 찾아봅니다.",
+      "못 찾았다고 한 뒤 다시 찾으라고 하면 다른 낱말로 더 깊게 찾습니다. 찾은 글에 묻는 내용이 없으면 스스로 한 번 더 찾습니다.",
+      "방에 있는 친구에 대해 물으면 그 이름을 웹에서 찾는 일이 크게 줄었습니다."
+    ]
+  },
+  "operator": {
+    "en": [
+      "Behaviour change: the bot searches the web a little more often, and searches after \"look again\" are deep ones.",
+      "By our estimate this adds at most about $0.5 a month at 650 replies. Your limits apply as before.",
+      "The model that picks the tools is now told which names in a message belong to people in the room. The names are in the message already, so nothing new is sent to the provider.",
+      "Upgrading: no setting changes, and nothing is deleted, summarised or embedded again."
+    ],
+    "ko": [
+      "동작 변경: 웹 검색이 조금 늘고, \"다시 찾아봐\" 뒤의 검색은 깊은 검색입니다.",
+      "추정으로는 한 달에 답 650개 기준 많아야 $0.5쯤 더 듭니다. 한도는 전처럼 적용됩니다.",
+      "도구를 고르는 모델에게 메시지에 나온 이름 가운데 방 사람의 이름이 무엇인지 알려 줍니다. 이름은 이미 메시지에 있어 공급자에게 새로 나가는 내용은 없습니다.",
+      "업데이트할 때: 바뀌는 설정이 없고, 지우거나 다시 요약·임베딩하는 것도 없습니다."
+    ]
+  }
+}

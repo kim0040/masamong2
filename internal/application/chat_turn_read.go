@@ -42,6 +42,7 @@ type turnRun struct {
 
 	// the answer's setup
 	toolset       chat.Toolset
+	members       []string // the words of the message that name somebody of this room (membersNamed)
 	memoryOn      bool
 	tz            *time.Location
 	rules         string
@@ -257,6 +258,8 @@ func (s *Service) turnTools(in ChatInput, t *turnRun) {
 	if in.banter {
 		// one light line back: nothing looked up, nothing run
 		t.memoryOn, t.toolset = false, chat.Toolset{Known: map[string]bool{}}
+	} else {
+		t.members = s.membersNamed(t.eng.Store.DB, in)
 	}
 	if t.memoryOn && t.eng.Index() == nil {
 		s.loadIndex(t.eng)
@@ -334,7 +337,7 @@ func (s *Service) turnMemory(ctx context.Context, in *ChatInput, t *turnRun, cha
 // firstRequest is the part of the turn's request that its first model calls are made of (chat.FirstCalls).
 func (s *Service) firstRequest(in ChatInput, t *turnRun) chat.Request {
 	return chat.Request{
-		Message: in.Message, Speaker: in.Speaker, History: t.history, MaxHistory: t.maxHistory, MemoryOn: t.memoryOn, Tools: t.toolset, Voice: t.voice,
+		Message: in.Message, Speaker: in.Speaker, History: t.history, MaxHistory: t.maxHistory, MemoryOn: t.memoryOn, Tools: t.toolset, Voice: t.voice, Members: t.members,
 		PlannerModel: "planner", LoopModel: t.doc.Chat.LoopRole(), ResponseModel: "response", Now: in.now, TZ: t.tz, Earlier: in.Earlier, ToolMode: s.toolMode(),
 	}
 }
