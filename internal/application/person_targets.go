@@ -328,8 +328,22 @@ func (n turnNames) unique(text string, lo, hi int, ref string, matches func(stri
 // Group matches by their position in the request: two accounts matching the
 // same word resolve neither, without suppressing a different unambiguous name.
 func (n turnNames) match(text string, matches func(string, string) bool) []string {
+	var out []string
+	for _, m := range n.named(strings.ToLower(text), matches) {
+		out = append(out, m.ref)
+	}
+	return out
+}
+
+// namedSpan is a place in the text that names one person.
+type namedSpan struct {
+	nameSpan
+	ref string
+}
+
+// named are the places of match, in the order of the text (lowercased).
+func (n turnNames) named(text string, matches func(string, string) bool) []namedSpan {
 	at := map[nameSpan][]string{}
-	text = strings.ToLower(text)
 	for label, refs := range n.aliases {
 		for _, k := range nameSpans(text, label, matches) {
 			at[k] = uniqueStrings(append(at[k], refs...))
@@ -342,7 +356,7 @@ func (n turnNames) match(text string, matches func(string, string) bool) []strin
 	sort.Slice(keys, func(i, j int) bool {
 		return keys[i].lo < keys[j].lo || keys[i].lo == keys[j].lo && keys[i].hi > keys[j].hi
 	})
-	var out []string
+	var out []namedSpan
 	for i := 0; i < len(keys); {
 		lo, end, refs := keys[i].lo, keys[i].hi, at[keys[i]]
 		i++
@@ -352,7 +366,7 @@ func (n turnNames) match(text string, matches func(string, string) bool) []strin
 			i++
 		}
 		if len(refs) == 1 && n.unique(text, lo, end, refs[0], matches) {
-			out = append(out, refs[0])
+			out = append(out, namedSpan{nameSpan{lo, end}, refs[0]})
 		}
 	}
 	return out
@@ -388,9 +402,10 @@ func (s *Service) nameMatcher() func(word, name string) bool {
 	return search.NameMatcher(lang.MergeSearch(append(slices.Clone(doc.Memory.Languages), "ko", "ja"), doc.BotNames()))
 }
 
-// membersNamed are the words of the message that name somebody of this room, as they stand there (lowercased): what the
-// tool loop is told, so that it does not look a friend up on the web. A name that could be two people's, the caller's own
-// and that of a person whose memory is off are left out, as everywhere names are resolved.
+// membersNamed are the words of the message that name somebody of this room, lowercased and in their order there: what
+// the tool loop is told, so that it does not look a friend up on the web. It says no more than who is in the room, so a
+// room without memory has it too. A name that could be two people's, the caller's own and that of a person whose memory
+// is off are left out, as everywhere names are resolved.
 func (s *Service) membersNamed(db *storage.Store, in ChatInput) []string {
 	tx, err := db.Reader().Begin()
 	if err != nil {
@@ -398,17 +413,23 @@ func (s *Service) membersNamed(db *storage.Store, in ChatInput) []string {
 	}
 	defer tx.Rollback()
 	rooms := s.personRooms(tx, in.GuildID, in.ChannelID, s.guildPrivacy(in.GuildID).CardChannelOnly)
-	people, names := s.resolvePeopleFor(tx, in, rooms, false)
+	_, names := s.resolvePeopleFor(tx, in, rooms, false)
+	if len(names.aliases) == 0 {
+		return nil
+	}
 	text, matches := strings.ToLower(mentionPattern.ReplaceAllString(in.Message, " ")), s.nameMatcher()
 	var out []string
-	for _, p := range people {
-		word := "" // the longest of the person's names in the message
+	for _, m := range names.named(text, matches) {
+		if m.ref == personRef(in.SpeakerID) || names.denied[m.ref] {
+			continue
+		}
+		word := "" // the longest of the person's names there; the first in the alphabet of two as long
 		for name, refs := range names.aliases {
-			if p.link == store.LinkName && len(name) > len(word) && slices.Contains(refs, p.ref) && len(nameSpans(text, name, matches)) > 0 {
+			if (len(name) > len(word) || len(name) == len(word) && name < word) && slices.Contains(refs, m.ref) && len(nameSpans(text[m.lo:m.hi], name, matches)) > 0 {
 				word = name
 			}
 		}
-		if word != "" {
+		if word != "" && !slices.Contains(out, word) {
 			out = append(out, word)
 		}
 	}

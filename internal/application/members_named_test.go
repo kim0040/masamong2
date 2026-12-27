@@ -16,7 +16,7 @@ func TestMembersNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, p := range []struct{ id, name string }{{"101", "민수"}, {"101", "김민수"}, {"202", "Sam"}, {"303", "영희"}, {"404", "새봄"}, {"505", "새봄"}, {"606", "지우"}} {
+	for i, p := range []struct{ id, name string }{{"101", "민수"}, {"101", "김민수"}, {"202", "Sam"}, {"303", "영희"}, {"404", "새봄"}, {"505", "새봄"}, {"606", "지우"}, {"707", "하나"}, {"808", "Bora"}, {"909", "철수"}, {"909", "진호"}} {
 		ok, err := e.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", AuthorID: p.id, AuthorName: p.name, MessageID: p.id + p.name, At: time.Now().Add(time.Duration(i) * time.Second), Content: "hello"})
 		if err != nil || !ok {
 			t.Fatalf("seed: %v %v", ok, err)
@@ -31,7 +31,10 @@ func TestMembersNamed(t *testing.T) {
 	}{
 		{"민수 정치성향 뭐임", []string{"민수"}},
 		{"김민수는 요즘 뭐해", []string{"김민수"}},
-		{"SAM이랑 민수 중에 누가 더 게으름", []string{"민수", "sam"}},
+		{"SAM이랑 민수 중에 누가 더 게으름", []string{"sam", "민수"}},
+		{"민수 하나 bora sam 중에 누가 제일 게으름", []string{"민수", "하나", "bora", "sam"}}, // more than the cards of a turn
+		{"진호 철수 뭐해", []string{"진호", "철수"}},                                   // two names of one person
+		{"<@101> 민수 정치성향 뭐임", []string{"민수"}},                                // mentioned and named
 		{"갤럭시 S27 울트라", nil},
 		{"영희는 어떤 사람이야", nil},    // the caller
 		{"새봄이 어디 갔어", nil},      // two people's name
@@ -39,11 +42,13 @@ func TestMembersNamed(t *testing.T) {
 		{"<@101> 정치성향 뭐임", nil}, // a mention has no name to send out
 		{"나 뭐 좋아해?", nil},
 	} {
-		got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: tc.msg, SpeakerID: "303"})
-		slices.Sort(got)
-		slices.Sort(tc.want)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%q: %q, want %q", tc.msg, got, tc.want)
+		for range 20 { // the request made ahead has to be the same one
+			if got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: tc.msg, SpeakerID: "303"}); !slices.Equal(got, tc.want) {
+				t.Fatalf("%q: %q, want %q", tc.msg, got, tc.want)
+			}
 		}
+	}
+	if got := s.membersNamed(s.Store, ChatInput{GuildID: "", ChannelID: "c", Message: "민수 뭐해", SpeakerID: "303"}); got != nil {
+		t.Errorf("in a DM: %q", got)
 	}
 }
