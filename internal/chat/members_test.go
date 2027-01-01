@@ -95,3 +95,22 @@ func TestASearchThatNamesAMemberIsSentBackOnce(t *testing.T) {
 		t.Fatalf("ran %v, trace %+v", ran, tr)
 	}
 }
+
+// What a friend said of themselves has their name only as the speaker's; and a name inside another word is not it.
+func TestTheNameOfWhoJustSpokeIsAskedAboutToo(t *testing.T) {
+	t.Parallel()
+	history := []Turn{{Role: "user", Speaker: "지우", Content: "안녕"}, {Role: "user", Speaker: "Sam", Content: "hi"}, {Role: "user", Speaker: "준호", Content: "나 어제 울었어"},
+		{Role: "assistant", Content: "왜"}, {Role: "user", Speaker: "영희", Content: "에이"}}
+	for query, asked := range map[string]bool{"준호 어제 울었음": true, "준호가 울었다": true, "SAM crying": true, "samsung phone": false, "지우 근황": false, "눈물 나는 영화": false} {
+		llm := &loopLLM{replies: []LoopReply{{Calls: []LoopCall{call("a", "search__web", `{"query":"`+query+`"}`)}}}}
+		req := loopRequest("저 말 진짜야?", ToolModeLoop)
+		req.History = history
+		out, err := (&Runtime{LLM: llm, Tools: (&recorder{}).run}).Answer(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := out.ToolLoop.Steps[0].Reason == "names_member"; got != asked {
+			t.Errorf("%q: asked %v, want %v", query, got, asked)
+		}
+	}
+}

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // loopState is what one Do call keeps from round to round: the menu by id and by function name, the
@@ -22,7 +24,8 @@ type loopState struct {
 	failed    map[string]int
 	badArgs   map[string]int
 	seen      map[string]bool // tool and arguments of the calls already made
-	memberAsk int             // the round whose searches were sent back for a name of Members; 0 before that
+	people    []string        // names a search does not send out unasked: Members, and who said the last lines (lastSpeakers)
+	memberAsk int             // the round whose searches were sent back for a name of people; 0 before that
 	webSeen   bool            // a result held web content: the writing tools are closed
 	results   []ToolResult
 	needInput []ToolResult
@@ -200,7 +203,46 @@ func (s *loopState) withNeedInput() []ToolResult {
 // searches about a friend none was made again, of 12 about the outside world 10 were.
 const memberNote = `Not searched yet: %q is also the name of somebody in this chat room. Decide which one is meant. (a) News, sport, music, a group, a show, a product, a place or any other fact of the outside world: call the search again now; leave the name out when it is only the friend who told it. (b) The private life of the friend (what they did, where they live, their job, love life, views, skills): do not search, finish with "-".`
 
-// memberIn is the first of Members that a web search would send out, "" for none and for any other tool.
+// lastSpeakers is who said the last three lines people wrote: "is that true?" can be about what a friend said of
+// themselves, and then the name stands only there.
+func lastSpeakers(history []Turn) []string {
+	var out []string
+	for i, n := len(history)-1, 0; i >= 0 && n < 3; i-- {
+		if history[i].Role != "user" {
+			continue
+		}
+		n++
+		if name := strings.TrimSpace(history[i].Speaker); len([]rune(name)) > 1 && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// namedIn reports whether text has the name. A name of Latin letters or digits has to stand alone ("sam" is not in
+// "samsung"); others take particles, so they only have to be there.
+func namedIn(text, name string) bool {
+	word := func(s string) bool {
+		return s != "" && strings.IndexFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) < 0
+	}
+	if !word(name) {
+		return name != "" && strings.Contains(text, name)
+	}
+	inWord := func(b byte) bool { return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' }
+	for from := 0; ; {
+		i := strings.Index(text[from:], name)
+		if i < 0 {
+			return false
+		}
+		lo, hi := from+i, from+i+len(name)
+		if (lo == 0 || !inWord(text[lo-1])) && (hi == len(text) || !inWord(text[hi])) {
+			return true
+		}
+		from = lo + 1
+	}
+}
+
+// memberIn is the first of people that a web search would send out, "" for none and for any other tool.
 func (s *loopState) memberIn(id string, params map[string]any) string {
 	if id != webSearchTool {
 		return ""
@@ -208,8 +250,8 @@ func (s *loopState) memberIn(id string, params map[string]any) string {
 	query, _ := params["query"].(string)
 	more, _ := params["queries"].([]any)
 	text := strings.ToLower(fmt.Sprintln(append([]any{query}, more...)...))
-	for _, name := range s.l.Members {
-		if name != "" && strings.Contains(text, strings.ToLower(name)) {
+	for _, name := range s.people {
+		if namedIn(text, strings.ToLower(name)) {
 			return name
 		}
 	}

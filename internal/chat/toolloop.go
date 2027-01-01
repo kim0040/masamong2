@@ -473,6 +473,7 @@ func (l ToolLoop) Do(ctx context.Context, menu Toolset, history []Turn, message,
 		return nil, tr, nil
 	}
 	s = l.newLoopState(menu, specs, tr)
+	s.people = append(slices.Clone(l.Members), lastSpeakers(history)...)
 	msgs := l.messages(history, message, timeRef)
 	stable := false
 	if st, ok := l.LLM.(StableToolsLLM); ok {

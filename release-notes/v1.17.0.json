@@ -16,13 +16,13 @@
   "operator": {
     "en": [
       "Behaviour change: searching is now the default for anything about the outside world, so there are more searches and those replies take a few seconds longer.",
-      "Before a search with the name of somebody in the room goes out, the model is asked once whether that friend is meant, and if so nothing is searched.",
+      "When a search would include the name of somebody in the room who was named or spoke just before, the model is first asked once whether that friend is meant.",
       "By our estimate this adds at most about $1 a month at 650 replies. Your limits apply as before.",
       "Upgrading: no setting changes, and nothing is deleted, summarised or embedded again."
     ],
     "ko": [
       "동작 변경: 바깥세상 이야기는 검색이 기본입니다. 검색 횟수가 늘고, 검색하는 답은 몇 초 더 걸립니다.",
-      "검색어에 방 사람의 이름이 있으면 내보내기 전에 그 친구 얘기인지 한 번 확인하고, 그렇다면 찾지 않습니다.",
+      "메시지나 바로 앞 대화에 나온 방 사람의 이름이 검색어에 들어가면, 내보내기 전에 그 친구 얘기인지 한 번 확인합니다.",
       "추정으로는 한 달에 답 650개 기준 많아야 $1쯤 더 듭니다. 한도는 전처럼 적용됩니다.",
       "업데이트할 때: 바뀌는 설정이 없고, 지우거나 다시 요약·임베딩하는 것도 없습니다."
     ]
