@@ -91,6 +91,7 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 | [E-14](#e-14) | Model calls that are almost certain are made early, and used only when the request is the same | v1.15.0 | Replies come sooner and say the same | kept |
 | [E-15](#e-15) | Told that a fact is wrong, the bot looks it up again | v1.15.0 | It sometimes apologised or insisted without checking | kept |
 | [E-16](#e-16) | A bare name or headline is searched, the name of somebody in the room is not | v1.16.0 | It asked back or guessed, and a friend's name went out in a query | kept |
+| [E-17](#e-17) | Anything about the outside world is searched by default | v1.17.0 | It asked back about names it did not know and answered meanings and general knowledge from memory | kept |
 | [F-1](#f-1) | Models per role, providers per host family | 09-30, v1.1.0 | Hosts accept different fields | kept |
 | [F-2](#f-2) | Fallbacks per role, with a breaker | 10-15, v1.7.0 | A provider outage must not become a failed reply | kept |
 | [F-3](#f-3) | One tool registry; the gate inside Execute | 09-23 | Declare once, the same limits on every path | kept |
@@ -680,6 +681,17 @@ Status: **kept** still true, **replaced** another decision took over, **on hold*
 
 </details>
 
+<a id="e-17"></a>
+<details>
+<summary><b>E-17. Anything about the outside world is searched by default</b></summary>
+
+- **Why**: the rules used to say "only the tools that are needed" and kept word meanings and general knowledge away from search. So the bot asked what had happened when it got a name it did not know, and answered from memory where facts change. People minded that more than one search too many.
+- **Alternatives considered and why they were dropped**: "when unsure, search" at the top of the rules → it searched for greetings, sums and translations too. Sorting the message into a kind first → no better, and more names of people in the room went out. Code that searches for every message → slower in rooms that are mostly small talk, and friends' names would go out.
+- **Now**: what a word, slang or term means, how, why, what to choose, and questions about money, health, law or technology are searched even when the model thinks it knows the answer. So is a message that changes a condition of the question before it. Arithmetic, translation, writing, greetings, small talk and talk about the bot or the people of the room are not ([E-16](#e-16) stands). In made-up conversations all 16 questions about the world were searched (6 before), and none of 6 about somebody in the room. In return it sometimes searches for nothing, as when asked who made the bot or for a birthday line. When "is that true?" was about a friend's private life, it searched 2 times out of 6. The sets are small: do not read them as rates in real use.
+- **Sources**: [tools and languages](../tools-and-languages.md) (Korean), release notes [v1.17.0](../../release-notes/v1.17.0.md).
+
+</details>
+
 ## F. Providers, tools, languages
 
 <a id="f-1"></a>
@@ -970,4 +982,4 @@ Read the decision behind an item before proposing it again.
 
 ---
 
-As of v1.16.0 (2026-12-27). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
+As of v1.17.0 (2027-01-01). A new decision gets one row in the summary table and one folded entry in its section. When a decision changes, it is not deleted: its status becomes "replaced" and it points to the new entry. A decision that changes the structure is written as an ADR under `docs/adr/` and linked from here.
