@@ -83,7 +83,7 @@
  },
  {
   "name": "search__web",
-  "description": "Web search (news, latest information, fact checks). Use for search requests, today's or recent news, who holds a post now, facts that change (rankings, prices, results), or when another tool failed. Also for used prices and what an item costs now. Give topic=news only when looking for press coverage, and topic=research for papers and studies; official notices, admissions and job postings are not news. Give depth=deep for summaries, comparisons and other questions with several sides, or when asked to look in detail or look further. Not for word meanings, common knowledge, arithmetic, translation or small talk.",
+  "description": "Web search (news, latest information, fact checks). The default for anything about people, things, events or knowledge outside this room: search requests, what a word or term means, how, why and which to choose, today's or recent news, who holds a post now, facts that change (rankings, prices, results), or when another tool failed. Also for used prices and what an item costs now. Give topic=news only when looking for press coverage, and topic=research for papers and studies; official notices, admissions and job postings are not news. Give depth=deep for summaries, comparisons and other questions with several sides, or when asked to look in detail or look further. Not for arithmetic, translation, small talk or the people of this room.",
   "parameters": {
    "type": "object",
    "properties": {
