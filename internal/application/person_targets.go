@@ -402,35 +402,48 @@ func (s *Service) nameMatcher() func(word, name string) bool {
 	return search.NameMatcher(lang.MergeSearch(append(slices.Clone(doc.Memory.Languages), "ko", "ja"), doc.BotNames()))
 }
 
-// membersNamed are the words of the message that name somebody of this room, lowercased and in their order there: what
+// memberLines is how many of the lines before the message membersNamed reads: "is that true?" is about one of them.
+const memberLines = 3
+
+// membersNamed are the words of the message, and of what people said just before it, that name somebody of this room,
+// lowercased and in their order there (the message first): what
 // the tool loop is told, so that it does not look a friend up on the web. It says no more than who is in the room, so a
 // room without memory has it too. A name that could be two people's, the caller's own and that of a person whose memory
 // is off are left out, as everywhere names are resolved.
-func (s *Service) membersNamed(db *storage.Store, in ChatInput) []string {
+func (s *Service) membersNamed(db *storage.Store, in ChatInput, history []chat.Turn) []string {
 	tx, err := db.Reader().Begin()
 	if err != nil {
 		return nil
 	}
 	defer tx.Rollback()
-	rooms := s.personRooms(tx, in.GuildID, in.ChannelID, s.guildPrivacy(in.GuildID).CardChannelOnly)
-	_, names := s.resolvePeopleFor(tx, in, rooms, false)
-	if len(names.aliases) == 0 {
-		return nil
+	rooms, matches := s.personRooms(tx, in.GuildID, in.ChannelID, s.guildPrivacy(in.GuildID).CardChannelOnly), s.nameMatcher()
+	said := []string{in.Message} // each on its own: a line too long to look for names in costs only its own names
+	for i := len(history) - 1; i >= 0 && len(said) <= memberLines; i-- {
+		if history[i].Role == "user" {
+			said = append(said, history[i].Content)
+		}
 	}
-	text, matches := strings.ToLower(mentionPattern.ReplaceAllString(in.Message, " ")), s.nameMatcher()
 	var out []string
-	for _, m := range names.named(text, matches) {
-		if m.ref == personRef(in.SpeakerID) || names.denied[m.ref] {
+	for _, line := range said {
+		in.Message = line
+		_, names := s.resolvePeopleFor(tx, in, rooms, false)
+		if len(names.aliases) == 0 {
 			continue
 		}
-		word := "" // the longest of the person's names there; the first in the alphabet of two as long
-		for name, refs := range names.aliases {
-			if (len(name) > len(word) || len(name) == len(word) && name < word) && slices.Contains(refs, m.ref) && len(nameSpans(text[m.lo:m.hi], name, matches)) > 0 {
-				word = name
+		text := strings.ToLower(mentionPattern.ReplaceAllString(line, " "))
+		for _, m := range names.named(text, matches) {
+			if m.ref == personRef(in.SpeakerID) || names.denied[m.ref] {
+				continue
 			}
-		}
-		if word != "" && !slices.Contains(out, word) {
-			out = append(out, word)
+			word := "" // the longest of the person's names there; the first in the alphabet of two as long
+			for name, refs := range names.aliases {
+				if (len(name) > len(word) || len(name) == len(word) && name < word) && slices.Contains(refs, m.ref) && len(nameSpans(text[m.lo:m.hi], name, matches)) > 0 {
+					word = name
+				}
+			}
+			if word != "" && !slices.Contains(out, word) {
+				out = append(out, word)
+			}
 		}
 	}
 	return out

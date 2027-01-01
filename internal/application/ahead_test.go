@@ -15,6 +15,8 @@ import (
 
 	"masamong/internal/application"
 	"masamong/internal/config"
+	"masamong/internal/lang"
+	"masamong/internal/memory/engine"
 	"masamong/internal/testutil"
 	"masamong/internal/tools"
 )
@@ -424,6 +426,42 @@ func TestOwnServer(t *testing.T) {
 	} {
 		if got := application.OwnServerForTest(url); got != want {
 			t.Errorf("%q: %v", url, got)
+		}
+	}
+}
+
+// roomGateway is a Discord where the room takes part in the memory of its people.
+type roomGateway struct{ application.DiscordInfo }
+
+func (roomGateway) BotUser() (string, string) { return "bot", "bot" }
+func (roomGateway) PersonMemoryChannels(string) map[string]bool {
+	return map[string]bool{"c": true}
+}
+
+// Somebody of the room is named in the line the call is about, not in the call: the loop is told so once it is asked
+// with that line, and the request made ahead of it, without the line, has no such name.
+func TestTheLoopIsToldWhomTheLineBeforeNames(t *testing.T) {
+	t.Parallel()
+	h := &aheadHost{refer: `"m1"`}
+	svc, in := aheadSvc(t, h, nil)
+	svc.SetDiscord(roomGateway{})
+	e, err := svc.MemoryEngine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if ok, err := e.Capture(engine.LiveMessage{GuildID: "g", ChannelID: "c", AuthorID: "ub", AuthorName: "제주도", MessageID: "90", At: now.Add(-time.Hour), Content: "안녕"}); err != nil || !ok {
+		t.Fatalf("seed: %v %v", ok, err)
+	}
+	if _, err := svc.ChatTurn(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	line := lang.Fill(lang.For("ko").Chat.ToolMembers, "names", "제주도")
+	got := h.calls("loop")
+	if len(got) != 2 || strings.Contains(got[0], line) || !strings.Contains(got[1], line) {
+		for _, body := range got {
+			_, asked, _ := strings.Cut(body, `"role":"user"`)
+			t.Errorf("asked with: %.900s", asked)
 		}
 	}
 }

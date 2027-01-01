@@ -22,6 +22,7 @@ type loopState struct {
 	failed    map[string]int
 	badArgs   map[string]int
 	seen      map[string]bool // tool and arguments of the calls already made
+	memberAsk int             // the round whose searches were sent back for a name of Members; 0 before that
 	webSeen   bool            // a result held web content: the writing tools are closed
 	results   []ToolResult
 	needInput []ToolResult
@@ -195,6 +196,26 @@ func (s *loopState) withNeedInput() []ToolResult {
 	return results
 }
 
+// memberNote is what the model is told of a search that names somebody of the room. Measured on made-up talk: of 12
+// searches about a friend none was made again, of 12 about the outside world 10 were.
+const memberNote = `Not searched yet: %q is also the name of somebody in this chat room. Decide which one is meant. (a) News, sport, music, a group, a show, a product, a place or any other fact of the outside world: call the search again now; leave the name out when it is only the friend who told it. (b) The private life of the friend (what they did, where they live, their job, love life, views, skills): do not search, finish with "-".`
+
+// memberIn is the first of Members that a web search would send out, "" for none and for any other tool.
+func (s *loopState) memberIn(id string, params map[string]any) string {
+	if id != webSearchTool {
+		return ""
+	}
+	query, _ := params["query"].(string)
+	more, _ := params["queries"].([]any)
+	text := strings.ToLower(fmt.Sprintln(append([]any{query}, more...)...))
+	for _, name := range s.l.Members {
+		if name != "" && strings.Contains(text, strings.ToLower(name)) {
+			return name
+		}
+	}
+	return ""
+}
+
 // prepare checks one call before anything runs: a known tool still on the menu, valid JSON arguments
 // limited to the schema's parameters, real values for the required ones, not a repeat, and the turn's
 // limits. Only then is it marked to run.
@@ -283,6 +304,13 @@ func (s *loopState) prepare(c LoopCall, round, idx int) *loopCall {
 		lc.step.State, lc.step.Reason = "not_run", "needs_input"
 		lc.result = &ToolResult{Tool: id, OK: false, Status: "needs_input", Error: "missing: " + strings.Join(missing, ",")}
 		return lc
+	}
+	// A search with the name of somebody of the room is sent back once a turn: told of the names beforehand, small
+	// models still looked friends up. Asked about the one name, they tell a friend from a public person of that name.
+	// In the last round there is nobody left to ask.
+	if name := s.memberIn(id, params); name != "" && round < MaxLoopRounds && (s.memberAsk == 0 || s.memberAsk == round) {
+		s.memberAsk = round
+		return refuse("names_member", fmt.Sprintf(memberNote, name))
 	}
 	key := id + " " + normalizedArgs(params)
 	if s.seen[key] {

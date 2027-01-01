@@ -2,9 +2,11 @@ package application
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"masamong/internal/chat"
 	"masamong/internal/memory/engine"
 )
 
@@ -43,12 +45,20 @@ func TestMembersNamed(t *testing.T) {
 		{"나 뭐 좋아해?", nil},
 	} {
 		for range 20 { // the request made ahead has to be the same one
-			if got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: tc.msg, SpeakerID: "303"}); !slices.Equal(got, tc.want) {
+			if got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: tc.msg, SpeakerID: "303"}, nil); !slices.Equal(got, tc.want) {
 				t.Fatalf("%q: %q, want %q", tc.msg, got, tc.want)
 			}
 		}
 	}
-	if got := s.membersNamed(s.Store, ChatInput{GuildID: "", ChannelID: "c", Message: "민수 뭐해", SpeakerID: "303"}); got != nil {
+	// "is that true?" is about a line before it: the last three that people wrote are read too, the message first
+	said := []chat.Turn{{Role: "user", Content: "하나 어제 지각함"}, {Role: "user", Content: "bora가 봤대"}, {Role: "assistant", Content: "sam은 몰랐대"},
+		{Role: "user", Content: "민수 어제 울었음"}, {Role: "user", Content: "에이 설마"}}
+	for msg, want := range map[string][]string{"저 말 진짜야?": {"민수", "bora"}, "진호 말 맞아?": {"진호", "민수", "bora"}, strings.Repeat("길다 ", 400) + "진호": {"민수", "bora"}} {
+		if got := s.membersNamed(s.Store, ChatInput{GuildID: "g", ChannelID: "c", Message: msg, SpeakerID: "303"}, said); !slices.Equal(got, want) {
+			t.Errorf("%q after talk: %q, want %q", msg, got, want)
+		}
+	}
+	if got := s.membersNamed(s.Store, ChatInput{GuildID: "", ChannelID: "c", Message: "민수 뭐해", SpeakerID: "303"}, nil); got != nil {
 		t.Errorf("in a DM: %q", got)
 	}
 }

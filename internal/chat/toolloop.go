@@ -249,7 +249,7 @@ type LoopStep struct {
 	Params map[string]any `json:"params,omitempty"` // the cleaned arguments (turn record only, never the log)
 	State  string         `json:"state"`            // ran | failed | not_run | refused
 	// Reason says why a call was not run or refused: unknown_tool, bad_arguments, duplicate, removed,
-	// writes_after_web, needs_input, limit, too_many, shadow.
+	// writes_after_web, needs_input, limit, too_many, shadow, names_member.
 	Reason string `json:"reason,omitempty"`
 	// Repaired is true when the arguments were not valid JSON as sent and a repair made them so
 	// (repairArgs: a code fence, a trailing comma, missing closers, a raw control character).
@@ -305,7 +305,7 @@ type ToolLoop struct {
 	Role  string     // model role (the planner's small fast model)
 	Voice Voice
 	Guard *Guard
-	// Members are the words of the message that name somebody of this room (Request.Members).
+	// Members are the words of the message and the lines before it that name somebody of this room (Request.Members).
 	Members []string
 	// Record only notes what the model would have called (shadow mode): nothing is executed.
 	Record bool

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -41,5 +42,56 @@ func TestFirstCallsHaveTheMembersNamed(t *testing.T) {
 	f := (&Runtime{LLM: &aheadLLM{}}).FirstCalls(req)
 	if len(f.LoopMsgs) != 2 || !strings.Contains(f.LoopMsgs[1].Content, line) {
 		t.Fatalf("%+v", f.LoopMsgs)
+	}
+}
+
+// A search that would send out the name of somebody of the room is sent back once: nothing has run, the model is told
+// of the name and decides. What it asks for after that runs, the same words included.
+func TestASearchThatNamesAMemberIsSentBackOnce(t *testing.T) {
+	t.Parallel()
+	ask := func(replies ...LoopReply) ([]string, *LoopTrace, *loopLLM) {
+		t.Helper()
+		llm, rec := &loopLLM{replies: replies}, &recorder{}
+		req := loopRequest("저 말 진짜야?", ToolModeLoop)
+		req.Members = []string{"민수", "sam"}
+		for i, x := range req.Tools.Enabled {
+			if x.ID == webSearchTool {
+				req.Tools.Enabled[i].Params = append(x.Params, ToolParam{Name: "queries", Type: "array"})
+			}
+		}
+		out, err := (&Runtime{LLM: llm, Tools: rec.run}).Answer(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.tools(), out.ToolLoop, llm
+	}
+	search := func(ids ...string) LoopReply {
+		var r LoopReply
+		for i, args := range ids {
+			r.Calls = append(r.Calls, call(string(rune('a'+i)), "search__web", args))
+		}
+		return r
+	}
+	named, plain := `{"query":"민수 어제 울었음"}`, `{"query":"KTX 요금 인상"}`
+
+	// about the friend: it stops there, and nothing went out
+	ran, tr, llm := ask(search(named))
+	if len(ran) != 0 || tr.Steps[0].State != "refused" || tr.Steps[0].Reason != "names_member" || tr.Stop != "answered" {
+		t.Fatalf("ran %v, trace %+v", ran, tr)
+	}
+	if last := llm.loopMsgs[1][len(llm.loopMsgs[1])-1]; last.Role != "tool" || !strings.Contains(last.Content, "민수") {
+		t.Fatalf("the model was not told of the name: %+v", last)
+	}
+	// a public person of that name: the same search again is no repeat, and it is asked about once a turn
+	if ran, tr, _ = ask(search(named), search(named), search(`{"query":"sam 새 앨범"}`)); len(ran) != 2 || tr.Refused != 1 {
+		t.Fatalf("ran %v, trace %+v", ran, tr)
+	}
+	// every search of that round with a name in it, in any case and among the other queries; the one without runs
+	if ran, tr, _ = ask(search(named, plain, `{"query":"new album","queries":["SAM album"]}`)); len(ran) != 1 || tr.Refused != 2 {
+		t.Fatalf("ran %v, trace %+v", ran, tr)
+	}
+	// in the last round there is nobody left to ask
+	if ran, tr, _ = ask(search(plain), search(`{"query":"KTX 운임"}`), search(named)); len(ran) != 3 || tr.Refused != 0 {
+		t.Fatalf("ran %v, trace %+v", ran, tr)
 	}
 }

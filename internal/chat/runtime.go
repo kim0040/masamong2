@@ -73,7 +73,7 @@ type Request struct {
 	Speaker    string
 	History    []Turn
 	RecentRoom []corpus.Message
-	// Members are the words of Message that name somebody of this room, for the tool loop: it sees a few lines of
+	// Members are the words of Message and the lines before it that name somebody of this room, for the tool loop: it sees a few lines of
 	// conversation and cannot tell a friend's name from a public person's.
 	Members       []string
 	Persona       string

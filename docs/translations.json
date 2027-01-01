@@ -21,8 +21,8 @@
       "docs/architecture/data-model.md": "8d8f630bdd460830"
     },
     "docs/architecture/decisions": {
-      "docs/architecture/decisions.en.md": "104a903a5f4aa250",
-      "docs/architecture/decisions.md": "168269fc55cf195f"
+      "docs/architecture/decisions.en.md": "1b7a124b674cfcc6",
+      "docs/architecture/decisions.md": "994ae2d24db1bf39"
     },
     "docs/architecture/diagrams/README": {
       "docs/architecture/diagrams/README.en.md": "48b9afe9d10025e0",
@@ -53,8 +53,8 @@
       "docs/architecture/memory.md": "51a0f1522d6735f5"
     },
     "docs/architecture/message-flow": {
-      "docs/architecture/message-flow.en.md": "8cf03251a740af68",
-      "docs/architecture/message-flow.md": "396ea0641346947d"
+      "docs/architecture/message-flow.en.md": "4795389ac6faf495",
+      "docs/architecture/message-flow.md": "54c7287c2663baf3"
     },
     "docs/architecture/providers-and-tools": {
       "docs/architecture/providers-and-tools.en.md": "a5c2ca5a00a3d184",
